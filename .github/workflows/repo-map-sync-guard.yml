@@ -1,0 +1,27 @@
+name: repo-map sync guard
+
+# #1989: the ops_git-sync DAG REPO_MAP (sole writer of the octocode_repos volume) must equal cloud-cgc-pub-mcp
+# build.json .runtime.octocode.repo_map, and every subpath mount of the public MCP must be cloned by it.
+on:
+  push:
+    branches: [main]
+    paths: ['user-ai_cloud-cgc-pub-mcp/build.json', 'user-ai_cloud-cgc-pub-mcp/dist/**', 'infra-obs_dagu/src/dags/ops_git-sync.yaml', 'infra-obs_dagu/dist/assets/dags/ops_git-sync.yaml', '_shared/test/repo-map-sync-guard*.sh', '.github/workflows/repo-map-sync-guard.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-map-sync-guard
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: sh _shared/test/repo-map-sync-guard.sh
+      - run: sh _shared/test/repo-map-sync-guard.test.sh
