@@ -9,6 +9,7 @@ set -eu
 ROOT="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
 python3 - "$ROOT" <<'PY'
 import sys, os, json, re
+import yaml
 root = sys.argv[1]
 fail = 0
 def ck(n, ok, d=""):
@@ -29,7 +30,7 @@ for rel in ("infra-obs_dagu/src/dags/ops_git-sync.yaml", "infra-obs_dagu/dist/as
         ck(f"{rel}: REPO_MAP == build.json repo_map", got == want,
            f"missing {sorted(set(want)-set(got))} extra {sorted(set(got)-set(want))}")
 comp = os.path.join(svc, "dist", "compose", "docker-compose.yml")
-y = json.load(open(comp))
+y = yaml.safe_load(open(comp)) or {}
 vol = bj["runtime"]["octocode"].get("repos_volume", "octocode_repos")
 subs = set()
 for s in (y.get("services") or {}).values():
