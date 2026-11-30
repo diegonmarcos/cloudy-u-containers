@@ -370,6 +370,10 @@ let
     image   = "busybox:1.37";
     user    = "0:0";                  # the whole point — only root can chown
     restart = "no";
+    # #1994: an engine-injected service bypasses mergeSvc, so it never inherited the
+    # fleet logging cap and its output was bounded only by the daemon default. Same
+    # declaration as every other service (compose-defaults.json logging).
+    logging = composeDefaults.logging;
     volumes = [ "${gitTreeKey}:/git-tree" ];
     command = [
       "sh" "-c"

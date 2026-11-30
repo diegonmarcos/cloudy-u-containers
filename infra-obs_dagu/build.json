@@ -115,6 +115,9 @@
     },
     "ops_docker-prune": {
       "cmd": "python3 src/dags/test_ops_docker-prune.py"
+    },
+    "health_disk-guard": {
+      "cmd": "python3 src/dags/test_health_disk-guard.py"
     }
   }
 }

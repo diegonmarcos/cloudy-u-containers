@@ -2,7 +2,9 @@
 """#1820 tester: ops_docker-prune removes superseded fleet images safely.
 P1 runs daily; P2 superseded step present; P3 limited to ghcr.io/diegonmarcos/* and tag <none>;
 P4 skips any image a container (running or stopped) references; P5 never forces, never prunes -a,
-never prunes volumes; P6 the step actually executes: simulated on a fake docker CLI."""
+never prunes volumes; P6 the step actually executes: simulated on a fake docker CLI.
+P7 (2026-11-30 failure) an unreachable VM can neither hang the run nor crash the arithmetic: ssh has a connect timeout,
+the BEFORE/AFTER delta is numeric-guarded, every VM is still visited, and the DAG ends red with UNREACHABLE."""
 import os, re, subprocess, sys, tempfile, textwrap
 here = os.path.dirname(os.path.abspath(__file__))
 y = open(os.path.join(here, "ops_docker-prune.yaml")).read()
@@ -45,4 +47,15 @@ if m:
     removed = open(log).read().split() if os.path.exists(log) else []
     check("P6b removes only the unreferenced <none> image (aaa111)", removed == ["aaa111"])
     check("P6c reports the count", "superseded fleet images removed: 1" in out)
+# P7: the 2026-11-30 04:00 failure. ssh to oci-mail hung ~9 min (no connect timeout) and BEFORE/AFTER="?" then
+# crashed `$(( (BEFORE - AFTER) / 1024 ))` with "arithmetic syntax error" (exit 2), skipping the VMs after it.
+check("P7a ssh has a ConnectTimeout and BatchMode (an unreachable VM cannot hang the run)", "ConnectTimeout=" in y and "BatchMode=yes" in y)
+check("P7b the freed-space delta is guarded against non-numeric BEFORE/AFTER", '*[!0-9]*' in y and 'UNREACHABLE' in y)
+d2 = tempfile.mkdtemp()
+open(os.path.join(d2, "ssh"), "w").write("#!/bin/sh\nexit 255\n"); os.chmod(os.path.join(d2, "ssh"), 0o755)
+open(os.path.join(d2, "curl"), "w").write("#!/bin/sh\nexit 0\n"); os.chmod(os.path.join(d2, "curl"), 0o755)
+r = subprocess.run(["bash", "-c", cmd_parsed], env={"PATH": d2 + ":/usr/bin:/bin", "SSH": "ssh", "NTFY_URL": "http://x",
+    "VM_LIST": "10.0.0.6:oci-apps:ubuntu 10.0.0.3:oci-mail:ubuntu 10.0.0.1:gcp-proxy:diego"}, capture_output=True, text=True, timeout=60)
+check("P7c all-unreachable run reports every VM (no early crash) and no arithmetic error", r.stdout.count("=== Pruning") == 3 and "arithmetic" not in r.stderr)
+check("P7d all-unreachable run exits 1 with an UNREACHABLE line (red, but only after the loop)", r.returncode == 1 and "UNREACHABLE (not pruned): oci-apps oci-mail gcp-proxy" in r.stdout)
 sys.exit(1 if fails else 0)

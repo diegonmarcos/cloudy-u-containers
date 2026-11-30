@@ -243,6 +243,9 @@
     "host-hygiene": {
       "cmd": "node ../_shared/test-host-hygiene.mjs"
     },
+    "log-limits": {
+      "cmd": "node ../_shared/test-log-limits.mjs"
+    },
     "superapp-hosts-declared": {
       "cmd": "bash test/test-superapp-hosts.sh"
     },

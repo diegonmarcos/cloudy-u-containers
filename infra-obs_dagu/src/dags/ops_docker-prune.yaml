@@ -1,6 +1,6 @@
 schedule: "0 4 * * *"
 env:
-  - SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+  - SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
   - NTFY_URL: http://10.0.0.6:8090
   - VM_LIST: 10.0.0.6:oci-apps:ubuntu 10.0.0.3:oci-mail:ubuntu 10.0.0.4:oci-analytics:ubuntu 10.0.0.1:gcp-proxy:diego
 mail_on:
@@ -10,6 +10,7 @@ steps:
   - name: prune-all-vms
     command: |
       REPORT=""
+      UNREACHABLE=""
       for entry in $VM_LIST; do
         IP=$(echo "$entry" | cut -d: -f1)
         NAME=$(echo "$entry" | cut -d: -f2)
@@ -60,10 +61,19 @@ steps:
         RESULT="$RESULT; $SUPERSEDED"
 
         AFTER=$($SSH "$USER@$IP" "df --output=used / | tail -1" 2>/dev/null || echo "?")
-        FREED=$(( (BEFORE - AFTER) / 1024 ))
+        # BEFORE/AFTER are "?" when ssh to the VM failed. 2026-11-30 04:00 the run
+        # hung 9 min on an unreachable oci-mail (no connect timeout), then died on
+        # `$(( ? - ? ))` ("arithmetic syntax error", exit 2): oci-analytics and
+        # gcp-proxy were never pruned and the whole DAG read failed. An unreachable
+        # VM is now recorded, the loop continues, and the DAG still ends red at the
+        # end (after every reachable VM was pruned and the report was sent).
+        case "$BEFORE$AFTER" in
+          ""|*[!0-9]*) FREED="unmeasured"; UNREACHABLE="$UNREACHABLE $NAME" ;;
+          *) FREED="$(( (BEFORE - AFTER) / 1024 ))MB" ;;
+        esac
 
-        echo "  $NAME: $RESULT (freed ~${FREED}MB)"
-        REPORT="$REPORT\n$NAME: $RESULT (freed ~${FREED}MB)"
+        echo "  $NAME: $RESULT (freed ~${FREED})"
+        REPORT="$REPORT\n$NAME: $RESULT (freed ~${FREED})"
       done
 
       echo ""
@@ -75,3 +85,8 @@ steps:
         -H "Title: Docker Prune" \
         -H "Tags: broom" \
         "$NTFY_URL/ops" 2>/dev/null || true
+
+      if [ -n "$UNREACHABLE" ]; then
+        echo "UNREACHABLE (not pruned):$UNREACHABLE"
+        exit 1
+      fi
