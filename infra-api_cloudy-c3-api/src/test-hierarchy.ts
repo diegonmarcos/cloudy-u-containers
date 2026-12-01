@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "4a4e0896351aa80c8d07ea503fe67025e5963412da8e0fbed4c4d1aa3512fc3d";
+const HIERARCHY_SHA256 = "2aebbb54debf2ad4d64aa2c804978ab7660e9759c426aac310e3cb747426cb35";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -76,16 +76,16 @@ t("every route is also served under its tree path: tree -> legacy round-trips fo
 });
 
 t("the tree of the owner: Infra, Containers, Ops, and the other top sections, with example canonical paths", () => {
-  assert.equal(canonicalPath(h, "/workflows/gha"), "/ops/orch/flow/workflows/gha");
-  assert.equal(canonicalPath(h, "/workflows/dagu"), "/observ/dagu/workflows/dagu");
+  assert.equal(canonicalPath(h, "/workflows/gha"), "/orch/pipeline/orch_home/workflows/gha");
+  assert.equal(canonicalPath(h, "/workflows/dagu"), "/orch/cicd/orch_dagu/workflows/dagu");
   assert.equal(canonicalPath(h, "/cloud/oci/costs"), "/infra/bare/providers/cloud/oci/costs");
   assert.equal(canonicalPath(h, "/ai/usage"), "/infra/apis/api_ai/ai/usage");
   assert.equal(canonicalPath(h, "/security/scan"), "/ops/net/security/security/scan");
-  assert.equal(canonicalPath(h, "/security/wireguard"), "/ops/net/wg/security/wireguard");
+  assert.equal(canonicalPath(h, "/security/wireguard"), "/ops/net/wgmesh/security/wireguard");
   assert.equal(canonicalPath(h, "/services"), "/containers/all/table/services");
   assert.equal(canonicalPath(h, "/alerts/rules"), "/ops/obs/alerts/alerts/rules");
-  assert.equal(canonicalPath(h, "/health/status"), "/observ/health/health/status");
-  assert.equal(canonicalPath(h, "/health/tier1"), "/observ/health/health/tier1");
+  assert.equal(canonicalPath(h, "/health/status"), "/ops/ops_health/health/health/status");
+  assert.equal(canonicalPath(h, "/health/tier1"), "/ops/ops_health/health/health/tier1");
   assert.equal(canonicalPath(h, "/health/db"), "/ops/ops_health/uptime/health/db");
   assert.equal(canonicalPath(h, "/fleet/profile"), "/configs/general/fleet/profile");
   assert.equal(canonicalPath(h, "/cloud/summary"), "/home/cloud/summary");
@@ -93,43 +93,43 @@ t("the tree of the owner: Infra, Containers, Ops, and the other top sections, wi
 
 t("a tree path the page does not own is not rewritten (404, not another page's route)", () => {
   assert.equal(rewriteTreeUrl(h, "/ops/obs/logs/services", L), "/ops/obs/logs/services");
-  assert.equal(rewriteTreeUrl(h, "/ops/orch/flow", L), "/ops/orch/flow");
+  assert.equal(rewriteTreeUrl(h, "/orch/pipeline", L), "/orch/pipeline");
   assert.equal(rewriteTreeUrl(h, "/nope/x/y/services", L), "/nope/x/y/services");
 });
 
 t("Containers: a project tab is the same data scoped by project; the Filters row is the kind query", () => {
   assert.equal(rewriteTreeUrl(h, "/containers/all/table/services", L), "/services");
-  assert.equal(rewriteTreeUrl(h, "/containers/cloudy/table/services", L), "/services?project=cloudy");
-  assert.equal(rewriteTreeUrl(h, "/containers/capital/topology/cloud-data/topology?kind=api", L), "/cloud-data/topology?kind=api&project=capital");
-  assert.equal(rewriteTreeUrl(h, "/containers/cloudy/table/ai/usage", L), "/containers/cloudy/table/ai/usage", "another page's route is not served here");
+  assert.equal(rewriteTreeUrl(h, "/containers/pj-unix-cloudy/table/services", L), "/services?project=pj-unix-cloudy");
+  assert.equal(rewriteTreeUrl(h, "/containers/pj-capital-finterm/topology/cloud-data/topology?kind=api", L), "/cloud-data/topology?kind=api&project=pj-capital-finterm");
+  assert.equal(rewriteTreeUrl(h, "/containers/pj-unix-cloudy/table/ai/usage", L), "/containers/pj-unix-cloudy/table/ai/usage", "another page's route is not served here");
   assert.equal(rewriteTreeUrl(h, "/containers/foo/logs", L), "/containers/foo/logs", "the legacy /containers/:name/logs is not a tree path");
 });
 
 t("Containers filters and projects: kind by name rule then category, project by override, folder or name prefix, else the default", () => {
   const c = h.containers;
   assert.deepEqual(c.filters.map((f) => f.id), ["mcp", "api", "apps", "db", "repo"]);
-  assert.deepEqual(c.projects.map((p) => p.id), ["cloudy", "cloud_me", "cg", "capital", "hardtech", "others"]);
+  assert.deepEqual(c.projects.map((p) => p.id), ["pj-unix-superapp", "pj-unix-cloudme", "pj-unix-cloudy", "pj-cg-omniverse", "pj-cg-zirkusverse", "pj-capital-cb", "pj-capital-pm", "pj-capital-finterm", "pj-hardtech-biomed", "pj-hardtech-cad", "pj-hardtech-deepxtech", "pj-wiki-modernsc", "pj-wiki-arcanum", "pj-wiki-projects", "pj-projects-endeavours", "pj-projects-duckpeng", "pj-lecole42-algo", "pj-lecole42-graphic", "pj-lecole42-system", "pj-lecole42-mylibs", "pj-lecole42-curriculum", "pj-lecole42-agentic", "pj-lecole42-datascience", "pj-lecole42-machinelearning", "pj-lecole42-cyberwarfare", "pj-lecole42-dev"]);
   assert.equal(kindOf(c, "cloudy-c3-mcp"), "mcp");
   assert.equal(kindOf(c, "cloudy-c3-api"), "api");
   assert.equal(kindOf(c, "some-postgres"), "db");
   assert.equal(kindOf(c, "caddy", "Ops-API-MCP-x"), "mcp");
   assert.equal(kindOf(c, "caddy"), "apps");
-  assert.equal(projectOf(c, "x", "infra-api_cloudy-c3-api"), "cloudy");
-  assert.equal(projectOf(c, "capital-stack-x"), "capital");
-  assert.equal(projectOf(c, "x", "user-fin_x"), "capital");
+  assert.equal(projectOf(c, "x", "infra-api_cloudy-c3-api"), "pj-unix-cloudy");
+  assert.equal(projectOf(c, "capital-stack-x"), "pj-capital-finterm");
+  assert.equal(projectOf(c, "x", "user-fin_x"), "pj-capital-finterm");
   assert.equal(projectOf(c, "unknown-thing", "zzz"), c.default_project);
   const list = [{ name: "cloudy-c3-mcp" }, { name: "cloudy-c3-api" }, { name: "capital-stack-finterm-api" }];
   const folder = (n: string) => (n.startsWith("cloudy") ? "infra-api_" + n : "user-fin_" + n);
   assert.deepEqual(filterServices(c, list, { kind: "mcp" }, folder).map((x) => x.name), ["cloudy-c3-mcp"]);
-  assert.deepEqual(filterServices(c, list, { project: "capital" }, folder).map((x) => x.name), ["capital-stack-finterm-api"]);
-  assert.deepEqual(filterServices(c, list, { project: "cloudy", kind: "api" }, folder).map((x) => x.name), ["cloudy-c3-api"]);
+  assert.deepEqual(filterServices(c, list, { project: "pj-capital-finterm" }, folder).map((x) => x.name), ["capital-stack-finterm-api"]);
+  assert.deepEqual(filterServices(c, list, { project: "pj-unix-cloudy", kind: "api" }, folder).map((x) => x.name), ["cloudy-c3-api"]);
   assert.equal(filterServices(c, list, { project: "all", kind: "all" }, folder).length, 3);
 });
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
-  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "containers", "home", "ops", "observ", "configs"]);
-  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "apis", "personal", "domains_row"]);
-  assert.deepEqual(h.sections[3].children!.map((g) => g.id), ["net", "mail", "orch", "ops_health", "obs"]);
+  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "services", "containers", "home", "orch", "ops", "configs"]);
+  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
+  assert.deepEqual(h.sections[6].children!.map((g) => g.id), ["net", "mail", "ops_health", "obs"]);
 });
 
 console.log(`${n} passed`);

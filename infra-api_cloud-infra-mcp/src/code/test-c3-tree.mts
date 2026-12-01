@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "4a4e0896351aa80c8d07ea503fe67025e5963412da8e0fbed4c4d1aa3512fc3d";
+const HIERARCHY_SHA256 = "2aebbb54debf2ad4d64aa2c804978ab7660e9759c426aac310e3cb747426cb35";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -33,9 +33,9 @@ t("the hierarchy file is the pinned one (same bytes as cloudy-c3-api, generated 
 });
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
-  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "containers", "home", "ops", "observ", "configs"]);
-  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "apis", "personal", "domains_row"]);
-  assert.deepEqual(h.sections[3].children!.map((g) => g.id), ["net", "mail", "orch", "ops_health", "obs"]);
+  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "services", "containers", "home", "orch", "ops", "configs"]);
+  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
+  assert.deepEqual(h.sections[6].children!.map((g) => g.id), ["net", "mail", "ops_health", "obs"]);
   assert.deepEqual(h.containers.filters.map((f: any) => f.id), ["mcp", "api", "apps", "db", "repo"]);
 });
 
@@ -56,18 +56,18 @@ t("no mapping pattern is dead: each one matches a registered tool", () => {
 t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.finops.cloud_summary"), "home");
   assert.equal(ownerOfTool(h, "obs.finops.oci_costs"), "infra/bare/providers");
-  assert.equal(ownerOfTool(h, "obs.health.mail_up"), "ops/mail/map");
-  assert.equal(ownerOfTool(h, "obs.health.drift"), "ops/orch/orchestration");
-  assert.equal(ownerOfTool(h, "obs.health.cloud"), "observ/health");
+  assert.equal(ownerOfTool(h, "obs.health.mail_up"), "ops/mail/tables");
+  assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
+  assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/health");
   assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/uptime");
-  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "observ/dagu");
-  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "ops/orch/flow");
+  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "orch/cicd/orch_dagu");
+  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "orch/pipeline/orch_home");
   assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "ops/net/security");
-  assert.equal(ownerOfTool(h, "devops.build.ship"), "ops/orch/release");
+  assert.equal(ownerOfTool(h, "devops.build.ship"), "orch/registries/orch_gh_releases");
   assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/bare/storage");
   assert.equal(ownerOfTool(h, "devops.docker.ps"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.debug.docker_logs_search"), "ops/obs/logs");
-  assert.equal(ownerOfTool(h, "obs.debug.phone_logs"), "infra/personal/control");
+  assert.equal(ownerOfTool(h, "obs.debug.phone_logs"), "infra/personal/gadgets");
   assert.equal(ownerOfTool(h, "no.such.tool"), null);
 });
 
@@ -80,7 +80,7 @@ t("tree method ids are unique per section and round-trip the legacy name", () =>
     seen.add(k);
     assert.equal(x.method.endsWith(x.name.replaceAll(".", "_")), true);
   }
-  assert.equal(treeMethod("ops/orch/flow", "devops.workflows.gha_trigger"), "orch.flow.devops_workflows_gha_trigger");
+  assert.equal(treeMethod("orch/pipeline/orch_home", "devops.workflows.gha_trigger"), "pipeline.orch_home.devops_workflows_gha_trigger");
   assert.equal(treeMethod("home", "obs.finops.cloud_summary"), "obs_finops_cloud_summary");
   assert.equal(dispatcherOf("ops"), "c3_ops");
 });
@@ -88,8 +88,8 @@ t("tree method ids are unique per section and round-trip the legacy name", () =>
 t("peers-control: the merged cloudy-android-mcp tools are all in the registry and in Infra > Personal > Control", () => {
   const peers = names.filter((x) => x.startsWith("peers.")).map((x) => x.slice(6)).sort();
   assert.deepEqual(peers, ["adb_autoconnect", "adb_pair", "adb_status", "apps", "call", "crashes", "docs", "force_stop", "grant", "input", "logcat", "logcat_full", "mesh_call", "mesh_health", "mesh_tools", "screencap", "shell", "wake"]);
-  for (const p of peers) assert.equal(ownerOfTool(h, `peers.${p}`), "infra/personal/control");
-  for (const p of ["phone_public", "phone_mesh", "phone_logs"]) assert.equal(ownerOfTool(h, `obs.debug.${p}`), "infra/personal/control");
+  for (const p of peers) assert.equal(ownerOfTool(h, `peers.${p}`), "infra/personal/gadgets");
+  for (const p of ["phone_public", "phone_mesh", "phone_logs"]) assert.equal(ownerOfTool(h, `obs.debug.${p}`), "infra/personal/gadgets");
 });
 
 t("every node a tool lives on is a real leaf of the tree, scoped containers pages inherit", () => {
