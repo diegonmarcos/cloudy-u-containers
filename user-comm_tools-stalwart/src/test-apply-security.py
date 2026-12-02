@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+# #2027: Stalwart's port-scan auto-ban must stay off, declared in source.
+# apply-security.py runs against a fake Stalwart JMAP registry (loopback only).
+# Pins: build.json declares scanBanRate null; the first run writes exactly the
+# declared key to the x:Security singleton and reloads settings; the second run
+# is a no-op; undeclared fields are never written; an unknown field fails;
+# credentials never travel in argv; the flake emits the data + helper and
+# activate.sh runs it as Step F2. Mutants of the helper must be caught.
+import json, os, re, subprocess, sys, tempfile, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HELPER = os.path.join(HERE, "templates", "apply-security.py.tpl")
+ACTIVATE = os.path.join(HERE, "templates", "activate.sh.tpl")
+FLAKE = os.path.join(HERE, "flake.nix")
+BUILD = json.load(open(os.path.join(HERE, "..", "build.json")))
+
+# Live values read on 2026-12-02 before the runtime change (#2027 STATUS).
+LIVE = {"scanBanRate": {"count": 30, "period": 86400000}, "abuseBanRate": {"count": 35, "period": 86400000},
+        "authBanRate": {"count": 100, "period": 86400000}, "loiterBanRate": {"count": 150, "period": 86400000},
+        "scanBanPeriod": None, "abuseBanPeriod": None, "authBanPeriod": None, "loiterBanPeriod": None,
+        "scanBanPaths": {}}
+
+class Fake:
+    def __init__(self):
+        self.store = {"singleton": dict(LIVE)}
+        self.calls = []
+        self.auth = set()
+
+def serve(fake):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def _send(self, obj):
+            b = json.dumps(obj).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def do_GET(self):
+            fake.auth.add(self.headers.get("Authorization", ""))
+            self._send({"primaryAccounts": {"urn:stalwart:jmap": "admin1"}, "accounts": {"admin1": {}}})
+        def do_POST(self):
+            fake.auth.add(self.headers.get("Authorization", ""))
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            name, args, cid = body["methodCalls"][0]
+            fake.calls.append((name, args))
+            if name == "x:Action/set":
+                return self._send({"methodResponses": [[name, {"created": {"a": {"id": "x"}}}, cid]]})
+            assert name.startswith("x:Security/"), name
+            if name.endswith("/get"):
+                return self._send({"methodResponses": [[name, {"list": [dict(fake.store["singleton"], id="singleton")]}, cid]]})
+            assert "destroy" not in args and "create" not in args, "helper must only update the singleton"
+            res = {}
+            for k, v in (args.get("update") or {}).items():
+                fake.store[k].update(v); res.setdefault("updated", {})[k] = None
+            self._send({"methodResponses": [[name, res, cid]]})
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+def run(helper, cfg, fake):
+    srv = serve(fake)
+    f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False); json.dump(cfg, f); f.close()
+    env = dict(os.environ, ADMIN_EMAIL="admin@example.test", ADMIN_PW="pw-not-in-argv")
+    p = subprocess.run([sys.executable, helper, f.name, f"http://127.0.0.1:{srv.server_port}"],
+                       capture_output=True, text=True, timeout=30, env=env)
+    srv.shutdown(); os.unlink(f.name)
+    res = [l for l in p.stdout.splitlines() if l.startswith("[security] RESULT")]
+    return p.returncode, (res[0] if res else ""), p.stdout + p.stderr
+
+def suite(helper, quiet=False):
+    fails = 0
+    def check(cond, msg):
+        nonlocal fails
+        if not quiet: print(("ok   " if cond else "FAIL ") + msg)
+        fails += 0 if cond else 1
+    declared = {k: v for k, v in BUILD.get("security", {}).items() if not k.startswith("_")}
+    fake = Fake()
+    rc, res, out = run(helper, BUILD.get("security", {}), fake)
+    check(rc == 0, f"first run exits 0 ({out.strip()[-200:]})")
+    check(res == "[security] RESULT changed=1 keys=scanBanRate", f"first run reports the change: {res}")
+    check(fake.store["singleton"]["scanBanRate"] is None, "scanBanRate is null in the registry after the run")
+    sets = [a for n, a in fake.calls if n == "x:Security/set"]
+    check(len(sets) == 1 and sets[0].get("update") == {"singleton": {"scanBanRate": None}},
+          f"exactly the declared key is written to the singleton: {sets}")
+    for k in ("abuseBanRate", "authBanRate", "loiterBanRate", "scanBanPaths"):
+        check(fake.store["singleton"][k] == LIVE[k], f"{k} left as it was")
+    reloads = [a for n, a in fake.calls if n == "x:Action/set"]
+    check(any(r.get("create", {}).get("a", {}).get("@type") == "ReloadSettings" for r in reloads),
+          "ReloadSettings dispatched after the change")
+    check(all("pw-not-in-argv" not in c for c in out.splitlines()), "the password is never printed")
+    fake.calls.clear()
+    rc, res, out = run(helper, BUILD.get("security", {}), fake)
+    check(rc == 0 and res == "[security] RESULT changed=0 keys=", f"second run is a no-op: {res}")
+    check(not [n for n, _ in fake.calls if n != "x:Security/get"], f"second run writes nothing: {fake.calls}")
+    rc, res, out = run(helper, {"scanBanRat": None}, Fake())
+    check(rc == 1, "an unknown x:Security field is refused (typo guard)")
+    rc, res, out = run(helper, {}, Fake())
+    check(rc == 0 and "changed=0" in res, "nothing declared -> skip, exit 0")
+    return fails
+
+fails = 0
+def check(cond, msg):
+    global fails
+    print(("ok   " if cond else "FAIL ") + msg)
+    fails += 0 if cond else 1
+
+print("── #2027 Stalwart auto-ban settings ──")
+sec = BUILD.get("security")
+check(isinstance(sec, dict) and "scanBanRate" in sec and sec["scanBanRate"] is None,
+      "build.json declares security.scanBanRate = null")
+check("proxyTrustedNetworks" not in json.dumps(BUILD.get("security", {})),
+      "no proxyTrustedNetworks without a PROXY-protocol sender in front")
+check("172.16.100.0/24" in BUILD.get("allowed_ips", []) and "10.0.0.0/24" in BUILD.get("allowed_ips", []),
+      "allowed_ips still covers the bridge and the mesh")
+
+fails += suite(HELPER)
+
+flake = open(FLAKE).read()
+check('securityJson = builtins.toJSON (buildJson.security or {});' in flake, "flake emits build.json#security")
+check('{ name = "security.json"; text = securityJson; }' in flake, "flake renders configs/security.json")
+check('{ name = "apply-security.py"; vars = {}; }' in flake, "flake renders configs/apply-security.py")
+act = open(ACTIVATE).read()
+check('SECURITY_FILE="$CONFIGS_DIR/security.json"' in act and 'APPLY_SECURITY_PY="$CONFIGS_DIR/apply-security.py"' in act,
+      "activate.sh names the rendered files")
+inv = [l for l in act.splitlines() if 'python3 "$APPLY_SECURITY_PY"' in l]
+check(len(inv) == 1, "activate.sh runs the helper once")
+check(bool(inv) and re.search(r'python3 "\$APPLY_SECURITY_PY" "\$SECURITY_FILE" "\$BASE" 2>&1\)', inv[0]) is not None
+      and 'ADMIN_PW="$ADMIN_PW" python3' in inv[0], "credentials go through env, argv is <file> <base> only")
+fi_, f2, g = act.find("# ── Step F: allowed-ip"), act.find("# ── Step F2: declared auto-ban"), act.find("# ── Step G:")
+check(0 <= fi_ < f2 < g, "Step F2 runs after the allowed-ip step and before Step G")
+check("security_failed=$SECURITY_FAILED" in act, "a failure is reported on the SUMMARY line")
+
+# Mutants of the helper: each must make the suite fail.
+src = open(HELPER).read()
+mutants = {
+    "writes nothing": src.replace('"update": {SINGLETON_ID: patch}', '"update": {}'),
+    "no reload": src.replace('"@type": "ReloadSettings"', '"@type": "InvalidateCaches"'),
+    "writes every live field": src.replace("patch = {k: v for k, v in declared.items() if cur.get(k) != v}",
+                                          "patch = dict(cur, **declared); patch.pop('id', None)"),
+    "always writes": src.replace("if cur.get(k) != v}", "}"),
+    "accepts unknown fields": src.replace("unknown = sorted(set(declared) - KNOWN)", "unknown = []"),
+}
+for name, body in mutants.items():
+    if body == src:
+        check(False, f"mutant '{name}' did not apply"); continue
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as m:
+        m.write(body)
+    try:
+        f = suite(m.name, quiet=True)
+    except Exception:
+        f = 1
+    os.unlink(m.name)
+    check(f > 0, f"mutant '{name}' killed")
+
+print(f"── {'PASS' if fails == 0 else f'{fails} FAILED'} ──")
+sys.exit(1 if fails else 0)

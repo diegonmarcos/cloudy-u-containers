@@ -151,6 +151,11 @@
     # hands it to apply-delivery-ledger.py, which upserts the WebHook + MtaHook.
     deliveryLedgerJson = builtins.toJSON (buildJson.delivery_ledger or {});
 
+    # #2027 declared x:Security singleton fields (scanBanRate null, …) —
+    # build.json#security emitted as configs/security.json; activate.sh Step F2
+    # hands it to apply-security.py, which writes only the declared keys.
+    securityJson = builtins.toJSON (buildJson.security or {});
+
   in {
     packages = forAllSystems (system: let
       pkgs = nixpkgs.legacyPackages.${system};
@@ -180,6 +185,9 @@
           # #1802: delivery-status ledger data + its JMAP upsert helper.
           { name = "delivery-ledger.json"; text = deliveryLedgerJson; }
           { name = "apply-delivery-ledger.py"; vars = {}; }
+          # #2027: Stalwart auto-ban settings (x:Security) + their JMAP helper.
+          { name = "security.json"; text = securityJson; }
+          { name = "apply-security.py"; vars = {}; }
         ];
         # mail-rules.json bind-mounted from dist/assets/. The sorter itself is
         # compiled into its own image (build.json::docker.native_build).
