@@ -26,6 +26,7 @@ import { sshExecAsync } from "./async-ssh.js";
 import { jevAlertOutcome, jevAlertPriority } from "./jev.js";
 import {
   recordMetricSample,
+  recordHealthCheck,
   rollupMetrics,
   getLatestMetric,
   listAlertRules,
@@ -35,6 +36,7 @@ import {
   type MetricName,
 } from "./db.js";
 import { sendNotification } from "./notify.js";
+import { healthRecordFor, parseFreeMem } from "./health-history.js";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
 const ROLLUP_EVERY_N_TICKS = 10; // fold raw samples into rollup every ~10 ticks
@@ -48,7 +50,17 @@ pollerEvents.setMaxListeners(0);
 
 export interface FleetHealthSnapshot {
   timestamp: string;
-  vms: Array<{ vm: string; reachable: boolean; containers: Array<{ name: string; state: string; cpu: number | null; mem: number | null }> }>;
+  vms: Array<{
+    vm: string;
+    reachable: boolean;
+    containers: Array<{ name: string; state: string; cpu: number | null; mem: number | null }>;
+    /** #1977 round trip of this tick's batched SSH probe (ms) */
+    latency_ms?: number;
+    /** #1977 VM memory from `free -m` (MB) */
+    mem?: { usedMb: number; totalMb: number; percent: number } | null;
+    /** #1977 why the probe failed, when it did */
+    error?: string;
+  }>;
 }
 
 let _lastSnapshot: FleetHealthSnapshot | null = null;
@@ -73,16 +85,23 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
       const cmd = [
         `echo '===STATS===' && docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemPerc}}|{{.NetIO}}' 2>/dev/null || echo 'unavailable'`,
         `echo '===DISK===' && df -h / 2>/dev/null | tail -1`,
+        `echo '===MEM===' && (free -m 2>/dev/null || true)`,
       ].join(" && ");
 
+      const started = Date.now();
       const result = await sshExecAsync(vmId, cmd, 15_000);
+      const latencyMs = Date.now() - started;
       if (!result.ok && !result.stdout.includes("===STATS===")) {
-        snapshot.vms.push({ vm: vmId, reachable: false, containers: [] });
+        const error = result.stderr?.trim() || "ssh probe failed";
+        snapshot.vms.push({ vm: vmId, reachable: false, containers: [], latency_ms: latencyMs, error });
+        // #1977 every tick leaves one health_checks row per VM (uptime, latency, memory history)
+        safeRecord(healthRecordFor({ vm: vmId, ok: false, latencyMs, containersUp: 0, containersTotal: 0, error }));
         return;
       }
 
       const statsBlock = extractBlock(result.stdout, "===STATS===", "===DISK===");
-      const diskBlock = extractBlock(result.stdout, "===DISK===", null);
+      const diskBlock = extractBlock(result.stdout, "===DISK===", "===MEM===");
+      const memBlock = extractBlock(result.stdout, "===MEM===", null);
 
       const containers: FleetHealthSnapshot["vms"][number]["containers"] = [];
       if (statsBlock && statsBlock !== "unavailable") {
@@ -100,17 +119,29 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
         }
       }
 
+      let diskPercent: number | null = null;
       if (diskBlock) {
         const parts = diskBlock.trim().split(/\s+/);
         const usePercent = parseInt(parts[4]?.replace("%", "") ?? "", 10);
-        if (!Number.isNaN(usePercent)) recordMetricSample(vmId, "disk", usePercent);
+        if (!Number.isNaN(usePercent)) { recordMetricSample(vmId, "disk", usePercent); diskPercent = usePercent; }
       }
 
-      snapshot.vms.push({ vm: vmId, reachable: true, containers });
+      snapshot.vms.push({ vm: vmId, reachable: true, containers, latency_ms: latencyMs, mem: parseFreeMem(memBlock) });
+      safeRecord(healthRecordFor({
+        vm: vmId, ok: true, latencyMs, containersUp: containers.length, containersTotal: containers.length,
+        diskPercent, memText: memBlock,
+      }));
     }),
   );
 
   return snapshot;
+}
+
+/** A failed history write never fails the tick (the snapshot and alerts still go out). */
+function safeRecord(rec: Parameters<typeof recordHealthCheck>[0]): void {
+  try { recordHealthCheck(rec); } catch (err) {
+    process.stderr.write(`[c3-api] health history write failed: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
 }
 
 function extractBlock(output: string, startMarker: string, endMarker: string | null): string {

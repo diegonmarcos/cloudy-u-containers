@@ -10,6 +10,7 @@ import { getConfig, getVmSshAlias, resolveVmId } from "../../shared/libs/config.
 import { getSecretsStatus } from "../../shared/libs/files.js";
 import { getConfigPath } from "../../shared/libs/paths.js";
 import { readFileSync } from "fs";
+import { parseWgShow, type WgPeer } from "../../shared/libs/health-history.js";
 
 const securityScanSchema = z.object({
   vm: z.string().optional(),
@@ -132,27 +133,25 @@ export const registerSecurityRoutes: FastifyPluginAsync = async (app) => {
     { schema: { tags: ["Security"], summary: "WireGuard peer status across all VMs" } },
     async () => {
       const config = getConfig();
-      const results: Array<{ vm: string; peers: Array<{ endpoint: string; allowedIps: string; latestHandshake: string; transfer: string }> }> = [];
+      // #1977 add-only: every VM row also says ok / error / interface(s), every peer its interface and handshake_age_s.
+      const results: Array<{
+        vm: string;
+        ok: boolean;
+        error: string | null;
+        interface: string | null;
+        interfaces: string[];
+        peers: WgPeer[];
+      }> = [];
       for (const vmId of Object.keys(config.vms)) {
         const alias = getVmSshAlias(vmId);
         const r = sshExec(vmId, "sudo wg show all 2>/dev/null || echo 'no-wg'", 8_000);
         if (!r.ok || r.stdout.includes("no-wg")) {
-          results.push({ vm: alias, peers: [] });
+          const error = !r.ok ? (r.stderr?.trim().slice(0, 300) || "ssh failed") : "no WireGuard interface (wg show all answered nothing)";
+          results.push({ vm: alias, ok: false, error, interface: null, interfaces: [], peers: [] });
           continue;
         }
-        const peers: Array<{ endpoint: string; allowedIps: string; latestHandshake: string; transfer: string }> = [];
-        const blocks = r.stdout.split(/\npeer: /);
-        for (let i = 1; i < blocks.length; i++) {
-          const b = blocks[i];
-          const get = (k: string) => { const m = b.match(new RegExp(k + ":\\s*(.+)")); return m ? m[1].trim() : ""; };
-          peers.push({
-            endpoint: get("endpoint"),
-            allowedIps: get("allowed ips"),
-            latestHandshake: get("latest handshake"),
-            transfer: get("transfer"),
-          });
-        }
-        results.push({ vm: alias, peers });
+        const { interfaces, peers } = parseWgShow(r.stdout);
+        results.push({ vm: alias, ok: true, error: null, interface: interfaces[0] ?? null, interfaces, peers });
       }
       return results;
     }

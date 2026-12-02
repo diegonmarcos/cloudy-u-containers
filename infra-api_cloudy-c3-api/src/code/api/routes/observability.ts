@@ -45,6 +45,7 @@ import {
 import { resolveVmId } from "../../shared/libs/config.js";
 import { DAGU_API, DAGU_API_PATH, daguHeaders } from "../../shared/libs/ops.js";
 import { pollerEvents, getLastFleetHealthSnapshot, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
+import { latencySeries, latestPerVm, uptimeWindowHours } from "../../shared/libs/health-history.js";
 
 // ── Zod schemas for validated endpoints ──
 
@@ -82,6 +83,7 @@ const healthHistorySchema = z.object({
 const uptimeReportSchema = z.object({
   vm: z.string(),
   days: z.number().optional(),
+  hours: z.number().optional(),
 });
 
 const auditLogSchema = z.object({
@@ -506,8 +508,9 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req) => {
-      const { vm, days } = uptimeReportSchema.parse(req.query);
-      return getUptimeReport(vm, days);
+      // #1977 `days` is days: it used to reach getUptimeReport as its `hours` argument (days=7 read 7 hours).
+      const { vm, days, hours } = uptimeReportSchema.parse(req.query);
+      return getUptimeReport(vm, uptimeWindowHours({ days, hours }));
     }
   );
 
@@ -614,6 +617,60 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
   app.get("/v2/health/:target", {
     schema: { tags: ["Observability v2"], summary: "Health check with auto-profiling on failure", params: P_target },
   }, async (req) => health((req.params as { target: string }).target));
+
+  // #1977 health history: the poller writes one health_checks row per VM per tick (health-history.ts)
+  const num = (v: unknown): number | undefined => {
+    const n = typeof v === "string" && v.trim() !== "" ? Number(v) : typeof v === "number" ? v : NaN;
+    return Number.isFinite(n) ? n : undefined;
+  };
+  /** A VM id or alias -> the poller's VM id; an unknown name is kept as given (its history is simply empty). */
+  const vmOf = (v: string): string => { try { return resolveVmId(v); } catch { return v; } };
+  const sinceIso = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+
+  app.get("/v2/health/history", {
+    schema: { tags: ["Observability v2"], summary: "#1977 per-VM health history rows (reachable, latency, memory, disk, containers, error), newest first" },
+  }, async (req) => {
+    const q = req.query as { vm?: string; hours?: string; days?: string; limit?: string };
+    const windowHours = uptimeWindowHours({ days: num(q.days), hours: num(q.hours) });
+    const vm = q.vm ? vmOf(q.vm) : undefined;
+    const limit = Math.min(10_000, Math.max(1, num(q.limit) ?? 1000));
+    return { vm: vm ?? null, windowHours, rows: getHealthHistory({ vm, since: sinceIso(windowHours), limit }) };
+  });
+
+  app.get("/v2/health/uptime", {
+    schema: { tags: ["Observability v2"], summary: "#1977 uptime per VM over a window (days or hours, default 24 h)" },
+  }, async (req) => {
+    const q = req.query as { vm?: string; hours?: string; days?: string };
+    const windowHours = uptimeWindowHours({ days: num(q.days), hours: num(q.hours) });
+    const vm = q.vm ? vmOf(q.vm) : undefined;
+    return { windowHours, vms: getUptimeReport(vm, windowHours) };
+  });
+
+  app.get("/v2/health/latency", {
+    schema: { tags: ["Observability v2"], summary: "#1977 latency series of one VM (oldest first) with p50/p95/max" },
+  }, async (req, reply) => {
+    const q = req.query as { vm?: string; hours?: string; days?: string };
+    if (!q.vm) return reply.code(400).send({ error: "vm is required" });
+    const vm = vmOf(q.vm);
+    const windowHours = uptimeWindowHours({ days: num(q.days), hours: num(q.hours) });
+    return { vm, windowHours, ...latencySeries(getHealthHistory({ vm, since: sinceIso(windowHours), limit: 10_000 })) };
+  });
+
+  app.get("/v2/health/memory", {
+    schema: { tags: ["Observability v2"], summary: "#1977 live memory per VM: the newest poller reading of each VM (free -m), with its age" },
+  }, async () => {
+    const latest = latestPerVm(getHealthHistory({ since: sinceIso(1), limit: 10_000 }), Date.now());
+    return { vms: latest.map((r) => ({ vm: r.vm, ts: r.ts, age_s: r.age_s, reachable: r.reachable, mem: r.mem, error: r.error })) };
+  });
+
+  app.get("/v2/health/snapshot", {
+    schema: { tags: ["Observability v2"], summary: "#1977 the last fleet health snapshot of the poller (the same object /stream/health pushes)" },
+  }, async () => {
+    const snap = getLastFleetHealthSnapshot();
+    return snap
+      ? { snapshot: snap, age_s: Math.max(0, Math.round((Date.now() - Date.parse(snap.timestamp)) / 1000)) }
+      : { snapshot: null, age_s: null, reason: "the poller has not completed a tick since the API started" };
+  });
 
   app.get("/v2/health/all-services", {
     schema: { tags: ["Observability v2"], summary: "Health check all services" },

@@ -94,6 +94,10 @@
     "execd-shadow": {
       "cmd": "node test-execd-shadow.ts",
       "cwd": "src"
+    },
+    "health-history": {
+      "cmd": "node test-health-history.ts",
+      "cwd": "src"
     }
   },
   "monitoring": {
