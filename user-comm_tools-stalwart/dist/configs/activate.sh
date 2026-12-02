@@ -42,6 +42,8 @@ APPLY_ROUTES_PY="$CONFIGS_DIR/apply-mta-routes.py"
 APPLY_CERT_PY="$CONFIGS_DIR/apply-tls-cert.py"
 LEDGER_FILE="$CONFIGS_DIR/delivery-ledger.json"
 APPLY_LEDGER_PY="$CONFIGS_DIR/apply-delivery-ledger.py"
+SECURITY_FILE="$CONFIGS_DIR/security.json"
+APPLY_SECURITY_PY="$CONFIGS_DIR/apply-security.py"
 TLS_DIR="/opt/containers/maddy/tls"
 
 # Admin identity sourced from build.json#users.admin (data-driven). The
@@ -553,6 +555,21 @@ if changed:
 PYEOF
 fi
 
+# ── Step F2: declared auto-ban settings (#2027, admin scope) ────────────
+# Data: $SECURITY_FILE (build.json#security via the flake). Engine:
+# $APPLY_SECURITY_PY writes only the declared x:Security keys, then
+# ReloadSettings. scanBanRate null: the port-scan ban counted against the
+# bridge gateway every proxied client shares, and AllowedIp (Step F) does not
+# exempt it in v0.16.5, so nine bad IMAP connections took all of mail down on
+# 2026-12-02. Credentials go through the environment, never argv. A failure is
+# reported (tally security_failed, SUMMARY line) and does not turn the ship red
+# on its own: mail flows either way until the next scan burst.
+if [ -s "$SECURITY_FILE" ] && [ -f "$APPLY_SECURITY_PY" ]; then
+  echo "[activate] Ensuring declared auto-ban settings (x:Security)..."
+  SECURITY_OUT=$(ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PW="$ADMIN_PW" python3 "$APPLY_SECURITY_PY" "$SECURITY_FILE" "$BASE" 2>&1) || tally security_failed "apply-security.py rc=$?"
+  printf '%s\n' "$SECURITY_OUT"
+fi
+
 # ── Step G: inbound throttle cap raise (admin scope) ────────────────────
 # Stalwart ships two MtaInboundThrottle defaults: a per-remote-IP throttle
 # (5/sec — a sane runaway backstop, left untouched) and a per-(senderDomain,
@@ -715,7 +732,7 @@ if [ -s "$LEDGER_FILE" ] && [ -f "$APPLY_LEDGER_PY" ]; then
   fi
 fi
 
-echo "[activate] Done — folders + sieve + mta routes + tls cert + allowed-ip + throttle cap + log tracer + delivery ledger ensured"
+echo "[activate] Done — folders + sieve + mta routes + tls cert + allowed-ip + auto-ban settings + throttle cap + log tracer + delivery ledger ensured"
 
 # ── Verdict, cashed in LAST so every step above still ran ─────────────
 # One machine-readable line, then the exit code. The ship engine propagates
@@ -732,7 +749,8 @@ MAILBOXES_FAILED=$(tally_count mailboxes_failed)
 SIEVE_OK=$(tally_count sieve_ok)
 SIEVE_FAILED=$(tally_count sieve_failed)
 LEDGER_FAILED=$(tally_count ledger_failed)
-echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
+SECURITY_FAILED=$(tally_count security_failed)
+echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED security_failed=$SECURITY_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
 
 TOTAL_FAILED=$((ACCOUNTS_FAILED + USERS_FAILED + MAILBOXES_FAILED + SIEVE_FAILED))
 if [ "$TOTAL_FAILED" -gt 0 ]; then
