@@ -96,5 +96,9 @@
       "_doc": "Mutation proof: the Go router is made to change one tool description; the parity harness must go red (the grep passes only if it reported differing steps, not on a build error)."
     }
   },
-  "_doc_shadow": "Shadow stage (#1874). The live TypeScript router (container cloudy-all-mcp, port 3112) is untouched. This container has no env_file and no secret, so it reaches the child MCPs over their mesh endpoints only; nothing outside the host dials it. Switch-over (the real secret, mesh name cloudy-all-mcp, Caddy route) is a separate step after the live comparison; the TypeScript image stays declared for one release as the rollback."
+  "_doc_shadow": "Shadow stage (#1874). The live TypeScript router (container cloudy-all-mcp, port 3112) is untouched. This container has no env_file and no secret, so it reaches the child MCPs over their mesh endpoints only; nothing outside the host dials it. Switch-over (the real secret, mesh name cloudy-all-mcp, Caddy route) is a separate step after the live comparison; the TypeScript image stays declared for one release as the rollback.",
+  "runtime": {
+    "oom_score_adj": -900,
+    "_why_oom_score_adj": "#1659: every MCP server on oci-apps is in the last tier the kernel OOM killer picks (_shared/test/oom-mcp-tier.json, tier mcp; _shared/oom-priority.json). This Go port of the fleet MCP router (#1874, shadow stage) declares an mcp block on oci-apps, so it joins the tier like cloudy-all-mcp. Restart policy stays no. Applied by _shared/oom-priority.nix to the rendered compose on this service's next ship."
+  }
 }

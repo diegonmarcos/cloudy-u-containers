@@ -63,6 +63,8 @@ in
     "cloudy-apps-communication-mcp-data-owner" = {
       image          = "busybox:1.37";
       container_name = "${name}-data-owner";
+      # #1659 a one-shot job, not the MCP server: runtime.job_oom_score_adj, so the service-wide -900 reaches only the server
+      oom_score_adj  = buildJson.runtime.job_oom_score_adj;
       user           = "0:0";
       restart        = "no";
       network_mode   = "none";

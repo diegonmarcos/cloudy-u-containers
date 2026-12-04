@@ -12,6 +12,7 @@
     "infra-api_cloud-services-mcp",
     "infra-api_cloud-superapp-mcp",
     "infra-api_cloud-vault-mcp",
+    "infra-api_cloudy-all-go-mcp",
     "infra-api_cloudy-all-mcp",
     "infra-api_cloudy-apps-communication-mcp",
     "infra-api_cloudy-apps-drive-mcp",
@@ -24,7 +25,8 @@
     "services": []
   },
   "non_server_containers": {
-    "_why": "user-ai_cloud-cgc-pub-mcp renders seven containers; only cloud-cgc-pub-mcp and cloud-cgc-pvt-mcp are MCP servers. The index, reindex and restore jobs carry build.json runtime.job_oom_score_adj (300) from compose.nix, so the service-wide -900 does not reach them.",
-    "user-ai_cloud-cgc-pub-mcp": 300
+    "_why": "user-ai_cloud-cgc-pub-mcp renders seven containers; only cloud-cgc-pub-mcp and cloud-cgc-pvt-mcp are MCP servers. The index, reindex and restore jobs carry build.json runtime.job_oom_score_adj (300) from compose.nix, so the service-wide -900 does not reach them. infra-api_cloudy-apps-communication-mcp renders a data-owner job (busybox chown of ./data before the server starts, 5ad300d3): a one-shot job, not an MCP server, so it carries runtime.job_oom_score_adj (300) from its compose.nix.",
+    "user-ai_cloud-cgc-pub-mcp": 300,
+    "infra-api_cloudy-apps-communication-mcp": 300
   }
 }
