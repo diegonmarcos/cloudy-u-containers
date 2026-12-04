@@ -44,4 +44,16 @@ check "_shared-only push -> Ship" ship "" "$sh" "$(bash "$decide" push "$bj" "$s
 # Extra: undiffable range (branch creation) -> Ship, the old behaviour.
 check "zero before -> Ship" ship "" "$sh" "$(bash "$decide" push 0000000000000000000000000000000000000000 "$sh" "$t")"
 
+# Extra (#1978): a Docker-only service (no dist/, no src/flake.nix) has nothing to render -> Ship from the push.
+mkdir -p "$t/svc-docker/src"; echo '{}' > "$t/svc-docker/build.json"; echo '#!/bin/sh' > "$t/svc-docker/build.sh"; echo 'FROM x' > "$t/svc-docker/src/Dockerfile"
+g add -A; g commit -qm "svc-docker: new"; dk0=$(g rev-parse HEAD)
+echo 'FROM y' > "$t/svc-docker/src/Dockerfile"; g commit -qam "svc-docker: src change"; dk=$(g rev-parse HEAD)
+check "docker-only service push -> Ship" ship "" "$dk" "$(bash "$decide" push "$dk0" "$dk" "$t")"
+# ... but with a flake it is a render input even before its first dist/ is committed
+echo '{}' > "$t/svc-docker/src/flake.nix"; g add -A; g commit -qm "svc-docker: flake"; dkf=$(g rev-parse HEAD)
+check "flake without dist -> render" render svc-docker "$dkf" "$(bash "$decide" push "$dk" "$dkf" "$t")"
+# ... and a mixed push renders only the service that has something to render
+echo v9 > "$t/svc-a/src/app.conf"; rm "$t/svc-docker/src/flake.nix"; echo 'FROM z' > "$t/svc-docker/src/Dockerfile"; g add -A; g commit -qm mixed; mx=$(g rev-parse HEAD)
+check "mixed push -> render the dist service only" render svc-a "$mx" "$(bash "$decide" push "$dkf" "$mx" "$t")"
+
 [ "$fail" = 0 ] && echo "courier-decide: all cases pass" || { echo "courier-decide: FAILED"; exit 1; }

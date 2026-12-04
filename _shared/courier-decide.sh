@@ -16,6 +16,7 @@
 #                                                           or the source commit when dist was fresh)
 #   push, no render inputs     -> ship <before>..<after>  (dist-only, _shared/, docs, ... — as before)
 #   push, render inputs of S   -> render S                (no Ship dispatch from this event)
+#   push, S has nothing to render (no dist/, no src/flake.nix) -> not a render input (#1978)
 #   push, range not diffable   -> ship                    (new branch / purged before: old behaviour)
 set -euo pipefail
 
@@ -37,6 +38,9 @@ while IFS= read -r p; do
   printf '%s' "$top" | grep -Eq '^[a-z0-9][a-z0-9_-]{1,80}$' || continue
   git -C "$repo" cat-file -e "$after:$top/build.json" 2>/dev/null || continue
   git -C "$repo" cat-file -e "$after:$top/build.sh" 2>/dev/null || continue
+  # nothing to render: no committed dist/ and no src/flake.nix (a Docker-only service such as infra-obs_reports, #1978);
+  # render-dist would fail on it (no flake) and the push would never ship, so it ships from the push as before
+  git -C "$repo" cat-file -e "$after:$top/dist" 2>/dev/null || git -C "$repo" cat-file -e "$after:$top/src/flake.nix" 2>/dev/null || continue
   case " $services " in *" $top "*) ;; *) services="${services:+$services }$top";; esac
 done < <(git -C "$repo" diff --no-renames --name-only "$before" "$after")
 
