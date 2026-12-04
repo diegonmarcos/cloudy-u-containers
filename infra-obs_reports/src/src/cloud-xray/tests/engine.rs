@@ -327,3 +327,38 @@ fn every_report_meets_the_c3_report_v1_contract() {
     }
     assert_eq!(outs[0].json.str("status"), "RED");
 }
+
+#[test]
+fn graph_shape_order_and_phases() {
+    let mut f = fleet();
+    f.services.push(svc("stray", "nowhere", Some(1), &["stray"], up("10.9.9.9:1")));
+    let b = build(&f, "t");
+    assert_eq!(b.checks[0].id, "vms.mesh_tcp:gcp-proxy", "the hub is built first, whatever the declaration order");
+    assert!(check(&b, "vms.mesh_tcp:gcp-proxy").needs.is_empty(), "the hub needs nothing");
+    assert_eq!(check(&b, "vms.mesh_tcp:oci-apps").needs, vec!["vms.mesh_tcp:gcp-proxy".to_string()]);
+    assert_eq!(check(&b, "vms.mesh_tcp:oci-apps").phases.tcp, Some(4), "a vms tcp reading carries its tcp phase");
+    assert_eq!(check(&b, "services.port:vaultwarden").phases.tcp, Some(4), "a services tcp reading carries its tcp phase");
+    assert_eq!(check(&b, "res.mem:oci-apps").phases.tcp, None);
+    assert!(!b.checks.iter().any(|c| c.id.contains("stray")), "a service on an undeclared VM is not checked");
+    assert_eq!(st(&b, "sys.units:gcp-proxy"), Status::Ok, "no failed unit is ok");
+    assert_eq!(check(&b, "sys.units:gcp-proxy").details, "no failed unit");
+    assert_eq!(b.red_by.values().sum::<u64>(), b.redactions);
+}
+
+#[test]
+fn missing_key_never_handshaked_and_no_disks() {
+    let mut f = fleet();
+    f.vms[0].wg_public_key = String::new();
+    let b = build(&f, "t");
+    assert_eq!(st(&b, "mesh.peer:oci-apps"), Status::NotServed);
+    assert!(check(&b, "mesh.peer:oci-apps").details.contains("no wg_public_key"));
+    let mut f = fleet();
+    f.vms[1].ssh = Some(Ok(VmFacts { handshakes: Some(vec![Handshake { interface: "wg0".into(), peer: "KEYAPPS".into(), at: 0 }]), ..hub_facts() }));
+    assert!(check(&build(&f, "t"), "mesh.peer:oci-apps").details.contains("no handshake ever"));
+    let mut f = fleet();
+    if let Some(Ok(fx)) = f.vms[0].ssh.as_mut() { fx.disks.clear(); }
+    let b = build(&f, "t");
+    assert_eq!(st(&b, "res.disk:oci-apps"), Status::NotServed);
+    assert!(check(&b, "res.disk:oci-apps").details.contains("gave no filesystem"));
+    assert!(!b.checks.iter().any(|c| c.id.starts_with("res.disk:oci-apps:")));
+}
