@@ -47,8 +47,10 @@ check("P0 build.json declares the private repos (cloud-data, cloud-me-pvt-my-ai)
   JSON.stringify(OCT.private_repos));
 // 2026-10-28: the public set follows the renames and adds the public members with code
 // (cloud-u-*, cloud-h-*, cloud-me-pub-*, Projects-*, CG-*). Exact, so any drift is RED.
+// 2026-12-04: the same 19 under the names 6cf82a33 indexes them by (cloudy-h-webapps -> cloudy-h-webapps-mob,
+// cloudy-h-webapps-2 -> cloudy-h-webapps-desk, Projects-labtools -> z-archived_Projects-labtools): a rename, no repo added or removed.
 check("P1 exactly the 19 public repos remain", JSON.stringify([...PUBLIC].sort()) ===
-  JSON.stringify(["CG-circus", "CG-galaxy", "Projects-endeavours", "Projects-labtools", "_git-repos-master", "cloud-me-pub-profiles-_lnktree", "cloud-me-pub-profiles-leaf.y", "cloud-me-pub-profiles-nexus.z", "cloud-me-pub-profiles-prf-prs", "cloud-me-pub-profiles-stark.x", "cloud-me-pub-shared", "cloudy-h-webapps", "cloudy-h-webapps-2", "cloudy-t-infra", "cloudy-u-android", "cloudy-u-containers", "cloudy-u-containers_cgc", "cloudy-u-desktop", "cloudy-u-linux"]),
+  JSON.stringify(["CG-circus", "CG-galaxy", "Projects-endeavours", "_git-repos-master", "cloud-me-pub-profiles-_lnktree", "cloud-me-pub-profiles-leaf.y", "cloud-me-pub-profiles-nexus.z", "cloud-me-pub-profiles-prf-prs", "cloud-me-pub-profiles-stark.x", "cloud-me-pub-shared", "cloudy-h-webapps-desk", "cloudy-h-webapps-mob", "cloudy-t-infra", "cloudy-u-android", "cloudy-u-containers", "cloudy-u-containers_cgc", "cloudy-u-desktop", "cloudy-u-linux", "z-archived_Projects-labtools"]),
   PUBLIC.join(","));
 
 // ── A. compose.nix, evaluated ───────────────────────────────────────────────
