@@ -27,6 +27,8 @@ import { jevAlertOutcome, jevAlertPriority } from "./jev.js";
 import {
   recordMetricSample,
   recordHealthCheck,
+  recordServiceEvents,
+  getLatestServiceEvents,
   rollupMetrics,
   getLatestMetric,
   listAlertRules,
@@ -37,6 +39,7 @@ import {
 } from "./db.js";
 import { sendNotification } from "./notify.js";
 import { healthRecordFor, parseFreeMem } from "./health-history.js";
+import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
 const ROLLUP_EVERY_N_TICKS = 10; // fold raw samples into rollup every ~10 ticks
@@ -86,6 +89,8 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
         `echo '===STATS===' && docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemPerc}}|{{.NetIO}}' 2>/dev/null || echo 'unavailable'`,
         `echo '===DISK===' && df -h / 2>/dev/null | tail -1`,
         `echo '===MEM===' && (free -m 2>/dev/null || true)`,
+        // #1977 per-service state, restart count and OOM flag (service_events, written on change only)
+        `echo '===PS===' && ${INSPECT_CMD}`,
       ].join(" && ");
 
       const started = Date.now();
@@ -101,7 +106,8 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
 
       const statsBlock = extractBlock(result.stdout, "===STATS===", "===DISK===");
       const diskBlock = extractBlock(result.stdout, "===DISK===", "===MEM===");
-      const memBlock = extractBlock(result.stdout, "===MEM===", null);
+      const memBlock = extractBlock(result.stdout, "===MEM===", "===PS===");
+      if (result.stdout.includes("===PS===")) safeServiceEvents(vmId, parseDockerInspect(vmId, extractBlock(result.stdout, "===PS===", null)));
 
       const containers: FleetHealthSnapshot["vms"][number]["containers"] = [];
       if (statsBlock && statsBlock !== "unavailable") {
@@ -141,6 +147,25 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
 function safeRecord(rec: Parameters<typeof recordHealthCheck>[0]): void {
   try { recordHealthCheck(rec); } catch (err) {
     process.stderr.write(`[c3-api] health history write failed: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
+}
+
+/** #1977 the last known state of every container, seeded once from the newest stored event of each (so an API restart is not "first seen"). */
+const _knownServices = new Map<string, ServiceState>();
+let _servicesSeeded = false;
+
+/** One VM's container states of this tick -> the change events, stored; a failed write never fails the tick. */
+function safeServiceEvents(vm: string, cur: ServiceState[]): void {
+  try {
+    if (!_servicesSeeded) {
+      for (const e of getLatestServiceEvents()) _knownServices.set(keyOf(e.vm, e.name), stateFromEvent(e));
+      _servicesSeeded = true;
+    }
+    const events = diffServiceStates(_knownServices, vm, cur, new Date().toISOString());
+    recordServiceEvents(events);
+    applyEvents(_knownServices, cur, events);
+  } catch (err) {
+    process.stderr.write(`[c3-api] service history write failed: ${err instanceof Error ? err.message : String(err)}\n`);
   }
 }
 

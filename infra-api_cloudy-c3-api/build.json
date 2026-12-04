@@ -102,6 +102,10 @@
     "reports-xray": {
       "cmd": "node test-reports-xray.ts",
       "cwd": "src"
+    },
+    "service-events": {
+      "cmd": "node test-service-events.ts",
+      "cwd": "src"
     }
   },
   "monitoring": {

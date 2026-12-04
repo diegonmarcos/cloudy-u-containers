@@ -11,6 +11,7 @@ import Database from "better-sqlite3";
 import { existsSync, mkdirSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
+import type { ServiceEvent } from "./service-events.js";
 
 // ── DB Path ──────────────────────────────────────────────────────────────
 
@@ -60,6 +61,25 @@ function initSchema(db: Database.Database) {
 
     CREATE INDEX IF NOT EXISTS idx_health_ts ON health_checks(ts);
     CREATE INDEX IF NOT EXISTS idx_health_vm ON health_checks(vm);
+
+    -- #1977 per-service (container) history: one row per CHANGE (first seen, state change, restart, OOM kill, gone),
+    -- written by the poller from docker inspect (service-events.ts); uptime and restart/OOM history are read from it.
+    CREATE TABLE IF NOT EXISTS service_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts TEXT NOT NULL,
+      vm TEXT NOT NULL,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      state TEXT NOT NULL,
+      restart_count INTEGER,
+      oom_killed INTEGER NOT NULL DEFAULT 0,
+      started_at TEXT,
+      exit_code INTEGER,
+      detail TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_service_events_ts ON service_events(ts);
+    CREATE INDEX IF NOT EXISTS idx_service_events_key ON service_events(vm, name, ts);
 
     CREATE TABLE IF NOT EXISTS audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -260,6 +280,65 @@ export function getHealthHistory(query: HealthHistoryQuery = {}): HealthHistoryR
   }));
 }
 
+// #1977 service events (per container, on change only; see service-events.ts)
+
+export function recordServiceEvents(events: ServiceEvent[]): void {
+  if (events.length === 0) return;
+  const db = getDb();
+  const ins = db.prepare(`
+    INSERT INTO service_events (ts, vm, name, kind, state, restart_count, oom_killed, started_at, exit_code, detail)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  db.transaction((es: ServiceEvent[]) => {
+    for (const e of es) ins.run(e.ts, e.vm, e.name, e.kind, e.state, e.restart_count, e.oom_killed ? 1 : 0, e.started_at, e.exit_code, e.detail);
+  })(events);
+}
+
+export interface ServiceEventQuery {
+  vm?: string;
+  name?: string;
+  since?: string;
+  kinds?: string[];
+  limit?: number;
+}
+
+function toServiceEvent(r: Record<string, unknown>): ServiceEvent {
+  return {
+    ts: r.ts as string, vm: r.vm as string, name: r.name as string, kind: r.kind as ServiceEvent["kind"], state: r.state as string,
+    restart_count: r.restart_count as number | null, oom_killed: r.oom_killed === 1, started_at: r.started_at as string | null,
+    exit_code: r.exit_code as number | null, detail: (r.detail as string) ?? "",
+  };
+}
+
+/** Service events, newest first. */
+export function getServiceEvents(query: ServiceEventQuery = {}): ServiceEvent[] {
+  const db = getDb();
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (query.vm) { conditions.push("vm = ?"); params.push(query.vm); }
+  if (query.name) { conditions.push("name = ?"); params.push(query.name); }
+  if (query.since) { conditions.push("ts >= ?"); params.push(query.since); }
+  if (query.kinds && query.kinds.length > 0) { conditions.push(`kind IN (${query.kinds.map(() => "?").join(", ")})`); params.push(...query.kinds); }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const rows = db.prepare(`SELECT * FROM service_events ${where} ORDER BY ts DESC, id DESC LIMIT ?`)
+    .all(...params, query.limit ?? 1000) as Array<Record<string, unknown>>;
+  return rows.map(toServiceEvent);
+}
+
+/** The newest event of each container before [before] (all time when omitted): the state at a window start, or the poller's seed. */
+export function getLatestServiceEvents(before?: string, vm?: string, name?: string): ServiceEvent[] {
+  const db = getDb();
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (before) { conditions.push("ts < ?"); params.push(before); }
+  if (vm) { conditions.push("vm = ?"); params.push(vm); }
+  if (name) { conditions.push("name = ?"); params.push(name); }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const rows = db.prepare(`SELECT * FROM service_events WHERE id IN (SELECT MAX(id) FROM service_events ${where} GROUP BY vm, name)`)
+    .all(...params) as Array<Record<string, unknown>>;
+  return rows.map(toServiceEvent);
+}
+
 export function getUptimeReport(vm?: string, hours = 24): {
   vm: string;
   checks: number;
@@ -439,6 +518,10 @@ export function pruneOldRecords(daysToKeep = 30): { healthDeleted: number; audit
   const m = pruneMetrics(daysToKeep);
   const al = db.prepare("DELETE FROM alert_history WHERE status = 'resolved' AND ts < ?").run(cutoff);
   const l = db.prepare("DELETE FROM log_lines WHERE ts < ?").run(cutoff);
+  // #1977 service events: the newest event of each container is kept whatever its age (it is that container's current state)
+  const se = db.prepare(
+    "DELETE FROM service_events WHERE ts < ? AND id NOT IN (SELECT MAX(id) FROM service_events GROUP BY vm, name)",
+  ).run(cutoff);
 
   return {
     healthDeleted: h.changes,
@@ -447,6 +530,7 @@ export function pruneOldRecords(daysToKeep = 30): { healthDeleted: number; audit
     ...m,
     alertHistoryDeleted: al.changes,
     logLinesDeleted: l.changes,
+    serviceEventsDeleted: se.changes,
   } as { healthDeleted: number; auditDeleted: number; deployDeleted: number };
 }
 

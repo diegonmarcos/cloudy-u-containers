@@ -35,6 +35,8 @@ import {
 } from "../../shared/libs/notify.js";
 import {
   getHealthHistory,
+  getServiceEvents,
+  getLatestServiceEvents,
   getUptimeReport,
   getAuditLog,
   getDeployHistory,
@@ -46,6 +48,7 @@ import { resolveVmId } from "../../shared/libs/config.js";
 import { DAGU_API, DAGU_API_PATH, daguHeaders } from "../../shared/libs/ops.js";
 import { pollerEvents, getLastFleetHealthSnapshot, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
 import { latencySeries, latestPerVm, uptimeWindowHours } from "../../shared/libs/health-history.js";
+import { restartHistory, serviceUptime } from "../../shared/libs/service-events.js";
 
 // ── Zod schemas for validated endpoints ──
 
@@ -670,6 +673,41 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
     return snap
       ? { snapshot: snap, age_s: Math.max(0, Math.round((Date.now() - Date.parse(snap.timestamp)) / 1000)) }
       : { snapshot: null, age_s: null, reason: "the poller has not completed a tick since the API started" };
+  });
+
+  // #1977 per-SERVICE history: the poller stores one service_events row per container CHANGE (service-events.ts)
+  app.get("/v2/health/services/history", {
+    schema: { tags: ["Observability v2"], summary: "#1977 per-service (container) events: first seen, state change, restart, OOM kill, gone; newest first" },
+  }, async (req) => {
+    const q = req.query as { vm?: string; name?: string; kind?: string; hours?: string; days?: string; limit?: string };
+    const windowHours = uptimeWindowHours({ days: num(q.days), hours: num(q.hours) });
+    const vm = q.vm ? vmOf(q.vm) : undefined;
+    const kinds = q.kind ? q.kind.split(",").map((k) => k.trim()).filter((k) => k !== "") : undefined;
+    const limit = Math.min(10_000, Math.max(1, num(q.limit) ?? 1000));
+    return { vm: vm ?? null, name: q.name ?? null, windowHours, events: getServiceEvents({ vm, name: q.name, kinds, since: sinceIso(windowHours), limit }) };
+  });
+
+  app.get("/v2/health/services/uptime", {
+    schema: { tags: ["Observability v2"], summary: "#1977 uptime per service (container) over a window: time-weighted running share, restarts, OOM kills, current state" },
+  }, async (req) => {
+    const q = req.query as { vm?: string; name?: string; hours?: string; days?: string };
+    const windowHours = uptimeWindowHours({ days: num(q.days), hours: num(q.hours) });
+    const vm = q.vm ? vmOf(q.vm) : undefined;
+    const from = sinceIso(windowHours);
+    const to = new Date().toISOString();
+    // the state at the window start is the newest event before it; the events inside the window follow
+    const events = [...getLatestServiceEvents(from, vm, q.name), ...getServiceEvents({ vm, name: q.name, since: from, limit: 100_000 })];
+    return { windowHours, from, to, services: serviceUptime(events, from, to) };
+  });
+
+  app.get("/v2/health/services/restarts", {
+    schema: { tags: ["Observability v2"], summary: "#1977 restart and OOM-kill history per service (container), newest first" },
+  }, async (req) => {
+    const q = req.query as { vm?: string; name?: string; hours?: string; days?: string; limit?: string };
+    const windowHours = uptimeWindowHours({ days: num(q.days), hours: num(q.hours) });
+    const vm = q.vm ? vmOf(q.vm) : undefined;
+    const limit = Math.min(10_000, Math.max(1, num(q.limit) ?? 1000));
+    return { windowHours, events: restartHistory(getServiceEvents({ vm, name: q.name, kinds: ["restart", "oom"], since: sinceIso(windowHours), limit })) };
   });
 
   app.get("/v2/health/all-services", {
