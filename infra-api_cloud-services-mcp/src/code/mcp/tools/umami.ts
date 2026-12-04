@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { rawHttpRequest } from "../../shared/http.js";
 import { registry } from "../../registry/index.js";
+import { UMAMI_METRIC_TYPES, UMAMI_TYPE_ALIAS, umamiGoalBody, umamiGoalDefs, umamiMetricsPath } from "./analytics-reports.js";
 
 // Resolved from the service registry, which derives it from infra-obs_umami's
 // own build.json (deploy.host oci-analytics -> 10.0.0.4, ports.app 3006). The
@@ -9,11 +10,15 @@ import { registry } from "../../registry/index.js";
 // deployment has never used — nothing listens there.
 const UMAMI_BASE = registry.getBaseUrl("umami") ?? "http://10.0.0.4:3006";
 
-function umamiApi(method: string, path: string, body?: string): string {
+function umamiResult(method: string, path: string, body?: string) {
   const token = process.env.UMAMI_API_TOKEN ?? "";
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const result = rawHttpRequest(method, `${UMAMI_BASE}/api${path}`, body, 15_000, headers);
+  return rawHttpRequest(method, `${UMAMI_BASE}/api${path}`, body, 15_000, headers);
+}
+
+function umamiApi(method: string, path: string, body?: string): string {
+  const result = umamiResult(method, path, body);
   return JSON.stringify(result.ok ? result.data : { error: result.error, status: result.status }, null, 2);
 }
 
@@ -61,12 +66,16 @@ export function registerUmamiTools(server: McpServer) {
       website_id: z.string().describe("Website UUID"),
       start_at: z.string().describe("Start timestamp"),
       end_at: z.string().describe("End timestamp"),
-      type: z.enum(["url", "referrer", "browser", "os", "device", "country", "event"]).describe("Metric type"),
+      type: z.enum(UMAMI_METRIC_TYPES).describe("Metric type (url/path, entry, exit, title, query, referrer, domain, channel, utmSource..utmTerm, browser, os, device, screen, language, country, region, city, event, tag, hostname)"),
       limit: z.number().default(20).describe("Max results"),
     },
-    async ({ website_id, start_at, end_at, type, limit }) => ({
-      content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(website_id)}/metrics?startAt=${encodeURIComponent(start_at)}&endAt=${encodeURIComponent(end_at)}&type=${type}&limit=${limit}`) }],
-    })
+    async ({ website_id, start_at, end_at, type, limit }) => {
+      // #2047 Umami v3 refuses `url` (it is `path`) and v2 refuses `path`: one retry with the other name on a 400.
+      let r = umamiResult("GET", umamiMetricsPath(website_id, start_at, end_at, type, limit));
+      const alt = UMAMI_TYPE_ALIAS[type];
+      if (!r.ok && r.status === 400 && alt) r = umamiResult("GET", umamiMetricsPath(website_id, start_at, end_at, alt, limit));
+      return { content: [{ type: "text" as const, text: JSON.stringify(r.ok ? r.data : { error: r.error, status: r.status }, null, 2) }] };
+    }
   );
 
   server.tool(
@@ -88,6 +97,40 @@ export function registerUmamiTools(server: McpServer) {
     },
     async ({ website_id, start_at, end_at }) => ({
       content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(website_id)}/events?startAt=${encodeURIComponent(start_at)}&endAt=${encodeURIComponent(end_at)}`) }],
+    })
+  );
+
+  // #2047 goals: the website's saved goal reports, each computed for the window by POST /api/reports/goal (computes only, stores nothing).
+  server.tool(
+    "infra.umami.goals",
+    "Every saved goal of a website with its conversions (num of total sessions) for a window",
+    {
+      website_id: z.string().describe("Website UUID"),
+      start_at: z.string().describe("Start timestamp (epoch ms) or ISO date"),
+      end_at: z.string().describe("End timestamp (epoch ms) or ISO date"),
+    },
+    async ({ website_id, start_at, end_at }) => {
+      const list = umamiResult("GET", `/reports?websiteId=${encodeURIComponent(website_id)}&type=goal&pageSize=100`);
+      if (!list.ok) return { content: [{ type: "text" as const, text: JSON.stringify({ error: list.error, status: list.status }, null, 2) }] };
+      const rows = umamiGoalDefs(list.data).map((g) => {
+        const r = umamiResult("POST", "/reports/goal", umamiGoalBody(website_id, g, start_at, end_at));
+        const d = (r.ok ? r.data : null) as { num?: unknown; total?: unknown } | null;
+        return { id: g.id, name: g.name || `${g.type} ${g.value}`, type: g.type, value: g.value, num: d?.num ?? null, total: d?.total ?? null, ...(r.ok ? {} : { error: r.error, status: r.status }) };
+      });
+      return { content: [{ type: "text" as const, text: JSON.stringify(rows, null, 2) }] };
+    }
+  );
+
+  server.tool(
+    "infra.umami.event_data",
+    "Custom event names with their property keys and counts for a window (event-data/events)",
+    {
+      website_id: z.string().describe("Website UUID"),
+      start_at: z.string().describe("Start timestamp (epoch ms)"),
+      end_at: z.string().describe("End timestamp (epoch ms)"),
+    },
+    async ({ website_id, start_at, end_at }) => ({
+      content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(website_id)}/event-data/events?startAt=${encodeURIComponent(start_at)}&endAt=${encodeURIComponent(end_at)}`) }],
     })
   );
 }
