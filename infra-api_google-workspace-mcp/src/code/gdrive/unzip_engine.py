@@ -151,6 +151,9 @@ class UnzipJob:
         self._cancel = threading.Event()
         self._kids: Dict[str, Dict[str, Any]] = {}
         self._last_persist = 0.0
+        # set once the final status is on disk: until then the job is not "finished", so nothing (a status read after a
+        # restart, the registry sweep) can see a finished job whose status.json still says "running"
+        self._settled = threading.Event()
         self._closables: List[Any] = []  # per-thread Drive clients and zip handles
         self._s: Dict[str, Any] = {
             "job_id": self.job_id,
@@ -199,7 +202,7 @@ class UnzipJob:
     @property
     def finished(self) -> bool:
         with self._lock:
-            return self._s["state"] in FINISHED_STATES
+            return self._s["state"] in FINISHED_STATES and self._settled.is_set()
 
     def register_active(self) -> None:
         """
@@ -563,6 +566,7 @@ class UnzipJob:
             )
         logger.info(f"[unzip {self.job_id}] {self._s['summary']}")
         self._persist(force=True)
+        self._settled.set()
 
     def _persist(self, force: bool = False) -> None:
         """Status on disk, so a status call after a restart can say what happened."""

@@ -421,6 +421,26 @@ class BackgroundJobTest(unittest.TestCase):
         self.assertEqual(st["uploaded"], 0)
         self.assertEqual(os.listdir(job._work_dir), ["status.json"])
 
+    def test_a_finished_job_is_already_on_disk(self):
+        # the final status.json is written after the in-memory state flips; a job that reported finished before that write
+        # read back as "interrupted" after a restart (the per-service stability flake). The write is slowed down here so
+        # the window is always open: finished must still wait for it.
+        import json
+        cls = ue.UnzipJob
+        real = cls._persist
+        def slow(self, force=False):
+            if force and self._s["state"] in ue.FINISHED_STATES:
+                time.sleep(0.3)
+            return real(self, force)
+        cls._persist = slow
+        try:
+            job = ue.start_job(**self.kw)
+            self._wait(job)
+            with open(os.path.join(job._work_dir, "status.json")) as fh:
+                self.assertEqual(json.load(fh)["state"], "done")
+        finally:
+            cls._persist = real
+
     def test_status_survives_a_restart_as_interrupted(self):
         job = ue.start_job(**self.kw)
         self._wait(job)
