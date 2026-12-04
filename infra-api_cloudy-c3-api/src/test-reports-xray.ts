@@ -57,7 +57,7 @@ t("wiring: the routes use the helpers, the data route is proxied with the token,
   assert.match(r, /const planned = reportInput\(REPORT_KINDS, report, req\.body\?\.subject\)/);
   assert.match(r, /inputs: \{ report: planned\.input \}/);
   assert.match(r, /enum: \[\.\.\.REPORT_KINDS, \.\.\.XRAY_KINDS\]/);
-  for (const f of ["cloud_health_daily", "cloud_mail_full", "cloud_sec_data", "cloud_sec_network", "cloud_health_layers", "cloud_xray_full"])
+  for (const f of ["cloud_health_daily", "cloud_mail_full", "cloud_sec_data", "cloud_sec_network", "cloud_url_health", "cloud_health_layers", "cloud_xray_full"])
     assert.ok(r.includes(`"${f}",`), `REPORT_FAMILIES keeps ${f}`);
   // add-only: every earlier route stays
   for (const p of ['"/reports/runners"', '"/reports/status"', '"/reports/runs"', '"/reports/runs/:id"', '"/reports/run"']) assert.ok(r.includes(p), p);

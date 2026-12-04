@@ -60,6 +60,8 @@ export const REPORT_FAMILIES = [
   "cloud_mail_full",
   "cloud_sec_data",
   "cloud_sec_network",
+  // the url engine publishes cloud_url_health.{json,md} too; its freshness was never tracked (#1978)
+  "cloud_url_health",
   // #1978 cloud-xray: the fleet layer report and X-ray C3 full (per-VM / per-service families are read on demand)
   "cloud_health_layers",
   "cloud_xray_full",
