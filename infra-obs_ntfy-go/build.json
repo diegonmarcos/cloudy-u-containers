@@ -139,7 +139,8 @@
       "cwd": "src/code"
     },
     "parity-compare": {
-      "cmd": "PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run TestParity ./parity/",
+      "cmd": "PYREF=$(ls -d /opt/hostedtoolcache/Python/3.11*/x64/bin/python3 2>/dev/null | tail -1); ${PYREF:-python3} -m venv /tmp/ntfy-parity-venv && PATH=/tmp/ntfy-parity-venv/bin:$PATH PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run TestParity ./parity/",
+      "_why_python": "The side-cars run on python:3.11-slim and the harness execs python3 from PATH: the reference must be CPython 3.11 (3.13 added a style block to http.server's error page, so the runner's newer python3 made /feed/<unknown>.atom differ). Same toolcache 3.11 the other parity testers use; ntfy-go-tests.yml pins 3.11 with setup-python.",
       "cwd": "src/code",
       "_doc": "Reference = the original Python sidecars (infra-obs_ntfy/src/code, unmodified) driven through parity/ref.py. Broker decide() over 12000 generated event steps on four policies, digest summarize()/read_history(), the topic scanner, the GitHub Atom parser and classifier, the syslog alert parser and the whole RSS gateway HTTP surface must be identical. See parity/parity_test.go."
     }

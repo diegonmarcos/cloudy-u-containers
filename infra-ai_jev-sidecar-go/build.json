@@ -9,7 +9,8 @@
     "app": 3143
   },
   "bind_host": "10.0.0.6",
-  "category": "ai",
+  "category": "tools",
+  "_why_category": "Same category as the Python jev-sidecar it shadows. It read \"ai\", a category _shared/compose-defaults.json memory_limit.by_category has no default for (test-kg-store-memory-ceiling.mjs M12). Nothing renders it: this service declares its own runtime.mem_limit.",
   "deploy": {
     "host": "oci-apps",
     "remote_path": "/opt/containers/jev-sidecar-go",

@@ -79,18 +79,24 @@ const composeOf = (d) => {
   try { return line ? JSON.parse(line) : null; } catch { return null; }
 };
 const rendered = {};
+// The kill order is per host: the kernel OOM killer of tier.host only ever compares tasks of that host, so a service declared on
+// another VM (the hub's caddy and ws tunnel carry -900 there, #1898) is not ranked against this tier. A service with no declared
+// host is still checked.
+const otherHost = (d) => { const h = builds[d]?.deploy?.host; return typeof h === "string" && h !== "" && h !== tier.host; };
 for (const d of svcDirs) {
   const mcp = isMcp(d);
   const a = adjOf(d);
-  if (!mcp && Number.isInteger(a) && a <= tier.adj) safer.push(`${d} build.json ${a}`);
+  if (!mcp && !otherHost(d) && Number.isInteger(a) && a <= tier.adj) safer.push(`${d} build.json ${a}`);
   const nix = join(ROOT, d, "src/compose.nix");
-  if (!mcp && existsSync(nix)) for (const m of readFileSync(nix, "utf8").matchAll(/oom_score_adj\s*=\s*(-?\d+)/g)) if (Number(m[1]) <= tier.adj) safer.push(`${d} compose.nix ${m[1]}`);
+  if (!mcp && !otherHost(d) && existsSync(nix)) for (const m of readFileSync(nix, "utf8").matchAll(/oom_score_adj\s*=\s*(-?\d+)/g)) if (Number(m[1]) <= tier.adj) safer.push(`${d} compose.nix ${m[1]}`);
   const c = composeOf(d);
   if (!c) continue;
   rendered[d] = c;
-  if (!mcp) for (const [n, s] of Object.entries(c.services || {})) if (Number.isInteger(s.oom_score_adj) && s.oom_score_adj <= tier.adj) safer.push(`${d} dist ${n} ${s.oom_score_adj}`);
+  if (!mcp && !otherHost(d)) for (const [n, s] of Object.entries(c.services || {})) if (Number.isInteger(s.oom_score_adj) && s.oom_score_adj <= tier.adj) safer.push(`${d} dist ${n} ${s.oom_score_adj}`);
 }
-check("M5 nothing that is not an MCP server is ranked as safe or safer than the mcp tier", safer.length === 0, safer.join(" | "));
+check(`M5 nothing on ${tier.host} that is not an MCP server is ranked as safe or safer than the mcp tier`, safer.length === 0, safer.join(" | "));
+// the host filter must not hide the host itself: most services of the repo are on tier.host and stay checked
+check(`M5b the host filter leaves the ${tier.host} services checked`, svcDirs.filter(d => !isMcp(d) && !otherHost(d)).length >= 20, `checked ${svcDirs.filter(d => !isMcp(d) && !otherHost(d)).length}`);
 check("M6 rendered composes were read (a missing dist must not pass silently)", Object.keys(rendered).length >= 40, `read ${Object.keys(rendered).length}`);
 
 // The declaration reaches the compose the deploy applies: every MCP server container carries the

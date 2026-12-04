@@ -27,6 +27,9 @@ type fixture struct {
 	clock *int64
 	mails []string
 	srv   *httptest.Server
+	// noFollow: answer the broker's own response, never follow its redirect (a web-flow start redirects to the provider's
+	// auth URL, a host the test cannot and must not reach; following it made the start read as a transport error, -1).
+	noFollow bool
 }
 
 func doc(t *testing.T, mutate func(ab map[string]any)) fleetauth.Value {
@@ -101,8 +104,14 @@ func (f *fixture) get(path string, hdr map[string]string) (int, string, http.Hea
 	return f.do(req)
 }
 
+var noFollowClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 func (f *fixture) do(req *http.Request) (int, string, http.Header) {
-	resp, err := http.DefaultClient.Do(req)
+	client := http.DefaultClient
+	if f.noFollow {
+		client = noFollowClient
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return -1, err.Error(), nil
 	}
@@ -325,7 +334,8 @@ func TestWebFlowStateIsSingleUseAndBoundToTheBrowser(t *testing.T) {
 			"prefix": "/oauth2/g", "port": 3, "scope": "openid email", "auth_url": "https://accounts.example/auth", "token_url": prov.URL + "/token",
 			"userinfo_url": prov.URL + "/userinfo", "redirect_uris": []string{"https://auth.example.org/oauth2/g/callback"}}}
 	})
-	f.b.webSec = "s" // the web leg needs the client secret
+	f.b.webSec = "s"  // the web leg needs the client secret
+	f.noFollow = true // the start and the callback are judged by their own 302 and Location
 	req, _ := http.NewRequest("GET", f.srv.URL+"/oauth2/g/start?rd=%2Fhome", nil)
 	req.Host = "auth.example.org"
 	code, _, h := f.do(req)

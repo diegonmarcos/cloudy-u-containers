@@ -1,7 +1,7 @@
 {
   "_generated_from": "cloud-u-containers */build.json + _shared/public-route-allowlist.json (gen-c3-datasets.mjs); no secrets by construction",
   "dataset": "c3-mcp-apis",
-  "count": 31,
+  "count": 36,
   "services": [
     {
       "service": "infra-api_c3-public-api",
@@ -52,6 +52,35 @@
         "base_path": "/pub",
         "endpoint_count": 7,
         "display_name": "C3 Public API",
+        "auth": "mixed"
+      }
+    },
+    {
+      "service": "infra-api_c3-public-go-api",
+      "name": "c3-public-go-api",
+      "description": "Go port of c3-public-api (public API: analytics passthrough, Bearer-gated mail bridge with the delivery ledger, SuperApp config artifact, Profile > Connect with mailed one-time codes), shadow stage: runs next to the Node container on its own port, outside every request path (ticket #1882).",
+      "category": "app",
+      "enabled": true,
+      "host": "oci-apps",
+      "ports": {
+        "app": 8097
+      },
+      "containers": [
+        {
+          "key": "app",
+          "container_name": "c3-public-go-api",
+          "port": 8097,
+          "protocol": "http",
+          "mesh_route": false
+        }
+      ],
+      "routes": [],
+      "exposure": "wg-only (mesh)",
+      "api": {
+        "type": "custom-rest",
+        "base_path": "/pub",
+        "endpoint_count": 5,
+        "display_name": "C3 Public API (Go, shadow)",
         "auth": "mixed"
       }
     },
@@ -298,6 +327,67 @@
       ]
     },
     {
+      "service": "infra-api_cloud-me-go-api",
+      "name": "cloud-me-go-api",
+      "description": "Go port of cloud-me-api (read-only, authenticated read path to the owner's private cloud-me-* repos: git deploy-key sync, file gate, builtin fleet datasets, autocomplete rows), shadow stage: runs next to the Node container on its own port, outside every request path (ticket #1882). Authorization is the shared Go authz package (_shared/go/authz).",
+      "category": "app",
+      "enabled": true,
+      "host": "oci-analytics",
+      "ports": {
+        "app": 8134
+      },
+      "containers": [
+        {
+          "key": "app",
+          "container_name": "cloud-me-go-api",
+          "port": 8134,
+          "protocol": "http",
+          "mesh_route": false
+        }
+      ],
+      "routes": [],
+      "exposure": "wg-only (mesh)",
+      "api": {
+        "type": "custom-rest",
+        "base_path": "/me",
+        "endpoint_count": 6,
+        "display_name": "Cloud Me API (Go, shadow)",
+        "auth": "mixed"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/me/health",
+          "auth": "none"
+        },
+        {
+          "method": "GET",
+          "path": "/me/endpoints",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/me/repos",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/me/config/:name",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/me/repos/:repo/file",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/me/autocomplete",
+          "auth": "authelia"
+        }
+      ]
+    },
+    {
       "service": "infra-api_cloud-services-mcp",
       "name": "cloud-services-mcp",
       "description": "C3 Services MCP Server — service API gateway MCP transport (stdio + HTTP)",
@@ -332,7 +422,7 @@
       "mcp": {
         "transport": "streamable-http",
         "endpoint_path": "/mcp",
-        "tools_count": 127,
+        "tools_count": 132,
         "resources_count": 0,
         "prompts_count": 0,
         "display_name": "C3 Services MCP",
@@ -470,6 +560,44 @@
         "endpoint_count": 25,
         "display_name": "C3 Services API Gateway",
         "auth": "bearer"
+      }
+    },
+    {
+      "service": "infra-api_cloudy-all-go-mcp",
+      "name": "cloudy-all-go-mcp",
+      "description": "Go port of cloudy-all-mcp (fleet MCP router: list_servers, list_tools, call over stateless Streamable HTTP, mesh-first with public bearer fallback, 60 s tool cache), shadow stage: runs next to the TypeScript container on its own port and container, outside every request path (ticket #1874)",
+      "category": "obs",
+      "enabled": true,
+      "host": "oci-apps",
+      "ports": {
+        "app": 3140
+      },
+      "containers": [
+        {
+          "key": "app",
+          "container_name": "cloudy-all-go-mcp",
+          "port": 3140,
+          "protocol": "http",
+          "mesh_route": false
+        }
+      ],
+      "routes": [],
+      "exposure": "wg-only (mesh)",
+      "api": {
+        "type": "custom-rest",
+        "base_path": "/",
+        "endpoint_count": 2,
+        "display_name": "Cloudy All MCP (Go, shadow)",
+        "auth": "none"
+      },
+      "mcp": {
+        "transport": "streamable-http",
+        "endpoint_path": "/mcp",
+        "tools_count": 3,
+        "resources_count": 0,
+        "prompts_count": 0,
+        "display_name": "Cloudy All MCP (Go, shadow)",
+        "auth": "none"
       }
     },
     {
@@ -699,6 +827,82 @@
         "base_path": "/git",
         "endpoint_count": 9,
         "display_name": "Git Proxy API",
+        "auth": "mixed"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/git/health",
+          "auth": "none"
+        },
+        {
+          "method": "GET",
+          "path": "/git/endpoints",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/tarball",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/clone/:owner/:repo/info/refs",
+          "auth": "authelia"
+        },
+        {
+          "method": "POST",
+          "path": "/git/clone/:owner/:repo/git-upload-pack",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/commits",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/runs",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/releases/:owner/:repo/:tag/assets/:name",
+          "auth": "mesh"
+        }
+      ]
+    },
+    {
+      "service": "infra-api_cloudy-drive-git-proxy-go-api",
+      "name": "cloudy-drive-git-proxy-go-api",
+      "description": "Go port of cloudy-drive-git-proxy-api (Authelia-fronted read path to GitHub: repos, tarball, git clone/fetch, commits/runs feeds, mesh release-asset mirror), shadow stage: runs next to the Node container on its own port, outside every request path (ticket #1882). Authorization is the shared Go authz package (_shared/go/authz).",
+      "category": "app",
+      "enabled": true,
+      "host": "oci-analytics",
+      "ports": {
+        "app": 8133
+      },
+      "containers": [
+        {
+          "key": "app",
+          "container_name": "cloudy-drive-git-proxy-go-api",
+          "port": 8133,
+          "protocol": "http",
+          "mesh_route": false
+        }
+      ],
+      "routes": [],
+      "exposure": "wg-only (mesh)",
+      "api": {
+        "type": "custom-rest",
+        "base_path": "/git",
+        "endpoint_count": 9,
+        "display_name": "Git Proxy API (Go, shadow)",
         "auth": "mixed"
       },
       "endpoints": [
@@ -1271,6 +1475,35 @@
       "routes": [],
       "exposure": "wg-only (mesh)",
       "health": "/health"
+    },
+    {
+      "service": "user-news_capital-stack-news-gdelt-go-api",
+      "name": "capital-stack-news-gdelt-go-api",
+      "description": "Go port of capital-stack-news-gdelt-api (GDELT news aggregator: fetch worker + SQLite cache + read API /news/articles /timeline /tone /topics), shadow stage: runs next to the Node container on its own port and its own cache, outside every request path (ticket #1882)",
+      "category": "tools",
+      "enabled": true,
+      "host": "oci-apps",
+      "ports": {
+        "app": 3142
+      },
+      "containers": [
+        {
+          "key": "app",
+          "container_name": "capital-stack-news-gdelt-go-api",
+          "port": 3142,
+          "protocol": "http",
+          "mesh_route": false
+        }
+      ],
+      "routes": [],
+      "exposure": "wg-only (mesh)",
+      "api": {
+        "type": "custom-rest",
+        "base_path": "/news",
+        "endpoint_count": 5,
+        "display_name": "GDELT News Aggregator (Go, shadow)",
+        "auth": "none"
+      }
     }
   ]
 }

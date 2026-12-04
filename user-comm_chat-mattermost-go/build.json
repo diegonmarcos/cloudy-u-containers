@@ -75,7 +75,8 @@
       "cwd": "src/code"
     },
     "parity-compare": {
-      "cmd": "PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run TestParity ./parity/",
+      "cmd": "PYREF=$(ls -d /opt/hostedtoolcache/Python/3.11*/x64/bin/python3 2>/dev/null | tail -1); ${PYREF:-python3} -m venv /tmp/mm-parity-venv && /tmp/mm-parity-venv/bin/pip install -q -r ../../../user-comm_chat-mattermost/src/code/requirements-bridge.txt && PATH=/tmp/mm-parity-venv/bin:$PATH PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run TestParity ./parity/",
+      "_why_python": "The harness execs python3 from PATH and the reference ntfy-bridge.py imports websocket, requests and Pillow: without its requirements-bridge.txt the bootstrap died on 'No module named websocket'. A CPython 3.11 venv with those requirements, as mm-bridge-go-tests.yml sets up.",
       "cwd": "src/code",
       "_doc": "Reference = the original ntfy-bridge.py (user-comm_chat-mattermost/src/code, unmodified, CPython 3.11) driven through parity/ref.py against identical servers: the whole bootstrap request transcript against a stateful fake Mattermost (fresh and established scenarios), the /c3 slash and button handler over HTTP, the ntfy stream bridge and the pure helpers must be identical. See parity/parity_test.go."
     }
