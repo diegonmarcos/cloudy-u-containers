@@ -1,7 +1,7 @@
 {
   "_generated_from": "cloud-u-containers */build.json + _shared/public-route-allowlist.json (gen-c3-datasets.mjs); no secrets by construction",
   "dataset": "c3-observability",
-  "count": 10,
+  "count": 11,
   "services": [
     {
       "service": "bc-obs_alerts-api",
@@ -204,7 +204,8 @@
       "domain": "rss.diegonmarcos.com",
       "ports": {
         "app": 8090,
-        "rss_gateway": 8091
+        "rss_gateway": 8091,
+        "rss_gateway_legacy_host": 8092
       },
       "containers": [
         {
@@ -258,6 +259,63 @@
         "base_path": "/v1",
         "display_name": "ntfy Push Notifications",
         "auth": "bearer"
+      }
+    },
+    {
+      "service": "infra-obs_ntfy-go",
+      "name": "ntfy-go",
+      "description": "Go port of the six ntfy Python sidecars (syslog-bridge, rss-gateway, github-rss, notify-broker, digest, topic-scanner) as ONE static binary, shadow stage: runs next to the Python sidecars on its own ports and containers, every sender in dry-run, outside every request path (ticket #1878)",
+      "category": "obs",
+      "enabled": true,
+      "host": "oci-apps",
+      "ports": {
+        "rss_gateway": 8091,
+        "topic_scanner": 8192,
+        "notify_broker": 8193
+      },
+      "containers": [
+        {
+          "key": "app",
+          "container_name": "ntfy-go-rss-gateway",
+          "port": 8091,
+          "protocol": "http",
+          "mesh_route": false
+        },
+        {
+          "key": "topic-scanner",
+          "container_name": "ntfy-go-topic-scanner",
+          "port": 8192,
+          "protocol": "http",
+          "mesh_route": false
+        },
+        {
+          "key": "notify-broker",
+          "container_name": "ntfy-go-notify-broker",
+          "port": 8193,
+          "protocol": "http",
+          "mesh_route": false
+        },
+        {
+          "key": "github-rss",
+          "container_name": "ntfy-go-github-rss",
+          "port": null,
+          "mesh_route": false
+        },
+        {
+          "key": "syslog-bridge",
+          "container_name": "ntfy-go-syslog-bridge",
+          "port": null,
+          "mesh_route": false
+        }
+      ],
+      "routes": [],
+      "exposure": "wg-only (mesh)",
+      "api": {
+        "type": "custom-rest",
+        "base_path": "/",
+        "endpoint_count": 7,
+        "display_name": "ntfy sidecars (Go, shadow)",
+        "auth": "none"
       }
     },
     {
