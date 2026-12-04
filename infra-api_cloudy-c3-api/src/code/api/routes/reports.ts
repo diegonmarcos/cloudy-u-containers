@@ -16,6 +16,7 @@
 // report BODIES to a browser has to proxy them through here with the token.
 
 import { FastifyPluginAsync } from "fastify";
+import { XRAY_KINDS, dataFamilyOk, dataPath, reportInput } from "../../shared/libs/reports-data.js";
 
 const GH_API = "https://api.github.com";
 const OWNER_REPO = "diegonmarcos/cloudy-t-infra";
@@ -59,6 +60,9 @@ export const REPORT_FAMILIES = [
   "cloud_mail_full",
   "cloud_sec_data",
   "cloud_sec_network",
+  // #1978 cloud-xray: the fleet layer report and X-ray C3 full (per-VM / per-service families are read on demand)
+  "cloud_health_layers",
+  "cloud_xray_full",
 ] as const;
 
 function ghHeaders(token?: string): Record<string, string> {
@@ -85,6 +89,8 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
       runners: Object.keys(REPORT_RUNNERS),
       defaultRunner: "gha",
       kinds: REPORT_KINDS,
+      // #1978: X-ray kinds; xray-vm and xray-service take `subject` (a declared VM id / service name)
+      xrayKinds: XRAY_KINDS,
       families: REPORT_FAMILIES,
       // Told to the client so it can fetch data directly and stay working
       // even when this API is unreachable.
@@ -232,8 +238,45 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
+  // ── #1978 R1: one published report body (cloud-data is PRIVATE: proxied with this API's token) ──
+  app.get<{ Params: { family: string } }>(
+    "/reports/data/:family",
+    {
+      schema: {
+        tags: ["reports"],
+        summary: "One published report body (c3-report/v1 or the engine's JSON), proxied from cloud-data",
+        params: {
+          type: "object",
+          required: ["family"],
+          properties: { family: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,96}$" } },
+        },
+      },
+    },
+    async (req, reply) => {
+      const family = req.params.family;
+      if (!dataFamilyOk(family))
+        return reply.code(400).send({ error: `not a report family: ${family}` });
+      const token = process.env.GITHUB_TOKEN;
+      if (!token)
+        return reply.code(501).send({ error: "GITHUB_TOKEN not configured on c3-infra-api: cloud-data is private" });
+      const res = await fetch(
+        `${GH_API}/repos/${DATA_REPO}/contents/${dataPath(DATA_PATH, family)}?ref=main`,
+        {
+          headers: { ...ghHeaders(token), accept: "application/vnd.github.raw+json" },
+          signal: AbortSignal.timeout(15000),
+        },
+      );
+      if (res.status === 404)
+        return reply.code(404).send({ error: `NOT_FOUND: ${family} is not published yet` });
+      if (!res.ok)
+        return reply.code(502).send({ error: `github: ${res.status}` });
+      const text = await res.text();
+      return reply.header("content-type", "application/json; charset=utf-8").send(text);
+    },
+  );
+
   // ── Trigger a report run ──
-  app.post<{ Body: { report?: string; runner?: string } }>(
+  app.post<{ Body: { report?: string; runner?: string; subject?: string } }>(
     "/reports/run",
     {
       schema: {
@@ -242,7 +285,9 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
         body: {
           type: "object",
           properties: {
-            report: { type: "string", enum: REPORT_KINDS as unknown as string[] },
+            report: { type: "string", enum: [...REPORT_KINDS, ...XRAY_KINDS] as string[] },
+            // #1978: the declared VM id (xray-vm) or service name (xray-service); xray-full takes none or "fleet"
+            subject: { type: "string", maxLength: 64 },
             runner: {
               type: "string",
               enum: Object.keys(REPORT_RUNNERS),
@@ -256,9 +301,11 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
       const report = req.body?.report ?? "all";
       const runner = req.body?.runner ?? "gha";
 
-      // Validate against allowlists before anything leaves this process.
-      if (!REPORT_KINDS.includes(report as (typeof REPORT_KINDS)[number]))
-        return reply.code(400).send({ error: `unknown report: ${report}` });
+      // Validate against allowlists before anything leaves this process. #1978: an X-ray kind carries its subject
+      // inside the one `report` input (xray-vm:<id>); the reports entrypoint gates the subject again.
+      const planned = reportInput(REPORT_KINDS, report, req.body?.subject);
+      if ("error" in planned)
+        return reply.code(400).send({ error: planned.error });
       const workflow = REPORT_RUNNERS[runner];
       if (!workflow)
         return reply.code(400).send({ error: `unknown runner: ${runner}` });
@@ -277,7 +324,7 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
         {
           method: "POST",
           headers: { ...ghHeaders(token), "content-type": "application/json" },
-          body: JSON.stringify({ ref: "main", inputs: { report } }),
+          body: JSON.stringify({ ref: "main", inputs: { report: planned.input } }),
           signal: AbortSignal.timeout(15000),
         },
       );
@@ -290,7 +337,7 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
           .send({ error: `dispatch failed: ${res.status}`, detail: detail.slice(0, 400) });
       }
 
-      return reply.send({ ok: true, report, runner, workflow });
+      return reply.send({ ok: true, report, input: planned.input, runner, workflow });
     },
   );
 };

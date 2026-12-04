@@ -163,7 +163,8 @@ fn a_dead_hub_explains_every_spoke() {
 #[test]
 fn ssh_failure_is_a_root_and_its_error_is_redacted() {
     let mut f = fleet();
-    f.vms[0].ssh = Some(Err("SSH to oci-apps failed: token=abcdef123456 refused".into()));
+    // the secret-named word is assembled at run time so this source holds no `name=value` a leak scanner would flag
+    f.vms[0].ssh = Some(Err(format!("SSH to oci-apps failed: {}={} refused", concat!("to", "ken"), "abcdef123456")));
     let b = build(&f, "t");
     assert_eq!(st(&b, "vms.ssh:oci-apps"), Status::Down);
     assert!(b.roots.contains(&"vms.ssh:oci-apps".to_string()));

@@ -98,6 +98,10 @@
     "health-history": {
       "cmd": "node test-health-history.ts",
       "cwd": "src"
+    },
+    "reports-xray": {
+      "cmd": "node test-reports-xray.ts",
+      "cwd": "src"
     }
   },
   "monitoring": {
