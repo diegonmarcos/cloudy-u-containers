@@ -28,6 +28,9 @@ case "${1:-}" in
     echo "  url            Derive: cloud-url-health-report (fast)"
     echo "  sec-network    Derive: cloud-sec-network-report"
     echo "  sec-data       Derive: cloud-sec-data-report"
+    echo "  xray-full      X-ray C3 full + layer report + every VM and service X-ray (cloud-xray, #1978)"
+    echo "  xray-vm:<id>   X-ray of one declared VM"
+    echo "  xray-service:<name>  X-ray of one declared service"
     echo "  bash           Interactive shell"
     exit 0
     ;;
@@ -36,6 +39,14 @@ case "${1:-}" in
     ;;
   all|daily|daily-mail|analytics-mail|mail|url|sec-network|sec-data)
     # Handled below after setup
+    ;;
+  xray-full|xray-vm:*|xray-service:*)
+    # #1978: the subject rides in the one `report` input (kind:subject); only a plain declared name passes, the engine refuses an
+    # undeclared one. Checked here too so a bad input fails before any setup.
+    case "${1#*:}" in
+      xray-full) ;;
+      ""|*[!A-Za-z0-9_.-]*) echo "cloud-data-reports: bad X-ray subject in '$1'" >&2; exit 2 ;;
+    esac
     ;;
   *)
     # Deliberate escape hatch: `docker compose run reports <any command>` must
@@ -46,7 +57,7 @@ case "${1:-}" in
     # name the valid kinds instead of handing it to exec.
     if ! command -v "$1" >/dev/null 2>&1 && [ ! -x "$1" ]; then
       echo "cloud-data-reports: unknown report '$1'" >&2
-      echo "valid: all daily daily-mail mail url sec-network sec-data bash" >&2
+      echo "valid: all daily daily-mail mail url sec-network sec-data xray-full xray-vm:<id> xray-service:<name> bash" >&2
       exit 2
     fi
     exec "$@"
@@ -608,5 +619,8 @@ case "$CMD" in
   url)           exec bash "$REPORTS_DIR/build.sh" url-health ;;
   sec-network)   exec bash "$REPORTS_DIR/build.sh" sec-network ;;
   sec-data)      exec bash "$REPORTS_DIR/build.sh" sec-data ;;
+  xray-full)     export XRAY_KIND=full; exec bash "$REPORTS_DIR/build.sh" xray ;;
+  xray-vm:*)     export XRAY_KIND=vm XRAY_SUBJECT="${CMD#xray-vm:}"; exec bash "$REPORTS_DIR/build.sh" xray ;;
+  xray-service:*) export XRAY_KIND=service XRAY_SUBJECT="${CMD#xray-service:}"; exec bash "$REPORTS_DIR/build.sh" xray ;;
   bash|sh)       exec bash "$@" ;;
 esac

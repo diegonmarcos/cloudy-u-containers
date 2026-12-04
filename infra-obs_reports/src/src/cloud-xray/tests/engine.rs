@@ -1,0 +1,328 @@
+//! #1978 engine tests: thresholds at every edge, the dependency graph and its attribution, gating, the per-VM / per-service subsets,
+//! the diff, the findings order, redaction, and the c3-report/v1 contract (validated against the schema of the pinned health-core rev).
+
+use cloud_xray::engine::*;
+use cloud_xray::parse::{self, Container, Handshake, VmFacts};
+use health_core::json::{parse as jparse, Json};
+use health_core::model::{Report, Status};
+
+const OCI_APPS: &str = include_str!("fixtures/vm_oci_apps.txt");
+
+fn up(addr: &str) -> Option<Tcp> {
+    Some(Tcp { ok: true, ms: Some(4), error: String::new(), addr: addr.into() })
+}
+fn down(addr: &str) -> Option<Tcp> {
+    Some(Tcp { ok: false, ms: Some(5000), error: "tcp: timed out".into(), addr: addr.into() })
+}
+
+fn hub_facts() -> VmFacts {
+    VmFacts {
+        now: Some(1764800000),
+        uptime_s: Some(1000),
+        load: Some((0.1, 0.2, 0.3)),
+        cpus: Some(2),
+        mem: Some(parse::Mem { total_mb: 2000, available_mb: 1000, swap_total_mb: 0, swap_used_mb: 0 }),
+        disks: vec![parse::Disk { mount: "/".into(), size_mb: 10000, used_mb: 5000, pct: 50 }],
+        containers: Some(vec![Container { name: "caddy".into(), state: "running".into(), status: "Up 1 day".into(), image: "caddy:2".into(), restarts: Some(0), oom_killed: Some(false), health: String::new() }]),
+        failed_units: Some(vec![]),
+        journal_errors_1h: Some(0),
+        handshakes: Some(vec![Handshake { interface: "wg0".into(), peer: "KEYAPPS".into(), at: 1764799900 }]),
+        complete: true,
+    }
+}
+
+fn vm(id: &str, ip: &str, hub: bool, key: &str) -> VmObs {
+    VmObs {
+        id: id.into(), alias: id.into(), wg_ip: ip.into(), provider: "OCI".into(), cloud_name: id.into(), shape: "s".into(), wg_public_key: key.into(),
+        declared_services: vec![], hub, tcp: up(&format!("{}:22", ip)), ssh: None,
+    }
+}
+
+fn svc(name: &str, vm_id: &str, port: Option<u16>, ctrs: &[&str], tcp: Option<Tcp>) -> SvcObs {
+    SvcObs { name: name.into(), vm_id: vm_id.into(), category: "c".into(), domain: None, port, containers: ctrs.iter().map(|x| x.to_string()).collect(), enabled: true, tcp }
+}
+
+/// The hub (gcp-proxy) answers; oci-apps answers with the fixture (gitea exited + OOM, vaultwarden unhealthy with 7 restarts, / at 90%).
+fn fleet() -> Fleet {
+    let mut hub = vm("gcp-proxy", "10.0.0.1", true, "KEYHUB");
+    hub.ssh = Some(Ok(hub_facts()));
+    let mut apps = vm("oci-apps", "10.0.0.6", false, "KEYAPPS");
+    apps.ssh = Some(Ok(parse::parse_vm(OCI_APPS)));
+    Fleet {
+        vms: vec![apps, hub],
+        services: vec![
+            svc("caddy", "gcp-proxy", Some(443), &["caddy"], up("10.0.0.1:443")),
+            svc("gitea", "oci-apps", Some(3000), &["gitea"], down("10.0.0.6:3000")),
+            svc("vaultwarden", "oci-apps", Some(8080), &["vaultwarden"], up("10.0.0.6:8080")),
+            svc("ghost", "oci-apps", Some(9999), &["ghost"], down("10.0.0.6:9999")),
+            svc("noport", "oci-apps", None, &["caddy"], None),
+            SvcObs { enabled: false, ..svc("off", "oci-apps", Some(1), &["off-ctr"], None) },
+        ],
+    }
+}
+
+fn st(b: &Built, id: &str) -> Status {
+    b.checks.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("no check {}", id)).status
+}
+fn check<'a>(b: &'a Built, id: &str) -> &'a health_core::model::Check {
+    b.checks.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("no check {}", id))
+}
+
+#[test]
+fn thresholds_at_every_edge() {
+    assert_eq!(mem_status(10), Status::Ok);
+    assert_eq!(mem_status(9), Status::Warn);
+    assert_eq!(mem_status(3), Status::Warn);
+    assert_eq!(mem_status(2), Status::Down);
+    assert_eq!(disk_status(84), Status::Ok);
+    assert_eq!(disk_status(85), Status::Warn);
+    assert_eq!(disk_status(94), Status::Warn);
+    assert_eq!(disk_status(95), Status::Down);
+    assert_eq!(load_status(2.98, 2), Status::Ok);
+    assert_eq!(load_status(3.0, 2), Status::Warn);
+    assert_eq!(load_status(5.98, 2), Status::Warn);
+    assert_eq!(load_status(6.0, 2), Status::Down);
+    assert_eq!(load_status(1.6, 0), Status::Warn, "no cpu count reads the load as one cpu");
+    assert_eq!(handshake_status(180), Status::Ok);
+    assert_eq!(handshake_status(181), Status::Warn);
+    assert_eq!(handshake_status(600), Status::Warn);
+    assert_eq!(handshake_status(601), Status::Down);
+}
+
+#[test]
+fn container_readings() {
+    let c = |state: &str, health: &str, restarts: u64, oom: bool| Container {
+        name: "x".into(), state: state.into(), status: "Up".into(), image: "i".into(), restarts: Some(restarts), oom_killed: Some(oom), health: health.into(),
+    };
+    assert_eq!(container_status(None).0, Status::Down);
+    assert_eq!(container_status(Some(&c("exited", "", 0, false))).0, Status::Down);
+    assert_eq!(container_status(Some(&c("restarting", "", 0, false))).0, Status::Down);
+    assert_eq!(container_status(Some(&c("running", "healthy", 4, false))).0, Status::Ok);
+    assert_eq!(container_status(Some(&c("running", "", 5, false))).0, Status::Warn);
+    assert_eq!(container_status(Some(&c("running", "unhealthy", 0, false))).0, Status::Warn);
+    let (s, d) = container_status(Some(&c("running", "", 0, true)));
+    assert_eq!(s, Status::Warn);
+    assert!(d.contains("OOM"), "{}", d);
+}
+
+#[test]
+fn readings_of_the_fixture_fleet() {
+    let b = build(&fleet(), "t");
+    assert_eq!(st(&b, "vms.mesh_tcp:gcp-proxy"), Status::Ok);
+    assert_eq!(st(&b, "vms.ssh:oci-apps"), Status::Ok);
+    assert_eq!(st(&b, "res.mem:oci-apps"), Status::Ok, "38% available");
+    assert_eq!(st(&b, "res.disk:oci-apps:root"), Status::Warn, "90%");
+    assert_eq!(st(&b, "res.disk:oci-apps:mnt_data_volume"), Status::Ok);
+    assert_eq!(st(&b, "res.load:oci-apps"), Status::Ok);
+    assert_eq!(st(&b, "sys.units:oci-apps"), Status::Warn);
+    assert_eq!(st(&b, "sys.journal:oci-apps"), Status::Ok);
+    assert_eq!(st(&b, "mesh.peer:oci-apps"), Status::Ok, "100 s since the handshake");
+    assert!(check(&b, "mesh.peer:oci-apps").details.contains("100 s"));
+    assert_eq!(st(&b, "containers.state:oci-apps/gitea"), Status::Down);
+    assert_eq!(st(&b, "containers.state:oci-apps/vaultwarden"), Status::Warn);
+    assert_eq!(st(&b, "containers.state:oci-apps/ghost"), Status::Down, "declared, not on the VM");
+    assert_eq!(st(&b, "containers.state:oci-apps/caddy"), Status::Ok, "noport declares caddy on oci-apps, which runs it");
+    assert!(!b.checks.iter().any(|c| c.id.contains("off-ctr") || c.id == "services.port:off"), "a disabled service declares nothing");
+    assert_eq!(st(&b, "services.port:noport"), Status::NotServed, "no port declared: not served, never a number");
+    assert_eq!(check(&b, "services.port:noport").details, "not served: no port declared");
+    assert_eq!(st(&b, "services.port:vaultwarden"), Status::Ok);
+    // the hub has no mesh.peer of its own
+    assert!(!b.checks.iter().any(|c| c.id == "mesh.peer:gcp-proxy"));
+}
+
+#[test]
+fn attribution_names_the_container_not_the_port() {
+    let b = build(&fleet(), "t");
+    let gitea = check(&b, "services.port:gitea");
+    assert_eq!(gitea.status, Status::Down);
+    assert_eq!(gitea.explained_by.as_deref(), Some("containers.state:oci-apps/gitea"));
+    assert!(b.roots.contains(&"containers.state:oci-apps/gitea".to_string()));
+    assert!(!b.roots.contains(&"services.port:gitea".to_string()));
+    let ghost = check(&b, "services.port:ghost");
+    assert_eq!(ghost.explained_by.as_deref(), Some("containers.state:oci-apps/ghost"));
+}
+
+#[test]
+fn a_dead_hub_explains_every_spoke() {
+    let mut f = fleet();
+    for v in f.vms.iter_mut() {
+        v.tcp = down(&format!("{}:22", v.wg_ip));
+        v.ssh = None;
+    }
+    let b = build(&f, "t");
+    assert_eq!(b.roots, vec!["vms.mesh_tcp:gcp-proxy".to_string()]);
+    assert_eq!(check(&b, "vms.mesh_tcp:oci-apps").explained_by.as_deref(), Some("vms.mesh_tcp:gcp-proxy"));
+    assert_eq!(st(&b, "vms.ssh:oci-apps"), Status::Gated);
+    assert_eq!(st(&b, "res.mem:oci-apps"), Status::Gated);
+    assert_eq!(st(&b, "containers.state:oci-apps/gitea"), Status::Gated);
+    assert_eq!(check(&b, "containers.state:oci-apps/gitea").explained_by.as_deref(), Some("vms.mesh_tcp:gcp-proxy"));
+    let r = full_report(&f, &b, &Run::default(), None);
+    assert_eq!(r.json.str("status"), "RED");
+}
+
+#[test]
+fn ssh_failure_is_a_root_and_its_error_is_redacted() {
+    let mut f = fleet();
+    f.vms[0].ssh = Some(Err("SSH to oci-apps failed: token=abcdef123456 refused".into()));
+    let b = build(&f, "t");
+    assert_eq!(st(&b, "vms.ssh:oci-apps"), Status::Down);
+    assert!(b.roots.contains(&"vms.ssh:oci-apps".to_string()));
+    assert!(!check(&b, "vms.ssh:oci-apps").details.contains("abcdef123456"));
+    assert!(b.redactions >= 1);
+    let v = f.vms.iter().find(|v| v.id == "oci-apps").unwrap();
+    let r = vm_report(v, &f, &b, &Run::default(), None);
+    assert!(r.json.num("redactions").unwrap() >= 1.0, "the per-VM report carries its own redaction count");
+    // the hub's report has no redaction from the spoke
+    let h = f.vms.iter().find(|v| v.id == "gcp-proxy").unwrap();
+    assert_eq!(vm_report(h, &f, &b, &Run::default(), None).json.num("redactions"), Some(0.0));
+}
+
+#[test]
+fn a_cut_off_answer_warns_and_missing_blocks_are_not_served() {
+    let mut f = fleet();
+    f.vms[0].ssh = Some(Ok(parse::parse_vm("@@now\n1\n@@uptime\n5 1\n")));
+    let b = build(&f, "t");
+    assert_eq!(st(&b, "vms.ssh:oci-apps"), Status::Warn);
+    assert_eq!(st(&b, "res.mem:oci-apps"), Status::NotServed);
+    assert_eq!(st(&b, "containers.state:oci-apps/gitea"), Status::NotServed);
+    assert_eq!(st(&b, "sys.units:oci-apps"), Status::NotServed);
+}
+
+#[test]
+fn mesh_peer_readings() {
+    let mut f = fleet();
+    let base = build(&f, "t");
+    assert_eq!(st(&base, "mesh.peer:oci-apps"), Status::Ok);
+    f.vms[1].ssh = Some(Ok(VmFacts { handshakes: Some(vec![Handshake { interface: "wg0".into(), peer: "KEYAPPS".into(), at: 1764800000 - 700 }]), ..hub_facts() }));
+    assert_eq!(st(&build(&f, "t"), "mesh.peer:oci-apps"), Status::Down);
+    f.vms[1].ssh = Some(Ok(VmFacts { handshakes: Some(vec![Handshake { interface: "wg0".into(), peer: "KEYAPPS".into(), at: 0 }]), ..hub_facts() }));
+    assert_eq!(st(&build(&f, "t"), "mesh.peer:oci-apps"), Status::Down);
+    f.vms[1].ssh = Some(Ok(VmFacts { handshakes: Some(vec![]), ..hub_facts() }));
+    assert_eq!(st(&build(&f, "t"), "mesh.peer:oci-apps"), Status::Down);
+    f.vms[1].ssh = Some(Ok(VmFacts { handshakes: None, ..hub_facts() }));
+    assert_eq!(st(&build(&f, "t"), "mesh.peer:oci-apps"), Status::NotServed);
+    f.vms[1].ssh = Some(Err("refused".into()));
+    let b = build(&f, "t");
+    assert_eq!(st(&b, "mesh.peer:oci-apps"), Status::Gated);
+    assert_eq!(check(&b, "mesh.peer:oci-apps").explained_by.as_deref(), Some("vms.ssh:gcp-proxy"));
+}
+
+#[test]
+fn findings_put_roots_first_then_warnings() {
+    let b = build(&fleet(), "t");
+    let fs = findings(&b.checks, &b.roots);
+    let nroots = b.roots.len();
+    assert!(nroots >= 2);
+    assert!(fs[..nroots].iter().all(|f| f.root && f.severity == "critical"));
+    assert!(fs[nroots..].iter().all(|f| !f.root && f.severity == "warning"));
+    assert_eq!(fs.iter().map(|f| f.rank).collect::<Vec<_>>(), (1..=fs.len() as u64).collect::<Vec<_>>());
+    let gitea = fs.iter().find(|f| f.id == "containers.state:oci-apps/gitea").unwrap();
+    assert_eq!(gitea.explains, 1, "it explains the gitea port");
+    assert!(fs.iter().any(|f| f.id == "res.disk:oci-apps:root"));
+}
+
+#[test]
+fn per_vm_and_per_service_reports_carry_their_chain() {
+    let f = fleet();
+    let b = build(&f, "t");
+    let apps = f.vms.iter().find(|v| v.id == "oci-apps").unwrap();
+    let r = vm_report(apps, &f, &b, &Run::default(), None);
+    assert_eq!(r.family, "cloud_xray_vm_oci-apps");
+    let ids: Vec<String> = r.json.arr("checks").iter().map(|c| c.str("id")).collect();
+    assert!(ids.contains(&"vms.mesh_tcp:gcp-proxy".to_string()), "the hub need is in the spoke's report");
+    assert!(ids.contains(&"vms.ssh:gcp-proxy".to_string()), "the hub ssh need (mesh.peer) is in the spoke's report");
+    assert!(!ids.contains(&"res.mem:gcp-proxy".to_string()), "nothing else of the hub");
+    let secs: Vec<String> = r.json.arr("sections").iter().map(|s| s.str("id")).collect();
+    assert_eq!(secs, vec!["X1", "X2", "X3", "X4", "X5", "X6", "X7", "X8"]);
+    let subj = r.json.get("run").unwrap().get("subject").unwrap().clone();
+    assert_eq!((subj.str("kind"), subj.str("id")), ("vm".to_string(), "oci-apps".to_string()));
+
+    let g = f.services.iter().find(|s| s.name == "gitea").unwrap();
+    let r = service_report(g, &f, &b, &Run::default(), None);
+    assert_eq!(r.family, "cloud_xray_service_gitea");
+    let ids: Vec<String> = r.json.arr("checks").iter().map(|c| c.str("id")).collect();
+    assert!(ids.contains(&"services.port:gitea".to_string()));
+    assert!(ids.contains(&"containers.state:oci-apps/gitea".to_string()));
+    assert!(!ids.contains(&"containers.state:oci-apps/vaultwarden".to_string()));
+    let roots: Vec<String> = r.json.get("attribution").unwrap().strs("roots");
+    assert_eq!(roots, vec!["containers.state:oci-apps/gitea".to_string()]);
+    let secs: Vec<String> = r.json.arr("sections").iter().map(|s| s.str("id")).collect();
+    assert_eq!(secs, vec!["S1", "S2", "S3", "S4", "S5"]);
+}
+
+#[test]
+fn x4_lists_every_container_including_undeclared_and_missing() {
+    let f = fleet();
+    let b = build(&f, "t");
+    let apps = f.vms.iter().find(|v| v.id == "oci-apps").unwrap();
+    let ss = vm_sections(apps, &f, &b, "");
+    let x4 = ss.iter().find(|s| s.id == "X4").unwrap();
+    let get = |k: &str| x4.rows.iter().find(|r| r.key == k).map(|r| r.value.clone());
+    assert_eq!(get("ghost"), Some("declared · missing".into()));
+    assert_eq!(get("gitea oom killed"), Some("yes".into()));
+    assert_eq!(get("vaultwarden restarts"), Some("7".into()));
+    assert!(x4.rows.iter().any(|r| r.key == "vaultwarden status" && r.volatile));
+    assert_eq!(x4.status, "down");
+}
+
+#[test]
+fn the_diff_reports_band_changes_and_ignores_jitter() {
+    let f = fleet();
+    let b = build(&f, "t");
+    let first = full_report(&f, &b, &Run::default(), None);
+    let miss = first.json.arr("missing");
+    assert_eq!(miss.len(), 1, "no previous report: said, never an empty diff");
+    let prev = health_core::json::write(&first.json);
+    // the same fleet again: no change (volatile rows ignored)
+    let same = full_report(&f, &b, &Run::default(), Some(&prev));
+    let d = same.json.arr("sections").into_iter().find(|s| s.str("id") == "diff").unwrap();
+    assert_eq!(d.str("status"), "ok");
+    assert!(same.json.arr("missing").is_empty());
+    // the disk fills: the band of / changes from warn to down
+    let mut f2 = fleet();
+    if let Some(Ok(fx)) = f2.vms[0].ssh.as_mut() { fx.disks[0].pct = 97; fx.journal_errors_1h = Some(13); }
+    let b2 = build(&f2, "t");
+    let next = full_report(&f2, &b2, &Run::default(), Some(&prev));
+    let d = next.json.arr("sections").into_iter().find(|s| s.str("id") == "diff").unwrap();
+    assert_eq!(d.str("status"), "warn");
+    let rows: Vec<(String, String)> = d.arr("rows").iter().map(|r| (r.str("key"), r.str("value"))).collect();
+    assert!(rows.contains(&("~ oci-apps/X3//".to_string(), "warn -> down".to_string())), "{:?}", rows);
+    assert!(!rows.iter().any(|(k, _)| k.contains("journal error lines")), "a volatile number is not a change");
+}
+
+#[test]
+fn layer_report_lights() {
+    let b = build(&fleet(), "t");
+    let r = layers_report(&b, &Run::default());
+    assert_eq!(r.family, "cloud_health_layers");
+    assert_eq!(r.json.str("engine"), "cloud-health-layers");
+    let secs = r.json.arr("sections");
+    let light = |id: &str| secs.iter().find(|s| s.str("id") == id).unwrap().str("status");
+    assert_eq!(light("vms"), "green");
+    assert_eq!(light("containers"), "red");
+    assert_eq!(light("services"), "red_hollow", "the port downs are explained by containers");
+    assert_eq!(light("resources"), "amber");
+    assert_eq!(light("mesh"), "green");
+}
+
+#[test]
+fn every_report_meets_the_c3_report_v1_contract() {
+    let path = std::env::var("XRAY_SCHEMA").expect("XRAY_SCHEMA must point at schemas/c3-report-v1.schema.json of the pinned health-core rev");
+    let schema = jparse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let f = fleet();
+    let b = build(&f, "t");
+    let run = Run { id: "1".into(), runner: "gha".into(), vantage: "v".into(), started: "a".into(), finished: "b".into() };
+    let mut outs = vec![full_report(&f, &b, &run, None), layers_report(&b, &run)];
+    for v in &f.vms { outs.push(vm_report(v, &f, &b, &run, None)); }
+    for s in f.services.iter().filter(|s| s.enabled) { outs.push(service_report(s, &f, &b, &run, None)); }
+    for o in &outs {
+        let text = health_core::json::write(&o.json);
+        let back: Json = jparse(&text).unwrap();
+        assert_eq!(health_core::schema::validate(&schema, &back), Vec::<String>::new(), "{}", o.family);
+        let rep = Report::from_json(&back).unwrap();
+        assert_eq!(rep.status(), back.str("status"));
+        assert!(["cloud-xray", "cloud-health-layers"].contains(&back.str("engine").as_str()));
+        assert!(!markdown(&back).is_empty());
+    }
+    assert_eq!(outs[0].json.str("status"), "RED");
+}

@@ -15,7 +15,8 @@
    "Apache-2.0 OR ISC OR MIT": 2,
    "BSD-3-Clause": 1,
    "CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception": 1,
-   "CDLA-Permissive-2.0": 1
+   "CDLA-Permissive-2.0": 1,
+   "LicenseRef-NoLicenseGranted": 1
   },
   "dir": {
    "LicenseRef-NoLicenseGranted": 128,
@@ -1415,6 +1416,19 @@
    "scope": "shipped",
    "licence": "MIT",
    "licence_source": "crates.io 0.10.4",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
+  "cargo:health-core": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-obs_reports/src/src/cloud-xray/Cargo.toml"
+   ],
+   "version": "https://github.com/diegonmarcos/cloudy-u-android",
+   "scope": "shipped",
+   "source": "https://github.com/diegonmarcos/cloudy-u-android",
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::cargo_licences[health-core]",
+   "note": "Own code of this fleet: the Cloud C3 health core (cloudy-u-android ab_cloud-libs-shared/libs/health-core-rs/rust, std only, no third-party crate), a git dependency pinned by rev for the #1978 X-ray engines. No licence is granted today, as for this repository's own code.",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:hex": {

@@ -7,6 +7,8 @@ members = [
   "cloud-sec-data-report",
   "cloud-sec-network-report",
   "cloud-url-health-report",
+  # #1978 X-ray C3 (full, per VM, per service) + the fleet layer report, c3-report/v1 on health-core (git dependency by rev)
+  "cloud-xray",
   # SHARED
   "reports-common",
 ]

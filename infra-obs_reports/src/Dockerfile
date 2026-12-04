@@ -84,6 +84,8 @@ COPY --from=builder /build/target/release/cloud-mail-health-full /usr/local/bin/
 COPY --from=builder /build/target/release/cloud-url-health-report /usr/local/bin/
 COPY --from=builder /build/target/release/cloud-sec-network /usr/local/bin/
 COPY --from=builder /build/target/release/cloud-sec-data /usr/local/bin/
+# #1978 X-ray engines (XRAY_KIND=full|vm|service)
+COPY --from=builder /build/target/release/cloud-xray /usr/local/bin/
 
 # Bundle YARA rules (custom + infra)
 COPY src/cloud-sec-data-report/yara-rules/ /usr/local/share/yara-rules/

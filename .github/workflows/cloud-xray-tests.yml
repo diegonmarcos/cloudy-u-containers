@@ -1,0 +1,90 @@
+name: "Test -> cloud-xray (#1978 X-ray engines: cargo test + c3-report/v1 contract + cargo-mutants gate)"
+
+# #1978 the fleet X-ray engines (infra-obs_reports/src/src/cloud-xray) on health-core, a git dependency pinned by rev
+# (cloudy-u-android libs/health-core-rs/rust). Own workflow and concurrency group (the shared per-service-tests workflow
+# keeps one pending run per branch). Job 1: the crate's unit and engine tests, with the c3-report/v1 contract validated
+# against the schema file of the SAME pinned rev (read from cargo's git checkout through cargo metadata, so the engine and
+# the schema can never drift apart), plus the run-state tests of reports-common (the add-only `xray` slice).
+# Job 2: cargo-mutants over the parsers and the check logic (thresholds, container readings, the graph build, gating,
+# subsets, findings, diff); a surviving or timed-out mutant fails the job and is listed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infra-obs_reports/src/src/cloud-xray/**'
+      - 'infra-obs_reports/src/src/reports-common/src/run_state.rs'
+      - 'infra-obs_reports/src/src/Cargo.toml'
+      - '.github/workflows/cloud-xray-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-xray-tests
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: infra-obs_reports/src/src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: infra-obs_reports/src/src
+      - name: the schema of the pinned health-core rev
+        run: |
+          set -euo pipefail
+          cargo fetch
+          m=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name=="health-core") | .manifest_path')
+          test -n "$m"
+          s="$(dirname "$m")/schemas/c3-report-v1.schema.json"
+          test -s "$s"
+          echo "health-core manifest: $m"
+          echo "XRAY_SCHEMA=$s" >> "$GITHUB_ENV"
+      - name: cargo test -p cloud-xray
+        run: cargo test -p cloud-xray -- --nocapture
+      - name: reports-common run_state tests (the xray slice is add-only)
+        run: cargo test -p reports-common run_state -- --nocapture
+      - name: release build of the binary
+        run: cargo build --release -p cloud-xray
+
+  mutants:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: infra-obs_reports/src/src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: infra-obs_reports/src/src
+      - name: Install cargo-mutants
+        run: cargo install --locked cargo-mutants
+      - name: the schema of the pinned health-core rev
+        run: |
+          set -euo pipefail
+          cargo fetch
+          m=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name=="health-core") | .manifest_path')
+          echo "XRAY_SCHEMA=$(dirname "$m")/schemas/c3-report-v1.schema.json" >> "$GITHUB_ENV"
+      - name: cargo mutants (no surviving mutant in the parsers and the check logic)
+        run: |
+          set +e
+          cargo mutants --no-shuffle -p cloud-xray --jobs 2 --timeout 120 \
+            -f cloud-xray/src/parse.rs -f cloud-xray/src/engine.rs \
+            --re 'parse\.rs' \
+            --re 'engine\.rs.*\b(mem_status|disk_status|load_status|handshake_status|container_status|blocked|push|build|closure|findings|subset|diff_section|disk_key)\b'
+          rc=$?
+          set -e
+          echo "--- caught: $(wc -l < mutants.out/caught.txt 2>/dev/null || echo 0)  missed: $(wc -l < mutants.out/missed.txt 2>/dev/null || echo 0)  timeout: $(wc -l < mutants.out/timeout.txt 2>/dev/null || echo 0)  unviable: $(wc -l < mutants.out/unviable.txt 2>/dev/null || echo 0)"
+          if [ -s mutants.out/missed.txt ]; then echo "::error::surviving mutants"; cat mutants.out/missed.txt; fi
+          if [ -s mutants.out/timeout.txt ]; then echo "::error::timed-out mutants"; cat mutants.out/timeout.txt; fi
+          exit $rc

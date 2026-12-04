@@ -1,0 +1,25 @@
+[package]
+name = "cloud-xray"
+version = "0.1.0"
+edition = "2021"
+description = "#1978 fleet X-ray engines: X-ray C3 full, per VM (X1-X8), per service (S1-S5) and the fleet layer report, all c3-report/v1 on health-core."
+publish = false
+
+[lib]
+name = "cloud_xray"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cloud-xray"
+path = "src/main.rs"
+
+[dependencies]
+# health-core is the shared check core of Cloud C3 (cloudy-u-android libs/health-core-rs, std only). Pinned by rev: a change to the core
+# reaches the fleet engines only through a deliberate bump of this line (and the schema the contract test reads comes from the same rev).
+health-core = { git = "https://github.com/diegonmarcos/cloudy-u-android", rev = "668afd80642bb59ff5c8b63a5ef638c7406384bf" }
+reports-common = { path = "../reports-common" }
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+serde_json = "1"
+chrono = "0.4"
+anyhow = "1"

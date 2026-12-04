@@ -810,5 +810,11 @@
    "licence": "MIT",
    "note": "PyPI carries only the licence text; github.com/openai/tiktoken LICENSE."
   }
+ },
+ "cargo_licences": {
+  "health-core": {
+   "licence": "LicenseRef-NoLicenseGranted",
+   "note": "Own code of this fleet: the Cloud C3 health core (cloudy-u-android ab_cloud-libs-shared/libs/health-core-rs/rust, std only, no third-party crate), a git dependency pinned by rev for the #1978 X-ray engines. No licence is granted today, as for this repository's own code."
+  }
  }
 }

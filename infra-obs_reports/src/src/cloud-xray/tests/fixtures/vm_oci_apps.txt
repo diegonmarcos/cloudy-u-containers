@@ -1,0 +1,33 @@
+Warning: Permanently added 10.0.0.6 (ED25519) to the list of known hosts.
+@@now
+1764800000
+@@uptime
+345600.12 1000000.00
+@@loadavg
+0.52 0.61 0.70 1/300 12345
+@@nproc
+4
+@@mem
+               total        used        free      shared  buff/cache   available
+Mem:           23996       12000        2000         100       9876        9120
+Swap:           4095         512        3583
+@@disk
+Filesystem     1048576-blocks  Used Available Capacity Mounted on
+/dev/sda1              46000 41400      4600      90% /
+/dev/sdb1             100000 20000     80000      20% /mnt/data volume
+@@containers
+vaultwarden|running|Up 2 hours (unhealthy)|vaultwarden/server:latest
+caddy|running|Up 3 days (healthy)|caddy:2
+gitea|exited|Exited (137) 5 hours ago|gitea/gitea:1.22
+@@inspect
+/caddy|0|false|healthy
+/gitea|2|true|
+/vaultwarden|7|false|unhealthy
+@@failed
+apt-daily.service loaded failed failed Daily apt download activities
+@@journal
+12
+@@wg
+wg0	PEERA	1764799900
+wg0	PEERB	0
+@@end

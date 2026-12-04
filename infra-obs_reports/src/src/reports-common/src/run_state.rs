@@ -100,6 +100,10 @@ pub struct RunState {
     /// struct would be discarded on the next Rust round-trip).
     #[serde(default)]
     pub analytics: Option<serde_json::Value>,
+    /// #1978 cloud-xray (X-ray C3 full / per VM / per service): `{vms: {<id>: {passed}}, services: {<name>: {passed}}, families: [..]}`,
+    /// so the vacuity guard of a single `xray` run reads real probe outcomes.
+    #[serde(default)]
+    pub xray: Option<serde_json::Value>,
 
     // ── Optional unique sections ──────────────────────────────────
     #[serde(default)]
@@ -138,6 +142,7 @@ impl RunState {
             sec_network: None,
             sec_data: None,
             analytics: None,
+            xray: None,
             stack: None,
             health_full_layers: None,
             master_perf: None,
