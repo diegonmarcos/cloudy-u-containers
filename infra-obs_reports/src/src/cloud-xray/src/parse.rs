@@ -295,6 +295,21 @@ mod tests {
     }
 
     #[test]
+    fn short_and_minimal_rows_parse_or_are_skipped_without_panic() {
+        // a Swap row without its columns is ignored; the Mem row still parses
+        let m = parse_free(&["Mem: 100 1 1 1 1 40".into(), "Swap:".into()]).unwrap();
+        assert_eq!((m.total_mb, m.available_mb, m.swap_total_mb), (100, 40, 0));
+        // three fields are enough for docker ps and docker inspect rows; two are skipped
+        let c = parse_containers(&["a|running|Up".into(), "b|exited".into()], &["/a|3|false".into(), "/b|1".into()]);
+        assert_eq!(c.len(), 1);
+        assert_eq!((c[0].name.as_str(), c[0].restarts, c[0].oom_killed, c[0].image.as_str()), ("a", Some(3), Some(false), ""));
+        // a handshake row needs three fields
+        assert_eq!(parse_handshakes(&["wg0 KEY".into(), "wg0 KEY 5".into(), "wg0 KEY 6 extra".into()]).len(), 2);
+        // an empty wg block (no sudo, not a hub) is not served, never an empty peer table
+        assert_eq!(parse_vm("@@wg\n@@end\n").handshakes, None);
+    }
+
+    #[test]
     fn the_script_marks_every_block_and_ends() {
         for k in ["now", "uptime", "loadavg", "nproc", "mem", "disk", "containers", "inspect", "failed", "journal", "wg", "end"] {
             assert!(SCRIPT.contains(&format!("echo @@{}", k)), "block {} missing from the script", k);

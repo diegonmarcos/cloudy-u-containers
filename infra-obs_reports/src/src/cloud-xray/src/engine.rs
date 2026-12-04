@@ -365,7 +365,7 @@ pub fn build(f: &Fleet, at: &str) -> Built {
         let (d, n) = redact::redact(&c.details);
         c.details = d;
         red += n as u64;
-        if n > 0 { red_by.insert(c.id.clone(), n as u64); }
+        red_by.insert(c.id.clone(), n as u64);
     }
     let roots = graph::attribute(&mut checks, &layers());
     Built { checks, roots, vm_of: b.vm_of, svc_of: b.svc_of, redactions: red, red_by }
