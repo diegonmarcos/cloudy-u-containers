@@ -396,7 +396,10 @@ func TestParityCloudflare(t *testing.T) {
 	rs := `{"alg":"RS256","kid":"k1","typ":"JWT"}`
 	good := jwt(k1, rs, claims(nil), "")
 	vars := map[string]string{
-		"jwt_good":      good,
+		"jwt_good": good,
+		// valid past the key-cache steps: those advance the clock by 4000 s three times, beyond jwt_good's exp (t0+3600), so with
+		// jwt_good they read 401 for the expiry and never reached the behaviour they name
+		"jwt_late":      jwt(k1, rs, claims(map[string]string{"exp": fmt.Sprint(t0 + 100000)}), ""),
 		"jwt_k2":        jwt(k2, `{"alg":"RS256","kid":"k2"}`, claims(map[string]string{"aud": `"aud-tag-2"`}), ""),
 		"jwt_expired":   jwt(k1, rs, claims(map[string]string{"exp": fmt.Sprint(past)}), ""),
 		"jwt_nbf30":     jwt(k1, rs, claims(map[string]string{"nbf": fmt.Sprint(t0 + 30)}), ""),
@@ -464,16 +467,16 @@ func TestParityCloudflare(t *testing.T) {
 		step{name: "new key not published yet", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_k3}"}, advance: 61, want: 401},
 		step{name: "rotated key is found", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_k3}"}, advance: 61, want: 202,
 			hook: func(s *side) { s.mock.mu.Lock(); s.mock.certs = certsDoc(k1, k2, k3); s.mock.mu.Unlock() }},
-		step{name: "certs endpoint down keeps the keys", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_good}"}, advance: 4000, want: 202,
+		step{name: "certs endpoint down keeps the keys", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_late}"}, advance: 4000, want: 202,
 			hook: func(s *side) { s.mock.mu.Lock(); s.mock.certsStatus = 500; s.mock.mu.Unlock() }},
-		step{name: "empty key set keeps the keys", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_good}"}, advance: 4000, want: 202,
+		step{name: "empty key set keeps the keys", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_late}"}, advance: 4000, want: 202,
 			hook: func(s *side) {
 				s.mock.mu.Lock()
 				s.mock.certsStatus = 200
 				s.mock.certs = `{"keys":[]}`
 				s.mock.mu.Unlock()
 			}},
-		step{name: "certs not json aborts the verification", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_good}"}, advance: 4000, want: 401,
+		step{name: "certs not json aborts the verification", method: "GET", path: pfx + "/cf-auth", hdr: map[string]string{"Cf-Access-Jwt-Assertion": "{jwt_late}"}, advance: 4000, want: 401,
 			hook: func(s *side) { s.mock.mu.Lock(); s.mock.certs = `<html>`; s.mock.mu.Unlock() }})
 	// Cloudflare One as a sign-in provider
 	start := func(name, host, q string, want int) step {
@@ -490,8 +493,20 @@ func TestParityCloudflare(t *testing.T) {
 		start("start", "", "", 302), start("start with rd", "", "?rd="+qs2("https://account.example.org/x"), 302),
 		start("start relative rd", "account.example.org:8443", "?rd=%2Fhome", 302), start("start foreign rd", "", "?rd="+qs2("https://evil.example/"), 302),
 		start("start unknown host", "evil.example", "", 404), start("start broken rd", "", "?rd="+qs2("https://[::1/x"), -1),
-		cb("callback good", "?rd="+qs2("https://account.example.org/x"), "jwt_good", 302), cb("callback relative rd", "?rd=%2Fhome", "jwt_good", 302),
-		cb("callback no rd", "", "jwt_good", 302), cb("callback foreign rd", "?rd="+qs2("https://evil.example/"), "jwt_good", 302),
+		// the certs step above left the endpoint answering <html>: the key set is published again (and the one-minute refetch
+		// limit passed) so the callbacks are judged on the token, not on a broken certs endpoint
+		func() step {
+			st := cb("callback good", "?rd="+qs2("https://account.example.org/x"), "jwt_late", 302)
+			st.advance = 61
+			st.hook = func(s *side) {
+				s.mock.mu.Lock()
+				s.mock.certsStatus = 200
+				s.mock.certs = certsDoc(k1, k2, k3)
+				s.mock.mu.Unlock()
+			}
+			return st
+		}(), cb("callback relative rd", "?rd=%2Fhome", "jwt_late", 302),
+		cb("callback no rd", "", "jwt_late", 302), cb("callback foreign rd", "?rd="+qs2("https://evil.example/"), "jwt_late", 302),
 		cb("callback no jwt", "", "", 401), cb("callback stranger", "", "jwt_stranger", 401), cb("callback expired", "", "jwt_expired", 401))
 	finish(t, py, gs, run(t, py, gs, steps, vars))
 }

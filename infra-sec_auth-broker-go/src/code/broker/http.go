@@ -73,6 +73,11 @@ func (b *Broker) Handler() http.Handler {
 				panic(http.ErrAbortHandler)
 			}
 		}()
+		// http.server's parse_request (CPython 3.11, the original's python:3.11-slim; gh-87389): a target that starts with "//"
+		// is reduced to one leading "/" before any handler sees it, so "//evil.example/x" is the path "/evil.example/x".
+		if strings.HasPrefix(r.RequestURI, "//") {
+			r.RequestURI = "/" + strings.TrimLeft(r.RequestURI, "/")
+		}
 		switch r.Method {
 		case http.MethodGet:
 			b.doGet(w, r)
@@ -89,6 +94,22 @@ func (b *Broker) unsupported(w http.ResponseWriter, r *http.Request) {
 	body := "<!DOCTYPE HTML>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        <title>Error response</title>\n    </head>\n    <body>\n" +
 		"        <h1>Error response</h1>\n        <p>Error code: 501</p>\n        <p>Message: Unsupported method (" + pyReprStr(r.Method) + ").</p>\n" +
 		"        <p>Error code explanation: 501 - Server does not support this operation.</p>\n    </body>\n</html>\n"
+	// BaseHTTPRequestHandler answers in HTTP/1.0 (protocol_version) and send_error adds "Connection: close". An HTTP/1.1 client drops
+	// a Connection: close header from an HTTP/1.1 answer but keeps it on an HTTP/1.0 one, so the answer is written as the original
+	// writes it: the raw HTTP/1.0 status line, then the connection closes.
+	if hj, ok := w.(http.Hijacker); ok {
+		if conn, buf, err := hj.Hijack(); err == nil {
+			defer conn.Close()
+			out := "HTTP/1.0 501 Unsupported method (" + pyReprStr(r.Method) + ")\r\n" +
+				"Connection: close\r\nContent-Type: text/html;charset=utf-8\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n"
+			if r.Method != http.MethodHead {
+				out += body
+			}
+			_, _ = buf.WriteString(out)
+			_ = buf.Flush()
+			return
+		}
+	}
 	h := w.Header()
 	h.Set("Connection", "close")
 	h.Set("Content-Type", "text/html;charset=utf-8")

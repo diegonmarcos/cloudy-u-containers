@@ -462,7 +462,8 @@ func commonSteps(prefix string, enabled bool) []step {
 		get("prefix without slash", prefix, 404),
 		get("longer prefix", prefix+"x/health", 404),
 		get("unknown op", prefix+"/nothing", 404),
-		get("host-looking target", "//evil.example"+prefix+"/health", 200),
+		// CPython 3.11's parse_request reduces a leading "//" to "/" (gh-87389): the path is /evil.example/..., which is no route
+		get("host-looking target", "//evil.example"+prefix+"/health", 404),
 		get("query on health", prefix+"/health?x=1&y=%00", 200),
 		{name: "head", method: "HEAD", path: prefix + "/health", want: 501},
 		{name: "put", method: "PUT", path: prefix + "/health", want: 501},
