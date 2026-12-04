@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  handshakeAgeSeconds, healthRecordFor, latencySeries, latestPerVm, memFromStored, parseFreeMem, parseWgShow, uptimeWindowHours,
+  handshakeAgeSeconds, healthRecordFor, shortKeyFp, latencySeries, latestPerVm, memFromStored, parseFreeMem, parseWgShow, uptimeWindowHours,
   type HistRow,
 } from "./code/shared/libs/health-history.ts";
 
@@ -103,7 +103,7 @@ t("wg show all: interfaces, every peer with its interface, handshake age in seco
   assert.equal(w.peers.length, 3);
   assert.deepEqual(w.peers[0], {
     interface: "wg0", endpoint: "34.1.2.3:51820", allowedIps: "10.0.0.1/32", latestHandshake: "1 minute, 3 seconds ago",
-    transfer: "1.20 MiB received, 3.40 MiB sent", handshake_age_s: 63,
+    transfer: "1.20 MiB received, 3.40 MiB sent", handshake_age_s: 63, public_key_fp: "",
   });
   assert.equal(w.peers[1].handshake_age_s, null, "a peer that never handshook has no age");
   assert.equal(w.peers[1].endpoint, "");
@@ -141,8 +141,36 @@ t("the /v2/health history routes are registered and read the history (owned by O
 t("/security/wireguard keeps vm + peers and adds ok, error, interface, interfaces (add-only)", () => {
   const s = src("./code/api/routes/security.ts");
   assert.match(s, /parseWgShow\(r\.stdout\)/);
-  assert.match(s, /results\.push\(\{ vm: alias, ok: true, error: null, interface: interfaces\[0\] \?\? null, interfaces, peers \}\)/);
-  assert.match(s, /results\.push\(\{ vm: alias, ok: false, error, interface: null, interfaces: \[\], peers: \[\] \}\)/);
+  assert.match(s, /results\.push\(\{ vm: alias, ok: true, error: null, interface: interfaces\[0\] \?\? null, interfaces, peers, interface_keys: interfaceKeys \}\)/);
+  assert.match(s, /results\.push\(\{ vm: alias, ok: false, error, interface: null, interfaces: \[\], peers: \[\], interface_keys: \[\] \}\)/);
+});
+
+t("#2015 wg show all: each peer and each interface carry the public key in the fleet's short form, never the private key", () => {
+  // test keys built at run time (32 fixed bytes, base64): the same shape as a WireGuard public key, never a real one
+  const K1 = Buffer.alloc(32, 7).toString("base64"), K2 = Buffer.alloc(32, 200).toString("base64");
+  const text = `interface: wg0
+  public key: ${K1}
+  private key: (hidden)
+  listening port: 51820
+
+peer: ${K2}
+  preshared key: (hidden)
+  endpoint: 34.1.2.3:51820
+  allowed ips: 10.0.0.1/32
+  latest handshake: 5 seconds ago
+  transfer: 1 KiB received, 2 KiB sent`;
+  const w = parseWgShow(text);
+  assert.equal(w.peers[0].public_key_fp, `${K2.slice(0, 5)}\u2026${K2.slice(-4)}`);
+  assert.deepEqual(w.interfaceKeys, [{ interface: "wg0", public_key_fp: `${K1.slice(0, 5)}\u2026${K1.slice(-4)}` }]);
+  assert.equal(shortKeyFp(K1), `${K1.slice(0, 5)}\u2026${K1.slice(-4)}`);
+  // the form data/mesh.json declares (5 characters, an ellipsis, 4 characters ending in =)
+  assert.match(w.peers[0].public_key_fp, /^[A-Za-z0-9+/]{5}\u2026[A-Za-z0-9+/]{3}=$/);
+  // not a key: nothing is shown, never a guess; a hidden value is never a fingerprint
+  for (const bad of ["", "(hidden)", "BBB=", K1 + "x", " ", K1.slice(1)]) assert.equal(shortKeyFp(bad), "", JSON.stringify(bad));
+  assert.ok(!JSON.stringify(w).includes("hidden"), "no private or preshared key field reaches the answer");
+  assert.ok(!JSON.stringify(w).includes(K1) && !JSON.stringify(w).includes(K2), "only the short form leaves");
+  // the old fixture's peers had no real key: an empty fingerprint, the other fields unchanged
+  assert.deepEqual(parseWgShow(WG).interfaceKeys.map((k) => k.interface), ["wg0", "wg1"]);
 });
 
 console.log(`PASS ${n} checks`);

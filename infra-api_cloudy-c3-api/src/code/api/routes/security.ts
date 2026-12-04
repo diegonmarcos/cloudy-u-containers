@@ -10,7 +10,7 @@ import { getConfig, getVmSshAlias, resolveVmId } from "../../shared/libs/config.
 import { getSecretsStatus } from "../../shared/libs/files.js";
 import { getConfigPath } from "../../shared/libs/paths.js";
 import { readFileSync } from "fs";
-import { parseWgShow, type WgPeer } from "../../shared/libs/health-history.js";
+import { parseWgShow, type WgInterfaceKey, type WgPeer } from "../../shared/libs/health-history.js";
 
 const securityScanSchema = z.object({
   vm: z.string().optional(),
@@ -141,17 +141,19 @@ export const registerSecurityRoutes: FastifyPluginAsync = async (app) => {
         interface: string | null;
         interfaces: string[];
         peers: WgPeer[];
+        /** #2015 each interface's own public key, short form */
+        interface_keys: WgInterfaceKey[];
       }> = [];
       for (const vmId of Object.keys(config.vms)) {
         const alias = getVmSshAlias(vmId);
         const r = sshExec(vmId, "sudo wg show all 2>/dev/null || echo 'no-wg'", 8_000);
         if (!r.ok || r.stdout.includes("no-wg")) {
           const error = !r.ok ? (r.stderr?.trim().slice(0, 300) || "ssh failed") : "no WireGuard interface (wg show all answered nothing)";
-          results.push({ vm: alias, ok: false, error, interface: null, interfaces: [], peers: [] });
+          results.push({ vm: alias, ok: false, error, interface: null, interfaces: [], peers: [], interface_keys: [] });
           continue;
         }
-        const { interfaces, peers } = parseWgShow(r.stdout);
-        results.push({ vm: alias, ok: true, error: null, interface: interfaces[0] ?? null, interfaces, peers });
+        const { interfaces, peers, interfaceKeys } = parseWgShow(r.stdout);
+        results.push({ vm: alias, ok: true, error: null, interface: interfaces[0] ?? null, interfaces, peers, interface_keys: interfaceKeys });
       }
       return results;
     }

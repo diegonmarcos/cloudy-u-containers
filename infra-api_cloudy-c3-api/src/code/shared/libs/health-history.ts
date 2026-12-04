@@ -152,6 +152,17 @@ export interface WgPeer {
   latestHandshake: string;
   transfer: string;
   handshake_age_s: number | null;
+  /** #2015 the peer's public key in the fleet's short form (first 5, an ellipsis, last 4: data/mesh.json public_key_fp); "" when the line held no key */
+  public_key_fp: string;
+}
+
+/** #2015 one interface's own public key, short form only (a public key is not a secret; the private key is never read). */
+export interface WgInterfaceKey { interface: string; public_key_fp: string }
+
+/** #2015 A WireGuard public key (base64, 44 characters) in the fleet's short form "8Fqo4…kQs="; "" for anything that is not one. */
+export function shortKeyFp(key: string | undefined | null): string {
+  const k = (key ?? "").trim();
+  return /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/.test(k) ? `${k.slice(0, 5)}\u2026${k.slice(-4)}` : "";
 }
 
 const UNIT_S: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400, week: 604800, year: 31536000 };
@@ -171,9 +182,10 @@ export function handshakeAgeSeconds(s: string): number | null {
 }
 
 /** `wg show all` text -> the interfaces it lists and every peer, each peer tagged with its interface. */
-export function parseWgShow(text: string): { interfaces: string[]; peers: WgPeer[] } {
+export function parseWgShow(text: string): { interfaces: string[]; peers: WgPeer[]; interfaceKeys: WgInterfaceKey[] } {
   const interfaces: string[] = [];
   const peers: WgPeer[] = [];
+  const interfaceKeys: WgInterfaceKey[] = [];
   let iface = "";
   let cur: Record<string, string> | null = null;
   const flush = () => {
@@ -186,6 +198,7 @@ export function parseWgShow(text: string): { interfaces: string[]; peers: WgPeer
       latestHandshake: hs,
       transfer: cur["transfer"] ?? "",
       handshake_age_s: handshakeAgeSeconds(hs),
+      public_key_fp: shortKeyFp(cur["peer"]),
     });
     cur = null;
   };
@@ -195,9 +208,10 @@ export function parseWgShow(text: string): { interfaces: string[]; peers: WgPeer
     if (!m) continue;
     const [, k, v] = m;
     if (k === "interface") { flush(); iface = v.trim(); interfaces.push(iface); continue; }
-    if (k === "peer") { flush(); cur = {}; continue; }
+    if (k === "peer") { flush(); cur = { peer: v.trim() }; continue; }
     if (cur) cur[k] = v.trim();
+    else if (k === "public key" && iface) interfaceKeys.push({ interface: iface, public_key_fp: shortKeyFp(v) });
   }
   flush();
-  return { interfaces, peers };
+  return { interfaces, peers, interfaceKeys };
 }
