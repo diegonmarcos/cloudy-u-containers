@@ -48,9 +48,13 @@ await t("the bearer goes in the Authorization header, to the mesh base only, and
 });
 
 await t("status codes map to a hint", async () => {
-  const e = async (s: number) => { const r = await phoneGet("/logs/x", env(), stub(s, "{}")); return r.ok ? "" : r.error; };
+  const e = async (s: number, body = "{}") => { const r = await phoneGet("/logs/x", env(), stub(s, body)); return r.ok ? "" : r.error; };
   assert.match(await e(401), /bearer was refused/);
-  assert.match(await e(503), /no fleet token/);
+  assert.match(await e(503, '{"error":"no fleet token is set (Cloud C3 Webserver > Configs > Fleet token)"}'), /has no fleet token/);
+  // #2051 the listener without its Android bridge is not a missing token
+  assert.match(await e(503, '{"error":"no log bridge in this process"}'), /without its Android bridge/);
+  assert.doesNotMatch(await e(503, '{"error":"no log bridge in this process"}'), /has no fleet token/);
+  assert.match(await e(503), /mesh listener is unavailable/);
   assert.match(await e(502), /log export did not answer/);
 });
 

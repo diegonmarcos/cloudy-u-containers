@@ -88,6 +88,20 @@ export function rosterFromLogsIndex(body: string): string {
   }
 }
 
+/**
+ * #2051 what a refusal from the phone's mesh listener means, read from its status AND body (server/src/meshlogs.rs):
+ * 401 = wrong or missing bearer; 503 "no fleet token is set" = the phone holds none; 503 "no log bridge in this process" = the
+ * listener runs in a process without its Android bridge (started by the keep-alive service on a build before #2051), so it
+ * cannot read a token or an app; any other 503 is named as such, never guessed.
+ */
+export function meshHint(status: number, body: string): string {
+  if (status === 401) return " (the phone refused the fleet bearer: its Cloud C3 Webserver > Configs > Fleet token differs from the vault's SUPERAPP_FLEET_TOKEN)";
+  if (status !== 503) return "";
+  if (/no log bridge/i.test(body)) return " (the phone's Cloud C3 Webserver mesh listener runs without its Android bridge: open the app once, or update it; the bearer was not checked)";
+  if (/no fleet token/i.test(body)) return " (the phone holds no fleet token: Cloud C3 Webserver > Configs > Fleet token)";
+  return " (the phone's mesh listener is unavailable)";
+}
+
 export type HttpLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
 
 /** One request to one phone's mesh gateway with the fleet bearer. Throws with an error that never carries the token. */
@@ -104,7 +118,6 @@ export async function meshFetch(origin: string, req: MeshReq, token: string, htt
   }
   const text = await r.text();
   if (r.status >= 200 && r.status < 300) return req.path === "/logs" ? rosterFromLogsIndex(text) : text;
-  const hint = r.status === 401 ? " (the phone refused the fleet bearer: its Cloud C3 Webserver > Configs > Fleet token differs from the vault's SUPERAPP_FLEET_TOKEN)"
-    : r.status === 503 ? " (the phone holds no fleet token)" : "";
+  const hint = meshHint(r.status, text);
   throw new Error(`mesh ${origin}${req.path.split("?")[0]}: HTTP ${r.status}${hint} ${clean(text).slice(0, 200)}`);
 }

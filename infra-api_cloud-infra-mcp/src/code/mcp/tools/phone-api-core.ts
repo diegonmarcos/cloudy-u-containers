@@ -94,7 +94,7 @@ export async function phoneGet(path: string, env: PhoneEnv, fetchImpl: FetchLike
     const r = await fetchImpl(base.value + path, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
     const body = await r.text();
     if (r.ok) return { ok: true, value: body };
-    const hint = r.status === 401 ? " (the bearer was refused)" : r.status === 503 ? " (the phone has no fleet token: is the SuperApp installed?)" : r.status === 502 ? " (that app's log export did not answer: is it installed and up to date?)" : "";
+    const hint = r.status === 401 ? " (the bearer was refused)" : r.status === 503 ? (/no log bridge/i.test(body) ? " (the phone's mesh listener runs without its Android bridge: open Cloud C3 Webserver once, or update it)" : /no fleet token/i.test(body) ? " (the phone has no fleet token: Cloud C3 Webserver > Configs > Fleet token)" : " (the phone's mesh listener is unavailable)") : r.status === 502 ? " (that app's log export did not answer: is it installed and up to date?)" : "";
     return { ok: false, error: `HTTP ${r.status}${hint} ${redact(body).slice(0, 300)}` };
   } catch (e) {
     return { ok: false, error: `the phone's mesh endpoint did not answer: ${redact(String((e as Error)?.message ?? e))}` };

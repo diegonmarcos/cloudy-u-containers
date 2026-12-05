@@ -2,7 +2,7 @@
 // Run: node --experimental-strip-types test-peers-core.mts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { PHONES, PORT_DEVCONTROL, call, dialOrder, doorsOf, get, onPhone, parseGatewayApps, phoneAlias, run, scan, setMeshHttp, sq, urlOf } from "./mcp/peers/device.ts";
+import { PHONES, PORT_DEVCONTROL, call, dialOrder, doorsOf, get, meshHint, onPhone, parseGatewayApps, phoneAlias, run, scan, setMeshHttp, sq, urlOf } from "./mcp/peers/device.ts";
 import * as core from "./mcp/peers/core.ts";
 
 // #2051 mesh first: device.ts reads its mesh origins once, on first use, so they are set before any test runs.
@@ -123,6 +123,15 @@ await t("#2051 route=ssh keeps the mesh untouched; a refused mesh is named in th
   assert.equal(http, 1);
   // the apps roster: a refused mesh bearer leads the error even though the ssh port sweep runs after it
   await assert.rejects(onPhone("samsung-a37", () => scan()), (e: Error) => /^gateway roster: .*HTTP 401/.test(e.message) && /port sweep/.test(e.message));
+});
+
+await t("#2051 a 503 is diagnosed from its body: no log bridge is not a missing token", () => {
+  assert.match(meshHint(503, '{"error":"no log bridge in this process"}'), /without its Android bridge/);
+  assert.doesNotMatch(meshHint(503, '{"error":"no log bridge in this process"}'), /no fleet token/);
+  assert.match(meshHint(503, '{"error":"no fleet token is set (Cloud C3 Webserver > Configs > Fleet token)"}'), /holds no fleet token/);
+  assert.match(meshHint(503, ""), /unavailable/);
+  assert.match(meshHint(401, ""), /refused the fleet bearer/);
+  assert.equal(meshHint(404, ""), "");
 });
 
 console.log(`${n} passed`);
