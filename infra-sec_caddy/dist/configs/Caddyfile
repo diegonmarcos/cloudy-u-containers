@@ -2221,7 +2221,7 @@ error @not_wg "Forbidden" 403
 request_body {
   max_size 50MB
 }
-import edge_auth_offmesh /.well-known/acme-challenge/*
+import edge_auth_offmesh /.well-known/acme-challenge/* /.well-known/jmap /jmap/*
 
 @not_wg {
   not remote_ip 10.0.0.0/24 fd0c:1d00::/64
@@ -5194,7 +5194,7 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.1
 import security
 import request_limits
-import edge_auth_offmesh /.well-known/acme-challenge/*
+import edge_auth_offmesh /.well-known/acme-challenge/* /.well-known/jmap /jmap/*
 
 @not_wg {
   not remote_ip 10.0.0.0/24 fd0c:1d00::/64
