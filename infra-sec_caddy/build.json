@@ -279,18 +279,6 @@
           "reason": "Owner decision 22: git-over-HTTPS (smart HTTP) with Basic auth and the Gitea API -- Gitea does its own authentication; git clients cannot do a cookie/bearer handshake. The web UI stays gated."
         },
         {
-          "host": "jmap.diegonmarcos.com",
-          "scope": "paths",
-          "paths": ["/.well-known/jmap", "/jmap/*"],
-          "reason": "#2051 (2026-12-05): the JMAP routes (discovery, session, API, upload, download, eventsource) authenticate themselves with Basic or a Bearer that Stalwart validates (RFC 8620); a JMAP client cannot satisfy the Authelia forward-auth gate, so Cloud Mail on the public route got the Authelia 401/302 instead of Stalwart's own challenge. Only these paths skip the edge gate; the rest of the vhost (Stalwart web admin) stays mesh-only and gated off-mesh, and the jmap rate limit stays."
-        },
-        {
-          "host": "mails.diegonmarcos.com",
-          "scope": "paths",
-          "paths": ["/.well-known/jmap", "/jmap/*"],
-          "reason": "#2051: same as jmap.; the mails. vhost serves the same Stalwart JMAP surface to the same clients."
-        },
-        {
           "host": "diegonmarcos.com",
           "scope": "host",
           "reason": "Routing tier public HTML (#1104, owner ruling 2026-10-22): the apex and www are the ONLY unauthenticated public hosts. Static landing page plus WKD (OpenPGP public keys by design) and the /.well-known/jmap autoconfig redirect."
