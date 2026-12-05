@@ -121,6 +121,8 @@ await t("#2051 route=ssh keeps the mesh untouched; a refused mesh is named in th
   assert.equal(http, 0);
   await assert.rejects(onPhone("samsung-a37", () => get(PORT_DEVCONTROL, "fleet/apps", {}, 2)), (e: Error) => /HTTP 401.*Fleet token/.test(e.message) && /ssh fallback/.test(e.message));
   assert.equal(http, 1);
+  // the apps roster: a refused mesh bearer leads the error even though the ssh port sweep runs after it
+  await assert.rejects(onPhone("samsung-a37", () => scan()), (e: Error) => /^gateway roster: .*HTTP 401/.test(e.message) && /port sweep/.test(e.message));
 });
 
 console.log(`${n} passed`);

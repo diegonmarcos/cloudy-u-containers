@@ -222,8 +222,17 @@ export function urlOf(a: App, path: string, qs = ""): string {
  * it answers `pong <applicationId>`.
  */
 export async function scan(): Promise<App[]> {
-  const viaGateway = parseGatewayApps(await get(PORT_DEVCONTROL, "fleet/apps", {}, 8).catch(() => ""));
+  let gatewayError = "";
+  const viaGateway = parseGatewayApps(await get(PORT_DEVCONTROL, "fleet/apps", {}, 8).catch((e) => { gatewayError = (e as Error).message; return ""; }));
   if (viaGateway && viaGateway.length) return viaGateway;
+  // #2051 the port sweep is ssh only: when it fails too, the gateway's own failure (a refused bearer on the mesh) leads the error
+  if (gatewayError) {
+    try { return await sweep(); } catch (e) { throw new Error(`gateway roster: ${gatewayError} | port sweep: ${(e as Error).message}`); }
+  }
+  return sweep();
+}
+
+async function sweep(): Promise<App[]> {
   const script = `
 for p in ${PORT_DEVCONTROL} $(seq ${PORT_FIRST} ${PORT_LAST}); do
   r=$(curl -s -m 1 "http://127.0.0.1:$p/api/system/ping" 2>/dev/null) || continue
