@@ -120,6 +120,8 @@
       "container_name": "stalwart",
       "image": "stalwartlabs/stalwart:v0.16.5",
       "port": 2443,
+      "mesh_port": 2080,
+      "_doc_mesh_port": "#2051 The hub's stalwart.mesh vhost (and the catalog upstream) dials this plain-HTTP mesh listener (extra_ports jmap_mesh_http, host 2080 -> stalwart 8080), not the TLS port 2443: the hub terminates TLS with the *.mesh wildcard and proxies plain HTTP, and plain HTTP to 2443 answered 502. cloudy-t-infra 1_cloud-configs/src/derive/service-upstream.ts.",
       "_doc_host_move": "#1821 (2026-11-19): moved from oci-mail (E2.1.Micro, 954 MB, steal 50-78%, maddy acceptance 33-80 s) to oci-apps (A1 arm64, 24 GB). Binds are oci-apps wg0 10.0.0.6 and wg-public 10.1.0.4 (infra-net_wireguard-public build.json). The L4 SNI upstreams name oci-apps. maddy-relay (mta_routes) still points at maddy on oci-mail. Rollback: deploy.host back to oci-mail, binds 10.0.0.3/10.1.0.3, upstreams oci-mail, arch amd64, and start the untouched stalwart_stalwart_data volume on oci-mail. Gate: _shared/test-stalwart-host.mjs.",
       "_doc_dual_bind": "Phase 4 of public-surface collapse: each port dual-binds on wg0 (10.0.0.3) AND wg-public (10.1.0.3). Caddy on oci-analytics reaches mail ports via wg-public mesh; legacy clients on wg0 keep working unchanged. compose.nix expands `bind` arrays into one host-port mapping per IP.",
       "_doc_container_port": "v0.16 binds protocols on STANDARD ports inside the container (SMTP:25, IMAPS:993, SMTPS:465, HTTPS:443, Sieve:4190) — listeners are not configurable in v0.16 schema. We map host_offset → container_standard so external clients keep using offset ports (maddy owns the standard ones on the host network until decommissioned).",
