@@ -2,8 +2,12 @@
 // Run: node --experimental-strip-types test-peers-core.mts
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { PHONES, PORT_DEVCONTROL, dialOrder, doorsOf, onPhone, parseGatewayApps, phoneAlias, run, sq, urlOf } from "./mcp/peers/device.ts";
+import { PHONES, PORT_DEVCONTROL, call, dialOrder, doorsOf, get, onPhone, parseGatewayApps, phoneAlias, run, scan, setMeshHttp, sq, urlOf } from "./mcp/peers/device.ts";
 import * as core from "./mcp/peers/core.ts";
+
+// #2051 mesh first: device.ts reads its mesh origins once, on first use, so they are set before any test runs.
+process.env.SUPERAPP_MESH_URLS = "samsung-a37=http://10.0.0.10:8004";
+process.env.SUPERAPP_FLEET_TOKEN = "tok-test-2051";
 
 let n = 0;
 const t = async (name: string, fn: () => Promise<void> | void) => { await fn(); n++; console.log(`ok - ${name}`); };
@@ -86,6 +90,37 @@ await t("two phones: alias or id, four doors each, declared dial order, an expli
   assert.deepEqual(dialOrder(null), ["samsung-a37", "samsung-s21-plus"]);
   assert.deepEqual(dialOrder("samsung-s21-plus"), ["samsung-s21-plus"]);
   await assert.rejects(onPhone("samsung-s21-plus", () => run("true")), /no route to phone samsung-s21-plus/);
+});
+
+await t("#2051 apps and logcat go over the mesh gateway (no ssh), and the answer says so", async () => {
+  const seen: string[] = [];
+  setMeshHttp(async (u, i) => {
+    seen.push(`${i.method} ${u}`);
+    if (u.endsWith("/logs")) return { status: 200, text: async () => JSON.stringify([{ app: "mail", package: "com.diegonmarcos.comms.mail" }]) };
+    return { status: 200, text: async () => "LOGCAT-LINES" };
+  });
+  const r = await onPhone("samsung-a37", async () => {
+    const apps = await scan();
+    assert.deepEqual(apps, [{ pkg: "com.diegonmarcos.comms.mail", port: PORT_DEVCONTROL, gateway: true }]);
+    return call(apps[0], "diagnostics/logcat", { n: "50" }, 10);
+  });
+  assert.equal(r.value, "LOGCAT-LINES"); assert.equal(r.phone, "samsung-a37"); assert.equal(r.via, "mesh");
+  assert.deepEqual(seen, ["GET http://10.0.0.10:8004/logs", "GET http://10.0.0.10:8004/ipc/com.diegonmarcos.comms.mail/logs?method=logs&n=50"]);
+});
+await t("#2051 the shell door rides the mesh shell broker as a POST body, never in the URL", async () => {
+  let body = ""; let url = "";
+  setMeshHttp(async (u, i) => { url = u; body = i.body ?? ""; return { status: 200, text: async () => "{\"state\":\"ok\"}" }; });
+  await onPhone("samsung-a37", () => get(PORT_DEVCONTROL, "adb/exec", { cmd: "pm list packages" }, 30));
+  assert.equal(url, "http://10.0.0.10:8004/ipc/adb-owner/exec");
+  assert.deepEqual(JSON.parse(body), { cmd: "pm list packages", timeoutMs: 30000 });
+});
+await t("#2051 route=ssh keeps the mesh untouched; a refused mesh is named in the error when ssh fails too", async () => {
+  let http = 0;
+  setMeshHttp(async () => { http++; return { status: 401, text: async () => "{\"error\":\"bearer required\"}" }; });
+  await assert.rejects(onPhone("samsung-a37", () => get(PORT_DEVCONTROL, "fleet/apps", {}, 2), { sshOnly: true }), (e: Error) => !/mesh/.test(e.message));
+  assert.equal(http, 0);
+  await assert.rejects(onPhone("samsung-a37", () => get(PORT_DEVCONTROL, "fleet/apps", {}, 2)), (e: Error) => /HTTP 401.*Fleet token/.test(e.message) && /ssh fallback/.test(e.message));
+  assert.equal(http, 1);
 });
 
 console.log(`${n} passed`);

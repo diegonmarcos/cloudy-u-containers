@@ -17,6 +17,11 @@
  * see build.json ssh.phones) and curl from inside. Aliases come from build.json
  * ssh.extra_hosts; mesh only, there is no public route to the phone.
  *
+ * #2051 MESH FIRST: the phones run no sshd any more. Every request below is first mapped onto the
+ * phone's mesh gateway (Cloud C3 Webserver :8004, /ipc/<app>/<route>, fleet bearer; see mesh.ts) and
+ * sent over HTTP; the ssh doors described above are only the fallback, for routes the mesh gateway
+ * does not serve and for phones without a declared mesh origin (SUPERAPP_MESH_URLS).
+ *
  * The primitive is "run this shell script over there", not "fetch this URL",
  * because the port scan is 60 probes. One remote loop is one round trip;
  * 60 ssh invocations is a minute of handshakes.
@@ -57,15 +62,15 @@ export function doorsOf(alias: string): string[] {
 }
 
 /** Per call: the phone asked for (null = any), and the phone that answered. */
-type Ctx = { want: string | null; answered: string | null };
+type Ctx = { want: string | null; answered: string | null; sshOnly?: boolean; via?: "mesh" | "ssh" };
 const ctx = new AsyncLocalStorage<Ctx>();
 
 /** Run fn against one phone (or, with null, whichever answers first) and
  *  return its result together with the phone that answered. */
-export async function onPhone<T>(phone: string | null | undefined, fn: () => Promise<T>): Promise<{ phone: string | null; value: T }> {
-  const c: Ctx = { want: phone ? phoneAlias(phone) : null, answered: null };
+export async function onPhone<T>(phone: string | null | undefined, fn: () => Promise<T>, opts: { sshOnly?: boolean } = {}): Promise<{ phone: string | null; value: T; via?: "mesh" | "ssh" }> {
+  const c: Ctx = { want: phone ? phoneAlias(phone) : null, answered: null, sshOnly: opts.sshOnly };
   const value = await ctx.run(c, fn);
-  return { phone: c.answered, value };
+  return { phone: c.answered, value, via: c.via };
 }
 
 /** The phone this call is bound to: the one asked for, else the one that
@@ -170,7 +175,7 @@ export async function run(script: string): Promise<string> {
           : await exec("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, "sh", "-s"], script);
         goodDoor.set(phone, host);
         lastSeen.set(phone, Date.now());
-        if (c) c.answered = phone;
+        if (c) { c.answered = phone; if (c.via !== "mesh") c.via = "ssh"; }
         return out;
       } catch (e) {
         errors.push(`${host}: ${(e as Error).message}`);
@@ -266,7 +271,57 @@ function qs(query: Record<string, string>): string {
  * into the script; the caller has already validated `path` against the
  * route-shape allowlist in tools.ts.
  */
+/**
+ * #2051 each phone's mesh gateway origin (SUPERAPP_MESH_URLS in compose.nix, e.g.
+ * samsung-a37=http://10.0.0.10:8004). Phones without one are reached over ssh only.
+ */
+let meshUrlsCache: Map<string, string> | null = null;
+/** Read once, on first use (not at load: the mesh helpers may be defined later in the module). */
+export function meshUrls(): Map<string, string> { return (meshUrlsCache ??= parseMeshUrls(process.env.SUPERAPP_MESH_URLS)); }
+let meshHttp: HttpLike = (u, i) => fetch(u, i);
+/** Tests swap the HTTP client; production uses fetch. */
+export function setMeshHttp(h: HttpLike): void { meshHttp = h; }
+
+/**
+ * #2051 mesh first: the phone's mesh gateway over HTTP (mesh.ts), per phone in dial order.
+ * Returns null when this URL has no mesh route or no phone has a mesh origin (the caller goes to
+ * ssh); throws only through `errors` so the ssh fallback still runs and the final error names both.
+ */
+async function viaMesh(url: string, timeoutSec: number, errors: string[]): Promise<string | null> {
+  const c = ctx.getStore();
+  if (c?.sshOnly) return null; // route=ssh: the ssh doors only
+  const req = meshRoute(url, timeoutSec);
+  if (!req) return null;
+  const phones = c?.answered ? [c.answered] : dialOrder(c?.want ?? null);
+  for (const phone of phones) {
+    const origin = meshUrls().get(phone);
+    if (!origin) continue;
+    try {
+      const out = await meshFetch(origin, req, fleetToken(), meshHttp, timeoutSec);
+      lastSeen.set(phone, Date.now());
+      if (c) { c.answered = phone; c.via = "mesh"; }
+      return out;
+    } catch (e) {
+      errors.push(`${phone} ${(e as Error).message}`);
+    }
+  }
+  return null;
+}
+
 async function fetchUrl(url: string, timeoutSec: number): Promise<string> {
+  const meshErrors: string[] = [];
+  const viaMeshOut = await viaMesh(url, timeoutSec, meshErrors);
+  if (viaMeshOut !== null) return viaMeshOut;
+  if (meshErrors.length === 0) return fetchUrlSsh(url, timeoutSec);
+  try {
+    return await fetchUrlSsh(url, timeoutSec);
+  } catch (e) {
+    throw new Error(`${meshErrors.join(" | ")} | ssh fallback: ${(e as Error).message}`);
+  }
+}
+
+/** The ssh doors (the fallback since #2051): curl the loopback URL from a shell on the phone. */
+async function fetchUrlSsh(url: string, timeoutSec: number): Promise<string> {
   const auth = TOKEN ? `-H "Authorization: Bearer $T" ` : "";
   const script = `
 T=${sq(TOKEN)}
@@ -274,4 +329,117 @@ curl -s -m ${timeoutSec} ${auth}${sq(url)}
 exit 0
 `;
   return run(script);
+}
+
+// ── #2051 the mesh transport, inlined (the superapp MCP keeps it as lib-mcp/src/mesh.ts; here the
+// dependency-free testers load this file with plain node, which resolves no ./x.js -> x.ts) ──
+/**
+ * #2051 THE PRIMARY TRANSPORT: the phone's mesh gateway over HTTP, no sshd.
+ *
+ * The phone's Cloud C3 Webserver binds its mesh addresses (cloud-u-android ac_cloud-c3-webserver
+ * server/src/meshlogs.rs, data/fleet/device-access.json gateways.mesh: port 8004, mesh peers only,
+ * `Authorization: Bearer <fleet token>` on every path) and fronts each fleet app's on-device IPC at
+ * /ipc/<app>/<route> (server/src/ipc.rs, data/api-ipc-map.json). This module maps the loopback
+ * debug-gateway requests device.ts builds (http://127.0.0.1:38080/...) onto those mesh routes:
+ *
+ *   /api/fleet/apps                    -> GET  /logs                              (the fleet apps behind the door)
+ *   /app/<pkg>/api/system/info         -> GET  /ipc/<pkg>/logs?method=meta
+ *   /app/<pkg>/api/diagnostics/logcat  -> GET  /ipc/<pkg>/logs?method=logs[&n=]   (the app's OWN logcat)
+ *   /app/<pkg>/api/diagnostics/crashes -> GET  /ipc/<pkg>/logs?method=crashes
+ *   /api/adb/exec?cmd=                 -> POST /ipc/adb-owner/exec {cmd,timeoutMs} (shell broker, uid 2000)
+ *
+ * Anything else (docs, wake, app-specific routes, adb pairing) has no mesh route yet and stays on the
+ * ssh doors, which are kept as the fallback (rule 16). Pure: no network, no env; device.ts injects both.
+ */
+
+export const MESH_PORT = 8004;
+const MESH_V4 = /^(10\.0\.0|10\.1\.0)\.\d{1,3}$/;
+const MESH_SUFFIX = ".mesh.diegonmarcos.com";
+
+/** A mesh origin (no trailing slash), or null when `raw` is not one (public, loopback, credentials, a path). */
+export function meshOrigin(raw: string): string | null {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (u.username || u.password || u.search || u.hash || (u.pathname !== "/" && u.pathname !== "")) return null;
+  const h = u.hostname.toLowerCase();
+  const ok = (h.endsWith(MESH_SUFFIX) && h.length > MESH_SUFFIX.length) || (MESH_V4.test(h) && h.split(".").every((o) => Number(o) <= 255));
+  return ok ? `${u.protocol}//${u.host}` : null;
+}
+
+/** SUPERAPP_MESH_URLS = "alias=http://10.0.0.10:8004,alias2=..." -> alias -> origin. A non-mesh value is dropped. */
+export function parseMeshUrls(raw: string | undefined): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const part of (raw ?? "").split(",")) {
+    const i = part.indexOf("=");
+    if (i <= 0) continue;
+    const o = meshOrigin(part.slice(i + 1));
+    if (o) m.set(part.slice(0, i).trim(), o);
+  }
+  return m;
+}
+
+export type MeshReq = { method: "GET" | "POST"; path: string; body?: string };
+
+const PKG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+
+/** The mesh route for one loopback gateway URL, or null when the mesh gateway does not serve it. */
+export function meshRoute(loopbackUrl: string, timeoutSec = 30): MeshReq | null {
+  let u: URL;
+  try { u = new URL(loopbackUrl); } catch { return null; }
+  if (u.hostname !== "127.0.0.1") return null;
+  const p = u.pathname.replace(/\/+$/, "");
+  if (p === "/api/fleet/apps") return { method: "GET", path: "/logs" };
+  if (p === "/api/adb/exec") {
+    const cmd = u.searchParams.get("cmd") ?? "";
+    if (!cmd.trim() || cmd.length > 2048) return null;
+    return { method: "POST", path: "/ipc/adb-owner/exec", body: JSON.stringify({ cmd, timeoutMs: Math.max(1, timeoutSec) * 1000 }) };
+  }
+  const m = p.match(/^\/app\/([^/]+)\/api\/(.+)$/);
+  if (!m || !PKG.test(m[1]) || m[1].includes("..")) return null;
+  const q = new URLSearchParams();
+  switch (m[2]) {
+    case "system/info": q.set("method", "meta"); break;
+    case "diagnostics/logcat": {
+      q.set("method", "logs");
+      const n = Number(u.searchParams.get("n"));
+      if (Number.isFinite(n) && n > 0) q.set("n", String(Math.min(2000, Math.floor(n))));
+      break;
+    }
+    case "diagnostics/crashes": q.set("method", "crashes"); break;
+    default: return null;
+  }
+  return { method: "GET", path: `/ipc/${m[1]}/logs?${q}` };
+}
+
+/** The mesh /logs index ([{app, package, ...}]) as the gateway roster device.ts parses ({apps:[{id,pkg}]}). */
+export function rosterFromLogsIndex(body: string): string {
+  try {
+    const rows = JSON.parse(body);
+    if (!Array.isArray(rows)) return body;
+    return JSON.stringify({ via: "mesh", apps: rows.filter((r) => r && typeof r.package === "string").map((r) => ({ id: r.app, pkg: r.package })) });
+  } catch {
+    return body;
+  }
+}
+
+export type HttpLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
+
+/** One request to one phone's mesh gateway with the fleet bearer. Throws with an error that never carries the token. */
+export async function meshFetch(origin: string, req: MeshReq, token: string, http: HttpLike, timeoutSec: number): Promise<string> {
+  if (!token) throw new Error("no fleet bearer (SUPERAPP_FLEET_TOKEN): the mesh gateway refuses every path without it");
+  const clean = (s: string) => s.split(token).join("***");
+  const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: "application/json" };
+  if (req.body !== undefined) headers["content-type"] = "application/json";
+  let r: { status: number; text(): Promise<string> };
+  try {
+    r = await http(origin + req.path, { method: req.method, headers, body: req.body, signal: AbortSignal.timeout((timeoutSec + 5) * 1000) });
+  } catch (e) {
+    throw new Error(`mesh ${origin}: ${clean(String((e as Error)?.message ?? e))}`);
+  }
+  const text = await r.text();
+  if (r.status >= 200 && r.status < 300) return req.path === "/logs" ? rosterFromLogsIndex(text) : text;
+  const hint = r.status === 401 ? " (the phone refused the fleet bearer: its Cloud C3 Webserver > Configs > Fleet token differs from the vault's SUPERAPP_FLEET_TOKEN)"
+    : r.status === 503 ? " (the phone holds no fleet token)" : "";
+  throw new Error(`mesh ${origin}${req.path.split("?")[0]}: HTTP ${r.status}${hint} ${clean(text).slice(0, 200)}`);
 }

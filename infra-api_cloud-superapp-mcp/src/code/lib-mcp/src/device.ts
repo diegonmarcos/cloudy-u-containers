@@ -17,6 +17,11 @@
  * see build.json ssh.phones) and curl from inside. Aliases come from build.json
  * ssh.extra_hosts; mesh only, there is no public route to the phone.
  *
+ * #2051 MESH FIRST: the phones run no sshd any more. Every request below is first mapped onto the
+ * phone's mesh gateway (Cloud C3 Webserver :8004, /ipc/<app>/<route>, fleet bearer; see mesh.ts) and
+ * sent over HTTP; the ssh doors described above are only the fallback, for routes the mesh gateway
+ * does not serve and for phones without a declared mesh origin (SUPERAPP_MESH_URLS).
+ *
  * The primitive is "run this shell script over there", not "fetch this URL",
  * because the port scan is 60 probes. One remote loop is one round trip;
  * 60 ssh invocations is a minute of handshakes.
@@ -24,6 +29,7 @@
 import { spawn } from "node:child_process";
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { type HttpLike, meshFetch, meshRoute, parseMeshUrls } from "./mesh.js";
 
 /**
  * The phones, in default dial order (build.json ssh.phones, ordered by
@@ -57,15 +63,15 @@ export function doorsOf(alias: string): string[] {
 }
 
 /** Per call: the phone asked for (null = any), and the phone that answered. */
-type Ctx = { want: string | null; answered: string | null };
+type Ctx = { want: string | null; answered: string | null; sshOnly?: boolean; via?: "mesh" | "ssh" };
 const ctx = new AsyncLocalStorage<Ctx>();
 
 /** Run fn against one phone (or, with null, whichever answers first) and
  *  return its result together with the phone that answered. */
-export async function onPhone<T>(phone: string | null | undefined, fn: () => Promise<T>): Promise<{ phone: string | null; value: T }> {
-  const c: Ctx = { want: phone ? phoneAlias(phone) : null, answered: null };
+export async function onPhone<T>(phone: string | null | undefined, fn: () => Promise<T>, opts: { sshOnly?: boolean } = {}): Promise<{ phone: string | null; value: T; via?: "mesh" | "ssh" }> {
+  const c: Ctx = { want: phone ? phoneAlias(phone) : null, answered: null, sshOnly: opts.sshOnly };
   const value = await ctx.run(c, fn);
-  return { phone: c.answered, value };
+  return { phone: c.answered, value, via: c.via };
 }
 
 /** The phone this call is bound to: the one asked for, else the one that
@@ -170,7 +176,7 @@ export async function run(script: string): Promise<string> {
           : await exec("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, "sh", "-s"], script);
         goodDoor.set(phone, host);
         lastSeen.set(phone, Date.now());
-        if (c) c.answered = phone;
+        if (c) { c.answered = phone; if (c.via !== "mesh") c.via = "ssh"; }
         return out;
       } catch (e) {
         errors.push(`${host}: ${(e as Error).message}`);
@@ -266,7 +272,57 @@ function qs(query: Record<string, string>): string {
  * into the script; the caller has already validated `path` against the
  * route-shape allowlist in tools.ts.
  */
+/**
+ * #2051 each phone's mesh gateway origin (SUPERAPP_MESH_URLS in compose.nix, e.g.
+ * samsung-a37=http://10.0.0.10:8004). Phones without one are reached over ssh only.
+ */
+let meshUrlsCache: Map<string, string> | null = null;
+/** Read once, on first use (not at load: the mesh helpers may be defined later in the module). */
+export function meshUrls(): Map<string, string> { return (meshUrlsCache ??= parseMeshUrls(process.env.SUPERAPP_MESH_URLS)); }
+let meshHttp: HttpLike = (u, i) => fetch(u, i);
+/** Tests swap the HTTP client; production uses fetch. */
+export function setMeshHttp(h: HttpLike): void { meshHttp = h; }
+
+/**
+ * #2051 mesh first: the phone's mesh gateway over HTTP (mesh.ts), per phone in dial order.
+ * Returns null when this URL has no mesh route or no phone has a mesh origin (the caller goes to
+ * ssh); throws only through `errors` so the ssh fallback still runs and the final error names both.
+ */
+async function viaMesh(url: string, timeoutSec: number, errors: string[]): Promise<string | null> {
+  const c = ctx.getStore();
+  if (c?.sshOnly) return null; // route=ssh: the ssh doors only
+  const req = meshRoute(url, timeoutSec);
+  if (!req) return null;
+  const phones = c?.answered ? [c.answered] : dialOrder(c?.want ?? null);
+  for (const phone of phones) {
+    const origin = meshUrls().get(phone);
+    if (!origin) continue;
+    try {
+      const out = await meshFetch(origin, req, fleetToken(), meshHttp, timeoutSec);
+      lastSeen.set(phone, Date.now());
+      if (c) { c.answered = phone; c.via = "mesh"; }
+      return out;
+    } catch (e) {
+      errors.push(`${phone} ${(e as Error).message}`);
+    }
+  }
+  return null;
+}
+
 async function fetchUrl(url: string, timeoutSec: number): Promise<string> {
+  const meshErrors: string[] = [];
+  const viaMeshOut = await viaMesh(url, timeoutSec, meshErrors);
+  if (viaMeshOut !== null) return viaMeshOut;
+  if (meshErrors.length === 0) return fetchUrlSsh(url, timeoutSec);
+  try {
+    return await fetchUrlSsh(url, timeoutSec);
+  } catch (e) {
+    throw new Error(`${meshErrors.join(" | ")} | ssh fallback: ${(e as Error).message}`);
+  }
+}
+
+/** The ssh doors (the fallback since #2051): curl the loopback URL from a shell on the phone. */
+async function fetchUrlSsh(url: string, timeoutSec: number): Promise<string> {
   const auth = TOKEN ? `-H "Authorization: Bearer $T" ` : "";
   const script = `
 T=${sq(TOKEN)}

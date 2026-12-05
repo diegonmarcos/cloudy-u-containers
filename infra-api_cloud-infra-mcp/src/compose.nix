@@ -53,6 +53,10 @@ in
         # ssh.phones[].alias (test/test-superapp-hosts.sh). Order = default dial order before any phone has answered. Mesh only.
         # SUPERAPP_FLEET_TOKEN arrives through .secrets, never through this block.
         SUPERAPP_PHONES = "samsung-a37,samsung-s21-plus";
+        # #2051 peers.* device tools reach each phone's mesh gateway first (mcp/peers/device.ts
+        # viaMesh: Cloud C3 Webserver :8004, /ipc/<app>/<route>, fleet bearer), the ssh doors last.
+        # Same origins as mcp/peers/mesh-peers.json (generated from the WireGuard membership).
+        SUPERAPP_MESH_URLS = "samsung-a37=http://10.0.0.10:8004,samsung-s21-plus=http://10.0.0.9:8004";
       };
       volumes = [
         "/opt/ssh-keys/${app.container_name}:/root/.ssh:ro"

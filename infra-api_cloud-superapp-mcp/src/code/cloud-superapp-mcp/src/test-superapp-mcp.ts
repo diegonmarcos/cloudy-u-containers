@@ -11,6 +11,7 @@ import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
 import { PHONES, PORT_DEVCONTROL, PORT_LAST, dialOrder, doorsOf, onPhone, parseGatewayApps, phoneAlias, run, scan, sq, urlOf } from "../../lib-mcp/src/device.js";
 import { ROUTE_RE, label, resolve, stamp } from "../../lib-mcp/src/tools.js";
+import { meshFetch, meshOrigin, meshRoute, parseMeshUrls, rosterFromLogsIndex } from "../../lib-mcp/src/mesh.js";
 
 let n = 0;
 const ok = (what: string) => {
@@ -91,6 +92,48 @@ assert.equal(urlOf({ pkg: "com.x", port: 38154 }, "/docs"), "http://127.0.0.1:38
 ok("a gateway app is asked at /app/<pkg>/api/<op>; a pre-gateway app on its own port");
 assert.equal(resolve(gw!, "mail").pkg, "com.diegonmarcos.comms.mail");
 ok("gateway apps resolve by name like port-swept ones");
+
+// ── #2051 mesh first: the phone's mesh gateway over HTTP, ssh only as the fallback ─────
+assert.equal(meshOrigin("http://10.0.0.10:8004"), "http://10.0.0.10:8004");
+assert.equal(meshOrigin("http://phone.mesh.diegonmarcos.com:8004/"), "http://phone.mesh.diegonmarcos.com:8004");
+for (const bad of ["https://example.com", "http://127.0.0.1:8004", "http://8.8.8.8:8004", "http://u:p@10.0.0.10:8004", "http://10.0.0.10:8004/x", "http://mesh.diegonmarcos.com.evil.com", ""]) {
+  assert.equal(meshOrigin(bad), null, bad);
+}
+assert.deepEqual([...parseMeshUrls("samsung-a37=http://10.0.0.10:8004,evil=https://example.com,x")], [["samsung-a37", "http://10.0.0.10:8004"]]);
+ok("mesh origins: mesh namespace or mesh subnet only; anything else is dropped");
+
+const L = `http://127.0.0.1:${PORT_DEVCONTROL}`;
+assert.deepEqual(meshRoute(`${L}/api/fleet/apps`), { method: "GET", path: "/logs" });
+assert.deepEqual(meshRoute(`${L}/app/com.diegonmarcos.comms.mail/api/diagnostics/logcat?n=99999`), { method: "GET", path: "/ipc/com.diegonmarcos.comms.mail/logs?method=logs&n=2000" });
+assert.deepEqual(meshRoute(`${L}/app/com.x/api/diagnostics/crashes`), { method: "GET", path: "/ipc/com.x/logs?method=crashes" });
+assert.deepEqual(meshRoute(`${L}/app/com.x/api/system/info`), { method: "GET", path: "/ipc/com.x/logs?method=meta" });
+const ex = meshRoute(`${L}/api/adb/exec?cmd=${encodeURIComponent("pm list packages")}`, 20)!;
+assert.equal(ex.method, "POST"); assert.equal(ex.path, "/ipc/adb-owner/exec");
+assert.deepEqual(JSON.parse(ex.body!), { cmd: "pm list packages", timeoutMs: 20000 });
+for (const none of [`${L}/app/com.x/api/docs`, `${L}/app/com.x/api/fleet/wake?pkg=y`, `${L}/api/adb/pair`, `${L}/app/../api/system/info`, "http://10.0.0.10:38080/api/fleet/apps", `${L}/api/adb/exec?cmd=`]) {
+  assert.equal(meshRoute(none), null, none);
+}
+ok("loopback gateway URLs map onto /logs, /ipc/<app>/logs and /ipc/adb-owner/exec; the rest stays on ssh");
+
+assert.deepEqual(parseGatewayApps(rosterFromLogsIndex(JSON.stringify([{ app: "mail", package: "com.diegonmarcos.comms.mail" }, { app: "x" }]))),
+  [{ pkg: "com.diegonmarcos.comms.mail", port: PORT_DEVCONTROL, gateway: true }]);
+ok("the mesh /logs index becomes the same gateway roster the tools resolve against");
+
+{
+  const SECRET = "tok-SECRET-2051";
+  let seen: { url?: string; init?: { method: string; headers: Record<string, string> } } = {};
+  const stub = (status: number, body: string) => async (url: string, init: { method: string; headers: Record<string, string> }) => { seen = { url, init }; return { status, text: async () => body }; };
+  assert.equal(await meshFetch("http://10.0.0.10:8004", { method: "GET", path: "/ipc/com.x/logs?method=logs" }, SECRET, stub(200, "LOGS"), 5), "LOGS");
+  assert.equal(seen.url, "http://10.0.0.10:8004/ipc/com.x/logs?method=logs");
+  assert.equal(seen.init!.headers.authorization, `Bearer ${SECRET}`);
+  assert.ok(!seen.url!.includes(SECRET));
+  await assert.rejects(meshFetch("http://10.0.0.10:8004", { method: "GET", path: "/logs" }, SECRET, stub(401, `{"error":"bearer required ${SECRET}"}`), 5),
+    (e: Error) => /HTTP 401/.test(e.message) && /Fleet token/.test(e.message) && !e.message.includes(SECRET));
+  await assert.rejects(meshFetch("http://10.0.0.10:8004", { method: "GET", path: "/logs" }, SECRET, async () => { throw new Error(`refused ${SECRET}`); }, 5),
+    (e: Error) => !e.message.includes(SECRET));
+  await assert.rejects(meshFetch("http://10.0.0.10:8004", { method: "GET", path: "/logs" }, "", stub(200, "x"), 5), /no fleet bearer/);
+}
+ok("mesh calls carry the bearer in the header only, name a refused bearer, and never echo it");
 
 // ── two phones ───────────────────────────────────────────────────────────────
 // Run with SUPERAPP_PHONES=samsung-a37,samsung-s21-plus (the compose.nix value).

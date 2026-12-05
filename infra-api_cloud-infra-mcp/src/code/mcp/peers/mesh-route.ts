@@ -210,6 +210,9 @@ export type MeshFailure = { kind: "refused" | "answered" | "unavailable"; messag
 export function classifyMeshError(msg: string): MeshFailure {
   if (/HTTP 401\b/.test(msg)) return { kind: "refused", message: BEARER_REFUSED };
   if (/HTTP 403\b/.test(msg)) return { kind: "refused", message: "bearer refused by the phone (HTTP 403)" };
+  // #2051 the phone's own MCP does not serve this tool (it serves endpoints_*, ipc_index, app_logs): the route is unavailable
+  // for it, so the tool's handler runs, and that handler reaches the phone over the mesh gateway first (device.ts viaMesh), ssh last
+  if (/unknown tool/i.test(msg)) return { kind: "unavailable", message: msg };
   // the phone's MCP answered: a tool error, a JSON-RPC error or another 4xx is its answer, not a missing route
   if (/the peer's tool failed|mcp -?\d+:|HTTP 4\d\d\b/.test(msg)) return { kind: "answered", message: msg };
   return { kind: "unavailable", message: msg };

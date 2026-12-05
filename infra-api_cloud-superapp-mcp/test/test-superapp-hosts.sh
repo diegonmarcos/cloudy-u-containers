@@ -48,4 +48,21 @@ while IFS=$'\t' read -r id alias; do
   else bad "device.ts PHONE_IDS does not map \"$id\" to \"$alias\""; fi
 done < <(jq -r '.ssh.phones[] | [.id, .alias] | @tsv' $J)
 
+# #2051 the mesh-first transport: SUPERAPP_MESH_URLS names only declared phones, and each origin is the one the
+# fleet's generated mesh peer registry (cloud-infra-mcp mcp/peers/mesh-peers.json, from the WireGuard membership)
+# declares for that phone's wg_client, so the address is never restated by hand out of step.
+PEERS=../infra-api_cloud-infra-mcp/src/code/mcp/peers/mesh-peers.json
+mesh=$(sed -n 's/.*SUPERAPP_MESH_URLS *= *"\([^"]*\)".*/\1/p' src/compose.nix | head -1)
+if [ -z "$mesh" ]; then bad "compose.nix sets no SUPERAPP_MESH_URLS (the primary mesh transport)"; else
+  for kv in ${mesh//,/ }; do
+    a=${kv%%=*}; u=${kv#*=}
+    grep -qxF "$a" <<<"$aliases" || { bad "SUPERAPP_MESH_URLS: phone '$a' is not in build.json ssh.phones"; continue; }
+    wc=$(jq -r --arg a "$a" '.ssh.phones[] | select(.alias==$a) | .wg_client' $J)
+    if [ -f "$PEERS" ]; then
+      exp=$(jq -r --arg w "$wc" '.peers[] | select(.id==$w and .kind=="phone") | .mcp.url // ""' "$PEERS")
+      [ "$u" = "$exp" ] && echo "ok   mesh origin $a -> $u (mesh-peers.json $wc)" || bad "SUPERAPP_MESH_URLS $a=$u but mesh-peers.json declares '$exp' for $wc"
+    fi
+  done
+fi
+
 [ "$fail" = 0 ] && echo "PASS superapp-hosts-declared" || exit 1

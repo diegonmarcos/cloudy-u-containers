@@ -47,6 +47,12 @@ await t("a tool error from the phone is its answer, not a missing route", async 
   await assert.rejects(runOnPhone({ ...base, deps: mk(err), ssh: async () => { ssh++; return "x"; } }), /answered with an error.*no such app/);
   assert.equal(ssh, 0);
 });
+await t("#2051 a tool the phone's own MCP does not serve goes to the handler (mesh gateway first), not an error", async () => {
+  let ssh = 0;
+  const unknown: H = async () => ({ status: 200, text: async () => JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "unknown tool peers.apps" } }) });
+  const r = await runOnPhone({ ...base, deps: mk(unknown), ssh: async () => { ssh++; return "via handler"; } });
+  assert.equal(r.route, "ssh"); assert.equal(r.text, "via handler"); assert.equal(ssh, 1); assert.match(r.note ?? "", /unknown tool/);
+});
 await t("5xx on the mesh falls back; the bearer is never in any output", async () => {
   const r = await runOnPhone({ ...base, deps: mk(st(503)), ssh: async () => "ok" });
   assert.equal(r.route, "ssh"); assert.ok(!JSON.stringify(r).includes(TOKEN));

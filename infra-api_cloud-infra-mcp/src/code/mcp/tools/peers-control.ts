@@ -84,11 +84,15 @@ function phoneTool(server: McpServer) {
       // one phone, by the requested route: the phone's own tool over the mesh first, this handler (the ssh doors) as the fallback
       const one = async (p: string | null, anyPhone = false) => {
         const alias = p ? phoneAlias(p) : null;
-        const sshRun = async () => { const r = await onPhone(anyPhone ? null : alias, () => handler(rest)); return { phone: r.phone, value: r.value }; };
-        if (route === "ssh" || !alias) { const r = await sshRun(); return { phone: r.phone, route: "ssh", text: r.value.content.map((c) => c.text).join("\n"), note: "" }; }
+        // #2051 the handler reaches the phone over its mesh gateway first (device.ts viaMesh), the ssh doors last; `via` says which
+        // one answered, so [route: ...] is the real transport. route=ssh keeps the handler on the ssh doors only.
+        const sshRun = async () => { const r = await onPhone(anyPhone ? null : alias, () => handler(rest), { sshOnly: route === "ssh" }); return { phone: r.phone, value: r.value, via: r.via }; };
+        const viaName = (v: "mesh" | "ssh" | undefined) => (v === "mesh" ? "mesh-gateway" : "ssh");
+        if (route === "ssh" || !alias) { const r = await sshRun(); return { phone: r.phone, route: viaName(r.via), text: r.value.content.map((c) => c.text).join("\n"), note: "" }; }
         let ssh = null as Awaited<ReturnType<typeof sshRun>> | null;
         const s = await runOnPhone({ alias, tool: name, args: rest, route, peers: meshPeers(), deps: realDeps(), ssh: async () => { ssh = await sshRun(); return ssh.value.content.map((c) => c.text).join("\n"); } });
-        return { phone: (ssh as Awaited<ReturnType<typeof sshRun>> | null)?.phone ?? alias, route: s.route, text: s.text, note: s.note ?? "" };
+        const h = ssh as Awaited<ReturnType<typeof sshRun>> | null;
+        return { phone: h?.phone ?? alias, route: s.route === "ssh" ? viaName(h?.via) : s.route, text: s.text, note: s.note ?? "" };
       };
       const fmt = (r: { phone: string | null; route: string; text: string; note: string }, p: string) =>
         `[phone: ${r.phone ?? p}] [route: ${r.route}]${r.note ? ` [${r.note}]` : ""}\n${r.text || "(empty response)"}`;
@@ -101,7 +105,7 @@ function phoneTool(server: McpServer) {
       }
       if (!phone) { // unbound: the phone seen online most recently, as before, but mesh first when it is known
         const first = dialOrder(null)[0];
-        if (route === "ssh" || !first) { const r = await onPhone(null, () => handler(rest)); return stamp(r.phone, r.value); }
+        if (route === "ssh" || !first) { const r = await onPhone(null, () => handler(rest), { sshOnly: route === "ssh" }); return stamp(r.phone, r.value); }
         return text(fmt(await one(first, true), first));
       }
       return text(fmt(await one(phone), phone));

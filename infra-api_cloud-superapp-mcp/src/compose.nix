@@ -53,6 +53,13 @@ in
         # phone has answered; afterwards the last phone that answered goes first.
         # Mesh only: no public route to a phone.
         SUPERAPP_PHONES = "samsung-a37,samsung-s21-plus";
+        # #2051 the PRIMARY transport: each phone's mesh gateway (Cloud C3 Webserver mesh
+        # listener :8004, /ipc/<app>/<route>, fleet bearer; cloud-u-android
+        # data/fleet/device-access.json gateways.mesh). Address = the phone's wg0 client row
+        # (build.json ssh.phones[].wg_client: samsung-a37 10.0.0.10, termux 10.0.0.9).
+        # The ssh doors stay as the fallback. Mesh only (code/lib-mcp/src/mesh.ts refuses
+        # any other origin).
+        SUPERAPP_MESH_URLS = "samsung-a37=http://10.0.0.10:8004,samsung-s21-plus=http://10.0.0.9:8004";
       };
     };
   };
