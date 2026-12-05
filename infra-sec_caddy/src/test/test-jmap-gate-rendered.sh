@@ -14,6 +14,9 @@ for host in jmap mails; do
   [ -n "$block" ] || { bad "$host vhost missing"; continue; }
   grep -q 'import edge_auth_offmesh' <<<"$block" && ok "$host imports edge_auth_offmesh" || bad "$host lost edge_auth_offmesh"
   grep -q 'import edge_errors' <<<"$block" && ok "$host imports edge_errors" || bad "$host lost edge_errors"
+  # #2051: the JMAP routes authenticate themselves (Basic or a Stalwart Bearer); they skip the edge gate, nothing else does.
+  gl="$(grep 'import edge_auth_offmesh' <<<"$block" || true)"
+  grep -qF ' /.well-known/jmap' <<<"$gl" && grep -qF ' /jmap/*' <<<"$gl" && ok "$host exempts /.well-known/jmap and /jmap/* from the edge gate" || bad "$host gates the JMAP routes (a JMAP client cannot pass Authelia)"
 done
 n=$(grep -c 'not host jmap.diegonmarcos.com mails.diegonmarcos.com' "$CF")
 [ "$n" -ge 3 ] && ok "Bearer passthrough on jmap/mails present in $n gate snippets" || bad "Bearer passthrough (0ec52455) missing: $n < 3"
