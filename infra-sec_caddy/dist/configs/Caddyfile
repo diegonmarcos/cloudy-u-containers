@@ -2252,7 +2252,7 @@ reverse_proxy https://10.0.0.6:2443 {
         redir / /.well-known/jmap 308
     }
     handle {
-  reverse_proxy https://10.0.0.6:2080 {
+  reverse_proxy https://10.0.0.6:2443 {
     header_up X-Real-IP {http.request.remote.host}
     transport http {
   tls_insecure_skip_verify
@@ -5225,7 +5225,7 @@ reverse_proxy https://10.0.0.6:2443 {
         redir / /.well-known/jmap 308
     }
     handle {
-  reverse_proxy https://10.0.0.6:2080 {
+  reverse_proxy https://10.0.0.6:2443 {
     header_up X-Real-IP {http.request.remote.host}
     transport http {
   tls_insecure_skip_verify
@@ -5254,7 +5254,7 @@ import request_limits
     # JMAP autoconfig — proxies to Stalwart (preserves per-user session) (well-known — public per spec)
     handle /.well-known/jmap {
         rewrite * /jmap/session
-reverse_proxy https://10.0.0.6:2080 {
+reverse_proxy https://10.0.0.6:2443 {
   transport http {
     tls_insecure_skip_verify
   }
@@ -5262,7 +5262,7 @@ reverse_proxy https://10.0.0.6:2080 {
     }
     # JMAP API follow-through (matches relative redirect from /.well-known/jmap) (well-known — public per spec)
     handle /jmap/* {
-reverse_proxy https://10.0.0.6:2080 {
+reverse_proxy https://10.0.0.6:2443 {
   transport http {
     tls_insecure_skip_verify
   }
