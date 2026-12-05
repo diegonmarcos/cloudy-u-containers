@@ -2221,7 +2221,7 @@ error @not_wg "Forbidden" 403
 request_body {
   max_size 50MB
 }
-import edge_auth_offmesh /.well-known/acme-challenge/* /.well-known/jmap /jmap/*
+import edge_auth_offmesh /.well-known/acme-challenge/*
 
 @not_wg {
   not remote_ip 10.0.0.0/24 fd0c:1d00::/64
@@ -2252,7 +2252,7 @@ reverse_proxy https://10.0.0.6:2443 {
         redir / /.well-known/jmap 308
     }
     handle {
-  reverse_proxy https://10.0.0.6:2443 {
+  reverse_proxy https://10.0.0.6:2080 {
     header_up X-Real-IP {http.request.remote.host}
     transport http {
   tls_insecure_skip_verify
@@ -5194,7 +5194,7 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.1
 import security
 import request_limits
-import edge_auth_offmesh /.well-known/acme-challenge/* /.well-known/jmap /jmap/*
+import edge_auth_offmesh /.well-known/acme-challenge/*
 
 @not_wg {
   not remote_ip 10.0.0.0/24 fd0c:1d00::/64
@@ -5225,7 +5225,7 @@ reverse_proxy https://10.0.0.6:2443 {
         redir / /.well-known/jmap 308
     }
     handle {
-  reverse_proxy https://10.0.0.6:2443 {
+  reverse_proxy https://10.0.0.6:2080 {
     header_up X-Real-IP {http.request.remote.host}
     transport http {
   tls_insecure_skip_verify
@@ -5254,7 +5254,7 @@ import request_limits
     # JMAP autoconfig — proxies to Stalwart (preserves per-user session) (well-known — public per spec)
     handle /.well-known/jmap {
         rewrite * /jmap/session
-reverse_proxy https://10.0.0.6:2443 {
+reverse_proxy https://10.0.0.6:2080 {
   transport http {
     tls_insecure_skip_verify
   }
@@ -5262,7 +5262,7 @@ reverse_proxy https://10.0.0.6:2443 {
     }
     # JMAP API follow-through (matches relative redirect from /.well-known/jmap) (well-known — public per spec)
     handle /jmap/* {
-reverse_proxy https://10.0.0.6:2443 {
+reverse_proxy https://10.0.0.6:2080 {
   transport http {
     tls_insecure_skip_verify
   }
@@ -10369,7 +10369,7 @@ error @not_mesh "Forbidden" 403
 @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
 error @not_mesh "Forbidden" 403
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
-    reverse_proxy 10.0.0.6:2443 {
+    reverse_proxy 10.0.0.6:2080 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.
@@ -14121,7 +14121,7 @@ error @not_mesh "Forbidden" 403
     @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
     error @not_mesh "Forbidden" 403
     handle {
-      reverse_proxy 10.0.0.6:2443 {
+      reverse_proxy 10.0.0.6:2080 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.
