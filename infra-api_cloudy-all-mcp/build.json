@@ -103,5 +103,11 @@
       "ROUTER_BEARER"
     ]
   },
-  "_status": "#1450: scaffolded as a standard service (flake, compose, ship engine link); the old cloud-services-mcp keeps serving until this one is healthy."
+  "_status": "#1450: scaffolded as a standard service (flake, compose, ship engine link); the old cloud-services-mcp keeps serving until this one is healthy.",
+  "tests": {
+    "catalog-mesh-rows": {
+      "cmd": "bash test/test-catalog-mesh-rows.sh",
+      "cwd": "src"
+    }
+  }
 }

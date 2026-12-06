@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Guard (#2057): the router's mesh URLs for cloudy-c3-mcp and cloudy-android-mcp reach cloud-infra-mcp
+# directly, so the router does not depend on its public bearer fallback for the fleet control plane.
+#  1. hickory owns an A row for each name, on cloud-infra-mcp's VM (oci-apps 10.0.0.6), so the name
+#     does not fall to the wildcard (the hub, where nothing listens on the port);
+#  2. both catalogs (TypeScript catalog.ts and the Go shadow catalog.go) dial cloud-infra-mcp's
+#     declared port; android uses its /mcp-android endpoint (#1495), never :3110 (jev-sidecar).
+# Each rule is proven by a mutation that must turn this test red.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+TS="$ROOT/infra-api_cloudy-all-mcp/src/code/mcp/catalog.ts"
+GO="$ROOT/infra-api_cloudy-all-go-mcp/src/code/router/catalog.go"
+HK="$ROOT/infra-net_hickory-dns/build.json"
+IM="$ROOT/infra-api_cloud-infra-mcp/build.json"
+
+check() { # ts go hickory -> prints problems, returns 1 if any
+  python3 -I - "$1" "$2" "$3" "$IM" <<'PY'
+import json, re, sys
+ts, go, hk, im = (open(p).read() for p in sys.argv[1:5])
+hk = json.loads(hk); im = json.loads(im)
+port = im["ports"]["app"]
+host_ip = "10.0.0.6"
+rows = {r["name"]: r["value"] for r in hk["dns"]["records"]["mesh.diegonmarcos.com"] if r.get("type") == "A"}
+bad = []
+for n in ("cloudy-c3-mcp", "cloudy-android-mcp"):
+    if rows.get(n) != host_ip: bad.append(f"hickory row {n} -> {rows.get(n)} (want {host_ip})")
+want = {"cloudy-c3-mcp": [f'mesh("cloudy-c3-mcp", {port})'],
+        "cloudy-android-mcp": [f"http://cloudy-android-mcp.mesh.diegonmarcos.com:{port}/mcp-android"]}
+for label, text in (("catalog.ts", ts), ("catalog.go", go)):
+    for n, needles in want.items():
+        line = next((l for l in text.splitlines() if re.search(r'name:\s*"%s"|Name:\s*"%s"' % (n, n), l)), "")
+        if not line: bad.append(f"{label}: no {n} entry"); continue
+        for nd in needles:
+            if nd not in line: bad.append(f"{label}: {n} lacks {nd}")
+        if ":3110" in line or ", 3110)" in line: bad.append(f"{label}: {n} still dials 3110")
+for b in bad: print(b)
+sys.exit(1 if bad else 0)
+PY
+}
+
+fail=0
+if out=$(check "$TS" "$GO" "$HK"); then echo "ok   router mesh names owned on 10.0.0.6 and both catalogs dial cloud-infra-mcp"; else echo "FAIL $out"; fail=1; fi
+
+W="$(mktemp -d)"; trap 'rm -rf -- "$W"' EXIT
+mut() { # name file sed
+  local f="$W/$(basename "$2")"; sed -e "$3" "$2" > "$f"
+  cmp -s "$2" "$f" && { echo "FAIL mutation '$1' did not apply"; fail=1; return; }
+  local a="$TS" b="$GO" c="$HK"
+  case "$2" in "$TS") a="$f";; "$GO") b="$f";; "$HK") c="$f";; esac
+  if check "$a" "$b" "$c" >/dev/null; then echo "FAIL mutation '$1' NOT caught"; fail=1; else echo "ok   mutation '$1' caught"; fi
+}
+mut "c3 row removed"         "$HK" 's/"name": "cloudy-c3-mcp"/"name": "cloudy-c3-mcp-x"/'
+mut "android row to the hub" "$HK" '/"name": "cloudy-android-mcp"/{n;n;s/10\.0\.0\.6/10.0.0.1/}'
+mut "ts android back to 3110" "$TS" 's#cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android#cloudy-android-mcp.mesh.diegonmarcos.com:3110/mcp#'
+mut "go android back to 3110" "$GO" 's#cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android#cloudy-android-mcp.mesh.diegonmarcos.com:3110/mcp#'
+mut "ts c3 wrong port"       "$TS" 's/mesh("cloudy-c3-mcp", 3100)/mesh("cloudy-c3-mcp", 3101)/'
+exit $fail

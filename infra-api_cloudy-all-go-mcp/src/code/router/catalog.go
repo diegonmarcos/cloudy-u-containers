@@ -15,10 +15,12 @@ func mesh(host string, port int) string {
 func pub(path string) string { return "https://c3-pvt.diegonmarcos.com/" + path + "/mcp" }
 
 // DefaultCatalog is the fleet servers the router fronts: mesh first, public bearer route second.
+// #2057: cloudy-android-mcp is cloud-infra-mcp's /mcp-android endpoint on :3100 (#1495; :3110 is
+// jev-sidecar), the same URL as the TypeScript router's catalog.ts.
 func DefaultCatalog() []ServerEntry {
 	return []ServerEntry{
 		{Name: "cloudy-c3-mcp", Aliases: []string{"cloud-infra-mcp", "c3-infra-mcp"}, Description: "c3 fleet control plane: devops, VMs, workflows, DNS, secrets", URLs: []string{mesh("cloudy-c3-mcp", 3100), pub("cloudy-c3-mcp")}},
-		{Name: "cloudy-android-mcp", Aliases: []string{"cloud-superapp-mcp"}, Description: "Android super-app and device tools", URLs: []string{mesh("cloudy-android-mcp", 3110), pub("cloudy-android-mcp")}},
+		{Name: "cloudy-android-mcp", Aliases: []string{"cloud-superapp-mcp"}, Description: "Android super-app and device tools", URLs: []string{"http://cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android", pub("cloudy-android-mcp")}},
 		{Name: "cloudy-apps-communication-mcp", Aliases: []string{"cloud-mail-mcp", "cloud-mattermost-mcp"}, Description: "Mail (IMAP/SMTP/Stalwart/Resend) and Mattermost: tools `mail` and `mattermost`", URLs: []string{mesh("cloudy-apps-communication-mcp", 3103), pub("cloudy-apps-communication-mcp")}},
 		{Name: "cloudy-apps-drive-mcp", Aliases: []string{"cloud-drive-mcp", "cloud-vault-mcp"}, Description: "Drive (repos, files, photos, S3, convert) and, on a direct mesh hit only, the cloud_vault personal data tool", URLs: []string{mesh("cloudy-apps-drive-mcp", 3109), pub("cloudy-apps-drive-mcp")}},
 		{Name: "cloudy-cgc-pub-mcp", Aliases: []string{"cloud-cgc-pub-mcp"}, Description: "Public code graph (CGC)", URLs: []string{mesh("cloudy-cgc-pub-mcp", 3105), pub("cloudy-cgc-pub-mcp")}},
