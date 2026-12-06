@@ -71,7 +71,7 @@ in
       healthcheck = {
         test = [ "CMD" "/bin/sh" "/etc/caddy/liveness.sh" ];
         interval = "30s";
-        timeout = "25s";
+        timeout = "40s";  # nc 5 s + TERM grace 10 s + ntfy 10 s, with margin
         retries = 3;
         start_period = "180s";
       };

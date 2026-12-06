@@ -128,6 +128,22 @@ pub async fn path_checker() -> Vec<Check> {
         severity: if ok { Severity::Info } else { Severity::Critical },
     });
 
+    // Step 4h (#2057): the hub Caddy's own :443 over the mesh. Every public name caddy-public does not
+    // terminate (jmap., mail., api., webmail.) and auth./sso. are relayed to this listener; on
+    // 2026-12-06 the container stayed "running" while this connect timed out for hours. The public
+    // "Caddy (gcp-proxy)" check dials the apex, which caddy-public on oci-analytics serves itself, so
+    // it cannot tell the hub apart. Additive: no other check changes.
+    let t = Instant::now();
+    let ok = tcp(PROXY_WG_IP, 443).await;
+    checks.push(Check {
+        name: "IN→4h Hub Caddy :443 (gcp-proxy, mesh)".into(),
+        passed: ok,
+        details: format!("tcp {}:443 {}", PROXY_WG_IP, if ok { "OPEN" } else { "CLOSED/TIMEOUT" }),
+        duration_ms: t.elapsed().as_millis() as u64,
+        error: if ok { None } else { Some("hub Caddy :443 not accepting: every edge passthrough and auth. are down".into()) },
+        severity: if ok { Severity::Info } else { Severity::Critical },
+    });
+
     // Step 5: Maddy SMTP :25 on oci-mail (WG relay from http-to-smtp-proxy-api)
     let t = Instant::now();
     let ok = tcp(MAIL_WG_IP, 25).await;
