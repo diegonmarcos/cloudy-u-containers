@@ -39,6 +39,8 @@ cloudy-all-mcp  IN A  10.0.0.6
 cloudy-apps-communication-mcp  IN A  10.0.0.6
 cloudy-apps-drive-mcp  IN A  10.0.0.6
 cloudy-c3-api  IN A  10.0.0.6
+cloudy-c3-mcp  IN A  10.0.0.6
+cloudy-android-mcp  IN A  10.0.0.6
 cloudy-drive-git-proxy-api  IN A  10.0.0.4
 cloudy-ai-agents-api  IN A  10.0.0.6
 cloudy-browser-headless  IN A  10.0.0.6
