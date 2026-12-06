@@ -55,6 +55,12 @@ PY
 for s in "$IP edge-introspect" "$AP edge-authelia" "$BP stalwart"; do
   set -- $s; python3 -I "$W/stub.py" "$1" "$2" & PIDS="$PIDS $!"
 done
+# #2057: wait for every stub to listen before Caddy takes traffic. Waiting on Caddy alone raced
+# the interpreters' start-up: run 47638037920 probed while 19493/19494 still refused (502, not 401).
+for sp in "$IP" "$AP" "$BP"; do
+  for _ in $(seq 1 100); do curl -s -o /dev/null "http://127.0.0.1:$sp/" && break; sleep 0.1; done
+  curl -s -o /dev/null "http://127.0.0.1:$sp/" || { echo "FAIL: stub on :$sp never listened" >&2; exit 1; }
+done
 python3 -I - "$SVC/infra-sec_caddy/dist/configs/Caddyfile" "$W" "$P" "$IP" "$AP" "$BP" <<'PY'
 import re, sys
 def strip_rl(s):
