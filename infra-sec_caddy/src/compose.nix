@@ -37,6 +37,8 @@ in
         "./configs/Caddyfile:/etc/caddy/Caddyfile:ro"
         "./configs/error.html:/srv/error.html:ro"
         "./configs/dashboard.html:/srv/dashboard.html:ro"
+        # #2057: the liveness check the healthcheck below runs (src/liveness.sh).
+        "./configs/liveness.sh:/etc/caddy/liveness.sh:ro"
         "./configs/ntfy-setup.html:/srv/ntfy-setup.html:ro"
         "./configs/mail:/srv/mail:ro"
         "./configs/wkd:/srv/wkd:ro"
@@ -51,11 +53,27 @@ in
       # #1898: swap-capped at the same figure as the memory limit (memswap_limit == memory means
       # NO swap for this container: a swapped-out caddy refaults at HDD speed and stalls the edge),
       # and shielded from the kernel OOM killer (-900, same tier as sshd/wg, see _shared/oom-priority.json).
-      memswap_limit = "192M";
+      # #2057: 192M -> 288M. The daily health reports measured the hub caddy at 138-175 MiB of
+      # 192 MiB (72-91%, 2026-11-30..12-05) with no swap; on 2026-12-06 it stayed running while
+      # :443 stopped accepting for hours (reclaim stall at the cap, no OOM kill). 288M puts that
+      # working set near 60% of the limit; the extra 96M fits the hub's measured headroom
+      # (447 MB available of 1951 MB on 2026-12-06). memswap stays == memory (#1898, no swap).
+      memswap_limit = "288M";
       oom_score_adj = -900;
       deploy.resources = {
-        limits       = { memory = "192M"; };
-        reservations = { memory = "96M"; };
+        limits       = { memory = "288M"; };
+        reservations = { memory = "160M"; };
+      };
+      # #2057: real liveness, not "process running". liveness.sh does a TCP connect to the layer4
+      # :443 listener; after 3 consecutive failures it ends caddy so restart=unless-stopped starts
+      # a fresh one (docker never restarts a container for being unhealthy). start_period covers
+      # the adapt of the large hub Caddyfile. Test: src/test/test-hub-liveness.sh.
+      healthcheck = {
+        test = [ "CMD" "/bin/sh" "/etc/caddy/liveness.sh" ];
+        interval = "30s";
+        timeout = "25s";
+        retries = 3;
+        start_period = "180s";
       };
     };
   };

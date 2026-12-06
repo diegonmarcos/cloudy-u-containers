@@ -58,6 +58,7 @@
         cp ${withBanner ./error.html}              $out/configs/error.html
         cp ${withBanner ./dashboard.html}          $out/configs/dashboard.html
         cp ${withBanner ./ntfy-setup.html}         $out/configs/ntfy-setup.html
+        cp ${./liveness.sh}                         $out/configs/liveness.sh
         ${if multiSso then "cp ${withBanner ./sso-chooser.html} $out/configs/sso-chooser.html" else ""}
         mkdir -p $out/configs/mail
         cp ${withBanner ./servermail.html}         $out/configs/mail/servermail.html

@@ -661,6 +661,10 @@
       "cmd": "bash test/test-hub-resource-budget.sh",
       "cwd": "src"
     },
+    "hub-liveness": {
+      "cmd": "bash test/test-hub-liveness.sh",
+      "cwd": "src"
+    },
     "vault-mtls": {
       "cmd": "bash test/test-vault-mtls.sh",
       "cwd": "src"
