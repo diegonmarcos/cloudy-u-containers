@@ -22,11 +22,13 @@ nc --help 2>&1 | grep -q -- "-z" && ok "nc advertises -z" || bad "nc has no -z"
 ( while :; do nc -l -p 18443 </dev/null >/dev/null 2>&1; done ) &
 L=$!
 i=0; until nc -z -w 2 127.0.0.1 18443 >/dev/null 2>&1; do i=$((i+1)); [ $i -ge 20 ] && break; sleep 0.25; done
-nc -z -w 3 127.0.0.1 18443 >/dev/null 2>&1 && ok "nc -z sees the open port" || bad "nc -z misses an open port"
+# The listener is one-shot nc in a loop: each probe consumes it, so give the loop time to re-listen.
+seen=0; for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; nc -z -w 3 127.0.0.1 18443 >/dev/null 2>&1 && { seen=1; break; }; done
+[ $seen = 1 ] && ok "nc -z sees the open port" || bad "nc -z misses an open port"
 if nc -z -w 3 127.0.0.1 18444 >/dev/null 2>&1; then bad "nc -z reports a closed port open"; else ok "nc -z sees the closed port"; fi
 export LIVENESS_LOG=/tmp/l.log LIVENESS_STATE=/tmp/s LIVENESS_CGROUP=/sys/fs/cgroup
 : > /tmp/l.log
-LIVENESS_PORT=18443 sh /liveness.sh; rc=$?
+sleep 0.5; LIVENESS_PORT=18443 sh /liveness.sh; rc=$?
 [ $rc = 0 ] && ok "liveness passes on the open port" || bad "liveness rc=$rc on the open port"
 grep -q "unavailable" /tmp/l.log && bad "liveness took the fail-safe path (nc -z unavailable)" || ok "no fail-safe path"
 LIVENESS_PORT=18444 sh /liveness.sh; rc=$?
