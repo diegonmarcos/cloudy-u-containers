@@ -1,0 +1,33 @@
+name: caddy liveness image guard
+
+# #2057: the hub caddy healthcheck (infra-sec_caddy/src/liveness.sh) must work in the exact image the
+# rendered compose runs: busybox nc -z/-w, pidof, wget, tr. Runs the real script inside that image
+# against a local open and closed port. Red here means the healthcheck could pass silently.
+on:
+  push:
+    branches: [main]
+    paths: ['infra-sec_caddy/src/liveness.sh', 'infra-sec_caddy/src/test/test-liveness-in-image.sh', 'infra-sec_caddy/dist/compose/docker-compose.yml', '.github/workflows/caddy-liveness-image-guard.yml']
+  workflow_run:
+    workflows: ["render-dist (re-render one service's committed dist/ in CI and push it)"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: caddy-liveness-image-guard
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: GHCR login (read)
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: bash infra-sec_caddy/src/test/test-liveness-in-image.sh
