@@ -7,11 +7,16 @@
 # nothing. So this check does a real TCP connect to the layer4 listener and, after THRESHOLD
 # consecutive failures, ends the caddy process; restart=unless-stopped then starts a fresh one.
 #
+# A forced restart also posts an alert to ntfy on oci-apps over the mesh (10.0.0.6:8090, not
+# behind this caddy, so it is reachable while the edge is stalled): the owner hears within about
+# two minutes instead of at the next 6-hourly Health Mail Full. Best-effort, 10 s bound.
+#
 # Each failure writes the cgroup memory state (memory.current/max/events/pressure) to the main
 # process's stderr, so `docker logs caddy` keeps the evidence of the next stall.
 #
 # Overridable for the test (src/test/test-hub-liveness.sh): LIVENESS_HOST, LIVENESS_PORT,
-# LIVENESS_STATE, LIVENESS_LOG, LIVENESS_CGROUP, LIVENESS_THRESHOLD, LIVENESS_GRACE, LIVENESS_KILL
+# LIVENESS_STATE, LIVENESS_LOG, LIVENESS_CGROUP, LIVENESS_THRESHOLD, LIVENESS_GRACE, LIVENESS_KILL,
+# LIVENESS_NTFY
 # (kill is a shell builtin, so the test cannot stub it through PATH).
 HOST="${LIVENESS_HOST:-127.0.0.1}"
 PORT="${LIVENESS_PORT:-443}"
@@ -21,6 +26,7 @@ CG="${LIVENESS_CGROUP:-/sys/fs/cgroup}"
 THRESHOLD="${LIVENESS_THRESHOLD:-3}"
 GRACE="${LIVENESS_GRACE:-10}"
 KILL="${LIVENESS_KILL:-kill}"
+NTFY="${LIVENESS_NTFY:-http://10.0.0.6:8090/health_report_cloud-mail-health-full}"
 
 log() { echo "[caddy-liveness] $*" >> "$LOG" 2>/dev/null || echo "[caddy-liveness] $*" >&2; }
 
@@ -55,5 +61,9 @@ if [ "$n" -ge "$THRESHOLD" ]; then
   pids=$(pidof caddy)
   # shellcheck disable=SC2086
   [ -n "$pids" ] && $KILL -KILL $pids 2>/dev/null
+  wget -q -T 10 -O /dev/null --header "Title: Hub caddy :443 stalled, restarted" \
+    --header "Priority: 5" --header "Tags: rotating_light,globe_with_meridians" \
+    --post-data "gcp-proxy caddy: tcp $HOST:$PORT failed $THRESHOLD checks in a row; caddy ended for restart. Memory: $(tr '\n' ' ' < "$CG/memory.current" 2>/dev/null)/$(tr '\n' ' ' < "$CG/memory.max" 2>/dev/null)" \
+    "$NTFY" 2>/dev/null || log "ntfy alert to $NTFY failed"
 fi
 exit 1
