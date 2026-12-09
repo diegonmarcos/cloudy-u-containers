@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import { randomBytes } from 'node:crypto';
 
 process.env.NODE_ENV = 'test';
 process.env.C3BOT_RELAY_TOKEN = 'full-relay-token';
@@ -22,8 +23,9 @@ const { server, relay, readLimiter } = await import('../server.js');
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/c3bot-relay`;
 const READ = { authorization: 'Bearer read-only-relay-token' };
+const READ_HDR = `Authorization: ${READ.authorization}\r\n\r\n`;
 // The public c3-pvt shape: the edge gate's fleet bearer in Authorization, the relay read token in X-Relay-Authorization.
-const PUBLIC = { authorization: 'Bearer ft_fleet-bearer-the-edge-checked', 'x-relay-authorization': 'Bearer read-only-relay-token' };
+const PUBLIC = { authorization: 'Bearer fleet-edge-bearer', 'x-relay-authorization': 'Bearer read-only-relay-token' };
 const inject = (id, text) => relay.ingestUpdate({ update_id: id, message: { message_id: id, date: 1, chat: { id: 42 }, from: { id: 42 }, text } });
 const post = (path, headers, body) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
@@ -82,7 +84,7 @@ test('read token cannot open /ws (it carries send frames)', async () => {
   const line = await new Promise((resolve, reject) => {
     const s = net.connect(port, '127.0.0.1', () => s.write(
       'GET /c3bot-relay/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
-      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer read-only-relay-token\r\n\r\n'));
+      `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n` + READ_HDR));
     let b = ''; s.on('data', (d) => { b += d; }); s.on('close', () => resolve(b.split('\r\n')[0])); s.on('error', reject);
   });
   assert.match(line, /401/);
@@ -90,7 +92,7 @@ test('read token cannot open /ws (it carries send frames)', async () => {
 
 test('a wrong read token and the fleet bearer alone are refused', async () => {
   assert.equal((await fetch(`${base}/poll?wait=0`, { headers: { 'x-relay-authorization': 'Bearer nope' } })).status, 401);
-  assert.equal((await fetch(`${base}/poll?wait=0`, { headers: { authorization: 'Bearer ft_fleet-bearer-the-edge-checked' } })).status, 401);
+  assert.equal((await fetch(`${base}/poll?wait=0`, { headers: { authorization: 'Bearer fleet-edge-bearer' } })).status, 401);
 });
 
 test('the relay token still has full scope in either header', async () => {
