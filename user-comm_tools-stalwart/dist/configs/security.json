@@ -1,1 +1,1 @@
-{"scanBanRate":null}
+{"abuseBanPeriod":3600000,"authBanPeriod":3600000,"loiterBanPeriod":3600000,"scanBanPeriod":3600000,"scanBanRate":null}
