@@ -17,6 +17,7 @@ in
       network_mode = "host";
       # C3BOT_RELAY_TOKEN (bearer), C3BOT_WEBHOOK_SECRET, and C3BOT_A_BOT_TOKEN (Bot A, the one token) arrive ONLY through .secrets
       # (vault secrets.yaml, overlaid by the Ship, decrypted to .secrets). Never in this block.
+      # #2065: C3BOT_RELAY_READ_TOKEN (read-and-claim-only bearer, vault secrets.read.yaml) arrives the same way.
       env_file = [ ".secrets" ];
       volumes = [
         "./.secrets.d:/run/secrets:ro"
@@ -39,6 +40,9 @@ in
         HEALTH_WINDOW_S = toString app.limits.health_window_s;
         CHECK_INTERVAL_S = toString app.limits.check_interval_s;
         RELAY_STATE_FILE = "/home/node/c3bot-relay/state.json";
+        # #2065 read scope (C3BOT_RELAY_READ_TOKEN, .secrets only): calls per minute and concurrent long-poll waiters.
+        READ_RATE_PER_MIN = toString app.limits.read_rate_per_min;
+        READ_MAX_WAITERS = toString app.limits.read_max_waiters;
       };
       deploy.resources = {
         limits = {

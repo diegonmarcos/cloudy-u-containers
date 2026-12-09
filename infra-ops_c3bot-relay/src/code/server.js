@@ -1,5 +1,9 @@
 // c3bot-relay: Telegram <-> c3 over WebSocket (/ws), SSE (/events) and long-poll (/poll); outbound POST /send.
 // Session lease POST /claim, POST /release, GET /claim (#1795). Bearer-gated (C3BOT_RELAY_TOKEN); /health is open. Bot tokens come from the vault secret env only.
+// #2065 read scope: C3BOT_RELAY_READ_TOKEN may read (/poll, /events) and hold the lease (/claim, /release) and nothing else
+// (no /send, no /ws). It is accepted only in a header, never in the URL: `Authorization: Bearer` on the mesh, or
+// `X-Relay-Authorization: Bearer` on the public c3-pvt route, where Authorization carries the fleet bearer the edge gate
+// checks first. Read-scope calls are rate-limited (READ_RATE_PER_MIN, READ_MAX_WAITERS) and logged one JSON line each.
 // Ingestion: Bot A (the c3-bot, C3BOT_A_BOT_TOKEN) in WEBHOOK mode posts to POST /telegram/webhook (public edge route,
 // authenticated by Telegram's secret_token header = C3BOT_WEBHOOK_SECRET, not by the bearer). Fallback is the SAME token in
 // polling mode: while the webhook is unhealthy the relay calls deleteWebhook and reads getUpdates, then setWebhook again when
@@ -16,6 +20,9 @@ const PORT = +(env.PORT || 3119);
 const HOST = env.HTTP_HOST || '127.0.0.1';
 const BASE = env.BASE_PATH || '/c3bot-relay';
 const TOKEN = env.C3BOT_RELAY_TOKEN || '';
+const READ_TOKEN = env.C3BOT_RELAY_READ_TOKEN || '';
+const READ_RATE_PER_MIN = +(env.READ_RATE_PER_MIN || 240);
+const READ_MAX_WAITERS = +(env.READ_MAX_WAITERS || 16);
 const MAX_CLIENTS = +(env.MAX_CLIENTS || 32);
 const POLL_MAX_WAIT_S = +(env.POLL_MAX_WAIT_S || 50);
 const DEFAULT_CHAT = (env.C3BOT_ALLOWED_FROM || '').split(',')[0].trim() || null;
@@ -41,10 +48,28 @@ const selfTests = new Set();
 let clients = 0;
 
 const eq = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
-const bearerOk = (req, url) => {
-  const h = req.headers.authorization || '';
-  const t = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('token') || '');
-  return !!TOKEN && !!t && eq(t, TOKEN);
+const bearerOf = (v) => { const h = String(v || ''); return h.startsWith('Bearer ') ? h.slice(7) : ''; };
+const bearerOk = (req, url) => scopeOf(req, url) === 'full';
+// 'full' (the relay token, header or legacy ?token=), 'read' (the read token, header only) or null. The relay token wins.
+export const scopeOf = (req, url) => {
+  const cands = [bearerOf(req.headers.authorization), bearerOf(req.headers['x-relay-authorization'])].filter(Boolean);
+  const q = url.searchParams.get('token') || '';
+  if (TOKEN && (cands.some((t) => eq(t, TOKEN)) || (!bearerOf(req.headers.authorization) && q && eq(q, TOKEN)))) return 'full';
+  if (READ_TOKEN && cands.some((t) => eq(t, READ_TOKEN))) return 'read';
+  return null;
+};
+const READ_ROUTES = new Set(['GET /poll', 'GET /events', 'POST /claim', 'POST /release', 'GET /claim']);
+// Fixed one-minute window for the whole read scope (one token, shared by every cloud session).
+const readRate = { start: 0, n: 0 };
+export const readLimiter = { waiters: 0, reset() { readRate.start = 0; readRate.n = 0; this.waiters = 0; } };
+const readAllowed = (now = Date.now()) => {
+  if (now - readRate.start >= 60000) { readRate.start = now; readRate.n = 0; }
+  return ++readRate.n <= READ_RATE_PER_MIN;
+};
+const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || String(req.headers['x-real-ip'] || '') || req.socket.remoteAddress || '';
+// One line per read-scope call and per refused credential; never the token, never the query string.
+const accessLog = (req, path, scope, status, extra = {}) => {
+  try { console.log(JSON.stringify({ t: new Date().toISOString(), log: 'access', scope: scope || 'none', m: req.method, p: path, ip: clientIp(req), st: status, ...extra })); } catch { /* logging never breaks a request */ }
 };
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, no) => {
@@ -60,7 +85,7 @@ const route = (req) => {
 };
 const health = () => ({
   ok: true, telegram: telegram.state, telegramError: telegram.lastError, cursor: relay.cursor, clients, transports: ['ws', 'sse', 'poll'],
-  tokenConfigured: !!TOKEN, botConfigured: botA.configured, lease: { held: !!lease.live(), expiresAt: lease.live() ? lease.expiresAt : null }, persist: relay.persist,
+  tokenConfigured: !!TOKEN, readTokenConfigured: !!READ_TOKEN, botConfigured: botA.configured, lease: { held: !!lease.live(), expiresAt: lease.live() ? lease.expiresAt : null }, persist: relay.persist,
   ingest: { ...failover.snapshot(), webhookSecretConfigured: !!WEBHOOK_SECRET, botA: botA.state, polling: pollEnabled, dupes: relay.dupes },
 });
 
@@ -145,7 +170,16 @@ export const server = http.createServer(async (req, res) => {
     const { url, path } = route(req);
     if (req.method === 'GET' && path === '/health') return json(res, 200, health());
     if (req.method === 'POST' && (path === '/telegram/webhook' || path === '/webhook')) return await webhook(req, res);
-    if (!bearerOk(req, url)) return json(res, 401, { ok: false, error: 'unauthorized' });
+    const scope = scopeOf(req, url);
+    if (!scope) { accessLog(req, path, null, 401); return json(res, 401, { ok: false, error: 'unauthorized' }); }
+    if (scope === 'read') {
+      if (!READ_ROUTES.has(`${req.method} ${path}`)) { accessLog(req, path, scope, 403); return json(res, 403, { ok: false, error: 'read-only token: this route needs the relay token' }); }
+      if (!readAllowed()) { accessLog(req, path, scope, 429); res.setHeader('retry-after', '60'); return json(res, 429, { ok: false, error: 'rate limited' }); }
+      if ((path === '/poll' || path === '/events') && readLimiter.waiters >= READ_MAX_WAITERS) { accessLog(req, path, scope, 429, { waiters: readLimiter.waiters }); res.setHeader('retry-after', '5'); return json(res, 429, { ok: false, error: 'too many read waiters' }); }
+      if (path === '/poll' || path === '/events') { readLimiter.waiters++; let done = false; const dec = () => { if (!done) { done = true; readLimiter.waiters--; } }; res.on('close', dec); res.on('finish', dec); }
+      let logged = false; const log1 = () => { if (!logged) { logged = true; accessLog(req, path, scope, res.statusCode); } };
+      res.on('finish', log1); res.on('close', log1);
+    }
 
     // Session lease (#1795): one answering session for non-reply owner messages. Holder names are bearer-only (not in /health).
     if (req.method === 'POST' && path === '/claim') { const b = await readBody(req); return json(res, 200, { ok: true, ...lease.claim(b.session, b.ttl) }); }
@@ -184,6 +218,7 @@ export const server = http.createServer(async (req, res) => {
 server.on('upgrade', (req, socket) => {
   const { url, path } = route(req);
   if (path !== '/ws') return socket.destroy();
+  // /ws carries send frames: the relay token only (a read-scope token is refused here).
   if (!bearerOk(req, url)) { socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
   if (clients >= MAX_CLIENTS) { socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
   clients++;
