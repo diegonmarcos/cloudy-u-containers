@@ -76,11 +76,14 @@ def suite(helper, quiet=False):
     fake = Fake()
     rc, res, out = run(helper, BUILD.get("security", {}), fake)
     check(rc == 0, f"first run exits 0 ({out.strip()[-200:]})")
-    check(res == "[security] RESULT changed=1 keys=scanBanRate", f"first run reports the change: {res}")
+    want = {k: v for k, v in declared.items() if LIVE.get(k) != v}
+    check(res == "[security] RESULT changed=1 keys=" + ",".join(sorted(want)), f"first run reports the change: {res}")
     check(fake.store["singleton"]["scanBanRate"] is None, "scanBanRate is null in the registry after the run")
+    for k in PERIODS:
+        check(fake.store["singleton"][k] == declared[k], f"{k} is {declared[k]} ms in the registry after the run")
     sets = [a for n, a in fake.calls if n == "x:Security/set"]
-    check(len(sets) == 1 and sets[0].get("update") == {"singleton": {"scanBanRate": None}},
-          f"exactly the declared key is written to the singleton: {sets}")
+    check(len(sets) == 1 and sets[0].get("update") == {"singleton": want},
+          f"exactly the declared keys are written to the singleton: {sets}")
     for k in ("abuseBanRate", "authBanRate", "loiterBanRate", "scanBanPaths"):
         check(fake.store["singleton"][k] == LIVE[k], f"{k} left as it was")
     reloads = [a for n, a in fake.calls if n == "x:Action/set"]
@@ -103,10 +106,15 @@ def check(cond, msg):
     print(("ok   " if cond else "FAIL ") + msg)
     fails += 0 if cond else 1
 
+PERIODS = ("scanBanPeriod", "authBanPeriod", "abuseBanPeriod", "loiterBanPeriod")
+
 print("── #2027 Stalwart auto-ban settings ──")
 sec = BUILD.get("security")
 check(isinstance(sec, dict) and "scanBanRate" in sec and sec["scanBanRate"] is None,
       "build.json declares security.scanBanRate = null")
+# 2026-12-09: no ban class may be permanent; a ban on the shared gateway must lift itself.
+check(isinstance(sec, dict) and all(isinstance(sec.get(k), int) and 60000 <= sec[k] <= 86400000 for k in PERIODS),
+      "build.json declares a finite ban period (1 min .. 1 day, ms) for every ban class")
 check("proxyTrustedNetworks" not in json.dumps(BUILD.get("security", {})),
       "no proxyTrustedNetworks without a PROXY-protocol sender in front")
 check("172.16.100.0/24" in BUILD.get("allowed_ips", []) and "10.0.0.0/24" in BUILD.get("allowed_ips", []),
@@ -128,6 +136,19 @@ check(bool(inv) and re.search(r'python3 "\$APPLY_SECURITY_PY" "\$SECURITY_FILE" 
 fi_, f2, g = act.find("# ── Step F: allowed-ip"), act.find("# ── Step F2: declared auto-ban"), act.find("# ── Step G:")
 check(0 <= fi_ < f2 < g, "Step F2 runs after the allowed-ip step and before Step G")
 check("security_failed=$SECURITY_FAILED" in act, "a failure is reported on the SUMMARY line")
+
+# Step F: a newly created AllowedIp is only enforced after ReloadSettings (Stalwart docs, Auto-ban).
+def step_f_reloads_settings(text):
+    a, b = text.find("# ── Step F: allowed-ip"), text.find("# ── Step F2: declared auto-ban")
+    blk = text[a:b] if 0 <= a < b else ""
+    m = re.search(r"if allowed_created:\n\s+rr=jmap\(\[\[\"x:Action/set\",\{[^\n]*\"@type\":\"ReloadSettings\"", blk)
+    return ("allowed_created=allowed_created or ok" in blk and "allowed_created=False" in blk and m is not None)
+check(step_f_reloads_settings(act), "Step F reloads settings after creating an AllowedIp")
+for mname, mbody in {
+    "no settings reload": act.replace('"@type":"ReloadSettings"}}},"0"]])\n    print(f"  [allowed-ip]', '"@type":"ReloadBlockedIps"}}},"0"]])\n    print(f"  [allowed-ip]'),
+    "creation not tracked": act.replace("allowed_created=allowed_created or ok", "allowed_created=False"),
+}.items():
+    check(mbody != act and not step_f_reloads_settings(mbody), f"Step F mutant '{mname}' killed")
 
 # Mutants of the helper: each must make the suite fail.
 src = open(HELPER).read()
