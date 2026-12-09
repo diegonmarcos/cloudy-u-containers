@@ -106,6 +106,10 @@
     "service-events": {
       "cmd": "node test-service-events.ts",
       "cwd": "src"
+    },
+    "endpoint-list": {
+      "cmd": "node test-endpoint-list.ts",
+      "cwd": "src"
     }
   },
   "monitoring": {

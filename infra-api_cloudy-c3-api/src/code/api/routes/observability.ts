@@ -44,7 +44,8 @@ import {
   updateAlertState,
   pruneOldRecords,
 } from "../../shared/libs/db.js";
-import { resolveVmId } from "../../shared/libs/config.js";
+import { resolveVmId, getConfig } from "../../shared/libs/config.js";
+import { endpointList, filterEndpoints } from "../../shared/libs/endpoint-list.js";
 import { DAGU_API, DAGU_API_PATH, daguHeaders } from "../../shared/libs/ops.js";
 import { pollerEvents, getLastFleetHealthSnapshot, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
 import { latencySeries, latestPerVm, uptimeWindowHours } from "../../shared/libs/health-history.js";
@@ -708,6 +709,19 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
     const vm = q.vm ? vmOf(q.vm) : undefined;
     const limit = Math.min(10_000, Math.max(1, num(q.limit) ?? 1000));
     return { windowHours, events: restartHistory(getServiceEvents({ vm, name: q.name, kinds: ["restart", "oom"], since: sinceIso(windowHours), limit })) };
+  });
+
+  // #1977 endpoint-list: every declared health endpoint (VM, port, health path, mesh URL), read from the
+  // service declarations, nothing probed. ?vm= (id or alias), ?service=, ?all=true includes disabled services.
+  app.get("/v2/health/endpoints", {
+    schema: { tags: ["Observability v2"], summary: "#1977 declared health endpoints per container (vm, port, path, mesh URL); no probing" },
+  }, async (req) => {
+    const q = req.query as { vm?: string; service?: string; all?: string };
+    const vm = q.vm ? vmOf(q.vm) : undefined;
+    let services: Record<string, unknown> = {};
+    try { services = (getConfig().services ?? {}) as Record<string, unknown>; } catch { services = {}; }
+    const endpoints = filterEndpoints(endpointList(services), { vm, service: q.service, all: q.all === "true" });
+    return { vm: vm ?? null, service: q.service ?? null, count: endpoints.length, endpoints };
   });
 
   app.get("/v2/health/all-services", {
