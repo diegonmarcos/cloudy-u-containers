@@ -6,7 +6,7 @@
 # ║ Source:  a_solutions/infra-db_redis/src/flake.nix
 # ║ Rebuild: a_solutions/infra-db_redis/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
-# Type B — wrap upstream, arch=amd64
+# Type B — wrap upstream, arch=arm64
 FROM redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
 LABEL org.opencontainers.image.source="https://github.com/diegonmarcos/cloudy-t-infra"
 LABEL cloud.diegonmarcos.from-image="redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0"
