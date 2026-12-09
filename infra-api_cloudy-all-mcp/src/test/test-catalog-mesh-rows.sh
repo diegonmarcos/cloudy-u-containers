@@ -5,6 +5,9 @@
 #     does not fall to the wildcard (the hub, where nothing listens on the port);
 #  2. both catalogs (TypeScript catalog.ts and the Go shadow catalog.go) dial cloud-infra-mcp's
 #     declared port; android uses its /mcp-android endpoint (#1495), never :3110 (jev-sidecar).
+#  3. (2026-12-09) the five other mesh-first entries (cloudy-cgc-pub-mcp, cloud-me-cgc-pvt-mcp,
+#     g-workspace-mcp, g-personal-mcp, c3-services-mcp) have owned rows on their backing container's VM
+#     (oci-apps 10.0.0.6) and both catalogs dial the port that container declares.
 # Each rule is proven by a mutation that must turn this test red.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -34,6 +37,22 @@ for label, text in (("catalog.ts", ts), ("catalog.go", go)):
         for nd in needles:
             if nd not in line: bad.append(f"{label}: {n} lacks {nd}")
         if ":3110" in line or ", 3110)" in line: bad.append(f"{label}: {n} still dials 3110")
+# 3. mesh name -> (backing service dir, ports key)
+import os
+root = os.path.dirname(os.path.dirname(sys.argv[4]))
+backing = {"cloudy-cgc-pub-mcp": ("user-ai_cloud-cgc-pub-mcp", "app"),
+           "cloud-me-cgc-pvt-mcp": ("user-ai_cloud-cgc-pub-mcp", "pvt"),
+           "g-workspace-mcp": ("infra-api_google-workspace-mcp", "app"),
+           "g-personal-mcp": ("infra-api_google-personal-mcp", "app"),
+           "c3-services-mcp": ("infra-api_cloud-services-mcp", "app")}
+for mn, (svc, key) in backing.items():
+    b = json.load(open(os.path.join(root, svc, "build.json")))
+    host = (b.get("deploy") or {}).get("host")
+    if host != "oci-apps": bad.append(f"{svc} deploys on {host}, not oci-apps (10.0.0.6)")
+    p = b["ports"][key]
+    if rows.get(mn) != host_ip: bad.append(f"hickory row {mn} -> {rows.get(mn)} (want {host_ip})")
+    for label, text in (("catalog.ts", ts), ("catalog.go", go)):
+        if f'mesh("{mn}", {p})' not in text: bad.append(f"{label}: no mesh(\"{mn}\", {p}) dial")
 for b in bad: print(b)
 sys.exit(1 if bad else 0)
 PY
@@ -55,4 +74,11 @@ mut "android row to the hub" "$HK" '/"name": "cloudy-android-mcp"/{n;n;s/10\.0\.
 mut "ts android back to 3110" "$TS" 's#cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android#cloudy-android-mcp.mesh.diegonmarcos.com:3110/mcp#'
 mut "go android back to 3110" "$GO" 's#cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android#cloudy-android-mcp.mesh.diegonmarcos.com:3110/mcp#'
 mut "ts c3 wrong port"       "$TS" 's/mesh("cloudy-c3-mcp", 3100)/mesh("cloudy-c3-mcp", 3101)/'
+mut "cgc-pub row removed"     "$HK" 's/"name": "cloudy-cgc-pub-mcp"/"name": "cloudy-cgc-pub-mcp-x"/'
+mut "cgc-pvt row to the hub"  "$HK" '/"name": "cloud-me-cgc-pvt-mcp"/{n;n;s/10\.0\.0\.6/10.0.0.1/}'
+mut "workspace row removed"   "$HK" 's/"name": "g-workspace-mcp"/"name": "g-workspace-mcp-x"/'
+mut "personal row to the hub" "$HK" '/"name": "g-personal-mcp"/{n;n;s/10\.0\.0\.6/10.0.0.1/}'
+mut "services row removed"    "$HK" 's/"name": "c3-services-mcp"/"name": "c3-services-mcp-x"/'
+mut "go workspace wrong port" "$GO" 's/mesh("g-workspace-mcp", 3104)/mesh("g-workspace-mcp", 3106)/'
+mut "ts services wrong port"  "$TS" 's/mesh("c3-services-mcp", 3101)/mesh("c3-services-mcp", 3100)/'
 exit $fail
