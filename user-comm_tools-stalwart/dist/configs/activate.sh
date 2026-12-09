@@ -514,6 +514,7 @@ def net(a):
 declared=[c for c in os.environ["ALLOWED_IPS"].split()]
 nets=[n for n in (net(c) for c in declared) if n is not None]
 changed=False
+allowed_created=False
 # (a) AllowedIp upsert: one object per declared CIDR, matched by network
 #     (Stalwart may normalise the address string).
 r=jmap([["x:AllowedIp/get",{"accountId":acct,"ids":None},"0"]])
@@ -524,8 +525,15 @@ for cidr in declared:
         print(f"  [allowed-ip] {cidr} already present"); continue
     rr=jmap([["x:AllowedIp/set",{"accountId":acct,"create":{"c":{
         "address":cidr,"reason":"WG mesh + docker bridge trusted (declarative)"}}},"0"]])
-    ok='created' in json.dumps(rr); changed=changed or ok
+    ok='created' in json.dumps(rr); changed=changed or ok; allowed_created=allowed_created or ok
     print(f"  [allowed-ip] {cidr} -> {'created' if ok else rr}")
+# #2027: the allowed list is part of the settings snapshot; a new AllowedIp
+#     only takes effect after the ReloadSettings action or a restart (Stalwart
+#     docs, Auto-ban > Clients behind a proxy). Without it a freshly trusted
+#     CIDR stays bannable until the next container restart.
+if allowed_created:
+    rr=jmap([["x:Action/set",{"accountId":acct,"create":{"s":{"@type":"ReloadSettings"}}},"0"]])
+    print(f"  [allowed-ip] ReloadSettings -> {'ok' if 'created' in json.dumps(rr) else str(rr)[:200]}")
 # (b) BlockedIp sweep (#1898): an auto-ban recorded before the CIDR was
 #     trusted outlives the AllowedIp entry, so destroy every BlockedIp whose
 #     address lies inside a declared CIDR. Only the removed IPs are printed.
