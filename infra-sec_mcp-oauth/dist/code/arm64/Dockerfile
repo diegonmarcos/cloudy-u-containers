@@ -6,9 +6,9 @@
 # ║ Source:  a_solutions/infra-sec_mcp-oauth/src/flake.nix
 # ║ Rebuild: a_solutions/infra-sec_mcp-oauth/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
-# Type A — own code, arch=amd64
+# Type A — own code, arch=arm64
 FROM python:3.11-slim
 
-COPY gunicorn --bind 127.0.0.1:4183 --workers 1 --threads 4 --timeout 30 main:app /usr/local/bin/gunicorn --bind 127.0.0.1:4183 --workers 1 --threads 4 --timeout 30 main:app
+COPY gunicorn --bind 127.0.0.1:4191 --workers 1 --threads 4 --timeout 30 main:app /usr/local/bin/gunicorn --bind 127.0.0.1:4191 --workers 1 --threads 4 --timeout 30 main:app
 LABEL org.opencontainers.image.source="https://github.com/diegonmarcos/cloudy-t-infra"
-CMD ["gunicorn --bind 127.0.0.1:4183 --workers 1 --threads 4 --timeout 30 main:app"]
+CMD ["gunicorn --bind 127.0.0.1:4191 --workers 1 --threads 4 --timeout 30 main:app"]
