@@ -17,7 +17,10 @@ steps:
         USER=$(echo "$entry" | cut -d: -f3)
 
         echo "=== Pruning $NAME ($IP) ==="
-        BEFORE=$($SSH "$USER@$IP" "df --output=used / | tail -1" 2>/dev/null || echo "?")
+        # POSIX `df -Pk`, not `df --output=used`: oci-apps resolves `df` to BusyBox, which
+        # rejects --output, so BEFORE/AFTER came back empty and a reachable, pruned oci-apps
+        # was reported UNREACHABLE and turned the run red every day (run 2026-12-09 08:19Z).
+        BEFORE=$($SSH "$USER@$IP" "df -Pk / | awk 'NR==2{print \$3}'" 2>/dev/null || echo "?")
 
         # Scoped so it can never delete what a declared service needs to restart.
         # `system prune -af` removed every stopped container and then every image
@@ -60,7 +63,7 @@ steps:
       )
         RESULT="$RESULT; $SUPERSEDED"
 
-        AFTER=$($SSH "$USER@$IP" "df --output=used / | tail -1" 2>/dev/null || echo "?")
+        AFTER=$($SSH "$USER@$IP" "df -Pk / | awk 'NR==2{print \$3}'" 2>/dev/null || echo "?")
         # BEFORE/AFTER are "?" when ssh to the VM failed. 2026-11-30 04:00 the run
         # hung 9 min on an unreachable oci-mail (no connect timeout), then died on
         # `$(( ? - ? ))` ("arithmetic syntax error", exit 2): oci-analytics and
