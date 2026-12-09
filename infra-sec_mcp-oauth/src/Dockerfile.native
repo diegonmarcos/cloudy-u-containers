@@ -10,4 +10,4 @@ USER appuser
 ENV HOME=/home/appuser
 
 LABEL org.opencontainers.image.source="https://github.com/diegonmarcos/cloud-infra"
-CMD ["gunicorn","--bind","127.0.0.1:4183","--workers","1","--threads","4","--timeout","30","main:app"]
+CMD ["gunicorn","--bind","127.0.0.1:4191","--workers","1","--threads","4","--timeout","30","main:app"]

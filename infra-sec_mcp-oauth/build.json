@@ -5,13 +5,15 @@
   "_status": "front door (#1252, 2026-11-17): mesh-only container made a c3-pvt route (/mcp-oauth/*, session gate, serves /authorize) and the c3-pub sinks /mcp-oauth/.well-known/*, /mcp-oauth/register, /mcp-oauth/token plus the RFC 8414/9728 path-insertion metadata URLs; ISSUER = c3-pub/mcp-oauth, AUTHORIZE_BASE = c3-pvt/mcp-oauth. Earlier status: approved/live: owner approved option 31.1 on 2026-10-28; runtime needs dist/.secrets (INTROSPECT_SECRET, FORM_SECRET) provisioned on gcp-proxy via secrets.yaml. HOST RETARGET (#1252 vs #1104, 2026-10-30): the mcp.diegonmarcos.com host is deleted by #1104, so caddy_config.mcp_oauth (host mcp.diegonmarcos.com) must NOT be derived into build-caddy*.json as is. Decision: container, image and secrets work stay; the AS front door moves to the surviving tiers (open discovery/register/token on the c3-pub allowlist under /mcp-oauth/, /authorize and the MCP tool endpoints on c3-pvt behind the session-or-bearer gate, protected-resource metadata referenced from the 401 WWW-Authenticate). Do not derive or ship the Caddy block until that retarget lands and the owner confirms it against owner decision 31 (fleet MCP clients use bearer, never OAuth; the AS serves only claude.ai-style connectors).",
   "dns": "mcp-oauth.mesh.diegonmarcos.com",
   "ports": {
-    "app": 4183
+    "app": 4191
   },
-  "bind_host": "10.0.0.1",
+  "bind_host": "10.0.0.6",
   "category": "sec",
   "_ship_skip": "unparked (#1252, 2026-11-12): secrets provisioned in the vault through the sops-create workflow (Linux-Containers/infra-sec_mcp-oauth/src/secrets.yaml INTROSPECT_SECRET + secrets.form.yaml FORM_SECRET; introspect-proxy gets the same introspect value as fragment secrets.mcp-oauth.yaml MCP_OAUTH_INTROSPECT_SECRET). Ship builds and deploys it to gcp-proxy (mem_limit 128M fits the e2-micro, free tier).",
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-apps",
+    "retired_hosts": ["gcp-proxy"],
+    "_doc_retired_hosts": "#2063 owner order 2026-12-09 (option 1-A, hub to e2-micro): moved from gcp-proxy to oci-apps. Ship deploys here, then retires the old copy on gcp-proxy (engine step_retire_moved_hosts, data kept there). Port 4183 is taken on oci-apps by cloudy-auth-email-api, so the AS binds 10.0.0.6:4191; the hub Caddy dials it over wg0 (svc.upstream from bind_host), the mesh name has an owned row in infra-net_hickory-dns. Moved 2026-12-09 with an empty store (0 clients, 0 codes, 0 tokens).",
     "remote_path": "/opt/containers/mcp-oauth",
     "compose_flags": "--build"
   },
@@ -22,11 +24,11 @@
     "image": "mcp-oauth",
     "dockerfile": "Dockerfile",
     "registry": "ghcr.io/diegonmarcos",
-    "arch": "amd64",
+    "arch": "arm64",
     "native_build": {
       "type": "image-wrapper",
       "cmd": "pip install --no-cache-dir -r requirements.txt",
-      "entrypoint": "gunicorn --bind 127.0.0.1:4183 --workers 1 --threads 4 --timeout 30 main:app",
+      "entrypoint": "gunicorn --bind 127.0.0.1:4191 --workers 1 --threads 4 --timeout 30 main:app",
       "base_image": "python:3.11-slim",
       "app_dir": "code"
     }
@@ -38,7 +40,7 @@
     "app": {
       "container_name": "mcp-oauth",
       "image": "ghcr.io/diegonmarcos/mcp-oauth:latest",
-      "port": 4183,
+      "port": 4191,
       "port_env": null,
       "dns": "mcp-oauth.mesh.diegonmarcos.com",
       "public": true,
