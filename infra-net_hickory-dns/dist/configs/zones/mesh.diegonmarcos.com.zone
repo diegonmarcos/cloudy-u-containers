@@ -41,6 +41,11 @@ cloudy-apps-drive-mcp  IN A  10.0.0.6
 cloudy-c3-api  IN A  10.0.0.6
 cloudy-c3-mcp  IN A  10.0.0.6
 cloudy-android-mcp  IN A  10.0.0.6
+cloudy-cgc-pub-mcp  IN A  10.0.0.6
+cloud-me-cgc-pvt-mcp  IN A  10.0.0.6
+g-workspace-mcp  IN A  10.0.0.6
+g-personal-mcp  IN A  10.0.0.6
+c3-services-mcp  IN A  10.0.0.6
 cloudy-drive-git-proxy-api  IN A  10.0.0.4
 cloudy-ai-agents-api  IN A  10.0.0.6
 cloudy-browser-headless  IN A  10.0.0.6
