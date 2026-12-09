@@ -30,6 +30,8 @@
   },
   "deploy": {
     "host": "gcp-proxy",
+    "retired_hosts": ["gcp-proxy"],
+    "_doc_retired_hosts": "#2063 owner order 2026-12-09 (1-A, hub to e2-micro): declared absent on gcp-proxy; the ship engine brings it down there and ship-reconcile expects it absent. Verified unused 2026-12-09: no Caddy route reaches it (/pub/mail/http-to-smtp goes to c3-public-api on oci-apps), its log holds start-up lines only.",
     "remote_path": "/opt/containers/cloudy-mail-http-to-smtp-api",
     "compose_flags": "--build"
   },
