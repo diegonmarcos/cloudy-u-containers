@@ -116,15 +116,16 @@ pub async fn path_checker() -> Vec<Check> {
         severity: if dns_ok { Severity::Info } else { Severity::Critical },
     });
 
-    // Step 4: http-to-smtp-proxy-api on gcp-proxy (via WG) — port from constant (8090).
+    // Step 4 (#2063): the mail bridge the CF Worker posts to — c3-public-api on oci-apps (via WG), reached by
+    // the hub Caddy at /pub/mail/http-to-smtp. The old gcp-proxy bridge (:8090) is decommissioned and retired.
     let t = Instant::now();
-    let ok = tcp(PROXY_WG_IP, HTTP_TO_SMTP_PROXY_API_PORT).await;
+    let ok = tcp(MAIL_BRIDGE_WG_IP, MAIL_BRIDGE_PORT).await;
     checks.push(Check {
-        name: format!("IN→4 http-to-smtp-proxy-api :{} (gcp-proxy)", HTTP_TO_SMTP_PROXY_API_PORT),
+        name: format!("IN→4 c3-public-api mail bridge :{} (oci-apps)", MAIL_BRIDGE_PORT),
         passed: ok,
-        details: format!("tcp {}:{} {}", PROXY_WG_IP, HTTP_TO_SMTP_PROXY_API_PORT, if ok { "OPEN" } else { "CLOSED" }),
+        details: format!("tcp {}:{} {}", MAIL_BRIDGE_WG_IP, MAIL_BRIDGE_PORT, if ok { "OPEN" } else { "CLOSED" }),
         duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("http-to-smtp-proxy-api not running on gcp-proxy".into()) },
+        error: if ok { None } else { Some("c3-public-api mail bridge not reachable on oci-apps".into()) },
         severity: if ok { Severity::Info } else { Severity::Critical },
     });
 

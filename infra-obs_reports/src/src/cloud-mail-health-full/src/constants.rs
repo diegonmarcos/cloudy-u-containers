@@ -163,7 +163,17 @@ pub const HTTP_TO_SMTP_PROXY_API_PATH: &str = "/http-to-smtp-proxy-api";
 // Was 8080 — a stale value that probed a DIFFERENT service on gcp-proxy,
 // making IN→4 a false-OK (8080 also happens to be open, so the wrong-port
 // probe silently passed while never touching the actual bridge).
+#[allow(dead_code)]
 pub const HTTP_TO_SMTP_PROXY_API_PORT: u16 = 8090;
+
+// #2063 (2026-12-09): the inbound bridge hop the CF Worker actually uses is c3-public-api on oci-apps
+// (wrangler.toml HTTP_TO_SMTP_PROXY_API_URL = https://api.diegonmarcos.com/pub/mail/http-to-smtp; the hub
+// Caddy proxies /pub/* to 10.0.0.6:8087). The gcp-proxy bridge above was decommissioned 2026-05-21 and is
+// retired from the hub (deploy.retired_hosts), so IN→4 probes this hop instead. The two constants above stay
+// as the record of the old hop.
+pub const MAIL_BRIDGE_WG_IP: &str = "10.0.0.6";
+// Source of truth: a_solutions/infra-api_c3-public-api/build.json::ports.app = 8087.
+pub const MAIL_BRIDGE_PORT: u16 = 8087;
 
 // Cloudflare Worker
 pub const CF_WORKER_URL: &str = "https://email-forwarder.diegonm-workers.workers.dev";
