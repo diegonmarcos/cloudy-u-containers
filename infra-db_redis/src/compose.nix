@@ -34,6 +34,8 @@ in
       env_file = [ ".secrets" ];
       command = [ "sh" "-c" redisCmd ];
       volumes = [ "/data/redis:/data" ];
+      # #2063 moved to oci-apps: no swap for it there either (memswap == limit, gcp-proxy-memory-guard MOVED_FROM_HUB).
+      memswap_limit = "48M";
       deploy.resources = {
         limits       = { memory = "48M"; cpus = "1.0"; };
         reservations = { memory = "16M"; };

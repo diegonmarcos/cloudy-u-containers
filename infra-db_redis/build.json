@@ -12,7 +12,9 @@
     "headers_enforced": true
   },
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-apps",
+    "retired_hosts": ["gcp-proxy"],
+    "_doc_retired_hosts": "#2063 owner order 2026-12-09 (option 1-A, hub to e2-micro): moved from gcp-proxy to oci-apps. Ship deploys here, then retires the old copy on gcp-proxy (engine step_retire_moved_hosts, /data/redis kept there). Measured before the move: empty keyspace, the only connections were its own healthchecks (14883 in 5 days), no declared consumer (authelia uses its own authelia-redis). Binds wg0 10.0.0.6:6379 + 127.0.0.1 (compose.nix svc.redis.ip); the mesh name has an owned row in infra-net_hickory-dns.",
     "remote_path": "/opt/containers/redis",
     "compose_flags": "--build"
   },
@@ -55,7 +57,7 @@
     "registry": "ghcr.io/diegonmarcos",
     "image": "redis",
     "dockerfile": "Dockerfile",
-    "arch": "amd64",
+    "arch": "arm64",
     "labels": {
       "org.opencontainers.image.source": "https://github.com/diegonmarcos/cloudy-u-containers/tree/main/infra-db_redis",
       "org.opencontainers.image.licenses": "AGPL-3.0-only",

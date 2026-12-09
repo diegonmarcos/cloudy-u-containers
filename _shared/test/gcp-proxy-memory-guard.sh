@@ -28,10 +28,12 @@ RETIRED_FROM_HUB = {"cloudy-mail-http-to-smtp-api": "infra-api_cloudy-mail-http-
 # sidecar): served empty dirs with no connections, their apps run on oci-apps. Must stay out of the hub compose.
 REMOVED_FROM_HUB_COMPOSE = ("postlite-npm", "postlite-ntfy", "postlite-vaultwarden")
 # #2063 1-A: MOVED off the hub. deploy.host is the new home, deploy.retired_hosts lists gcp-proxy (the engine's
-# step_retire_moved_hosts takes the old copy down after the new one is healthy). The new home keeps the #1898
-# auth-plane rule: memswap_limit == memory limit in its rendered compose.
-MOVED_FROM_HUB = {"mcp-oauth": ("infra-sec_mcp-oauth", "oci-apps")}
-HUB_LIMIT_BUDGET_MB = 848
+# step_retire_moved_hosts takes the old copy down after the new one is healthy). Every moved container keeps a
+# memory limit in its rendered compose; an auth-plane one (AUTH_PLANE_MOVED) also keeps the #1898 rule there:
+# memswap_limit == memory limit. redis: empty keyspace, no consumer besides its own healthcheck (measured).
+MOVED_FROM_HUB = {"mcp-oauth": ("infra-sec_mcp-oauth", "oci-apps"), "redis": ("infra-db_redis", "oci-apps")}
+AUTH_PLANE_MOVED = ("mcp-oauth",)
+HUB_LIMIT_BUDGET_MB = 800
 
 def mb(v):
     if v is None: return None
@@ -75,7 +77,7 @@ def check(D, out=True):
         if out: print(("  ok   " if ok else "  FAIL ") + n + ("" if ok else "  (" + d + ")"))
         if not ok: fails.append(n)
     services, dirs, retired, moved = D["services"], D["dirs"], D["retired"], D["moved"]
-    ck("discovery: gcp-proxy services found", len(dirs) >= 8 and len(services) >= 10, f"{len(dirs)} dirs, {len(services)} containers")
+    ck("discovery: gcp-proxy services found", len(dirs) >= 7 and len(services) >= 8, f"{len(dirs)} dirs, {len(services)} containers")
     for name, (d, s) in sorted(services.items()):
         ck(f"{d}/{name} declares a memory limit", limit(s) is not None)
     for n in ("postlite-authelia",):
@@ -98,7 +100,9 @@ def check(D, out=True):
         ck(f"{cname} absent from the rendered hub compose", cname not in services)
         s = svcs.get(cname)
         m, w = (limit(s), s.get("memswap_limit")) if s else (None, None)
-        ck(f"{cname} on {home}: memory limit set and memswap_limit == it", m is not None and mb(w) == mb(m), f"mem={m} memswap={w}")
+        ck(f"{cname} on {home}: memory limit set", m is not None, f"mem={m}")
+        if cname in AUTH_PLANE_MOVED:
+            ck(f"{cname} on {home}: memswap_limit == memory limit (auth plane)", m is not None and mb(w) == mb(m), f"mem={m} memswap={w}")
     for n in ("caddy", "wireguard-mesh-ws-tunnel"):
         s = services.get(n)
         ck(f"{n} oom_score_adj -900", s is not None and s[1].get("oom_score_adj") == -900, str(s and s[1].get("oom_score_adj")))
@@ -135,6 +139,8 @@ muts = {
     "moved service's old copy not retired": lambda M: mv_set(M, 1, []),
     "moved container rendered on the hub again": lambda M: M["services"].__setitem__(mv_c, (mv_d, {"mem_limit": "96M", "memswap_limit": "96M"})),
     "moved service swaps on its new home": lambda M: M["moved"][mv_d][2][mv_c].__setitem__("memswap_limit", "1G"),
+    "moved redis back on the hub (deploy.host)": lambda M: M["moved"].__setitem__("infra-db_redis", ("gcp-proxy",) + tuple(M["moved"]["infra-db_redis"][1:])),
+    "moved redis without a memory limit": lambda M: drop_limit(M["moved"]["infra-db_redis"][2]["redis"]),
 }
 weak = [n for n, f in muts.items() if not check(mutated(f), out=False)]
 for n in muts: print(("  ok   mutation caught: " if n not in weak else "  FAIL mutation NOT caught: ") + n)
