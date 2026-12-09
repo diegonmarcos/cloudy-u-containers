@@ -89,6 +89,11 @@
       "cmd": "PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run 'TestHandover' ./parity/",
       "cwd": "src/code",
       "_doc": "Cutover contract (#1873): a state file written by the Node relay, read by the Go port, must give the same replay, cursor, dedupe and next sequence number as a Node restart; the rollback direction (Go writes, Node reads) likewise. TestHandoverMutations requires four mutations (lost state file, dropped dedupe set, truncated ring, wrong allow-list) to be caught. See parity/handover_test.go."
+    },
+    "cutover-guard": {
+      "cmd": "bash test-cutover-declarations.sh",
+      "cwd": "src",
+      "_doc": "#1873 regression of the 2026-12-09 08:19Z relay outage: the Go relay may not take the Node app port, and the Node relay may not move off it, without an engine eviction rollback (the old container restored when the new one fails health). The 08:19Z declarations are a fixture that must be rejected; four mutations."
     }
   },
   "_doc_shadow": "Shadow stage (#1873). The live Node relay (container c3bot-relay, port 3119, its own vault secrets) is untouched. This container has NO env_file and mounts no secret: the shadow-ephemeral flag (env SHADOW_EPHEMERAL, value one) makes the process generate a random bearer and webhook value at start and ignore any bot credential, so it cannot read or acknowledge the live queue, cannot post to Telegram and cannot claim a lease on the live relay; nothing outside the process can call its API. It logs a periodic `shadow-selfcheck PASS|FAIL` of its own contract. State lives on a tmpfs (/state, uid 65532): the Ship's generated Dockerfile cannot pre-create a writable volume dir for the nonroot user, and the persistence logic is covered by the Go tests and the parity run.",
