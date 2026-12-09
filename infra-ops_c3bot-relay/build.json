@@ -34,8 +34,7 @@
     "compose_flags": "--build"
   },
   "ports": {
-    "app": 3119,
-    "standby": 3139
+    "app": 3119
   },
   "timezone": "Europe/Paris",
   "domain": "mcp.diegonmarcos.com/c3bot-relay",
@@ -110,10 +109,5 @@
       "C3BOT_RELAY_TOKEN",
       "C3BOT_WEBHOOK_SECRET"
     ]
-  },
-  "standby": {
-    "enabled": true,
-    "host_port": 3139,
-    "_doc": "#1873 2026-12-09: the Go port (infra-ops_c3bot-relay-go, stage live) serves 10.0.0.6:3119 with this service's secrets and state volume. This Node relay stays declared and running as the rollback, in standby: it listens on 10.0.0.6:3139 instead, with the Bot A token blanked (failover degraded: no setWebhook, deleteWebhook, getUpdates or sendMessage, so Telegram has one consumer only) and no state file (it never writes the shared c3bot-relay/state.json the Go relay owns). Its .secrets file in /opt/containers/c3bot-relay stays the single on-disk copy both read. Rollback: remove this block and follow _doc_cutover in infra-ops_c3bot-relay-go/build.json."
   }
 }
