@@ -3630,7 +3630,7 @@ error @not_wg "Forbidden" 403
       import edge_errors
   }
 
-  # c3 container mcp-oauth (mesh-only; mcp-oauth-http-4183.mesh.diegonmarcos.com)
+  # c3 container mcp-oauth (mesh-only; mcp-oauth-http-4191.mesh.diegonmarcos.com)
   c3-mcp-oauth.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.1
 import security
@@ -3643,7 +3643,7 @@ error @not_wg "Forbidden" 403
 
 
     handle {
-  reverse_proxy 10.0.0.1:4183 {
+  reverse_proxy 10.0.0.6:4191 {
     header_up X-Real-IP {http.request.remote.host}
   }
 }
@@ -7401,7 +7401,7 @@ import request_limits
         }
       }
       handle_path /mcp-oauth/* {
-        reverse_proxy 10.0.0.1:4183 {
+        reverse_proxy 10.0.0.6:4191 {
           header_up X-Real-IP {http.request.remote.host}
         }
       }
@@ -7495,14 +7495,14 @@ handle @pubsink___well_known_oauth_authorization_server_mcp_oauth {
   # One path substitution serves the bare path and the subtree: <base> -> <rewrite_prefix>. strip_prefix + rewrite
   # (#1104) turned the bare path into "/" and the upstream (exact prefix proxy) answered 404 on the trailing slash.
   uri path_regexp ^/.well-known/oauth-authorization-server/mcp-oauth /.well-known/oauth-authorization-server
-  reverse_proxy 10.0.0.1:4183
+  reverse_proxy 10.0.0.6:4191
 }
 @pubsink___well_known_oauth_protected_resource_mcp_oauth path /.well-known/oauth-protected-resource/mcp-oauth
 handle @pubsink___well_known_oauth_protected_resource_mcp_oauth {
   # One path substitution serves the bare path and the subtree: <base> -> <rewrite_prefix>. strip_prefix + rewrite
   # (#1104) turned the bare path into "/" and the upstream (exact prefix proxy) answered 404 on the trailing slash.
   uri path_regexp ^/.well-known/oauth-protected-resource/mcp-oauth /.well-known/oauth-protected-resource
-  reverse_proxy 10.0.0.1:4183
+  reverse_proxy 10.0.0.6:4191
 }
 @pubsink__analytics_api_openobserve path /analytics-api/openobserve /analytics-api/openobserve/*
 handle @pubsink__analytics_api_openobserve {
@@ -7523,21 +7523,21 @@ handle @pubsink__mcp_oauth__well_known {
   # One path substitution serves the bare path and the subtree: <base> -> <rewrite_prefix>. strip_prefix + rewrite
   # (#1104) turned the bare path into "/" and the upstream (exact prefix proxy) answered 404 on the trailing slash.
   uri path_regexp ^/mcp-oauth/.well-known /.well-known
-  reverse_proxy 10.0.0.1:4183
+  reverse_proxy 10.0.0.6:4191
 }
 @pubsink__mcp_oauth_register path /mcp-oauth/register
 handle @pubsink__mcp_oauth_register {
   # One path substitution serves the bare path and the subtree: <base> -> <rewrite_prefix>. strip_prefix + rewrite
   # (#1104) turned the bare path into "/" and the upstream (exact prefix proxy) answered 404 on the trailing slash.
   uri path_regexp ^/mcp-oauth/register /register
-  reverse_proxy 10.0.0.1:4183
+  reverse_proxy 10.0.0.6:4191
 }
 @pubsink__mcp_oauth_token path /mcp-oauth/token
 handle @pubsink__mcp_oauth_token {
   # One path substitution serves the bare path and the subtree: <base> -> <rewrite_prefix>. strip_prefix + rewrite
   # (#1104) turned the bare path into "/" and the upstream (exact prefix proxy) answered 404 on the trailing slash.
   uri path_regexp ^/mcp-oauth/token /token
-  reverse_proxy 10.0.0.1:4183
+  reverse_proxy 10.0.0.6:4191
 }
       handle {
         error "Not Found" 404
@@ -9874,7 +9874,7 @@ error @not_mesh "Forbidden" 403
 @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
 error @not_mesh "Forbidden" 403
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
-    reverse_proxy 10.0.0.1:4183 {
+    reverse_proxy 10.0.0.6:4191 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.
@@ -13604,7 +13604,7 @@ error @not_mesh "Forbidden" 403
     @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
     error @not_mesh "Forbidden" 403
     handle {
-      reverse_proxy 10.0.0.1:4183 {
+      reverse_proxy 10.0.0.6:4191 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.
@@ -16641,7 +16641,7 @@ error @not_mesh "Forbidden" 403
     @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
     error @not_mesh "Forbidden" 403
     handle {
-      reverse_proxy 10.0.0.1:4183 {
+      reverse_proxy 10.0.0.6:4191 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.
@@ -19045,14 +19045,14 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  mcp-oauth-http-4183.mesh.diegonmarcos.com {
+  mcp-oauth-http-4191.mesh.diegonmarcos.com {
     # Bind must byte-match public routes: see 30-internal-route.caddy.tpl.
     # 2026-07-09.
   bind 0.0.0.0 10.0.0.1
 @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
 error @not_mesh "Forbidden" 403
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
-    reverse_proxy 10.0.0.1:4183 {
+    reverse_proxy 10.0.0.6:4191 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.
