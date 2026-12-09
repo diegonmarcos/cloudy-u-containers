@@ -1,0 +1,36 @@
+name: build-json links guard
+
+# #2063: a container removed from a build.json containers{} must not leave src/build-<name>.json symlinks
+# behind; the cloud-infra derive step stops emitting the target and every containers-push Ship then fails
+# at Detect changes (a042c727 -> Ships 48275817363, 48276280198). Checks the pushed range (before..after)
+# so it names the offending push itself, plus the guard's own self-test.
+on:
+  push:
+    branches: [main]
+    paths: ['*/build.json', '*/src/build-*.json', '_shared/test/build-json-links-follow-containers.sh', '.github/workflows/build-json-links-guard.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-json-links-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: self-test
+        run: bash _shared/test/build-json-links-follow-containers.sh --self-test
+      - name: pushed range
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base="${BEFORE:-}"
+          case "$base" in ''|0000000000000000000000000000000000000000) base="HEAD~1" ;; esac
+          bash _shared/test/build-json-links-follow-containers.sh "$base"
