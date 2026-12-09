@@ -106,12 +106,12 @@
     "schema_file": "schema.json"
   },
   "limits": {
-    "_doc_request_timeout_ms": "Caps nodemailer connectionTimeout + greetingTimeout + socketTimeout for the Maddy:25 delivery (warm completes <3s). 15000ms headroom retained from the removed Stalwart shadow leg (2026-08-18: shadow removed — Maddy's dual-write already relays every delivery to Stalwart:2025).",
+    "_doc_request_timeout_ms": "Caps nodemailer connectionTimeout + greetingTimeout + socketTimeout for the Maddy:25 delivery (warm completes <3s). 15000ms headroom retained from the removed Stalwart shadow leg (2026-08-18: shadow removed — Maddy's dual-write already relays every delivery to Stalwart:2025). #2067 (2026-12-09): raised 15000 -> 22000. The HTTP answer deadline of /mail/http-to-smtp (the SMTP session itself runs on smtp_timeout_ms). On 2026-12-09 03-09Z maddy-direct (oci-mail :2526) took 17-70 s per message in bursts of GitHub notifications (imapsql SQLite write contention with the sorter on the 1 GB VM), so 460 answers were 504 pending although the sessions then delivered; the Worker waits up to 25 s per attempt (email-forwarder.js deliverToMaddy), so a 15 s deadline threw away 10 s of every attempt. 22 s keeps a 3 s margin under the Worker abort so the Worker always gets a definite answer. Gate: src/test-delivery-ledger.ts L9.",
     "max_body_bytes": 1048576,
     "max_ingest_lines": 5000,
     "rate_per_ip_per_min": 60,
     "rate_per_sid_per_min": 1000,
-    "request_timeout_ms": 15000,
+    "request_timeout_ms": 22000,
     "_doc_smtp_timeout_ms": "#1819: the SMTP session's own connection/greeting/socket timeouts, decoupled from the HTTP answer (request_timeout_ms). oci-mail under swap and CPU steal accepted messages after the 15 s answer deadline; the old shared timeout aborted the session, answered 500, and each Worker retry opened a new session, storing the mail 2-3 times. Now the session keeps running up to this long, the answer is 504 pending, and a retry joins it (shared/delivery-ledger.ts).",
     "smtp_timeout_ms": 120000,
     "_doc_dedupe_ttl_ms": "#1819: how long a delivered (target, Message-ID, rcpt) is remembered, so a late Worker retry is answered delivered without a second send. 30 min covers the Worker's inline try plus its background retries many times over.",

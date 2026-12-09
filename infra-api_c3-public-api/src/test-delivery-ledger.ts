@@ -122,6 +122,25 @@ t("L8 route + build.json wiring", () => {
   assert.match(cfg, /dedupe_ttl_ms \?\?=/);
 });
 
+t("L9 the answer deadline sits under the Worker's per-attempt abort with a margin, and above the old 15 s (#2067)", () => {
+  const build = JSON.parse(readFileSync(new URL("../build.json", import.meta.url), "utf8"));
+  const worker = readFileSync(new URL("../../infra-cloud_cloudflare-worker/src/email-forwarder.js", import.meta.url), "utf8");
+  // deliverToMaddy and deliverToStalwart both go through deliverViaBridge; its abort is the per-attempt wait.
+  const start = worker.indexOf("async function deliverViaBridge");
+  assert.ok(start > 0, "the Worker's bridge leg deliverViaBridge is found");
+  const leg = worker.slice(start, worker.indexOf("async function deliverToGoogle"));
+  const m = /setTimeout\(\(\) => controller\.abort\(\), (\d+)\)/.exec(leg);
+  assert.ok(m, "the Worker's http-to-smtp leg abort is found");
+  const abort = Number(m![1]);
+  const ok = (deadline: number, workerAbort: number) => deadline >= 20_000 && deadline <= workerAbort - 2_000;
+  assert.ok(ok(build.limits.request_timeout_ms, abort), `request_timeout_ms ${build.limits.request_timeout_ms} vs Worker abort ${abort}`);
+  // mutations: the old 15 s deadline, and a deadline at or past the Worker's own abort, must both fail
+  assert.equal(ok(15_000, abort), false);
+  assert.equal(ok(abort, abort), false);
+  const goBuild = JSON.parse(readFileSync(new URL("../../infra-api_c3-public-go-api/build.json", import.meta.url), "utf8"));
+  assert.equal(goBuild.limits.request_timeout_ms, build.limits.request_timeout_ms, "the Go port declares the same deadline");
+});
+
 for (const [name, fn] of tests) {
   try { await fn(); console.log(`PASS ${name}`); }
   catch (e) { failed++; console.error(`FAIL ${name}\n     ${(e as Error).message.split("\n").join("\n     ")}`); }
