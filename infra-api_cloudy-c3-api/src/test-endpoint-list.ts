@@ -21,6 +21,7 @@ const SERVICES = {
     containers: {
       app: { container_name: "cloud-cgc-pub-mcp", port: 3105, dns: "cloud-cgc-pub-mcp.mesh.diegonmarcos.com", healthcheck: "/mcp" },
       pvt: { container_name: "cloud-cgc-pvt-mcp", port: 3107, dns: "cloud-cgc-pvt-mcp.mesh.diegonmarcos.com", healthcheck: "/mcp" },
+      sidecar: { container_name: "cgc-sidecar" },
     },
   },
   "legacy-svc": { vm: "gcp-E2-f_0", port: 8080, dns: "legacy-svc.mesh.diegonmarcos.com", health: { path: "/" } },
@@ -33,7 +34,7 @@ const by = (c: string) => rows.find((r) => r.container === c) as EndpointEntry;
 
 t("one row per container role, sorted by service then role", () => {
   assert.deepEqual(rows.map((r) => `${r.service}/${r.role}`),
-    ["cloud-cgc-pub-mcp/app", "cloud-cgc-pub-mcp/pvt", "google-workspace-mcp/app", "legacy-svc/app", "off-svc/app", "worker/app"]);
+    ["cloud-cgc-pub-mcp/app", "cloud-cgc-pub-mcp/pvt", "cloud-cgc-pub-mcp/sidecar", "google-workspace-mcp/app", "legacy-svc/app", "off-svc/app", "worker/app"]);
 });
 t("a role's own port, path and dns win; the mesh URL is dns:port+path", () => {
   const r = by("cloud-cgc-pvt-mcp");
@@ -48,6 +49,8 @@ t("a service without containers falls back to its service-level port, dns and he
 });
 t("a non-app role never borrows the service-level port", () => {
   assert.notEqual(by("cloud-cgc-pvt-mcp").port, 3105);
+  const sc = by("cgc-sidecar");
+  assert.equal(sc.port, null); assert.equal(sc.dns, null); assert.equal(sc.path, null); assert.equal(sc.mesh_url, null);
 });
 t("no port or no dns -> no mesh URL; a healthcheck that is not a path is ignored", () => {
   const w = by("worker");
@@ -61,7 +64,7 @@ t("filters: disabled hidden unless all=true; vm and service are exact", () => {
   assert.equal(filterEndpoints(rows, {}).some((r) => r.container === "off"), false);
   assert.equal(filterEndpoints(rows, { all: true }).some((r) => r.container === "off"), true);
   assert.deepEqual(filterEndpoints(rows, { vm: "gcp-E2-f_0" }).map((r) => r.container), ["legacy-svc"]);
-  assert.deepEqual(filterEndpoints(rows, { service: "cloud-cgc-pub-mcp" }).map((r) => r.container), ["cloud-cgc-pub-mcp", "cloud-cgc-pvt-mcp"]);
+  assert.deepEqual(filterEndpoints(rows, { service: "cloud-cgc-pub-mcp" }).map((r) => r.container), ["cloud-cgc-pub-mcp", "cloud-cgc-pvt-mcp", "cgc-sidecar"]);
 });
 t("empty or missing services -> no rows, no throw", () => {
   assert.deepEqual(endpointList({}), []);
@@ -101,6 +104,7 @@ for (const [name, body] of Object.entries(mutants)) {
   const get = (c: string) => r.find((x) => x.container === c) as EndpointEntry;
   const killed =
     get("cloud-cgc-pvt-mcp").port !== 3107 ||
+    get("cgc-sidecar").port !== null ||
     get("worker").path !== null ||
     m.filterEndpoints(r, {}).some((x: EndpointEntry) => x.container === "off");
   assert.ok(killed, `mutant '${name}' survived`);
