@@ -6,7 +6,10 @@ let
   app = buildJson.containers.app;
   svc = container.services;
   vmIp = svc."c3bot-relay".ip;
-  port = toString buildJson.ports.app;
+  # #1873: standby = the Go port (infra-ops_c3bot-relay-go) owns ports.app; this Node relay is the declared rollback on
+  # standby.host_port, with the Bot A token and the state file blanked (no Telegram consumer, no writer of the shared state).
+  standby = (buildJson.standby or {}).enabled or false;
+  port = toString (if standby then buildJson.standby.host_port else buildJson.ports.app);
 in
 {
   services = {
@@ -38,8 +41,11 @@ in
         C3BOT_WEBHOOK_URL = "https://c3-pub.diegonmarcos.com/c3bot-webhook";
         HEALTH_WINDOW_S = toString app.limits.health_window_s;
         CHECK_INTERVAL_S = toString app.limits.check_interval_s;
-        RELAY_STATE_FILE = "/home/node/c3bot-relay/state.json";
-      };
+        RELAY_STATE_FILE = if standby then "" else "/home/node/c3bot-relay/state.json";
+      } // (if standby then {
+        # Overrides the env_file value (compose: environment wins over env_file): degraded, never calls Telegram.
+        C3BOT_A_BOT_TOKEN = "";
+      } else {});
       deploy.resources = {
         limits = {
           memory = app.resources.mem_limit;
