@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { derive, hubsByHost } from "./gen-mesh-peers.mjs";
-import { NOT_DECLARED, ROUTE_ORDER, callPeer, fleetBearer, findPeer, health, parsePeers, phoneBase, routeGaps, toolPath, type Deps, type Peer } from "./mcp/peers/mesh-route.ts";
+import { NOT_DECLARED, ROUTE_ORDER, callPeer, fleetBearer, findPeer, health, parsePeers, parseRpcBody, peerTools, phoneBase, routeGaps, toolPath, type Deps, type Peer } from "./mcp/peers/mesh-route.ts";
 import { phoneBase as coreBase } from "./mcp/tools/phone-api-core.ts";
 
 let n = 0;
@@ -158,6 +158,53 @@ await t("health: a route the peer does not declare is \"not declared\", never do
   // the real declared membership: no VM is probed on the phone listener port
   assert.ok(peers.filter((p) => p.kind === "vm").every((p) => !(p.mcp?.url ?? "").endsWith(":8004") && !(p.api?.url ?? "").endsWith(":8004")));
   assert.ok(peers.filter((p) => p.id === "oci-apps").every((p) => p.mcp?.url === "http://10.0.0.6:3112" && p.api?.path === "/health"));
+});
+
+// #2072 a Streamable HTTP MCP (the oci-apps hub, the phones) answers a POST as SSE: `event: message` / `data: {...}`
+function sseDeps(shape: "sse" | "json", calls: Call[] = []): Deps {
+  return {
+    token: TOKEN,
+    http: async (url, init) => {
+      calls.push({ url, method: init.method, headers: init.headers, body: init.body });
+      const req = JSON.parse(init.body ?? "{}");
+      const result = req.method === "tools/list" ? { tools: [{ name: "x" }, { name: "y" }, { name: "z" }] } : req.method === "initialize" ? { protocolVersion: "2025-03-26", capabilities: {} } : { content: [{ type: "text", text: "via-sse" }] };
+      const msg = JSON.stringify({ jsonrpc: "2.0", id: req.id, result });
+      const body = shape === "json" ? msg : `: keep-alive\r\n\r\nevent: message\r\nid: 7\r\ndata: ${msg}\r\n\r\n`;
+      return { status: 200, text: async () => body, headers: { get: (h: string) => (h.toLowerCase() === "mcp-session-id" ? "sess-1" : null) } };
+    },
+    ssh: async () => "via-sshd",
+    now: () => 1000,
+  };
+}
+
+await t("#2072 parseRpcBody reads a plain JSON body and an SSE body (multi-line data, CRLF, keep-alives, notifications before the reply)", () => {
+  const reply = { jsonrpc: "2.0", id: 5, result: { tools: [{ name: "a" }] } };
+  assert.deepEqual(parseRpcBody(JSON.stringify(reply), 5), reply);
+  assert.deepEqual(parseRpcBody(`event: message\ndata: ${JSON.stringify(reply)}\n\n`, 5), reply);
+  const note = JSON.stringify({ jsonrpc: "2.0", method: "notifications/message", params: {} });
+  assert.deepEqual(parseRpcBody(`: ping\r\n\r\nevent: message\r\ndata: ${note}\r\n\r\nevent: message\r\ndata: {"jsonrpc":"2.0",\r\ndata: "id":5,"result":{"tools":[{"name":"a"}]}}\r\n\r\n`, 5), reply);
+  const r = (id: number) => `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, result: { n: id } })}\n\n`;
+  assert.deepEqual(parseRpcBody(r(4) + r(5) + r(6), 5).result, { n: 5 }); // the reply to OUR request id, not the first or last one
+  assert.throws(() => parseRpcBody("event: message\ndata: \n\n", 1), /no JSON-RPC response/);
+});
+
+await t("#2072 health and peerTools: mcp_up true and tool_count from tools/list for BOTH response shapes; Accept names both; the session id is sent back", async () => {
+  const vm: Peer = { id: "vm-sse", kind: "vm", wg_ip: "10.0.0.6", ssh: { hosts: ["vm-sse"] }, mcp: { url: "http://10.0.0.6:3112" }, api: null };
+  for (const shape of ["sse", "json"] as const) {
+    const calls: Call[] = [];
+    const [row] = await health([vm], sseDeps(shape, calls));
+    assert.equal(row.mcp_up, true, `${shape}: ${JSON.stringify(row.last.mcp)}`);
+    assert.equal(row.tool_count, 3, shape);
+    const mcp = calls.filter((c) => c.url.endsWith("/mcp"));
+    assert.deepEqual(mcp.map((c) => JSON.parse(c.body!).method), ["initialize", "tools/list"]);
+    assert.ok(mcp.every((c) => /application\/json/.test(c.headers.accept) && /text\/event-stream/.test(c.headers.accept)));
+    assert.equal(mcp[0].headers["mcp-session-id"], undefined);
+    assert.equal(mcp[1].headers["mcp-session-id"], "sess-1");
+    assert.equal((await peerTools(vm, sseDeps(shape))).length, 3);
+  }
+  // the phone tools route (callPeer over MCP) reads the SSE shape too
+  const phone = peers.find((p) => p.kind === "phone" && p.mcp)!;
+  assert.equal((await callPeer(phone, "endpoints_mesh", {}, sseDeps("sse"), "mcp")).text, "via-sse");
 });
 
 await t("findPeer by id or mesh address; unknown lists the declared", () => {

@@ -33,7 +33,7 @@ export type Up = boolean | typeof NOT_DECLARED;
 export interface Deps {
   token: string;
   /** HTTP with a method and optional body; throws on network failure. */
-  http(url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }): Promise<{ status: number; text(): Promise<string> }>;
+  http(url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }): Promise<{ status: number; text(): Promise<string>; headers?: { get(name: string): string | null } }>;
   /** Run a POSIX sh script on `host` over ssh (script on stdin); throws on failure. */
   ssh(host: string, script: string): Promise<string>;
   now(): number;
@@ -108,20 +108,50 @@ function guard(p: Peer, d: Deps, url: string | undefined = p.mcp?.url): string {
 }
 const clean = (e: unknown, d: Deps) => String((e as Error)?.message ?? e).split(d.token || "\u0000").join("***");
 
-async function httpText(p: Peer, d: Deps, method: string, path: string, body?: string, origin?: string): Promise<string> {
+/** #2072 the Streamable HTTP session a stateful peer MCP hands out on initialize (Mcp-Session-Id), per origin; sent back on later calls. */
+const mcpSession = new Map<string, string>();
+async function httpText(p: Peer, d: Deps, method: string, path: string, body?: string, origin?: string, initialize = false): Promise<string> {
   const base = guard(p, d, origin ?? p.mcp?.url);
   const headers: Record<string, string> = { authorization: `Bearer ${d.token}`, accept: "application/json, text/event-stream" };
   if (body !== undefined) headers["content-type"] = "application/json";
+  const isMcp = path === "/mcp";
+  if (isMcp && initialize) mcpSession.delete(base);
+  const sid = isMcp ? mcpSession.get(base) : undefined;
+  if (sid) headers["mcp-session-id"] = sid;
   const r = await d.http(base + path, { method, headers, body, signal: AbortSignal.timeout(TIMEOUT) });
+  const got = isMcp ? r.headers?.get?.("mcp-session-id") : null;
+  if (got) mcpSession.set(base, got);
   const text = await r.text();
   if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}${r.status === 401 ? " (the bearer was refused)" : ""} ${text.slice(0, 200)}`);
   return text;
 }
 
+/** #2072 a Streamable HTTP MCP server answers a POST either with a plain JSON body or with an SSE stream
+ *  (`event: message` / `data: {...}`, events split by a blank line, one data payload may span several `data:` lines).
+ *  Returns the JSON-RPC response to request `id` (the last response when none carries that id); throws when there is none. */
+export function parseRpcBody(text: string, id?: number): any {
+  const body = text.replace(/^\uFEFF/, "");
+  if (/^\s*[[{]/.test(body)) {
+    const j = JSON.parse(body);
+    return Array.isArray(j) ? (j.find((m) => m && m.id === id) ?? j[j.length - 1]) : j;
+  }
+  const msgs: any[] = [];
+  for (const ev of body.split(/\r?\n\r?\n/)) {
+    const data = ev.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).replace(/^ /, "")).join("\n");
+    if (!data.trim()) continue;
+    try { msgs.push(JSON.parse(data)); } catch { /* not a JSON-RPC event (keep-alive, comment) */ }
+  }
+  const replies = msgs.filter((m) => m && typeof m === "object" && ("result" in m || "error" in m));
+  const hit = replies.find((m) => m.id === id) ?? replies[replies.length - 1];
+  if (!hit) throw new Error(`mcp: no JSON-RPC response in the body: ${body.slice(0, 120)}`);
+  return hit;
+}
+
 let rpcId = 0;
 async function rpc(p: Peer, d: Deps, method: string, params?: unknown): Promise<any> {
-  const text = await httpText(p, d, "POST", "/mcp", JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }));
-  const j = JSON.parse(text);
+  const id = ++rpcId;
+  const text = await httpText(p, d, "POST", "/mcp", JSON.stringify({ jsonrpc: "2.0", id, method, params }), undefined, method === "initialize");
+  const j = parseRpcBody(text, id);
   if (j.error) throw new Error(`mcp ${j.error.code}: ${j.error.message}`);
   return j.result;
 }
@@ -131,6 +161,7 @@ export async function peerTools(p: Peer, d: Deps): Promise<{ name: string; descr
   try {
     await rpc(p, d, "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "cloud-infra-mcp", version: "1" } });
     const r = await rpc(p, d, "tools/list");
+    if (!Array.isArray(r?.tools)) throw new Error("mcp tools/list answered without a tools array");
     record(p.id, "mcp", d, true, `${r.tools.length} tools`);
     return r.tools;
   } catch (e) { record(p.id, "mcp", d, false, clean(e, d)); throw new Error(clean(e, d)); }
