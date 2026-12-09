@@ -97,6 +97,14 @@ env:
   # something structural is broken — alert only, do not auto-inject.
   - MAX_REPAIR: "200"
 
+# #2057: one supervised run may raise the cap after a KNOWN, fixed outage (the edge stall of
+# 2026-12-06 left 410 Gmail messages out of maddy over the 8-day window, above the cap, so every
+# scheduled run alerted and repaired nothing, not even new transient drops). Empty = the cap above.
+# Set only by an operator dispatch: cloud-infra "Mail reconcile run" (mode=run, max_repair=N),
+# i.e. `dagu start health_mail-reconcile -- MAX_REPAIR_RUN=N`. Scheduled runs never set it.
+params:
+  - MAX_REPAIR_RUN: ""
+
 steps:
   - name: reconcile
     # The Stalwart step must still run when this one alerts (exit 1).
@@ -104,6 +112,8 @@ steps:
       failure: true
     command: |
       set -u
+      # #2057: an operator-set MAX_REPAIR_RUN (params) overrides the cap for this run only.
+      MAX_REPAIR="${MAX_REPAIR_RUN:-$MAX_REPAIR}"
       TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
       # Hand-off to the reconcile-stalwart step: fingerprints this step found
       # missing from maddy (and re-injected). Those reach Stalwart through
@@ -537,6 +547,8 @@ steps:
     # DAG type is chain: steps run in order; `depends` is rejected (needs type graph).
     command: |
       set -u
+      # #2057: an operator-set MAX_REPAIR_RUN (params) overrides the cap for this run only.
+      MAX_REPAIR="${MAX_REPAIR_RUN:-$MAX_REPAIR}"
       TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
       EXCL=/tmp/recon_maddy_missing.fps
       if [ ! -f "$EXCL" ]; then

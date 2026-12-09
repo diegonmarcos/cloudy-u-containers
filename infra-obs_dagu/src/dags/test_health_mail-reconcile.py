@@ -345,6 +345,20 @@ check(not re.search(r"^\s*depends:", raw, re.M), "no depends: (rejected by chain
 sw = raw[raw.index("name: reconcile-stalwart"):]
 sw_cmd = command_block(sw)
 check("STALWART_LOGIN_PASSWORD" in raw.split("steps:")[0], "JMAP password is a DAG env")
+# #2057: the repair cap keeps its default for scheduled runs, and only an explicit run param raises it.
+def cap_rules(text):
+    head = text.split("steps:")[0]
+    ok_default = '- MAX_REPAIR: "200"' in head
+    ok_param = re.search(r'^params:\n  - MAX_REPAIR_RUN: ""$', head, re.M) is not None
+    ok_steps = text.count('MAX_REPAIR="${MAX_REPAIR_RUN:-$MAX_REPAIR}"') == 2
+    return ok_default and ok_param and ok_steps
+check(cap_rules(raw), "repair cap: default 200, MAX_REPAIR_RUN param empty, both steps resolve the override")
+for name, mutated in (
+    ("default cap raised", raw.replace('- MAX_REPAIR: "200"', '- MAX_REPAIR: "5000"')),
+    ("param pre-set", raw.replace('  - MAX_REPAIR_RUN: ""', '  - MAX_REPAIR_RUN: "5000"')),
+    ("one step ignores the override", raw.replace('MAX_REPAIR="${MAX_REPAIR_RUN:-$MAX_REPAIR}"', ':', 1)),
+):
+    check(not cap_rules(mutated), "mutation caught: " + name)
 
 # JMAP fingerprints must equal the Gmail-side md5(Message-ID)[:10].
 jm = {}
