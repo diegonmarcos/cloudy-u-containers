@@ -28,9 +28,11 @@
     "custom": true
   },
   "_doc_containers": "postlite-authelia is deliberately ABSENT from containers{} below: infra-sec_authelia/build.json carries the real spec (image, volumes, depends_on) and deploys it as authelia's sidecar. A bare stub here made two build.json files claim the same container_name — the owner declares, the catalogue only points. This note sits BESIDE containers{}, not inside it: the ship engine iterates containers{} values and reads .container_name off each one, so a string value there aborts the iteration mid-list (see _doc note history / debt #20 L3).",
-  "containers": {
+  "_retired_containers_doc": "#2063 owner order 2026-12-09 (1-A, hub to e2-micro): postlite-npm, postlite-vaultwarden and postlite-ntfy left the hub compose (src/flake.nix); they served empty dirs with no connections and their apps run on oci-apps. Kept here as the record, outside containers{} so the deploy liveness gate does not expect them. postlite-authelia (authelia's sidecar) still ships from this compose.",
+  "_retired_containers": {
     "postlite-npm": { "container_name": "postlite-npm" },
     "postlite-vaultwarden": { "container_name": "postlite-vaultwarden", "taxonomy": {"group": "Infra Apps", "category": "Ops-dBs-cloud"} },
     "postlite-ntfy": { "container_name": "postlite-ntfy" }
-  }
+  },
+  "containers": {}
 }

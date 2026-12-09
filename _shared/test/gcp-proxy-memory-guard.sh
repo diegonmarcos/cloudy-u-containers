@@ -3,7 +3,8 @@
 # its RENDERED compose (dist), the auth plane (caddy, authelia, introspect-proxy, mcp-oauth) must
 # have memswap_limit == the memory limit (no swap: a swapped-out gate refaults at HDD speed and
 # stalls the edge), caddy and the ws tunnel must carry oom_score_adj -900, and the postlite-*
-# sidecars must be capped (postlite-authelia >= 64 MB, the others >= 32 MB; measured peak 4-10 MB).
+# sidecars must be capped (postlite-authelia >= 64 MB; measured peak 4-10 MB). Since #2063 the other
+# postlite-* sidecars must be ABSENT from the hub (REMOVED_FROM_HUB_COMPOSE).
 #
 # #2063 (owner order 2026-12-09, option 1-A: gcp-proxy goes to the free e2-micro after hub services move
 # off or slim down): a service whose build.json lists gcp-proxy in deploy.retired_hosts is declared ABSENT
@@ -23,7 +24,10 @@ root = sys.argv[1]
 # #2063 1-A: retired from the hub. cloudy-mail-http-to-smtp-api: decommissioned 2026-05-21, no Caddy route
 # reaches it (/pub/mail/http-to-smtp goes to c3-public-api on oci-apps), its own log holds start-up lines only.
 RETIRED_FROM_HUB = {"cloudy-mail-http-to-smtp-api": "infra-api_cloudy-mail-http-to-smtp-api"}
-HUB_LIMIT_BUDGET_MB = 1040
+# #2063 1-A: dropped from a hub compose that still ships (infra-db_postlite keeps postlite-authelia, authelia's
+# sidecar): served empty dirs with no connections, their apps run on oci-apps. Must stay out of the hub compose.
+REMOVED_FROM_HUB_COMPOSE = ("postlite-npm", "postlite-ntfy", "postlite-vaultwarden")
+HUB_LIMIT_BUDGET_MB = 944
 
 def mb(v):
     if v is None: return None
@@ -62,11 +66,13 @@ def check(D, out=True):
     ck("discovery: gcp-proxy services found", len(dirs) >= 8 and len(services) >= 10, f"{len(dirs)} dirs, {len(services)} containers")
     for name, (d, s) in sorted(services.items()):
         ck(f"{d}/{name} declares a memory limit", limit(s) is not None)
-    for n in ("postlite-npm", "postlite-ntfy", "postlite-vaultwarden", "postlite-authelia"):
+    for n in ("postlite-authelia",):
         s = services.get(n)
         ck(f"{n} present in the rendered hub compose", s is not None)
-        floor = 64 if n == "postlite-authelia" else 32
+        floor = 64
         if s: ck(f"{n} memory limit >= {floor}M", (mb(limit(s[1])) or 0) >= floor, str(limit(s[1])))
+    for n in REMOVED_FROM_HUB_COMPOSE:
+        ck(f"{n} absent from the rendered hub compose (#2063 1-A)", n not in services)
     for n in ("caddy", "authelia", "introspect-proxy", "mcp-oauth"):
         s = services.get(n)
         ck(f"{n} present in the rendered hub compose", s is not None)
@@ -100,6 +106,7 @@ muts = {
     "postlite-authelia dropped": lambda M: M["services"].pop("postlite-authelia"),
     "retired service back on the hub (retired_hosts removed)": lambda M: M["retired"].pop(first[1]),
     "retired container rendered on the hub again": lambda M: M["services"].__setitem__(first[0], (first[1], {"mem_limit": "32M"})),
+    "postlite-npm rendered on the hub again": lambda M: M["services"].__setitem__("postlite-npm", ("infra-db_postlite", {"mem_limit": "32m", "memswap_limit": "32m"})),
     "budget exceeded": lambda M: M["services"].__setitem__("x-new", ("x", {"mem_limit": f"{HUB_LIMIT_BUDGET_MB}M"})),
 }
 weak = [n for n, f in muts.items() if not check(mutated(f), out=False)]

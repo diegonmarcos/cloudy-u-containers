@@ -27,46 +27,14 @@
       # Access via WireGuard only (10.0.0.1:8890-8893, 5433-5436)
 
       services:
-        postlite-npm:
+        # #2063 owner order 2026-12-09 (1-A, hub to e2-micro): postlite-npm, postlite-vaultwarden and
+        # postlite-ntfy left the hub. They served empty dirs (/home/diego/{npm/data,vaultwarden/data,ntfy/cache},
+        # 0 files) with no connections; their apps run on oci-apps with their own data. The next postlite ship
+        # (down --remove-orphans + up) removes them; the host data dirs are not touched.
+        postlite-authelia:
           build:
             context: .
             dockerfile: Dockerfile
-          image: ghcr.io/diegonmarcos/postlite:latest
-          container_name: postlite-npm
-          restart: "no"  # container-init handles startup
-          network_mode: host
-          # #1898: 944 MB hub; measured peak 4-10 MB, 32M cap, memswap == mem (no swap).
-          mem_limit: 32m
-          memswap_limit: 32m
-          volumes:
-            - /home/diego/npm/data:/data
-          command: ["-addr", ":5433", "-data-dir", "/data"]
-
-        postlite-vaultwarden:
-          image: ghcr.io/diegonmarcos/postlite:latest
-          container_name: postlite-vaultwarden
-          restart: "no"  # container-init handles startup
-          network_mode: host
-          # #1898: 944 MB hub; measured peak 4-10 MB, 32M cap, memswap == mem (no swap).
-          mem_limit: 32m
-          memswap_limit: 32m
-          volumes:
-            - /home/diego/vaultwarden/data:/data
-          command: ["-addr", ":5434", "-data-dir", "/data"]
-
-        postlite-ntfy:
-          image: ghcr.io/diegonmarcos/postlite:latest
-          container_name: postlite-ntfy
-          restart: "no"  # container-init handles startup
-          network_mode: host
-          # #1898: 944 MB hub; measured peak 4-10 MB, 32M cap, memswap == mem (no swap).
-          mem_limit: 32m
-          memswap_limit: 32m
-          volumes:
-            - /home/diego/ntfy/cache:/data
-          command: ["-addr", ":5435", "-data-dir", "/data"]
-
-        postlite-authelia:
           image: ghcr.io/diegonmarcos/postlite:latest
           container_name: postlite-authelia
           restart: "no"  # container-init handles startup
