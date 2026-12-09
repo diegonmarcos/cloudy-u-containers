@@ -26,6 +26,10 @@ in
       # unless-stopped auto-reopens it after a crash, OOM-kill, or host reboot.
       restart = "unless-stopped";
       env_file = [ ".secrets" ];
+      # #2063 (hub to e2-micro): Go soft memory limit at about 70% of the 288M cap. The GC works harder
+      # as the heap nears it, so reload/adapt peaks (230 MB in the 2026-10-22 outage) and steady growth
+      # stay below the cgroup cap instead of stalling in reclaim at it (#2057). The hard limit stays 288M.
+      environment = { GOMEMLIMIT = "200MiB"; };
       cap_add = [ "NET_BIND_SERVICE" ];
       read_only = false;
       volumes = [
