@@ -95,7 +95,7 @@
     "type": "rest",
     "base_path": "/c3bot-relay",
     "display_name": "c3bot Telegram relay",
-    "description": "Telegram <-> c3 relay: WS /ws, SSE /events, long-poll /poll, POST /send. #2065: a read-and-claim-only token (C3BOT_RELAY_READ_TOKEN, header only) may use /poll, /events, /claim, /release; rate-limited and logged.",
+    "description": "Telegram <-> c3 relay: WS /ws, SSE /events, long-poll /poll, POST /send. #2065: a read-and-claim-only token (C3BOT_RELAY_READ_TOKEN, header only) may use /poll, /events, /claim, /release; rate-limited and logged. POST /publish {nonce} (relay token only) publishes one relay.test event for the live end-to-end check e2e-longpoll.mjs (run in the container: node /app/e2e-longpoll.mjs; a waiting long-poll must return it in under 2 s); never a Telegram message.",
     "auth": "bearer"
   },
   "tests": {

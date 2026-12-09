@@ -5,6 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 process.env.NODE_ENV = 'test';
 process.env.C3BOT_RELAY_TOKEN = 'full-relay-token';
@@ -116,6 +118,34 @@ test('read scope caps concurrent long-poll waiters', async () => {
   assert.equal(c.status, 429);
   inject(103, 'release waiters');
   assert.equal((await a).status, 200); assert.equal((await b).status, 200);
+});
+
+test('publish probe: relay token only; the event wakes a read-scope long-poll in under 2 s and is not an owner message', async () => {
+  assert.equal((await post('/publish', READ, { nonce: 'n1' })).status, 403);
+  assert.equal((await post('/publish', { authorization: 'Bearer full-relay-token' }, { nonce: 'bad nonce/x' })).status, 400);
+  const head = relay.cursor;
+  const t0 = Date.now();
+  const pending = fetch(`${base}/poll?after=${head}&wait=50`, { headers: PUBLIC }).then((r) => r.json());
+  setTimeout(() => post('/publish', { authorization: 'Bearer full-relay-token' }, { nonce: 'probe-1' }), 100);
+  const j = await pending;
+  assert.ok(Date.now() - t0 < 2000);
+  assert.equal(j.events[0].type, 'relay.test');
+  assert.equal(j.events[0].nonce, 'probe-1');
+});
+
+test('e2e-longpoll.mjs passes against a live relay (tokens in env, never argv) and never prints a token', async () => {
+  const script = fileURLToPath(new URL('../e2e-longpoll.mjs', import.meta.url));
+  const run = (extra) => new Promise((resolve) => execFile(process.execPath, [script], {
+    env: { PATH: process.env.PATH, E2E_URL: base, C3BOT_RELAY_TOKEN: 'full-relay-token', ...extra }, timeout: 45000,
+  }, (err, stdout) => resolve({ code: err ? err.code : 0, out: String(stdout) })));
+  const a = await run({ C3BOT_RELAY_READ_TOKEN: 'read-only-relay-token' });
+  const ra = JSON.parse(a.out.trim().split('\n').pop());
+  assert.equal(a.code, 0, a.out);
+  assert.equal(ra.ok, true); assert.equal(ra.scope, 'read'); assert.equal(ra.readSendRefused, true); assert.ok(ra.ms < 2000);
+  assert.ok(!a.out.includes('read-only-relay-token') && !a.out.includes('full-relay-token'));
+  readLimiter.reset();
+  const b = await run({ E2E_MAX_MS: '0' }); // mutation: an impossible bound must fail the check
+  assert.equal(b.code, 1);
 });
 
 test('read-scope calls are logged, without the token or the query string', async () => {

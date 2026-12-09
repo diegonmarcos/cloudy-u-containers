@@ -187,6 +187,15 @@ export const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/claim') return json(res, 200, { ok: true, ...lease.snapshot() });
 
     if (req.method === 'POST' && path === '/send') return json(res, 200, { ok: true, ...(await doSend(await readBody(req))) });
+    // #2065 live end-to-end probe (relay token only): publishes one relay.test event, never a Telegram message. Routers skip
+    // every type but telegram.message, so no session treats it as an owner message. Used by e2e-longpoll.mjs.
+    if (req.method === 'POST' && path === '/publish') {
+      const b = await readBody(req);
+      const nonce = String(b.nonce || '');
+      if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(nonce)) return json(res, 400, { ok: false, error: 'nonce (1-64 of [A-Za-z0-9_.:-]) required' });
+      const ev = relay.publish('relay.test', { nonce });
+      return json(res, 200, { ok: true, seq: ev.seq, ts: ev.ts });
+    }
 
     if (req.method === 'GET' && path === '/poll') { // long-poll fallback: cursor in, events + new cursor out
       const after = +(url.searchParams.get('after') || 0);
