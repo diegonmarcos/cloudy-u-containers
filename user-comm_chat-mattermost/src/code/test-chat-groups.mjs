@@ -106,5 +106,15 @@ const planted = {
   "wrong version": (c) => { c.version = 2; },
 };
 for (const [n, f] of Object.entries(planted)) check(`planted defect is caught: ${n}`, mut(f).length > 0);
+// C4: the publishers' C3_CHAT_PUBLISH_URL is the bridge's mesh address (bots dns + c3.port)
+const chat = JSON.parse(readFileSync(join(here, "..", "..", "build.json"), "utf8"));
+const bridgeUrl = `http://${chat.containers.bots.dns}:${chat.c3.port}`;
+export const publishUrlErrs = (url, who) => (url === bridgeUrl ? [] : [`${who}: chat_publish_url ${url} != ${bridgeUrl}`]);
+const mcp = JSON.parse(readFileSync(join(here, "..", "..", "..", "infra-api_cloud-infra-mcp", "build.json"), "utf8"));
+const relay = JSON.parse(readFileSync(join(here, "..", "..", "..", "infra-ops_c3bot-relay", "build.json"), "utf8"));
+check("cloud-infra-mcp chat_publish_url is the bridge address", publishUrlErrs(mcp.env_config.chat_publish_url, "mcp").length === 0);
+check("c3bot-relay chat_publish_url is the bridge address", publishUrlErrs(relay.containers.app.chat_publish_url, "relay").length === 0);
+check("planted defect is caught: wrong publish url", publishUrlErrs("http://mattermost.mesh.diegonmarcos.com", "x").length === 1);
+check("C3_PUBLISH_TOKEN is not in any secrets.required (optional: 503 / skipped without it)", ![chat, mcp, relay].some((b) => (b.secrets?.required ?? []).includes("C3_PUBLISH_TOKEN")));
 console.log(fail ? `${fail} failed` : "ok");
 process.exit(fail ? 1 : 0);

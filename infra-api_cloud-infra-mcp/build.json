@@ -43,7 +43,8 @@
     "headers_enforced": true
   },
   "secrets": {
-    "escape_dollars": "true"
+    "escape_dollars": "true",
+    "_c3_publish_doc": "#2082 C3_PUBLISH_TOKEN: 64-hex bearer of POST /c3/publish and /c3/publish/file on the bridge (mattermost-bots, mesh port 8887). Same value in three consumers: chat-mattermost (verifier, this .secrets), cloud-infra-mcp and c3bot-relay (publishers, infra-api_cloud-infra-mcp and infra-ops_c3bot-relay fragments secrets.c3-publish.yaml). Created by ONE CI sops-create run (cloudy-t-infra sops-create.yml, key C3_PUBLISH_TOKEN, service user-comm_chat-mattermost, consumer_key C3_PUBLISH_TOKEN; never printed), the encrypted artifact is committed to the private vault as chat-mattermost src/secrets.yaml and the consumer file copied as the two fragments. Deliberately NOT in secrets.required: without it the bridge answers 503 on /c3/publish and the publishers report cloud-chat: skipped, Telegram is unaffected."
   },
   "proxy": {
     "primary": {
@@ -62,6 +63,7 @@
   },
   "env_config": {
     "mattermost_url": "http://mattermost.mesh.diegonmarcos.com",
+    "chat_publish_url": "http://mattermost-bots.mesh.diegonmarcos.com:8887",
     "browser_cf_daily_cap": 200,
     "browser_cf_daily_usd_cap": 1,
     "browser_domain_ttl_h": 24,

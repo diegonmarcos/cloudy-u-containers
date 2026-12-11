@@ -43,6 +43,8 @@ in
         # #2065 read scope (C3BOT_RELAY_READ_TOKEN, .secrets only): calls per minute and concurrent long-poll waiters.
         READ_RATE_PER_MIN = toString app.limits.read_rate_per_min;
         READ_MAX_WAITERS = toString app.limits.read_max_waiters;
+        # #2082 chat mirror: the bridge's /c3/publish (mesh). C3_PUBLISH_TOKEN arrives through .secrets, never through this block.
+        C3_CHAT_PUBLISH_URL = app.chat_publish_url;
       };
       deploy.resources = {
         limits = {

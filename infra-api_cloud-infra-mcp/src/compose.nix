@@ -35,6 +35,8 @@ in
         NODE_ENV = "production";
         GIT_BASE = "/root/git";
         MM_URL = mattermostUrl;
+        # #2082 chat mirror: the bridge's /c3/publish (mesh). C3_PUBLISH_TOKEN arrives through .secrets, never through this block.
+        C3_CHAT_PUBLISH_URL = buildJson.env_config.chat_publish_url;
         DAGU_API = daguUrl;
         MCP_HTTP_PORT = port;
         # Non-secret operator chat id for devops.telegram.* tools (dedicated

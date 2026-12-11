@@ -79,6 +79,7 @@
         "mem_reservation": "64m",
         "pids_limit": 128
       },
+      "chat_publish_url": "http://mattermost-bots.mesh.diegonmarcos.com:8887",
       "limits": {
         "buffer_size": 500,
         "max_clients": 32,
@@ -105,6 +106,7 @@
     }
   },
   "secrets": {
+    "_c3_publish_doc": "#2082 C3_PUBLISH_TOKEN: 64-hex bearer of POST /c3/publish and /c3/publish/file on the bridge (mattermost-bots, mesh port 8887). Same value in three consumers: chat-mattermost (verifier, this .secrets), cloud-infra-mcp and c3bot-relay (publishers, infra-api_cloud-infra-mcp and infra-ops_c3bot-relay fragments secrets.c3-publish.yaml). Created by ONE CI sops-create run (cloudy-t-infra sops-create.yml, key C3_PUBLISH_TOKEN, service user-comm_chat-mattermost, consumer_key C3_PUBLISH_TOKEN; never printed), the encrypted artifact is committed to the private vault as chat-mattermost src/secrets.yaml and the consumer file copied as the two fragments. Deliberately NOT in secrets.required: without it the bridge answers 503 on /c3/publish and the publishers report cloud-chat: skipped, Telegram is unaffected.",
     "escape_dollars": false,
     "container_readable": false,
     "_doc": "Values only in the private vault at Linux-Containers/infra-ops_c3bot-relay/src/ (sops, public fleet recipient; the Ship overlay copies secrets.yaml and its secrets.*.yaml fragments in, the engine merges them and mounts .secrets as env_file). Three keys by NAME. C3BOT_RELAY_TOKEN: 64-hex bearer of the relay API (CI sops-create generates it; cloud-infra-mcp reads the same value through a consumer fragment); the server exits 78 when empty. C3BOT_WEBHOOK_SECRET: 64-hex Telegram secret_token of the Bot A webhook (CI sops-create, secrets.webhook.yaml); the webhook route answers 503 without it and 401 on a wrong header. C3BOT_A_BOT_TOKEN: the token of the existing c3-bot (Bot A, the same token cloud-infra-mcp holds as C3_TELEGRAM_BOT_TOKEN), copied by the CI sops-copy workflow into secrets.bot-a.yaml; used for setWebhook/deleteWebhook/getWebhookInfo/getUpdates and outbound sendMessage. There is no second bot (architect decision, #1579): the fallback is the same token switching mode, so only one consumer ever reads Bot A. Without C3BOT_A_BOT_TOKEN the relay starts degraded (ingest.mode degraded, /send 503). #2065 C3BOT_RELAY_READ_TOKEN (optional, secrets.read.yaml, CI sops-create): 64-hex read-and-claim-only bearer for Claude sessions off the mesh (cloud containers); it can read /poll and /events and hold the lease, never /send or /ws, never in a URL. The owner adds the same value to the Claude Code cloud environment as C3BOT_RELAY_READ_TOKEN.",
