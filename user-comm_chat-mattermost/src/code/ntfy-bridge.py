@@ -4,9 +4,11 @@ Mattermost bots: ntfy bridge + C3 infrastructure bot.
 Bot 1: ntfy bridge — subscribes to ntfy topics, posts to channels via webhook.
 Bot 2: C3 bot — a proper bot account you can DM + /c3 slash command.
 """
-import os, sys, json, time, re, logging, threading, io, socket
-from http.server import HTTPServer, BaseHTTPRequestHandler
-from urllib.parse import parse_qs, urlparse
+import os, sys, json, time, re, logging, threading, io, socket, base64, hashlib, hmac
+from collections import OrderedDict
+from http.server import HTTPServer as _HTTPServer, BaseHTTPRequestHandler
+from socketserver import ThreadingMixIn
+from urllib.parse import parse_qs, urlparse, quote
 import requests
 import websocket
 from PIL import Image, ImageDraw, ImageFont
@@ -17,6 +19,11 @@ logging.basicConfig(
     stream=sys.stdout,
 )
 log = logging.getLogger("ntfy-bridge")
+
+
+class HTTPServer(ThreadingMixIn, _HTTPServer):
+    """One thread per request, so a slow /c3/publish/file upload never blocks the /c3 slash command."""
+    daemon_threads = True
 
 NTFY_URL = os.environ["NTFY_URL"]
 TOPICS = os.environ["TOPICS"]
@@ -39,6 +46,11 @@ CAT_PROJECTS = _CATS.get("default_channels", "Projects")
 CHAT_GROUPS = json.loads(os.environ.get("MM_CHAT_GROUPS") or "{}")
 GROUP_MARKER = "cloud-chat-group:"
 PURPOSE_MAX_RUNES = 250  # Mattermost model.ChannelPurposeMaxRunes
+# /c3/publish (#2082): bearer of the publishers (infra-mcp, c3bot-relay). Empty = endpoint answers 503.
+C3_PUBLISH_TOKEN = os.environ.get("C3_PUBLISH_TOKEN", "")
+PUBLISH_LRU_MAX = 2000
+PUBLISH_MAX_TEXT_RUNES = 16000          # Mattermost post limit is 16383
+PUBLISH_MAX_FILE_BYTES = 50 * 1024 * 1024
 
 
 def fetch_oidc_token():
@@ -515,10 +527,137 @@ def status_attachments(data):
     return []
 
 
+# ── /c3/publish (#2082 C3) ────────────────────────────────
+
+_publish_seen = OrderedDict()   # publish_id -> response (LRU of PUBLISH_LRU_MAX)
+_publish_lock = threading.Lock()
+
+
+def route_publish(chat_id, thread_id):
+    """(group, topic) for a Telegram (chat_id, thread_id), or (None, None) when the chat is not declared. A thread
+    that no topic maps to goes to the group's telegram.unknown_thread topic."""
+    chat = "" if chat_id is None else str(chat_id)
+    if thread_id is None or thread_id in ("", "null", 0, "0"):
+        thread = None
+    else:
+        try:
+            thread = int(thread_id)
+        except (TypeError, ValueError):
+            thread = -1
+    for g in CHAT_GROUPS.get("groups") or []:
+        tg = g.get("telegram")
+        if not tg or tg.get("chat_id") != chat:
+            continue
+        for t in g["topics"]:
+            if t.get("telegram_thread") == thread:
+                return g, t
+        for t in g["topics"]:
+            if t.get("slug") == tg.get("unknown_thread"):
+                return g, t
+    return None, None
+
+
+def publish_channel_id(group, topic):
+    name = topic_channel_name(group, topic)
+    cid = _group_channel_ids.get(name)
+    if cid:
+        return cid
+    if _team_id:
+        r = mm_api("GET", f"/teams/{_team_id}/channels/name/{name}", _c3_bot_headers)
+        if r.ok:
+            cid = r.json()["id"]
+            _group_channel_ids[name] = cid
+            return cid
+    return None
+
+
+def publish_post(channel_id, publish_id, message, file_ids=None):
+    body = {
+        "channel_id": channel_id, "message": message,
+        "props": {"c3_publish_id": publish_id},
+        # Mattermost also dedupes a repeated pending_post_id for ~10 s (column is 26 chars max)
+        "pending_post_id": hashlib.sha1(publish_id.encode()).hexdigest()[:26],
+    }
+    if file_ids:
+        body["file_ids"] = file_ids
+    return mm_api("POST", "/posts", _c3_bot_headers, json=body)
+
+
+def handle_publish(path, headers, body):
+    """Returns (status, response dict). path is /c3/publish (JSON body) or /c3/publish/file?... (raw body)."""
+    if not C3_PUBLISH_TOKEN:
+        return 503, {"error": "publish disabled"}
+    got = headers.get("Authorization", "")
+    if not hmac.compare_digest(got.encode(), f"Bearer {C3_PUBLISH_TOKEN}".encode()):
+        return 401, {"error": "unauthorized"}
+    is_file = path.startswith("/c3/publish/file")
+    if is_file:
+        q = {k: v[0] for k, v in parse_qs(urlparse(path).query, keep_blank_values=True).items()}
+        publish_id, chat_id, thread_id = q.get("publish_id", ""), q.get("chat_id", ""), q.get("thread_id")
+        filename = os.path.basename(q.get("filename", "").replace("\\", "/")) or "file"
+        try:
+            caption = base64.b64decode(headers.get("X-C3-Caption-B64", ""), validate=True).decode("utf-8")
+        except Exception:
+            return 400, {"error": "bad caption"}
+        if not body:
+            return 400, {"error": "empty file"}
+    else:
+        try:
+            payload = json.loads(body.decode("utf-8"))
+            publish_id, chat_id, thread_id, caption = payload["publish_id"], payload["chat_id"], payload.get("thread_id"), payload["text"]
+        except Exception:
+            return 400, {"error": "bad request"}
+        if not isinstance(caption, str) or not caption.strip():
+            return 400, {"error": "text required"}
+    if not isinstance(publish_id, str) or not (0 < len(publish_id) <= 128) or chat_id in (None, ""):
+        return 400, {"error": "publish_id and chat_id required"}
+    group, topic = route_publish(chat_id, thread_id)
+    if group is None:
+        return 200, {"mirrored": False, "reason": "chat not declared"}
+    if len(caption) > PUBLISH_MAX_TEXT_RUNES:
+        caption = caption[:PUBLISH_MAX_TEXT_RUNES - 1] + "…"
+    with _publish_lock:
+        if publish_id in _publish_seen:
+            _publish_seen.move_to_end(publish_id)
+            return 200, dict(_publish_seen[publish_id], duplicate=True)
+        if not _c3_bot_headers:
+            return 503, {"error": "bridge not ready"}
+        channel_id = publish_channel_id(group, topic)
+        if not channel_id:
+            return 502, {"error": "topic channel missing"}
+        file_ids = None
+        if is_file:
+            r = mm_api("POST", f"/files?channel_id={channel_id}&filename={quote(filename)}",
+                       dict(_c3_bot_headers, **{"Content-Type": "application/octet-stream"}), timeout=60, data=body)
+            if not r.ok:
+                return 502, {"error": f"upload failed: {r.status_code}"}
+            file_ids = [f["id"] for f in r.json().get("file_infos", [])]
+            if not file_ids:
+                return 502, {"error": "upload returned no file"}
+        r = publish_post(channel_id, publish_id, caption, file_ids)
+        if not r.ok:
+            return 502, {"error": f"post failed: {r.status_code}"}
+        resp = {"mirrored": True, "post_id": r.json()["id"], "group": group["slug"], "topic": topic.get("slug") or topic.get("channel")}
+        _publish_seen[publish_id] = resp
+        while len(_publish_seen) > PUBLISH_LRU_MAX:
+            _publish_seen.popitem(last=False)
+        return 200, resp
+
+
 class C3CommandHandler(BaseHTTPRequestHandler):
     """HTTP handler for slash commands and interactive button callbacks."""
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
+        if urlparse(self.path).path in ("/c3/publish", "/c3/publish/file"):
+            if length > PUBLISH_MAX_FILE_BYTES:
+                status, resp = 413, {"error": "too large"}
+            else:
+                status, resp = handle_publish(self.path, self.headers, self.rfile.read(length))
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(resp).encode())
+            return
         body = self.rfile.read(length).decode()
 
         # Check if this is an interactive action callback (JSON) or slash command (form-encoded)

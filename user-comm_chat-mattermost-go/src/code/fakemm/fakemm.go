@@ -238,6 +238,13 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 		s.channels = append(s.channels, c)
 		s.members[c["id"].(string)] = []string{"admin-id"} // the creator (the admin) is a member
 		return 201, nil, c
+	case len(seg) == 5 && seg[0] == "teams" && seg[2] == "channels" && seg[3] == "name" && r.Method == "GET":
+		if _, c := find(s.channels, "name", seg[4]); c != nil {
+			return 200, nil, c
+		}
+		return 404, nil, nf
+	case p == "/files" && r.Method == "POST":
+		return 201, nil, obj{"file_infos": []obj{{"id": s.id("file-")}}}
 	case p == "/channels/direct":
 		ids, _ := body.([]any)
 		return 201, nil, obj{"id": "dm-" + fmt.Sprint(ids[0]) + "-" + fmt.Sprint(ids[1])}

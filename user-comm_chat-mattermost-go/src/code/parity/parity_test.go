@@ -12,6 +12,7 @@ package parity
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -82,8 +83,8 @@ func chatGroupsJSON() string {
 
 func envFor(mm string) map[string]string {
 	return map[string]string{
-		"MM_CHAT_GROUPS": chatGroupsJSON(),
-		"NTFY_URL":       "http://ntfy.invalid", "TOPICS": "health_mesh,dev_commits,Sec Audit!,new_topic", "MM_URL": mm,
+		"MM_CHAT_GROUPS": chatGroupsJSON(), "C3_PUBLISH_TOKEN": "publish-token-not-secret",
+		"NTFY_URL": "http://ntfy.invalid", "TOPICS": "health_mesh,dev_commits,Sec Audit!,new_topic", "MM_URL": mm,
 		"MM_ADMIN_EMAIL": "admin@example.org", "MM_ADMIN_USERNAME": "admin", "MM_ADMIN_PASSWORD": "pw-not-secret",
 		"C3_API_URL": "http://c3.invalid", "C3_PORT": "8887", "C3_ACTION_URL": "http://bots:8887/c3/action", "C3_SLASH_URL": "http://bots:8887/c3",
 		"MM_SIDEBAR_CATEGORIES":  `{"ntfy": "NTFY", "agents": "AGENTS", "default_channels": "Projects"}`,
@@ -407,5 +408,173 @@ func TestParityGroupMarkerAndPurpose(t *testing.T) {
 	got = append(got, []any{"purpose", gp})
 	if !reflect.DeepEqual(raw, norm(t, got)) {
 		t.Fatalf("marker/purpose differ\n python: %s\n go:     %s", js(raw), js(got))
+	}
+}
+
+func TestParityPublish(t *testing.T) {
+	requirePython(t)
+	pyFake := fakemm.New("established")
+	defer pyFake.Close()
+	goFake := fakemm.New("established")
+	defer goFake.Close()
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	cfg, _ := json.Marshal(map[string]any{"env": envFor(pyFake.URL), "port": port, "user_id": "admin-id", "team_id": "team-1"})
+	cmd := exec.Command("python3", "ref.py", "publish-serve", string(cfg))
+	stdout, _ := cmd.StdoutPipe()
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	rd := bufio.NewReader(stdout)
+	for { // the bridge logs to stdout before the ready line
+		line, err := rd.ReadString('\n')
+		if err != nil {
+			t.Fatalf("python publish server did not start: %q %v %s", line, err, errb.String())
+		}
+		if strings.TrimSpace(line) == "ready" {
+			break
+		}
+	}
+	go io.Copy(io.Discard, rd) // keep the pipe drained
+	pyBase := fmt.Sprintf("http://127.0.0.1:%d", port)
+
+	gb := bridge.New(goConfig(goFake.URL))
+	if err := gb.EnsureGroups(map[string]string{"Authorization": "Bearer tok-admin"}, "admin-id", "team-1"); err != nil {
+		t.Fatal(err)
+	}
+	gb.ForgetGroupChannels()
+	gb.SetPublisher("tok-bot", "team-1")
+	goSrv := httptest.NewServer(gb.SlashHandler())
+	defer goSrv.Close()
+
+	const chat = "-1006028612484"
+	tok := "Bearer publish-token-not-secret"
+	jsonBody := func(m map[string]any) string { b, _ := json.Marshal(m); return string(b) }
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	type call struct {
+		path, body, auth, caption string
+	}
+	calls := []call{
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p1", "chat_id": chat, "thread_id": 6, "text": "running now"}), "", ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p1", "chat_id": chat, "thread_id": 6, "text": "running now"}), "Bearer wrong", ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p1", "chat_id": chat, "thread_id": 6, "text": "running now"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p1", "chat_id": chat, "thread_id": 6, "text": "running now"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p2", "chat_id": -1006028612484, "thread_id": nil, "text": "summary ⚡ ünï"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p3", "chat_id": chat, "thread_id": 99, "text": "unknown thread"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p4", "chat_id": chat, "thread_id": "5", "text": "questions"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p5", "chat_id": chat, "thread_id": 2, "text": "waiting"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p6", "chat_id": "-100999", "thread_id": 2, "text": "not declared"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p7", "chat_id": chat, "thread_id": 7, "text": strings.Repeat("x", 16500)}), tok, ""},
+		{"/c3/publish", "not json", tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p8", "chat_id": chat}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p8", "chat_id": chat, "text": "   "}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "", "chat_id": chat, "text": "x"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": 7, "chat_id": chat, "text": "x"}), tok, ""},
+		{"/c3/publish/file?publish_id=f1&chat_id=" + chat + "&thread_id=7&filename=" + url.QueryEscape("my report (1).txt"), "file bytes \x00\x01", tok, b64("the caption ✓")},
+		{"/c3/publish/file?publish_id=f1&chat_id=" + chat + "&thread_id=7&filename=x.txt", "file bytes", tok, b64("dup")},
+		{"/c3/publish/file?publish_id=f2&chat_id=" + chat + "&filename=" + url.QueryEscape("../../etc/passwd"), "data", tok, ""},
+		{"/c3/publish/file?publish_id=f3&chat_id=" + chat + "&thread_id=6&filename=a.txt", "data", tok, "!!!not base64"},
+		{"/c3/publish/file?publish_id=f4&chat_id=" + chat + "&thread_id=6&filename=a.txt", "", tok, b64("empty")},
+		{"/c3/publish/file?publish_id=f5&chat_id=-100999&thread_id=6&filename=a.txt", "data", tok, b64("nope")},
+	}
+	type res struct {
+		Status int
+		Body   any
+	}
+	do := func(base string, c call) res {
+		req, _ := http.NewRequest("POST", base+c.path, strings.NewReader(c.body))
+		if c.auth != "" {
+			req.Header.Set("Authorization", c.auth)
+		}
+		if strings.HasPrefix(c.path, "/c3/publish/file") {
+			req.Header.Set("X-C3-Caption-B64", c.caption)
+			req.Header.Set("Content-Type", "application/x-weird")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		var v any
+		_ = json.Unmarshal(raw, &v)
+		return res{resp.StatusCode, v}
+	}
+	pyMark, goMark := len(pyFake.Transcript), len(goFake.Transcript)
+	mirrored, dup := 0, 0
+	for i, c := range calls {
+		pr, gr := do(pyBase, c), do(goSrv.URL, c)
+		if !reflect.DeepEqual(pr, gr) {
+			t.Errorf("call %d %s differs\n python: %d %s\n go:     %d %s", i, c.path, pr.Status, js(pr.Body), gr.Status, js(gr.Body))
+		}
+		if m, ok := gr.Body.(map[string]any); ok {
+			if m["mirrored"] == true {
+				mirrored++
+			}
+			if m["duplicate"] == true {
+				dup++
+			}
+		}
+	}
+	pyT, goT := norm(t, pyFake.Transcript[pyMark:]), norm(t, goFake.Transcript[goMark:])
+	if !reflect.DeepEqual(pyT, goT) {
+		t.Fatalf("Mattermost transcripts differ\n python: %s\n go:     %s", js(pyT), js(goT))
+	}
+	if mirrored < 8 || dup != 2 {
+		t.Fatalf("expected at least 8 mirrored and exactly 2 duplicates, got %d and %d", mirrored, dup)
+	}
+	// the routed channels, the post author header and the dedupe props
+	tr := goT.([]any)
+	var posts []map[string]any
+	for _, e := range tr {
+		if m := e.(map[string]any); m["method"] == "POST" && m["path"] == "/api/v4/posts" {
+			if m["auth"] != "Bearer tok-bot" {
+				t.Errorf("post not made as c3-bot: %s", js(m))
+			}
+			posts = append(posts, m["body"].(map[string]any))
+		}
+	}
+	if len(posts) != mirrored-dup {
+		t.Fatalf("%d posts for %d distinct mirrored publishes", len(posts), mirrored-dup)
+	}
+	for _, p := range posts {
+		if props, _ := p["props"].(map[string]any); props == nil || props["c3_publish_id"] == "" {
+			t.Errorf("post without props.c3_publish_id: %s", js(p))
+		}
+		if pp, _ := p["pending_post_id"].(string); len(pp) != 26 {
+			t.Errorf("pending_post_id must be 26 chars: %q", pp)
+		}
+	}
+}
+
+func TestPublishLRUBound(t *testing.T) {
+	fake := fakemm.New("established")
+	defer fake.Close()
+	b := bridge.New(goConfig(fake.URL))
+	if err := b.EnsureGroups(map[string]string{"Authorization": "Bearer tok-admin"}, "admin-id", "team-1"); err != nil {
+		t.Fatal(err)
+	}
+	b.SetPublisher("tok-bot", "team-1")
+	h := http.Header{"Authorization": []string{"Bearer publish-token-not-secret"}}
+	pub := func(id string) map[string]any {
+		body, _ := json.Marshal(map[string]any{"publish_id": id, "chat_id": "-1006028612484", "thread_id": 6, "text": "x"})
+		st, out := b.HandlePublish("/c3/publish", h, body)
+		if st != 200 {
+			t.Fatalf("publish %s: %d %v", id, st, out)
+		}
+		return out
+	}
+	for i := 0; i < 2001; i++ {
+		pub(fmt.Sprintf("id-%d", i))
+	}
+	if pub("id-1999")["duplicate"] != true {
+		t.Fatal("a recent id must still dedupe")
+	}
+	if pub("id-0")["duplicate"] == true {
+		t.Fatal("the oldest id must have been evicted from the 2000 entry LRU")
 	}
 }

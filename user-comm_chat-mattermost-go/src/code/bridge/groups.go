@@ -301,3 +301,22 @@ func (b *Bridge) EnsureGroups(h Headers, userID, teamID string) error {
 	b.logf("Chat groups ensured (%d groups)", len(groups))
 	return nil
 }
+
+// SetPublisher gives /c3/publish its identity: the c3-bot bearer (posts are made as c3-bot) and the team id.
+func (b *Bridge) SetPublisher(botToken, teamID string) {
+	b.gmu.Lock()
+	defer b.gmu.Unlock()
+	if botToken != "" {
+		b.botHeaders = auth(botToken)
+	}
+	if teamID != "" {
+		b.teamID = teamID
+	}
+}
+
+// ForgetGroupChannels drops the channel-id cache so the next publish resolves the channel by name (tests).
+func (b *Bridge) ForgetGroupChannels() {
+	b.gmu.Lock()
+	defer b.gmu.Unlock()
+	b.groupIDs = nil
+}

@@ -127,6 +127,7 @@ func (b *Bridge) Bootstrap(startServer func()) (*State, error) {
 	}
 	if botID != "" && botTok != "" {
 		st.BotUserID, st.BotToken = botID, botTok
+		b.SetPublisher(botTok, "")
 		if err := b.AddBotToChannels(h, botID, allIDs); err != nil {
 			return nil, err
 		}
@@ -137,9 +138,7 @@ func (b *Bridge) Bootstrap(startServer func()) (*State, error) {
 	} else {
 		b.logf("C3 bot creation failed — slash command still works")
 	}
-	b.gmu.Lock()
-	b.teamID = teamID
-	b.gmu.Unlock()
+	b.SetPublisher("", teamID)
 	if err := b.EnsureGroups(h, userID, teamID); err != nil {
 		return nil, err
 	}

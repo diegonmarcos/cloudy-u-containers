@@ -59,6 +59,17 @@ def main():
         for _ in range(req.get("runs", 2)):
             m.ensure_groups(h, req["user_id"], req["team_id"])
         print("ok")
+    elif cmd == "publish-serve":
+        from http.server import HTTPServer
+        m.time.sleep = lambda *_: None
+        h = {"Authorization": "Bearer tok-admin"}
+        m.ensure_groups(h, req["user_id"], req["team_id"])
+        m._group_channel_ids.clear()  # first publish resolves the channel by name
+        m._team_id = req["team_id"]
+        m._c3_bot_headers = {"Authorization": "Bearer tok-bot"}
+        srv = HTTPServer(("127.0.0.1", req["port"]), m.C3CommandHandler)
+        print("ready", flush=True)
+        srv.serve_forever()
     elif cmd == "marker":
         out = []
         for g in m.CHAT_GROUPS.get("groups", []):

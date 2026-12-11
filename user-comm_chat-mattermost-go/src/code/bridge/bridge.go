@@ -29,6 +29,7 @@ type Config struct {
 	CatNtfy, CatAgents, CatProjects                          string
 	ClaudePassword, LLMBackends                              string
 	ChatGroups                                               ChatGroups // build.json#chat_groups (MM_CHAT_GROUPS)
+	PublishToken                                             string     // C3_PUBLISH_TOKEN, bearer of /c3/publish
 }
 
 func env(k, def string) string {
@@ -81,6 +82,7 @@ func ConfigFromEnv() (*Config, error) {
 			return nil, fmt.Errorf("MM_CHAT_GROUPS: %w", err)
 		}
 	}
+	c.PublishToken = os.Getenv("C3_PUBLISH_TOKEN")
 	c.ClaudePassword = os.Getenv("MM_CLAUDE_PASSWORD")
 	c.LLMBackends = os.Getenv("MM_AGENTS_LLM_BACKENDS")
 	return c, nil
@@ -96,9 +98,11 @@ type Bridge struct {
 	// shadow cannot wake, sleep, reset, start, stop or restart anything.
 	ReadOnly bool
 
-	gmu      sync.Mutex
-	teamID   string            // set by Bootstrap, used by /c3/publish to resolve a channel by name
-	groupIDs map[string]string // channel name -> id, filled by EnsureGroups
+	gmu        sync.Mutex
+	teamID     string            // set by Bootstrap, used by /c3/publish to resolve a channel by name
+	groupIDs   map[string]string // channel name -> id, filled by EnsureGroups
+	botHeaders Headers           // c3-bot bearer, set by Bootstrap once the bot exists (publishes as c3-bot)
+	pub        publishState
 }
 
 func (b *Bridge) setGroupChannel(name, id string) {

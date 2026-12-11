@@ -372,6 +372,10 @@ func (b *Bridge) SlashHandler() http.Handler {
 			http.Error(w, "Unsupported method", http.StatusNotImplemented)
 			return
 		}
+		if r.URL.Path == "/c3/publish" || r.URL.Path == "/c3/publish/file" {
+			b.servePublish(w, r)
+			return
+		}
 		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		action := r.URL.Path == "/c3/action"
 		text := "help"
