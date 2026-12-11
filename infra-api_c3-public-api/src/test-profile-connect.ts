@@ -23,11 +23,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  ACCEPT_PLAINTEXT_BUNDLE,
   BundleError,
   CodeStore,
   codeMail,
   identity,
   loadBundle,
+  SEALED_KIND,
   maskAddress,
   missingParts,
   type ProfileConnectCfg,
@@ -197,6 +199,30 @@ try {
     assert.throws(() => loadBundle({ ...cfg, bundleFile: "nover.json" }), BundleError);
     writeFileSync(join(work, "junk.json"), "not json");
     assert.throws(() => loadBundle({ ...cfg, bundleFile: "junk.json" }), BundleError);
+  });
+  const sealedEnv = { kind: SEALED_KIND, v: 1, kdf: "pbkdf2-hmac-sha256", iter: 200000, salt: "AAECAwQFBgcICQoLDA0ODw==", iv: "AAECAwQFBgcICQoL", ct: "AAAA",
+    meta: { schema_version: 1, sections: ["mesh"], _generated: { emitter: "Shared/configs/emit.py", inputs: {} } } };
+  t("E5 #2097 a SEALED bundle is passed through untouched as {schema, sealed}: this server holds no key and never decrypts", () => {
+    writeFileSync(join(work, "sealed.json"), JSON.stringify(sealedEnv));
+    const out = loadBundle({ ...cfg, bundleFile: "sealed.json" }, false) as { schema: unknown; sealed: unknown; bundle?: unknown };
+    assert.deepEqual(out.sealed, sealedEnv);
+    assert.deepEqual(out.schema, schema);
+    assert.ok(!("bundle" in out), "a sealed bundle must not be re-served under `bundle`");
+  });
+  t("E6 #2097 planted defects: a malformed envelope, a plaintext key beside it, and a sops root are all refused", () => {
+    for (const [name, doc] of [["noct", { ...sealedEnv, ct: "" }], ["stray", { ...sealedEnv, mesh: { k: "x" } }], ["v2", { ...sealedEnv, v: 2 }],
+      ["sops", { ...sealedEnv, sops: { mac: "ENC[AES256_GCM,data:AAAA,type:str]" } }]] as const) {
+      writeFileSync(join(work, `${name}.json`), JSON.stringify(doc));
+      assert.throws(() => loadBundle({ ...cfg, bundleFile: `${name}.json` }), BundleError, name);
+    }
+  });
+  t("E7 #2097 the final policy: with plaintext no longer accepted a plaintext bundle is refused, a sealed one still served", () => {
+    assert.throws(() => loadBundle(cfg, false), (e) => e instanceof BundleError && /plaintext/.test((e as Error).message));
+    assert.ok("sealed" in loadBundle({ ...cfg, bundleFile: "sealed.json" }, false));
+  });
+  t("E8 #2097 the transition flag is declared in code and read by the route (flip it false once the sealed bundle has landed)", () => {
+    assert.equal(typeof ACCEPT_PLAINTEXT_BUNDLE, "boolean");
+    assert.ok(readFileSync("./code/api/routes/profileConnect.ts", "utf8").includes("loadBundle(pc)"), "the route no longer calls loadBundle with the declared default");
   });
   t("E4 nothing about a key or sops is declared any more (#589)", () => {
     for (const k of ["age_key_secret", "nix_bin_mount", "host_nix_profile_bin"]) assert.ok(!(k in pc), `${k} still declared`);

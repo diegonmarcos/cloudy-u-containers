@@ -159,16 +159,28 @@ export function missingParts(cfg: ProfileConnectCfg): string[] {
   return miss;
 }
 
-/** The mounted bundle is not the plaintext export the phone can read. */
+/** The mounted bundle is not one the phone can read. */
 export class BundleError extends Error {}
 
+/** #2097 the sealed envelope cloud-vault's emit.py writes (PBKDF2-HMAC-SHA256 -> AES-256-GCM, keyed by a credential the phone holds). */
+export const SEALED_KIND = "cloud-vault-bundle";
+const ENVELOPE_KEYS = new Set(["kind", "v", "kdf", "iter", "salt", "iv", "ct", "meta"]);
+
 /**
- * Read the bundle and its schema from the mount. A file that is still
- * sops-encrypted (a `sops` root, `ENC[…]` values) is refused: serving it would
- * hand the phone the exact file it cannot read (#585) — the vault emits
- * plaintext (#589), so ciphertext here means the mount is stale or wrong.
+ * TRANSITION (#2097): true while a plaintext bundle on the mount is still served as before (the emitter is switched to sealed after
+ * the app that opens it shipped). The final step sets it false: a plaintext bundle is then refused (bundle_unreadable), so a regression
+ * of the emitter can never put the clear text on the wire again.
  */
-export function loadBundle(cfg: ProfileConnectCfg): { schema: unknown; bundle: unknown } {
+export const ACCEPT_PLAINTEXT_BUNDLE = true;
+
+/**
+ * Read the bundle and its schema from the mount. This server holds no key and never decrypts: a SEALED envelope is passed through as
+ * `{schema, sealed}` for the phone to open (Cloud Account BundleSeal). A sops-encrypted file (a `sops` root, `ENC[…]` values) is still
+ * refused: it is the file the phone cannot read (#585). A plaintext bundle is served as `{schema, bundle}` only while
+ * [ACCEPT_PLAINTEXT_BUNDLE] holds.
+ */
+export function loadBundle(cfg: ProfileConnectCfg, acceptPlaintext: boolean = ACCEPT_PLAINTEXT_BUNDLE):
+    { schema: unknown; bundle: unknown } | { schema: unknown; sealed: unknown } {
   let bundle: unknown;
   try {
     bundle = JSON.parse(readFileSync(join(cfg.bundleDir, cfg.bundleFile), "utf8"));
@@ -177,8 +189,17 @@ export function loadBundle(cfg: ProfileConnectCfg): { schema: unknown; bundle: u
   }
   if (typeof bundle !== "object" || bundle === null || Array.isArray(bundle)) throw new BundleError("bundle is not a JSON object");
   const root = bundle as Record<string, unknown>;
-  if ("sops" in root) throw new BundleError("bundle is sops-encrypted (sops root) — the vault emits plaintext since #589; re-sync the mount");
-  if (!("schema_version" in root)) throw new BundleError("bundle has no schema_version");
+  if ("sops" in root) throw new BundleError("bundle is sops-encrypted (sops root) — the phone cannot read sops; the vault seals it with its own envelope; re-sync the mount");
   const schema = JSON.parse(readFileSync(join(cfg.bundleDir, cfg.schemaFile), "utf8"));
+  if (root.kind === SEALED_KIND) {
+    const stray = Object.keys(root).filter((k) => !ENVELOPE_KEYS.has(k));
+    const str = (k: string) => typeof root[k] === "string" && (root[k] as string).length > 0;
+    if (stray.length || !["salt", "iv", "ct"].every(str) || root.v !== 1 || typeof root.iter !== "number") {
+      throw new BundleError(`sealed bundle is malformed (${stray.length ? "keys outside the envelope: " + stray.join(",") : "envelope fields"})`);
+    }
+    return { schema, sealed: bundle };
+  }
+  if (!("schema_version" in root)) throw new BundleError("bundle has no schema_version");
+  if (!acceptPlaintext) throw new BundleError("bundle is plaintext — the vault emits it sealed since #2097; re-sync the mount");
   return { schema, bundle };
 }
