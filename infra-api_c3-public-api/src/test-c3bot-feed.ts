@@ -1,0 +1,73 @@
+// Tester: C3 Bot feed for Cloud SI (#2092) — shared/c3bot-feed.ts and its route wiring.
+//   node test-c3bot-feed.ts   (registered in ../build.json#tests)
+// Proves: who may read (edge stamp or mesh + bearer, never an anonymous request, never a spoofed forwarded-for), the allowlist of what is
+// forwarded (query, answer, send), the relay is reached with the FEED token only, and the route file never forwards caller headers.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { feedAnswer, feedCfg, feedFile, feedRead, feedSend, feedWho, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
+
+let failed = 0;
+const t = (name: string, fn: () => void) => {
+  try { fn(); console.log(`PASS ${name}`); } catch (e) { failed++; console.error(`FAIL ${name}\n     ${(e as Error).message.split("\n").join("\n     ")}`); }
+};
+
+t("A1 the edge stamp is an identity (bearer path and cookie path)", () => {
+  assert.equal(feedWho({ "x-auth-user": " diego " }, "203.0.113.9"), "diego");
+  assert.equal(feedWho({ "remote-user": "diego" }, "203.0.113.9"), "diego");
+});
+t("A2 no stamp from a public address: refused, bearer or not", () => {
+  assert.equal(feedWho({}, "203.0.113.9"), null);
+  assert.equal(feedWho({ authorization: "Bearer abc" }, "203.0.113.9"), null);
+});
+t("A3 mesh needs a bearer; a bare mesh request reads nothing", () => {
+  assert.equal(feedWho({ authorization: "Bearer abc" }, "10.0.0.6"), "mesh");
+  assert.equal(feedWho({}, "10.0.0.6"), null);
+  assert.equal(feedWho({ authorization: "Basic abc" }, "10.0.0.6"), null);
+  assert.equal(feedWho({ authorization: "Bearer " }, "10.0.0.6"), null);
+});
+t("A4 the route decides on the socket address, not on req.ip (forwarded-for is spoofable)", () => {
+  const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
+  assert.match(src, /req\.socket\.remoteAddress/); assert.ok(!/feedWho\(req\.headers, req\.ip\)/.test(src));
+});
+
+t("B1 config needs the feed token; the relay URL defaults to the mesh", () => {
+  assert.equal(feedCfg({}), null);
+  assert.deepEqual(feedCfg({ C3BOT_FEED_TOKEN: "t", C3BOT_RELAY_URL: "http://r:3119/" }), { base: "http://r:3119", token: "t" });
+  assert.match(feedCfg({ C3BOT_FEED_TOKEN: "t" })!.base, /\.mesh\.diegonmarcos\.com$/);
+});
+t("B2 the upstream gets the feed token and nothing the caller sent", () => {
+  const { url, init } = upstreamInit({ base: "http://r", token: "FEEDTOK" }, feedRead({ after: "5" }));
+  assert.equal(url, "http://r/feed?after=5&wait=0&limit=100");
+  assert.deepEqual(init.headers, { authorization: "Bearer FEEDTOK" });
+  const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
+  assert.ok(!/req\.headers\.authorization|req\.headers\[/.test(src), "no caller header is read or forwarded");
+});
+
+t("C1 read: wait is capped, after/limit are numbers, unknown params are dropped", () => {
+  assert.equal(feedRead({ wait: "999", after: "3", limit: "9999", token: "x", surface: "dm" }).path, `/feed?after=3&wait=${WAIT_MAX_S}&limit=500`);
+  assert.equal(feedRead({ after: "abc", wait: "-4", limit: "0" }).path, "/feed?after=0&wait=0&limit=1");
+});
+t("C2 file ids are plain ids: a path or traversal is refused", () => {
+  assert.equal(feedFile("f1")!.path, "/feed/file/f1");
+  for (const bad of ["../x", "a/b", "", "a b", undefined, 5]) assert.equal(feedFile(bad), null, String(bad));
+});
+t("C3 answer forwards poll_id and numeric option ids only", () => {
+  assert.deepEqual(feedAnswer({ poll_id: "p1", option_ids: [0, "2", -1, 99, "x"], extra: "no" })!.body, { poll_id: "p1", option_ids: [0, 2] });
+  assert.equal(feedAnswer({ poll_id: "../p", option_ids: [] }), null); assert.equal(feedAnswer({ poll_id: "p" }), null); assert.equal(feedAnswer(null), null);
+});
+t("C4 send forwards text, a numeric chat, a thread, reply_to and id only", () => {
+  assert.deepEqual(feedSend({ text: "hi", chat_id: -100123, thread_id: "5", reply_to: "q1", id: "m1", from: "evil", poll: 1 })!.body, { text: "hi", chat_id: "-100123", thread_id: 5, reply_to: "q1", id: "m1" });
+  assert.deepEqual(feedSend({ text: "hi", chat_id: "x; drop" })!.body, { text: "hi" });
+  assert.equal(feedSend({ text: "   " }), null); assert.equal(feedSend({ text: "x".repeat(8001) }), null); assert.equal(feedSend({}), null);
+});
+
+t("D1 build.json declares the feed token as an optional secret and the test", () => {
+  const bj = JSON.parse(readFileSync("../build.json", "utf8"));
+  assert.ok(bj.tests["c3bot-feed"], "test registered");
+  assert.ok(JSON.stringify(bj.secrets ?? {}).includes("C3BOT_FEED_TOKEN"), "C3BOT_FEED_TOKEN declared in secrets");
+  assert.ok(!(bj.secrets?.required ?? []).includes("C3BOT_FEED_TOKEN"), "optional: the service starts without it");
+  assert.ok(!(bj.proxy.primary.public_paths ?? []).some((p: string) => p.includes("c3bot")), "/c3bot/* is NOT a public path: the edge gate applies");
+});
+
+if (failed) { console.error(`${failed} failed`); process.exit(1); }
+console.log("all passed");

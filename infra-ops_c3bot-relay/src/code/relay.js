@@ -130,7 +130,7 @@ export class Relay {
   }
   // Cloud Chat vote (POST /cloudchat/poll_answer, relay token): same event shape as telegram.poll_answer, source cloud-chat.
   // chat, thread, message and question come from the body, else from the Telegram poll it is linked to (telegram_poll_id).
-  ingestCloudChatAnswer(b) {
+  ingestCloudChatAnswer(b, source = 'cloud-chat') {
     if (b.poll_id == null || b.poll_id === '') return null;
     const k = this.polls.get(String(b.telegram_poll_id ?? '')) || {};
     this.registerPoll({
@@ -138,7 +138,7 @@ export class Relay {
       message_id: b.message_id ?? k.message_id, question: b.question ?? k.question, options: b.options ?? k.options,
     });
     const f = b.from || {};
-    return this.pollAnswerEvent('cloudchat.poll_answer', 'cloud-chat', b.poll_id, b.option_ids, {
+    return this.pollAnswerEvent('cloudchat.poll_answer', source, b.poll_id, b.option_ids, {
       id: f.id ?? null, username: f.username ?? null, name: f.name ?? null,
     }, { telegram_poll_id: b.telegram_poll_id ?? null });
   }

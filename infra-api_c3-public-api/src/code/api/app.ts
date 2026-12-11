@@ -13,6 +13,7 @@ import { registerMail } from "./routes/mail.js";
 import { registerSuperapp } from "./routes/superapp.js";
 import { registerProfileConnect } from "./routes/profileConnect.js";
 import { registerFleetAlert } from "./routes/fleetAlert.js";
+import { registerC3botFeed } from "./routes/c3botFeed.js";
 
 export async function buildApp(): Promise<{ app: FastifyInstance; cfg: AppConfig }> {
   const cfg = loadConfig();
@@ -91,6 +92,9 @@ export async function buildApp(): Promise<{ app: FastifyInstance; cfg: AppConfig
 
   // #2091 P9 owner alerts: POST /fleet/alert, same Caddy bearer gate, closed code set, dedupe, rate limit (routes/fleetAlert.ts).
   await registerFleetAlert(app, cfg);
+  // #2092 C3 Bot feed for Cloud SI: same Caddy bearer gate (/c3bot/* is not public), plus the in-app check in shared/c3bot-feed.ts
+  // (X-Auth-User from the edge, or a mesh request that carries the bearer).
+  await registerC3botFeed(app);
 
   // Bearer-gated — auth plugin is registered inside this scope.
   await registerMail(app, cfg);

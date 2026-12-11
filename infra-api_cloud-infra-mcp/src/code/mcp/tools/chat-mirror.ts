@@ -28,6 +28,11 @@ export function formatLine(o: MirrorOutcome): string {
   return o.status === "ok" && !o.reason ? "cloud-chat: ok" : `cloud-chat: ${o.status}: ${o.reason}`;
 }
 
+/** #2092 the third sink's line (c3-feed.ts has no value imports, so the formatter lives here beside formatLine). */
+export function formatFeedLine(o: MirrorOutcome): string {
+  return o.status === "ok" && !o.reason ? "c3-feed: ok" : `c3-feed: ${o.status}: ${o.reason}`;
+}
+
 type Job =
   | { kind: "text"; publishId: string; chatId: string; threadId?: number; text: string; attempts: number }
   | { kind: "poll"; publishId: string; chatId: string; threadId?: number; question: string; options: string[]; multiple: boolean; telegramPollId?: string | null; attempts: number }
@@ -176,20 +181,27 @@ export function createChatMirror(opts: {
 }
 
 /**
- * Run the Telegram call and the mirror in parallel (both started before either is awaited). The Telegram settlement is returned
- * untouched, so the tool result stays driven by Telegram; the mirror outcome only becomes `line`. Never throws.
+ * Run the Telegram call and the other sinks in parallel (all started before any is awaited). The Telegram settlement is returned
+ * untouched, so the tool result stays driven by Telegram; each other sink only becomes one line of `line`. One sink failing, throwing
+ * or hanging never changes another sink's outcome (#2092: Telegram, Cloud Chat, and the C3 Bot feed are independent). Never throws.
+ * `feed` (optional, #2092) is the third sink; its line follows the Cloud Chat one.
  */
 export async function runWithMirror<T>(
   telegram: () => Promise<T>,
-  mirror: () => Promise<MirrorOutcome>
+  mirror: () => Promise<MirrorOutcome>,
+  feed?: () => Promise<MirrorOutcome>
 ): Promise<{ telegram: PromiseSettledResult<T>; line: string }> {
-  const t = (async () => telegram())(); // Telegram first, then the mirror, both running before either is awaited
-  const m = (async (): Promise<MirrorOutcome> => {
-    try { return await mirror(); } catch (e) { return { status: "failed", reason: `unexpected: ${e instanceof Error ? e.message : String(e)}` }; }
+  const t = (async () => telegram())(); // Telegram first, then the sinks, all running before any is awaited
+  const guard = (f: () => Promise<MirrorOutcome>) => (async (): Promise<MirrorOutcome> => {
+    try { return await f(); } catch (e) { return { status: "failed", reason: `unexpected: ${e instanceof Error ? e.message : String(e)}` }; }
   })();
-  const [tg, mir] = await Promise.allSettled([t, m]);
-  const out: MirrorOutcome = mir.status === "fulfilled" ? mir.value : { status: "failed", reason: "unexpected" };
-  return { telegram: tg, line: formatLine(out) };
+  const m = guard(mirror);
+  const fd = feed ? guard(feed) : null;
+  const [tg, mir, fed] = await Promise.allSettled([t, m, fd ?? Promise.resolve(null)]);
+  const out = (r: PromiseSettledResult<MirrorOutcome | null>): MirrorOutcome => (r.status === "fulfilled" && r.value ? r.value : { status: "failed", reason: "unexpected" });
+  const lines = [formatLine(out(mir))];
+  if (fd) lines.push(formatFeedLine(out(fed)));
+  return { telegram: tg, line: lines.join("\n") };
 }
 
 let shared: ChatMirror | null = null;

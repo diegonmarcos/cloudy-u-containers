@@ -15,6 +15,9 @@ import { Failover } from './failover.js';
 import { accept } from './ws.js';
 import { Lease } from './lease.js';
 import { createMirror } from './chatmirror.js';
+import { Feed, TOPICS, MAX_FILE } from './feed.js';
+import { createFcm } from './fcm.js';
+import { dirname, join } from 'node:path';
 
 const env = process.env;
 const PORT = +(env.PORT || 3119);
@@ -22,6 +25,7 @@ const HOST = env.HTTP_HOST || '127.0.0.1';
 const BASE = env.BASE_PATH || '/c3bot-relay';
 const TOKEN = env.C3BOT_RELAY_TOKEN || '';
 const READ_TOKEN = env.C3BOT_RELAY_READ_TOKEN || '';
+const FEED_TOKEN = env.C3BOT_FEED_TOKEN || '';   // #2092: the C3 Bot feed reader (c3-public-api holds the same value); feed routes only
 const PUBLISH_TOKEN = String(env.C3_PUBLISH_TOKEN || '').trim();
 const READ_RATE_PER_MIN = +(env.READ_RATE_PER_MIN || 240);
 const READ_MAX_WAITERS = +(env.READ_MAX_WAITERS || 16);
@@ -47,6 +51,16 @@ export const failover = new Failover({ windowMs: +(env.HEALTH_WINDOW_S || 600) *
 let pollEnabled = false; // true only after deleteWebhook succeeded; the getUpdates loop never runs beside a webhook
 const sender = () => botA;
 export const chatMirror = createMirror(); // #2082: C3_CHAT_PUBLISH_URL + C3_PUBLISH_TOKEN (.secrets); off without them
+export const feed = new Feed({
+  statePath: env.RELAY_STATE_FILE ? join(dirname(env.RELAY_STATE_FILE), 'feed.json') : '',
+  groupChat: env.C3BOT_FEED_GROUP_CHAT || undefined, dmChat: DEFAULT_CHAT || undefined,
+});
+export const fcm = createFcm();   // #2092 P3: data-message wake per new feed item; off without FCM_SERVICE_ACCOUNT_JSON
+feed.subscribe((item) => { if (item.rev === 1) void fcm.fire(item); });
+// A vote (Telegram poll_answer, or a Cloud Chat one) updates the feed poll; the Cloud SI vote is applied by /feed/answer itself.
+relay.subscribe((ev) => {
+  if ((ev.type === 'telegram.poll_answer' || ev.type === 'cloudchat.poll_answer') && ev.source !== 'cloud-si') feed.applyAnswer({ poll_id: ev.poll_id, telegram_poll_id: ev.telegram_poll_id, option_ids: ev.option_ids });
+});
 const selfTests = new Set();
 let clients = 0;
 
@@ -59,9 +73,13 @@ export const scopeOf = (req, url) => {
   const q = url.searchParams.get('token') || '';
   if (TOKEN && (cands.some((t) => eq(t, TOKEN)) || (!bearerOf(req.headers.authorization) && q && eq(q, TOKEN)))) return 'full';
   if (READ_TOKEN && cands.some((t) => eq(t, READ_TOKEN))) return 'read';
+  if (FEED_TOKEN && cands.some((t) => eq(t, FEED_TOKEN))) return 'feed';
   return null;
 };
 const READ_ROUTES = new Set(['GET /poll', 'GET /events', 'POST /claim', 'POST /release', 'GET /claim']);
+// #2092: what the feed token may call: read the feed and its files, vote on a feed poll, write as the owner. Never /send, /ws, /feed/publish.
+const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send']);
+const isFeedFile = (m, p) => m === 'GET' && /^\/feed\/file\/[A-Za-z0-9_.:-]{1,80}$/.test(p);
 // Fixed one-minute window for the whole read scope (one token, shared by every cloud session).
 const readRate = { start: 0, n: 0 };
 export const readLimiter = { waiters: 0, reset() { readRate.start = 0; readRate.n = 0; this.waiters = 0; } };
@@ -92,6 +110,48 @@ const health = () => ({
   ingest: { ...failover.snapshot(), webhookSecretConfigured: !!WEBHOOK_SECRET, botA: botA.state, polling: pollEnabled, dupes: relay.dupes },
 });
 
+const readRaw = (req, max) => new Promise((ok, no) => {
+  const chunks = []; let n = 0;
+  req.on('data', (d) => { n += d.length; if (n > max) { no(Object.assign(new Error(`body over ${max} bytes`), { status: 413 })); req.destroy(); } else chunks.push(d); });
+  req.on('end', () => ok(Buffer.concat(chunks)));
+});
+
+// #2092: a vote made in Cloud SI. The feed poll takes it, and the sessions get the same event a Cloud Chat vote produces
+// (cloudchat.poll_answer, source cloud-si), so the asking session sees the choice.
+async function feedAnswer(b) {
+  const it = feed.byId.get(String(b.poll_id ?? ''));
+  if (!it?.poll) throw Object.assign(new Error('no such feed poll'), { status: 404 });
+  const upd = feed.applyAnswer({ poll_id: it.poll.poll_id, option_ids: b.option_ids });
+  const ev = relay.ingestCloudChatAnswer({
+    poll_id: it.poll.poll_id, telegram_poll_id: it.poll.telegram_poll_id, chat_id: it.chat_id, thread_id: it.thread_id, message_id: it.telegram_message_id ?? null,
+    question: it.poll.question, options: it.poll.options, option_ids: upd.poll.chosen, from: { id: DEFAULT_CHAT, username: 'cloud-si', name: 'Cloud SI' },
+  }, 'cloud-si');
+  return { seq: upd.seq, chosen: upd.poll.chosen, event: ev ? ev.seq : null };
+}
+
+// #2092: the owner writes in Cloud SI (DM or a group topic). The feed keeps it as an owner item and the sessions get it as an owner
+// message (telegram.message, source cloud-si) with the replied-to item as reply_to_message, so the reply routes by its [c3:tag].
+async function feedSend(b) {
+  const text = typeof b.text === 'string' ? b.text.trim() : '';
+  if (!text) throw Object.assign(new Error('text required'), { status: 400 });
+  if (!DEFAULT_CHAT) throw Object.assign(new Error('no owner configured (C3BOT_ALLOWED_FROM)'), { status: 503 });
+  const id = String(b.id || `owner-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+  const target = b.reply_to ? feed.byId.get(String(b.reply_to)) : null;
+  const r = feed.add({ id, kind: 'owner', from: 'me', chat_id: b.chat_id ?? target?.chat_id ?? DEFAULT_CHAT, thread_id: b.thread_id ?? target?.thread_id, text, reply_to: target?.id });
+  if (r.duplicate) return { seq: r.item.seq, id, duplicate: true };
+  const mid = 9_000_000_000 + r.item.seq;
+  const message = {
+    message_id: mid, date: Math.floor(r.item.ts / 1000), chat: { id: Number(r.item.chat_id) }, from: { id: Number(DEFAULT_CHAT) }, text,
+    ...(r.item.thread_id != null ? { message_thread_id: r.item.thread_id } : {}),
+    ...(target ? { reply_to_message: { message_id: target.telegram_message_id ?? 8_000_000_000 + target.seq, text: target.text } } : {}),
+  };
+  const ev = relay.publish('telegram.message', {
+    source: 'cloud-si', update: { update_id: mid, message }, update_id: mid, chat_id: message.chat.id, thread_id: r.item.thread_id,
+    from: { id: Number(DEFAULT_CHAT), username: 'cloud-si', name: 'Cloud SI' }, message_id: mid, text, date: message.date,
+  });
+  return { seq: r.item.seq, id, event: ev.seq };
+}
+
 async function cloudAnswer(req, res) {
   const ev = relay.ingestCloudChatAnswer(await readBody(req));
   return ev ? json(res, 200, { ok: true, seq: ev.seq }) : json(res, 400, { ok: false, error: 'poll_id required' });
@@ -104,6 +164,8 @@ async function doSend(msg) {
     const sending = sender().send({ chat_id, text: msg.text, thread_id: msg.thread_id });
     // #2082: fire-and-forget AFTER the Telegram call has started; never awaited, never throws, so /send status and latency are unchanged.
     void chatMirror.fire({ chat_id, thread_id: msg.thread_id, text: msg.text });
+    // #2092: the third sink, independent too: a feed failure never changes the /send answer.
+    try { feed.add({ id: `send-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, kind: 'text', chat_id, thread_id: msg.thread_id, text: msg.text }); } catch { /* the feed never blocks Telegram */ }
     const r = await sending;
     relay.publish('telegram.sent', { chat_id, thread_id: msg.thread_id ?? null, text: msg.text, ...r });
     return r;
@@ -187,11 +249,13 @@ export const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && path === '/cloudchat/poll_answer' && PUBLISH_TOKEN && bearerOf(req.headers.authorization) && eq(bearerOf(req.headers.authorization), PUBLISH_TOKEN)) return await cloudAnswer(req, res);
     const scope = scopeOf(req, url);
     if (!scope) { accessLog(req, path, null, 401); return json(res, 401, { ok: false, error: 'unauthorized' }); }
-    if (scope === 'read') {
-      if (!READ_ROUTES.has(`${req.method} ${path}`)) { accessLog(req, path, scope, 403); return json(res, 403, { ok: false, error: 'read-only token: this route needs the relay token' }); }
+    if (scope === 'read' || scope === 'feed') {
+      const ok = scope === 'read' ? READ_ROUTES.has(`${req.method} ${path}`) : (FEED_ROUTES.has(`${req.method} ${path}`) || isFeedFile(req.method, path));
+      if (!ok) { accessLog(req, path, scope, 403); return json(res, 403, { ok: false, error: `${scope}-only token: this route needs the relay token` }); }
       if (!readAllowed()) { accessLog(req, path, scope, 429); res.setHeader('retry-after', '60'); return json(res, 429, { ok: false, error: 'rate limited' }); }
-      if ((path === '/poll' || path === '/events') && readLimiter.waiters >= READ_MAX_WAITERS) { accessLog(req, path, scope, 429, { waiters: readLimiter.waiters }); res.setHeader('retry-after', '5'); return json(res, 429, { ok: false, error: 'too many read waiters' }); }
-      if (path === '/poll' || path === '/events') { readLimiter.waiters++; let done = false; const dec = () => { if (!done) { done = true; readLimiter.waiters--; } }; res.on('close', dec); res.on('finish', dec); }
+      const waits = path === '/poll' || path === '/events' || path === '/feed';
+      if (waits && readLimiter.waiters >= READ_MAX_WAITERS) { accessLog(req, path, scope, 429, { waiters: readLimiter.waiters }); res.setHeader('retry-after', '5'); return json(res, 429, { ok: false, error: 'too many read waiters' }); }
+      if (waits) { readLimiter.waiters++; let done = false; const dec = () => { if (!done) { done = true; readLimiter.waiters--; } }; res.on('close', dec); res.on('finish', dec); }
       let logged = false; const log1 = () => { if (!logged) { logged = true; accessLog(req, path, scope, res.statusCode); } };
       res.on('finish', log1); res.on('close', log1);
     }
@@ -209,6 +273,39 @@ export const server = http.createServer(async (req, res) => {
       return p ? json(res, 200, { ok: true, poll: p }) : json(res, 400, { ok: false, error: 'poll_id required' });
     }
     if (req.method === 'POST' && path === '/cloudchat/poll_answer') return await cloudAnswer(req, res);
+    // #2092 P2: the C3 Bot feed. Publishing (relay token only) comes from cloud-infra-mcp's third sink and from /send below; reading,
+    // voting and writing as the owner are also open to the feed token. Items carry the DM / group / topic / thread ids.
+    if (req.method === 'GET' && path === '/feed') {
+      const after = +(url.searchParams.get('after') || 0);
+      const wait = Math.min(+(url.searchParams.get('wait') || 0), POLL_MAX_WAIT_S) * 1000;
+      const limit = Math.min(Math.max(+(url.searchParams.get('limit') || 100), 1), 500);
+      const aborted = new Promise((r) => req.on('close', () => r(null)));
+      const items = await Promise.race([feed.waitFor(after, wait, limit), aborted]);
+      if (items === null) return;
+      return json(res, 200, { ok: true, head: feed.cursor, cursor: items.length ? items[items.length - 1].seq : Math.max(after, 0), items, topics: TOPICS });
+    }
+    // Feed and FCM state (relay token only). Kept off /health so that shape stays identical to the Go port's (parity).
+    if (req.method === 'GET' && path === '/feed/status') return json(res, 200, { ok: true, feedTokenConfigured: !!FEED_TOKEN, feed: { cursor: feed.cursor, items: feed.items.length, persist: feed.persist }, fcm: { state: fcm.state, sent: fcm.stats.sent, failed: fcm.stats.failed, lastError: fcm.stats.lastError } });
+    if (req.method === 'GET' && path.startsWith('/feed/file/')) {
+      const id = decodeURIComponent(path.slice('/feed/file/'.length));
+      const it = feed.byId.get(id); const bytes = it?.file ? feed.readFile(id) : null;
+      if (!bytes) return json(res, 404, { ok: false, error: 'no such file' });
+      res.writeHead(200, { 'content-type': it.file.mime || 'application/octet-stream', 'content-length': bytes.length, 'content-disposition': `attachment; filename="${it.file.name}"`, 'x-content-type-options': 'nosniff' });
+      return res.end(bytes);
+    }
+    if (req.method === 'POST' && path === '/feed/answer') return json(res, 200, { ok: true, ...(await feedAnswer(await readBody(req))) });
+    if (req.method === 'POST' && path === '/feed/send') return json(res, 200, { ok: true, ...(await feedSend(await readBody(req))) });
+    if (req.method === 'POST' && path === '/feed/publish') {
+      const b = await readBody(req);
+      const r = feed.add({ ...b, id: b.id ?? b.publish_id });
+      return json(res, 200, { ok: true, seq: r.item.seq, id: r.item.id, duplicate: r.duplicate, topic: r.item.topic, surface: r.item.surface });
+    }
+    if (req.method === 'POST' && path === '/feed/publish/file') {
+      const q = url.searchParams;
+      const bytes = await readRaw(req, MAX_FILE);
+      const r = feed.addFile({ id: q.get('id') || q.get('publish_id'), bytes, name: q.get('filename'), mime: q.get('mime'), chat_id: q.get('chat_id'), thread_id: q.get('thread_id'), caption: q.get('caption') ? Buffer.from(q.get('caption'), 'base64').toString('utf8') : '' });
+      return json(res, 200, { ok: true, seq: r.item.seq, id: r.item.id, duplicate: r.duplicate });
+    }
     if (req.method === 'POST' && path === '/send') return json(res, 200, { ok: true, ...(await doSend(await readBody(req))) });
     // #2065 live end-to-end probe (relay token only): publishes one relay.test event, never a Telegram message. Routers skip
     // every type but telegram.message, so no session treats it as an owner message. Used by e2e-longpoll.mjs.
@@ -279,5 +376,5 @@ if (env.NODE_ENV !== 'test') {
   const every = +(env.CHECK_INTERVAL_S || 60) * 1000;
   healthTick().catch(() => {});
   const timer = setInterval(() => healthTick().catch(() => {}), every);
-  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { clearInterval(timer); relay.flush(); telegram.stop(); server.close(); process.exit(0); });
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { clearInterval(timer); relay.flush(); feed.flush(); telegram.stop(); server.close(); process.exit(0); });
 }

@@ -235,6 +235,10 @@
       "cmd": "node --experimental-strip-types test-telegram-poll.mts",
       "cwd": "src/code"
     },
+    "c3-feed": {
+      "cmd": "node --experimental-strip-types test-c3-feed.mts",
+      "cwd": "src/code"
+    },
     "peers-core": {
       "cmd": "node --experimental-strip-types test-peers-core.mts",
       "cwd": "src/code"

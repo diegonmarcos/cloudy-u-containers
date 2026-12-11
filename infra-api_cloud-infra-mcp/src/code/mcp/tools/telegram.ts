@@ -20,6 +20,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { createRelayFeeder, relayConfig } from "./telegram-relay.js";
 import { chatMirror, runWithMirror } from "./chat-mirror.js";
+import { feedSink } from "./c3-feed.js";
 import { pollIdsFrom, registerPollWithRelay, sendPollBody, validatePoll } from "./telegram-poll.js";
 
 const DEFAULT_CHAT_ID = "6431508617";
@@ -378,7 +379,8 @@ export function registerTelegramTools(server: McpServer) {
       const targetChatId = chat_id ?? chatId();
       const { telegram, line } = await runWithMirror(
         () => sendChunkedMessage(targetChatId, text, thread_id),
-        () => chatMirror().publishText({ chatId: targetChatId, threadId: thread_id, text })
+        () => chatMirror().publishText({ chatId: targetChatId, threadId: thread_id, text }),
+        () => feedSink().publishText({ chatId: targetChatId, threadId: thread_id, text })
       );
       if (telegram.status === "rejected") {
         const e = telegram.reason;
@@ -444,7 +446,8 @@ export function registerTelegramTools(server: McpServer) {
           }
           return result;
         },
-        () => chatMirror().publishFile({ chatId: targetChatId, threadId: thread_id, filename: name, caption, bytes })
+        () => chatMirror().publishFile({ chatId: targetChatId, threadId: thread_id, filename: name, caption, bytes }),
+        () => feedSink().publishFile({ chatId: targetChatId, threadId: thread_id, filename: name, caption, bytes })
       );
       if (telegram.status === "rejected") {
         const e = telegram.reason;
@@ -508,7 +511,8 @@ export function registerTelegramTools(server: McpServer) {
         async () => {
           const out = await chatMirror().publishPoll({ chatId: targetChatId, threadId: thread_id, question, options, multiple, telegramPollId });
           return { status: out.status, reason: out.reason };
-        }
+        },
+        () => feedSink().publishPoll({ chatId: targetChatId, threadId: thread_id, question, options, multiple, telegramPollId })
       );
       if (telegram.status === "rejected") {
         const e = telegram.reason;
@@ -532,7 +536,8 @@ export function registerTelegramTools(server: McpServer) {
             if (!r.ok && thread_id !== undefined) r = await tgUpload("sendDocument", { chat_id: targetChatId, filename: d.name, bytes: d.bytes, caption: "details" });
             return r;
           },
-          () => chatMirror().publishFile({ chatId: targetChatId, threadId: thread_id, filename: d.name, caption: "details", bytes: d.bytes })
+          () => chatMirror().publishFile({ chatId: targetChatId, threadId: thread_id, filename: d.name, caption: "details", bytes: d.bytes }),
+          () => feedSink().publishFile({ chatId: targetChatId, threadId: thread_id, filename: d.name, caption: "details", bytes: d.bytes })
         );
         const ok = sent.telegram.status === "fulfilled" && sent.telegram.value.ok;
         out.details = ok ? `sent ${d.name}` : `failed: ${sent.telegram.status === "fulfilled" ? sent.telegram.value.description ?? "sendDocument failed" : String((sent.telegram.reason as Error)?.message ?? sent.telegram.reason)}`;
@@ -568,7 +573,8 @@ export function registerTelegramTools(server: McpServer) {
       try {
         const { telegram: sentSettled, line: mirrorLine } = await runWithMirror(
           () => sendChunkedMessage(targetChatId, question, thread_id),
-          () => chatMirror().publishText({ chatId: targetChatId, threadId: thread_id, text: question })
+          () => chatMirror().publishText({ chatId: targetChatId, threadId: thread_id, text: question }),
+          () => feedSink().publishText({ chatId: targetChatId, threadId: thread_id, text: question })
         );
         if (sentSettled.status === "rejected") throw sentSettled.reason;
         const sent = sentSettled.value;

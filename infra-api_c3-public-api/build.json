@@ -160,7 +160,15 @@
     "delivery-ledger": {
       "cmd": "node test-delivery-ledger.ts",
       "cwd": "src"
+    },
+    "c3bot-feed": {
+      "cmd": "node test-c3bot-feed.ts",
+      "cwd": "src"
     }
+  },
+  "secrets": {
+    "_doc": "#2092 C3BOT_FEED_TOKEN (optional, vault Linux-Containers/infra-api_c3-public-api/src/secrets.feed.yaml, CI sops-create consumer fragment of the relay's C3BOT_FEED_TOKEN): the bearer c3-public-api uses against the c3bot-relay feed routes (GET /feed, /feed/file/<id>, POST /feed/answer, /feed/send) for Cloud SI. Feed routes only: it cannot /send, /ws or /poll. Without it /c3bot/feed answers 503 not_configured and nothing else changes. Values only in the private vault, mounted through .secrets.",
+    "required": []
   },
   "backends": {
     "matomo": {
