@@ -89,6 +89,30 @@ for (const [name, ok] of [
   ["E6 /fleet/alert is not a public path (bearer gate at Caddy)", !(bj.proxy?.primary?.public_paths ?? []).some((p: string) => p.startsWith("/fleet"))],
 ] as [string, boolean][]) { if (ok) console.log("PASS " + name); else { failed++; console.error("FAIL " + name); } }
 
+// E7/E8 the relay route and the token NAME (#2091 P9 transport): the URL is the relay's POST /send on the mesh name the feed route uses; the secret is declared by name, never by value
+const feedSrc = readFileSync("code/shared/c3bot-feed.ts", "utf8");
+const relayWiring = (url: string, secrets: any, tokenEnv: string, feed: string): string[] => {
+  const bad: string[] = [];
+  const host = /^http:\/\/([a-z0-9-]+\.mesh\.diegonmarcos\.com)\/send$/.exec(url)?.[1];
+  if (!host) bad.push("relay_url is not http://<mesh name>/send");
+  else if (!feed.includes("http://" + host)) bad.push("relay_url host differs from the one the C3 Bot feed route addresses");
+  if (!Array.isArray(secrets?.optional) || !secrets.optional.includes(tokenEnv)) bad.push("secrets does not declare " + tokenEnv + " by name");
+  if (Object.values(secrets ?? {}).some((v) => typeof v === "string" && /[0-9a-f]{32,}/.test(v))) bad.push("a secret value is in build.json");
+  return bad;
+};
+for (const [name, bad] of [["E7 the relay URL is POST /send on the mesh name the feed route uses, the token is declared by name", relayWiring(fa.relay_url, bj.secrets, fa.relay_token_env, feedSrc)]] as [string, string[]][]) {
+  if (!bad.length) console.log("PASS " + name); else { failed++; console.error("FAIL " + name + ": " + bad.join("; ")); }
+}
+for (const [name, args] of [
+  ["a public TLD relay", ["http://relay.example.com/send", bj.secrets, fa.relay_token_env, feedSrc]],
+  ["the wrong path", [fa.relay_url.replace("/send", "/publish"), bj.secrets, fa.relay_token_env, feedSrc]],
+  ["another mesh host than the feed route", ["http://other.mesh.diegonmarcos.com/send", bj.secrets, fa.relay_token_env, feedSrc]],
+  ["the token name is not declared", [fa.relay_url, { optional: [] }, fa.relay_token_env, feedSrc]],
+  ["a value in secrets", [fa.relay_url, { optional: [fa.relay_token_env], _doc: "a".repeat(64) }, fa.relay_token_env, feedSrc]],
+] as [string, [string, any, string, string]][]) {
+  if (relayWiring(...args).length) console.log(`PASS E mutant "${name}" turns the wiring check red`); else { failed++; console.error(`FAIL E mutant "${name}" stays green`); }
+}
+
 // F: planted defects
 const src = readFileSync(SRC, "utf8");
 const dir = mkdtempSync(join(tmpdir(), "fa-"));
