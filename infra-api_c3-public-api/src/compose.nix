@@ -64,6 +64,8 @@ let
 
   # Profile ▸ Connect (#566) — every value from build.json#profile_connect.
   pc = buildJson.profile_connect;
+  # Owner alerts (#2091 P9) — every value from build.json#fleet_alert.
+  fa = buildJson.fleet_alert;
 in
 {
   services = {
@@ -94,6 +96,12 @@ in
         PROFILE_CONNECT_BUNDLE_DIR = pc.bundle_mount;
         PROFILE_CONNECT_BUNDLE_FILE = pc.bundle_file;
         PROFILE_CONNECT_SCHEMA_FILE = pc.schema_file;
+        # Owner alerts: POST /fleet/alert (closed code set, dedupe, rate limit) -> the c3bot relay /send.
+        FLEET_ALERT_CODES_JSON = builtins.toJSON fa.codes;
+        FLEET_ALERT_DEDUPE_S = toString fa.dedupe_s;
+        FLEET_ALERT_RATE_PER_HOUR = toString fa.rate_per_hour;
+        FLEET_ALERT_RELAY_URL = fa.relay_url;
+        FLEET_ALERT_RELAY_TOKEN_ENV = fa.relay_token_env;
       };
       volumes = [
         # Bundle (plaintext, #589) + schema only; read-only. The source is the

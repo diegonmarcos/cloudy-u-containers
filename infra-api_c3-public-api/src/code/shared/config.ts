@@ -1,4 +1,5 @@
 import type { ProfileConnectCfg } from "./profile-connect.js";
+import type { AlertCode, FleetAlertCfg } from "./fleet-alert.js";
 
 // Runtime config for c3-public-api.
 // Nothing is hardcoded: every URL, port, and limit comes from build.json
@@ -40,6 +41,7 @@ export interface MailCfg {
 
 export interface AppConfig {
   profileConnect: ProfileConnectCfg;
+  fleetAlert: FleetAlertCfg;
   host: string;
   port: number;
   basePath: string;
@@ -118,8 +120,18 @@ export function loadConfig(): AppConfig {
     schemaFile: process.env.PROFILE_CONNECT_SCHEMA_FILE ?? "schema.json",
   };
 
+  // Owner alerts (#2091 P9): everything from build.json#fleet_alert via compose.nix; the relay token VALUE comes from the env var that block names.
+  const fleetAlert: FleetAlertCfg = {
+    codes: readJson<Record<string, AlertCode>>("FLEET_ALERT_CODES_JSON", {}),
+    dedupeS: readInt("FLEET_ALERT_DEDUPE_S", 0),
+    ratePerHour: readInt("FLEET_ALERT_RATE_PER_HOUR", 0),
+    relayUrl: process.env.FLEET_ALERT_RELAY_URL ?? "",
+    relayToken: process.env[process.env.FLEET_ALERT_RELAY_TOKEN_ENV ?? ""] ?? "",
+  };
+
   return {
     profileConnect,
+    fleetAlert,
     host: process.env.HOST ?? "0.0.0.0",
     port: readInt("PORT", 8087),
     basePath: process.env.BASE_PATH ?? "/c3-public-api",

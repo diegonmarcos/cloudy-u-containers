@@ -117,6 +117,21 @@
     "helo_domain": "c3-public-api.diegonmarcos.com",
     "default_user_env": "SMTP_USER"
   },
+  "fleet_alert": {
+    "_doc": "#2091 P9 (from #2080) POST /fleet/alert {code, device?}: the phone and the vault workflow report one code of the CLOSED set `codes` (text and severity declared here, no free text crosses); the server forwards the declared text to the c3bot relay (POST /send, Bot A) with the relay bearer. `dedupe_s`: the same code+device sends once inside the window (answers 200 deduped); `rate_per_hour`: a global cap (429 + Retry-After). `relay_url` is the relay's mesh address (mesh first); `relay_token_env` is the NAME of the env var holding the relay bearer (a secret delivered through .secrets by the ship pipeline, never a value in this file); until it is set the route answers 503 not_configured naming `relay_token`. Bearer-gated at Caddy (not a public path). Deploy needs the owner's approval and the secret wiring: code only so far.",
+    "relay_url": "http://c3bot-relay.mesh.diegonmarcos.com/c3bot-relay/send",
+    "relay_token_env": "FLEET_ALERT_RELAY_TOKEN",
+    "dedupe_s": 3600,
+    "rate_per_hour": 12,
+    "codes": {
+      "bundle_stale": {"severity": "warn", "text": "The vault bundle lacks sections the schema declares: a rebuild is needed."},
+      "write_back_needed": {"severity": "warn", "text": "A device holds a newer secret than the vault: write it back."},
+      "token_mismatch": {"severity": "error", "text": "The fleet token on a device does not match the vault (401s expected)."},
+      "sync_failed": {"severity": "error", "text": "Profile Sync could not push to an app."},
+      "drive_unreachable": {"severity": "warn", "text": "Cloud Drive's repo door does not answer."},
+      "vault_unreadable": {"severity": "error", "text": "The vault could not be read from any source."}
+    }
+  },
   "profile_connect": {
     "_doc": "Superapp Configs>Profile>Connect (#566). POST /profile/connect/start mails a one-time code to mail_to over the same maddy:25 delivery as /mail/http-to-smtp; POST /profile/connect/fetch {code} returns {schema, bundle} read AS IS from the read-only bind mount of cloud-vault E0_configs/<bundle_file>. Bearer (Caddy mkProtected + in-app X-Auth-User check) AND the mailed code are both required. #589: the bundle is plaintext in the vault (private repo); no age key, no sops on this VM — a sops-encrypted file on the mount is refused (bundle_unreadable), because it is exactly the file the phone cannot read (#585).",
     "mail_to": "me@diegonmarcos.com",
@@ -130,6 +145,10 @@
     "schema_file": "schema.json"
   },
   "tests": {
+    "fleet-alert": {
+      "cmd": "node test-fleet-alert.ts",
+      "cwd": "src"
+    },
     "profile-connect": {
       "cmd": "node test-profile-connect.ts",
       "cwd": "src"

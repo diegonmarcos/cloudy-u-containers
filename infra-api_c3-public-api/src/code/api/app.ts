@@ -12,6 +12,7 @@ import { registerAnalytics } from "./routes/analytics.js";
 import { registerMail } from "./routes/mail.js";
 import { registerSuperapp } from "./routes/superapp.js";
 import { registerProfileConnect } from "./routes/profileConnect.js";
+import { registerFleetAlert } from "./routes/fleetAlert.js";
 
 export async function buildApp(): Promise<{ app: FastifyInstance; cfg: AppConfig }> {
   const cfg = loadConfig();
@@ -87,6 +88,9 @@ export async function buildApp(): Promise<{ app: FastifyInstance; cfg: AppConfig
   // Same Caddy bearer gate as /superapp/*, plus an in-app X-Auth-User check
   // and a mailed one-time code (see routes/profileConnect.ts).
   await registerProfileConnect(app, cfg);
+
+  // #2091 P9 owner alerts: POST /fleet/alert, same Caddy bearer gate, closed code set, dedupe, rate limit (routes/fleetAlert.ts).
+  await registerFleetAlert(app, cfg);
 
   // Bearer-gated — auth plugin is registered inside this scope.
   await registerMail(app, cfg);
