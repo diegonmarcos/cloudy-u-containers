@@ -26,6 +26,11 @@ class Fake:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if fake.mode != "open" and self.headers.get("Authorization") != f"Bearer {TOKEN}":
                     return self.send(401, {"error": "unauthorized"})
+                if body["chat_id"] == "6431508617":
+                    pid = "post-dm-" + uuid.uuid4().hex[:6]
+                    if fake.mode != "nodm":
+                        fake.posts[pid] = {"id": pid, "channel_id": "dm-1", "message": body["text"], "props": {"c3_publish_id": body["publish_id"]}}
+                    return self.send(200, {"mirrored": True, "post_id": pid, "dm": "c3-bot"})
                 if body["chat_id"] != CHAT:
                     return self.send(200, {"mirrored": False, "reason": "chat not declared"})
                 pid = body["publish_id"]
@@ -42,6 +47,9 @@ class Fake:
             def do_GET(self):
                 if self.headers.get("Authorization") != "Bearer mm-token":
                     return self.send(401, {})
+                if self.path.startswith("/api/v4/posts/"):
+                    p = fake.posts.get(self.path.rsplit("/", 1)[1])
+                    return self.send(200 if p else 404, p or {})
                 if "/channels/name/" in self.path:
                     return self.send(200, {"id": "chan-1"})
                 if self.path.startswith("/api/v4/channels/chan-1/posts"):
@@ -77,7 +85,7 @@ expect("the output never contains the publish token", TOKEN not in ok.stdout + o
 nc = subprocess.run([sys.executable, "-I", SCRIPT], env={"PATH": os.environ["PATH"]}, capture_output=True, text=True)
 expect("without configuration it exits 2", nc.returncode == 2)
 for mode, what in [("open", "a bridge that accepts any token"), ("lost", "a bridge that claims mirrored but posts nothing"),
-                   ("mangled", "a bridge that alters the message"), ("nodedupe", "a bridge without dedupe")]:
+                   ("mangled", "a bridge that alters the message"), ("nodedupe", "a bridge without dedupe"), ("nodm", "a bridge that claims the owner DM but posts nothing")]:
     r = run(mode)
     expect(f"planted defect is caught: {what}", r.returncode == 1, r.stdout + r.stderr)
 print("ok" if not fail else f"{fail} failed")

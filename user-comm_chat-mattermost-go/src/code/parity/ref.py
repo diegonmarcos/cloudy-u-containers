@@ -75,7 +75,7 @@ def main():
         for g in m.CHAT_GROUPS.get("groups", []):
             for t in g["topics"]:
                 out.append([m.topic_channel_name(g, t), m.group_marker(g, t)])
-        out.append(["purpose", [m.purpose_with_marker(p, "cloud-chat-group:{}") for p in req.get("purposes", [])]])
+        out.append(["purpose", [m.purpose_with_marker(p, "cloud-chat-group:{}", d) for p in req.get("purposes", []) for d in ("", "declared one-liner")]])
         json.dump(out, sys.stdout)
     elif cmd == "funcs":
         out = {

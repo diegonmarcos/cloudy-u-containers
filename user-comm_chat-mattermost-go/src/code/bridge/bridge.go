@@ -101,6 +101,7 @@ type Bridge struct {
 	gmu        sync.Mutex
 	teamID     string            // set by Bootstrap, used by /c3/publish to resolve a channel by name
 	groupIDs   map[string]string // channel name -> id, filled by EnsureGroups
+	dmIDs      map[string]string // bot|user -> direct channel id
 	botHeaders Headers           // c3-bot bearer, set by Bootstrap once the bot exists (publishes as c3-bot)
 	pub        publishState
 }

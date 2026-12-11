@@ -121,6 +121,56 @@ func (b *Bridge) RoutePublish(chatID string, thread *int64) (ChatGroup, Topic, b
 	return ChatGroup{}, Topic{}, false
 }
 
+func (b *Bridge) routeDM(chat string) (DMDecl, bool) {
+	for _, d := range b.Cfg.ChatGroups.DMs {
+		if d.TelegramChatID == chat {
+			return d, true
+		}
+	}
+	return DMDecl{}, false
+}
+
+// dmChannelID is the direct channel between the declared bot and the owner, created when missing ("" on failure).
+func (b *Bridge) dmChannelID(d DMDecl, hdr Headers) string {
+	user := d.User
+	if user == "$MM_ADMIN_USERNAME" {
+		user = b.Cfg.AdminUser
+	}
+	key := d.Bot + "|" + user
+	b.gmu.Lock()
+	id := b.dmIDs[key]
+	b.gmu.Unlock()
+	if id != "" {
+		return id
+	}
+	me, err := b.mm("GET", "/users/me", hdr, nil)
+	if err != nil || !me.OK() {
+		return ""
+	}
+	owner, err := b.mm("GET", "/users/username/"+user, hdr, nil)
+	if err != nil || !owner.OK() {
+		return ""
+	}
+	mv, _ := me.JSON()
+	ov, _ := owner.JSON()
+	if s(o(mv)["username"]) != d.Bot {
+		return ""
+	}
+	r, err := b.mm("POST", "/channels/direct", hdr, []string{s(o(mv)["id"]), s(o(ov)["id"])})
+	if err != nil || !r.OK() {
+		return ""
+	}
+	v, _ := r.JSON()
+	id = s(o(v)["id"])
+	b.gmu.Lock()
+	if b.dmIDs == nil {
+		b.dmIDs = map[string]string{}
+	}
+	b.dmIDs[key] = id
+	b.gmu.Unlock()
+	return id
+}
+
 func (b *Bridge) publishChannelID(g ChatGroup, t Topic) string {
 	name := g.topicName(t)
 	b.gmu.Lock()
@@ -226,9 +276,15 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 	if n := len(publishID); n == 0 || n > 128 || chatRaw == nil || chat == "" {
 		return 400, obj{"error": "publish_id and chat_id required"}
 	}
-	g, t, ok := b.RoutePublish(chat, normThread(threadRaw))
-	if !ok {
-		return 200, obj{"mirrored": false, "reason": "chat not declared"}
+	dm, isDM := b.routeDM(chat)
+	var g ChatGroup
+	var t Topic
+	if !isDM {
+		var ok bool
+		g, t, ok = b.RoutePublish(chat, normThread(threadRaw))
+		if !ok {
+			return 200, obj{"mirrored": false, "reason": "chat not declared"}
+		}
 	}
 	if r := []rune(caption); len(r) > publishMaxTextRunes {
 		caption = string(r[:publishMaxTextRunes-1]) + "…"
@@ -250,8 +306,12 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 	if hdr == nil {
 		return 503, obj{"error": "bridge not ready"}
 	}
-	channelID := b.publishChannelID(g, t)
-	if channelID == "" {
+	var channelID string
+	if isDM {
+		if channelID = b.dmChannelID(dm, hdr); channelID == "" {
+			return 502, obj{"error": "dm channel missing"}
+		}
+	} else if channelID = b.publishChannelID(g, t); channelID == "" {
 		return 502, obj{"error": "topic channel missing"}
 	}
 	var fileIDs []string
@@ -289,6 +349,9 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 		topic = t.Channel
 	}
 	resp := obj{"mirrored": true, "post_id": s(o(pv)["id"]), "group": g.Slug, "topic": topic}
+	if isDM {
+		resp = obj{"mirrored": true, "post_id": s(o(pv)["id"]), "dm": dm.Bot}
+	}
 	b.pub.seen[publishID] = b.pub.lru.PushBack(&seenEntry{publishID, resp})
 	for b.pub.lru.Len() > publishLRUMax {
 		old := b.pub.lru.Front()

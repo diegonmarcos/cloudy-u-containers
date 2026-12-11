@@ -60,8 +60,9 @@ export function validate(cfg) {
       } else if ("telegram_thread" in t) bad(`${tw}: telegram_thread without group telegram`);
       if (t.icon !== undefined && t.icon !== null && typeof t.icon !== "string") bad(`${tw}: icon must be a string or null`);
       if (!g.catch_all) {
-        const m = markerFor(g, t);
-        if ([...m].length > MM_PURPOSE_MAX_RUNES) bad(`${tw}: marker is ${[...m].length} runes, over the purpose limit`);
+        const full = (t.purpose ? t.purpose + "\n" : "") + markerFor(g, t);
+        if (typeof t.purpose !== "string" || !t.purpose || t.purpose.includes("\n")) bad(`${tw}: a one-line purpose is required`);
+        if ([...full].length > MM_PURPOSE_MAX_RUNES) bad(`${tw}: purpose + marker is ${[...full].length} runes, over the purpose limit`);
       }
     }
     if (general !== 1) bad(`${w}: exactly one general topic required, found ${general}`);
@@ -77,6 +78,17 @@ export function validate(cfg) {
     if (g.bots !== undefined && (!Array.isArray(g.bots) || g.bots.some((b) => typeof b !== "string"))) bad(`${w}: bots must be a string array`);
   }
   if (cfg.groups.filter((g) => g.catch_all).length > 1) bad("at most one catch_all group");
+  const dms = cfg.dms ?? [];
+  if (!Array.isArray(dms)) bad("dms must be an array");
+  const dmChats = new Set();
+  for (const d of Array.isArray(dms) ? dms : []) {
+    if (typeof d.telegram_chat_id !== "string" || !/^\d{5,}$/.test(d.telegram_chat_id)) bad(`dm ${d.telegram_chat_id}: telegram_chat_id must be a positive private chat id string`);
+    if (chats.has(d.telegram_chat_id) || dmChats.has(d.telegram_chat_id)) bad(`dm ${d.telegram_chat_id}: chat id declared twice`);
+    dmChats.add(d.telegram_chat_id);
+    if (typeof d.bot !== "string" || !d.bot) bad(`dm ${d.telegram_chat_id}: bot required`);
+    if (typeof d.user !== "string" || !d.user) bad(`dm ${d.telegram_chat_id}: user required`);
+    else if (d.user !== "$MM_ADMIN_USERNAME" && /^[a-z0-9._-]+$/.test(d.user) && !d.user.startsWith("$")) bad(`dm ${d.telegram_chat_id}: the owner account is read from $MM_ADMIN_USERNAME, not hardcoded`);
+  }
   return errs;
 }
 
@@ -88,15 +100,20 @@ const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} $
 const real = validate(cfg);
 check("build.json#chat_groups is valid", real.length === 0, real.join("; "));
 const c3 = cfg.groups.find((g) => g.slug === "c3-bot");
-check("c3-bot topics are summary,questions,waiting,running,done", c3 && c3.topics.map((t) => t.slug).join() === "summary,questions,waiting,running,done");
-check("c3-bot forum threads are null,5,2,6,7", c3 && JSON.stringify(c3.topics.map((t) => t.telegram_thread)) === "[null,5,2,6,7]");
+check("c3-bot topics are summary,questions,approvals,running,waiting,done", c3 && c3.topics.map((t) => t.slug).join() === "summary,questions,approvals,running,waiting,done");
+check("c3-bot forum threads are null,5,27,6,2,7", c3 && JSON.stringify(c3.topics.map((t) => t.telegram_thread)) === "[null,5,27,6,2,7]");
+check("the owner DM (private chat 6431508617) maps the c3-bot to $MM_ADMIN_USERNAME", JSON.stringify(cfg.dms) === JSON.stringify([{ telegram_chat_id: "6431508617", bot: "c3-bot", user: "$MM_ADMIN_USERNAME" }]));
 check("the general group is catch_all with town-square and off-topic", cfg.groups.some((g) => g.slug === "general" && g.catch_all && g.topics.map((t) => t.channel).join() === "town-square,off-topic"));
+check("approvals is order 3, thread 27, icon shield", c3.topics[2].slug === "approvals" && c3.topics[2].order === 3 && c3.topics[2].telegram_thread === 27 && c3.topics[2].icon === "🛡");
+check("orders are 1-based in the owner order (summary 1 .. done 6)", c3.topics.map((t) => t.order).join() === "1,2,3,4,5,6");
 check("marker format is stable", markerFor(c3, c3.topics[3]) === 'cloud-chat-group:{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"running","l":"Running","o":4,"i":"⚡","pin":false,"gen":false,"ca":false}');
 
 // planted defects: each must be reported (a guard that cannot go red proves nothing)
 const mut = (f) => { const c = structuredClone(cfg); f(c); return validate(c); };
 const planted = {
   "duplicate thread": (c) => { c.groups[0].topics[2].telegram_thread = 5; },
+  "missing purpose": (c) => { delete c.groups[0].topics[2].purpose; },
+  "purpose pushes marker over the limit": (c) => { c.groups[0].topics[2].purpose = "x".repeat(200); },
   "unknown_thread not a topic": (c) => { c.groups[0].telegram.unknown_thread = "nope"; },
   "two general topics": (c) => { c.groups[0].topics[1].general = true; },
   "bad chat id": (c) => { c.groups[0].telegram.chat_id = "123"; },
@@ -104,6 +121,10 @@ const planted = {
   "marker over purpose limit": (c) => { c.groups[0].topics[1].label = "x".repeat(200); },
   "missing general thread null": (c) => { c.groups[0].topics[0].telegram_thread = 9; },
   "wrong version": (c) => { c.version = 2; },
+  "dm chat id clashes with the forum": (c) => { c.dms[0].telegram_chat_id = c.groups[0].telegram.chat_id; },
+  "dm owner hardcoded": (c) => { c.dms[0].user = "diego"; },
+  "dm without a bot": (c) => { delete c.dms[0].bot; },
+  "dm declared twice": (c) => { c.dms.push({ ...c.dms[0] }); },
 };
 for (const [n, f] of Object.entries(planted)) check(`planted defect is caught: ${n}`, mut(f).length > 0);
 // C4: the publishers' C3_CHAT_PUBLISH_URL is the bridge's mesh address (bots dns + c3.port)

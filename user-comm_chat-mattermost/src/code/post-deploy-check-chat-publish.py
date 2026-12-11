@@ -6,7 +6,8 @@ Publishes a nonce to a DECLARED thread through POST /c3/publish and reads it bac
   2. the nonce publish answers mirrored:true,
   3. the post is in the declared topic channel, authored by the bridge bot, message intact, props.c3_publish_id set,
   4. the same publish_id again answers duplicate:true and creates NO second post (dedupe),
-  5. a chat that is not declared answers mirrored:false.
+  5. the owner DM (dms[]) answers mirrored:true and the post reads back,
+  6. a chat that is not declared answers mirrored:false.
 Environment (never printed): C3_CHAT_PUBLISH_URL (bridge, e.g. http://mattermost-bots.mesh.diegonmarcos.com:8887),
 C3_PUBLISH_TOKEN, MM_URL, MM_TOKEN (any Mattermost token that can read the channel), optional MM_TEAM (default main).
 Usage: post-deploy-check-chat-publish.py [--group c3-bot] [--topic running] [--build-json PATH] [--keep]
@@ -96,12 +97,22 @@ def main(argv=None):
         again = [p for p in ((posts or {}).get("posts") or {}).values() if (p.get("props") or {}).get("c3_publish_id") == nonce]
     check("the duplicate created no second post", len(again) == 1, f"{len(again)} posts")
 
+    dms = cfg.get("dms") or []
+    if dms:
+        dm_text = f"post-deploy check {nonce} (owner DM)"
+        st, rd = pub({"publish_id": nonce + "-dm", "chat_id": dms[0]["telegram_chat_id"], "thread_id": None, "text": dm_text})
+        check("the owner DM publish answers mirrored:true with dm", st == 200 and (rd or {}).get("mirrored") is True and rd.get("dm") == dms[0]["bot"], f"status {st}, body {json.dumps(rd)[:120]}")
+        st, pd = http("GET", f"{mm}/api/v4/posts/{(rd or {}).get('post_id', 'none')}", mh)
+        check("the DM post is read back with the message intact", st == 200 and (pd or {}).get("message") == dm_text, f"status {st}")
+        dm_post = (rd or {}).get("post_id")
     st, r3 = pub({"publish_id": nonce + "-nd", "chat_id": "-100999999999", "thread_id": None, "text": "x"})
     check("an undeclared chat answers mirrored:false", st == 200 and (r3 or {}).get("mirrored") is False, f"status {st}")
 
     if not a.keep:
         for p in again:
             http("DELETE", f"{mm}/api/v4/posts/{p['id']}", mh)  # best effort; the check post is harmless if this is refused
+        if dms and dm_post:
+            http("DELETE", f"{mm}/api/v4/posts/{dm_post}", mh)
     print("OK" if not fails else f"{len(fails)} check(s) failed")
     return 1 if fails else 0
 

@@ -205,6 +205,8 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 		}
 		s.users = append(s.users, u)
 		return 201, nil, u
+	case p == "/users/me" && r.Header.Get("Authorization") == "Bearer tok-bot": // the c3-bot token
+		return 200, nil, obj{"id": "bot-c3", "username": "c3-bot"}
 	case p == "/users/me":
 		_, u := find(s.users, "username", "admin")
 		if u == nil {

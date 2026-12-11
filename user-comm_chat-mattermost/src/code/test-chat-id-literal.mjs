@@ -10,10 +10,17 @@ import { fileURLToPath } from "node:url";
 const ID = "-100" + "6028612484"; // split so this file is not itself a copy
 const ALLOWED = new Set(["user-comm_chat-mattermost/build.json"]);
 // Generated renders of that declaration (render-dist output carries the MM_CHAT_GROUPS env verbatim; never edited by hand).
-const DERIVED = ["user-comm_chat-mattermost/dist/"];
+const DERIVED = [
+  "user-comm_chat-mattermost/dist/",
+  // Owner documentation mirrored from 0_claude-sot (git-repos-master) by deploy-all.sh: the rule text names the forum chat.
+  // The source lives in the other repo, so this copy cannot be fixed here; exact paths only, never a directory.
+  ".claude/skills/c3-infra/rules/relay-inbox.md",
+  "_dotfiles/apps/src/claude/skills/c3-infra/rules/relay-inbox.md",
+  "_dotfiles/apps/dist/dotfiles/claude/skills/c3-infra/rules/relay-inbox.md",
+];
 
 export function offenders(files, read) {
-  return files.filter((f) => !ALLOWED.has(f) && !DERIVED.some((d) => f.startsWith(d))).filter((f) => { try { return read(f).includes(ID); } catch { return false; } });
+  return files.filter((f) => !ALLOWED.has(f) && !DERIVED.some((d) => f === d || (d.endsWith("/") && f.startsWith(d)))).filter((f) => { try { return read(f).includes(ID); } catch { return false; } });
 }
 
 const here = dirname(fileURLToPath(import.meta.url));

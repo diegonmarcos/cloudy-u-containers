@@ -557,6 +557,36 @@ def route_publish(chat_id, thread_id):
     return None, None
 
 
+_dm_channel_ids = {}   # (bot, user) -> direct channel id
+
+
+def route_dm(chat_id):
+    """The declared dms[] entry for a Telegram private chat id, or None."""
+    chat = "" if chat_id is None else str(chat_id)
+    for d in CHAT_GROUPS.get("dms") or []:
+        if d.get("telegram_chat_id") == chat:
+            return d
+    return None
+
+
+def dm_channel_id(dm):
+    """The Cloud Chat direct channel between the declared bot and the owner; created when missing (the direct-channel
+    call is idempotent). The owner is dm.user, or the bridge's own admin account for "$MM_ADMIN_USERNAME"."""
+    user = MM_ADMIN_USERNAME if dm["user"] == "$MM_ADMIN_USERNAME" else dm["user"]
+    key = (dm["bot"], user)
+    if key in _dm_channel_ids:
+        return _dm_channel_ids[key]
+    me = mm_api("GET", "/users/me", _c3_bot_headers)
+    owner = mm_api("GET", f"/users/username/{user}", _c3_bot_headers)
+    if not (me.ok and owner.ok) or me.json().get("username") != dm["bot"]:
+        return None
+    r = mm_api("POST", "/channels/direct", _c3_bot_headers, json=[me.json()["id"], owner.json()["id"]])
+    if not r.ok:
+        return None
+    _dm_channel_ids[key] = r.json()["id"]
+    return _dm_channel_ids[key]
+
+
 def publish_channel_id(group, topic):
     name = topic_channel_name(group, topic)
     cid = _group_channel_ids.get(name)
@@ -611,8 +641,9 @@ def handle_publish(path, headers, body):
             return 400, {"error": "text required"}
     if not isinstance(publish_id, str) or not (0 < len(publish_id) <= 128) or chat_id in (None, ""):
         return 400, {"error": "publish_id and chat_id required"}
-    group, topic = route_publish(chat_id, thread_id)
-    if group is None:
+    dm = route_dm(chat_id)
+    group, topic = (None, None) if dm else route_publish(chat_id, thread_id)
+    if group is None and dm is None:
         return 200, {"mirrored": False, "reason": "chat not declared"}
     if len(caption) > PUBLISH_MAX_TEXT_RUNES:
         caption = caption[:PUBLISH_MAX_TEXT_RUNES - 1] + "…"
@@ -622,9 +653,9 @@ def handle_publish(path, headers, body):
             return 200, dict(_publish_seen[publish_id], duplicate=True)
         if not _c3_bot_headers:
             return 503, {"error": "bridge not ready"}
-        channel_id = publish_channel_id(group, topic)
+        channel_id = dm_channel_id(dm) if dm else publish_channel_id(group, topic)
         if not channel_id:
-            return 502, {"error": "topic channel missing"}
+            return 502, {"error": "dm channel missing" if dm else "topic channel missing"}
         file_ids = None
         if is_file:
             r = mm_api("POST", f"/files?channel_id={channel_id}&filename={quote(filename)}",
@@ -637,7 +668,10 @@ def handle_publish(path, headers, body):
         r = publish_post(channel_id, publish_id, caption, file_ids)
         if not r.ok:
             return 502, {"error": f"post failed: {r.status_code}"}
-        resp = {"mirrored": True, "post_id": r.json()["id"], "group": group["slug"], "topic": topic.get("slug") or topic.get("channel")}
+        if dm:
+            resp = {"mirrored": True, "post_id": r.json()["id"], "dm": dm["bot"]}
+        else:
+            resp = {"mirrored": True, "post_id": r.json()["id"], "group": group["slug"], "topic": topic.get("slug") or topic.get("channel")}
         _publish_seen[publish_id] = resp
         while len(_publish_seen) > PUBLISH_LRU_MAX:
             _publish_seen.popitem(last=False)
@@ -1156,9 +1190,10 @@ def group_marker(group, topic):
     }, ensure_ascii=False, separators=(",", ":"))
 
 
-def purpose_with_marker(purpose, marker):
-    """Existing purpose text kept, any previous marker line replaced, the new marker appended as the last line."""
-    text = "\n".join(l for l in (purpose or "").split("\n") if not l.startswith(GROUP_MARKER)).strip()
+def purpose_with_marker(purpose, marker, default=""):
+    """Existing purpose text kept (the declared one-line purpose when there is none), any previous marker line
+    replaced, the new marker appended as the last line."""
+    text = "\n".join(l for l in (purpose or "").split("\n") if not l.startswith(GROUP_MARKER)).strip() or default
     return f"{text}\n{marker}" if text else marker
 
 
@@ -1232,7 +1267,7 @@ def ensure_groups(headers, user_id, team_id):
                 continue
             if ch is None:
                 r = mm_api("POST", "/channels", headers, json={
-                    "team_id": team_id, "name": name, "display_name": topic["label"], "purpose": marker, "type": "O",
+                    "team_id": team_id, "name": name, "display_name": topic["label"], "purpose": purpose_with_marker("", marker, topic.get("purpose", "")), "type": "O",
                 })
                 if not r.ok:
                     log.warning("Failed to create group channel %s: %s", name, r.text[:100])
@@ -1240,7 +1275,7 @@ def ensure_groups(headers, user_id, team_id):
                 ch = r.json()
                 log.info("Created group channel: %s", name)
             else:
-                want = purpose_with_marker(ch.get("purpose"), marker)
+                want = purpose_with_marker(ch.get("purpose"), marker, topic.get("purpose", ""))
                 if len(want) > PURPOSE_MAX_RUNES:
                     log.warning("Group channel %s: purpose + marker is %d runes (> %d) — left unmarked", name, len(want), PURPOSE_MAX_RUNES)
                 elif want != (ch.get("purpose") or ""):

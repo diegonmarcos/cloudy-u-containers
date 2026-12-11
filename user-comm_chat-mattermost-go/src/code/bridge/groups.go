@@ -20,6 +20,14 @@ const PurposeMaxRunes = 250
 type ChatGroups struct {
 	Version int         `json:"version"`
 	Groups  []ChatGroup `json:"groups"`
+	DMs     []DMDecl    `json:"dms"`
+}
+
+// DMDecl maps a Telegram private chat to the Cloud Chat direct message between a bot and the owner.
+type DMDecl struct {
+	TelegramChatID string `json:"telegram_chat_id"`
+	Bot            string `json:"bot"`
+	User           string `json:"user"` // "$MM_ADMIN_USERNAME" = the owner account the bridge runs as
 }
 
 // ChatGroup is one group: a set of topic channels (or, for catch_all, existing channels).
@@ -49,6 +57,7 @@ type Topic struct {
 	General        bool    `json:"general"`
 	Pinned         bool    `json:"pinned"`
 	Icon           *string `json:"icon"`
+	Purpose        string  `json:"purpose"`
 	TelegramThread *int64  `json:"telegram_thread"`
 }
 
@@ -89,7 +98,7 @@ func GroupMarker(g ChatGroup, t Topic) string {
 }
 
 // PurposeWithMarker keeps the existing purpose text, drops any previous marker line and appends the new one.
-func PurposeWithMarker(purpose, marker string) string {
+func PurposeWithMarker(purpose, marker, def string) string {
 	var keep []string
 	for _, l := range strings.Split(purpose, "\n") {
 		if !strings.HasPrefix(l, GroupMarkerPrefix) {
@@ -97,6 +106,9 @@ func PurposeWithMarker(purpose, marker string) string {
 		}
 	}
 	text := strings.TrimSpace(strings.Join(keep, "\n"))
+	if text == "" {
+		text = def
+	}
 	if text == "" {
 		return marker
 	}
@@ -229,7 +241,7 @@ func (b *Bridge) EnsureGroups(h Headers, userID, teamID string) error {
 				continue
 			}
 			if ch == nil {
-				r, err := b.mm("POST", "/channels", h, obj{"team_id": teamID, "name": name, "display_name": t.Label, "purpose": marker, "type": "O"})
+				r, err := b.mm("POST", "/channels", h, obj{"team_id": teamID, "name": name, "display_name": t.Label, "purpose": PurposeWithMarker("", marker, t.Purpose), "type": "O"})
 				if err != nil {
 					return err
 				}
@@ -245,7 +257,7 @@ func (b *Bridge) EnsureGroups(h Headers, userID, teamID string) error {
 				b.logf("Created group channel: %s", name)
 			} else {
 				cur := s(ch["purpose"])
-				want := PurposeWithMarker(cur, marker)
+				want := PurposeWithMarker(cur, marker, t.Purpose)
 				if utf8.RuneCountInString(want) > PurposeMaxRunes {
 					b.logf("Group channel %s: purpose + marker is %d runes (> %d) — left unmarked", name, utf8.RuneCountInString(want), PurposeMaxRunes)
 				} else if want != cur {

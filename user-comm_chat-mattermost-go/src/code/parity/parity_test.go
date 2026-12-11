@@ -340,7 +340,7 @@ func TestParityEnsureGroups(t *testing.T) {
 	py(t, "groups", req)
 	pyRun1 := norm(t, fake.Transcript).([]any)
 	pyChan := map[string]any{}
-	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "town-square", "off-topic"} {
+	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "c3-bot--approvals", "town-square", "off-topic"} {
 		pyChan[n] = fake.Channel(n)
 	}
 	n1 := len(fake.Transcript)
@@ -354,7 +354,7 @@ func TestParityEnsureGroups(t *testing.T) {
 	}
 	goRun1 := norm(t, fake.Transcript).([]any)
 	goChan := map[string]any{}
-	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "town-square", "off-topic"} {
+	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "c3-bot--approvals", "town-square", "off-topic"} {
 		goChan[n] = fake.Channel(n)
 	}
 	m1 := len(fake.Transcript)
@@ -388,9 +388,10 @@ func TestParityEnsureGroups(t *testing.T) {
 	}
 	// the General group marks town-square and off-topic, keeping the text; the hand written marker is replaced
 	want := map[string]string{
-		"c3-bot--summary": "hand written\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"summary","l":"Summary","o":1,"i":"#","pin":true,"gen":true,"ca":false}`,
-		"off-topic":       "Non-work banter\ncloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"off-topic","l":"Off-Topic","o":2,"i":"","pin":false,"gen":false,"ca":true}`,
-		"town-square":     "cloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"town-square","l":"Town Square","o":1,"i":"","pin":true,"gen":true,"ca":true}`,
+		"c3-bot--summary":   "hand written\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"summary","l":"Summary","o":1,"i":"#","pin":true,"gen":true,"ca":false}`,
+		"c3-bot--approvals": "Safeguard approvals the owner must give\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"approvals","l":"Approvals","o":3,"i":"🛡","pin":false,"gen":false,"ca":false}`,
+		"off-topic":         "Non-work banter\ncloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"off-topic","l":"Off-Topic","o":2,"i":"","pin":false,"gen":false,"ca":true}`,
+		"town-square":       "cloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"town-square","l":"Town Square","o":1,"i":"","pin":true,"gen":true,"ca":true}`,
 	}
 	for n, p := range want {
 		if got := goChan[n].(map[string]any)["purpose"]; got != p {
@@ -424,7 +425,9 @@ func TestParityGroupMarkerAndPurpose(t *testing.T) {
 	}
 	var gp []any
 	for _, p := range purposes {
-		gp = append(gp, bridge.PurposeWithMarker(p, "cloud-chat-group:{}"))
+		for _, d := range []string{"", "declared one-liner"} {
+			gp = append(gp, bridge.PurposeWithMarker(p, "cloud-chat-group:{}", d))
+		}
 	}
 	got = append(got, []any{"purpose", gp})
 	if !reflect.DeepEqual(raw, norm(t, got)) {
@@ -490,6 +493,10 @@ func TestParityPublish(t *testing.T) {
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p5", "chat_id": chat, "thread_id": 2, "text": "waiting"}), tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p6", "chat_id": "-100999", "thread_id": 2, "text": "not declared"}), tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p7", "chat_id": chat, "thread_id": 7, "text": strings.Repeat("x", 16500)}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "d1", "chat_id": "6431508617", "text": "owner dm"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "d1", "chat_id": 6431508617, "text": "owner dm"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "d2", "chat_id": 6431508617, "thread_id": 6, "text": "owner dm again"}), tok, ""},
+		{"/c3/publish/file?publish_id=df1&chat_id=6431508617&filename=r.txt", "dm file", tok, b64("dm caption")},
 		{"/c3/publish", "not json", tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p8", "chat_id": chat}), tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p8", "chat_id": chat, "text": "   "}), tok, ""},
@@ -545,8 +552,8 @@ func TestParityPublish(t *testing.T) {
 	if !reflect.DeepEqual(pyT, goT) {
 		t.Fatalf("Mattermost transcripts differ\n python: %s\n go:     %s", js(pyT), js(goT))
 	}
-	if mirrored < 8 || dup != 2 {
-		t.Fatalf("expected at least 8 mirrored and exactly 2 duplicates, got %d and %d", mirrored, dup)
+	if mirrored < 12 || dup != 3 {
+		t.Fatalf("expected at least 12 mirrored and exactly 3 duplicates, got %d and %d", mirrored, dup)
 	}
 	// the routed channels, the post author header and the dedupe props
 	tr := goT.([]any)
@@ -561,6 +568,23 @@ func TestParityPublish(t *testing.T) {
 	}
 	if len(posts) != mirrored-dup {
 		t.Fatalf("%d posts for %d distinct mirrored publishes", len(posts), mirrored-dup)
+	}
+	directs, dmPosts := 0, 0
+	for _, e := range tr {
+		if m := e.(map[string]any); m["method"] == "POST" && m["path"] == "/api/v4/channels/direct" {
+			directs++
+			if js(m["body"]) != `["bot-c3","admin-id"]` {
+				t.Errorf("direct channel members: %s", js(m["body"]))
+			}
+		}
+	}
+	for _, p := range posts {
+		if p["channel_id"] == "dm-bot-c3-admin-id" {
+			dmPosts++
+		}
+	}
+	if directs != 1 || dmPosts != 3 {
+		t.Errorf("the owner DM channel is created once (%d) and gets the 3 DM posts (%d)", directs, dmPosts)
 	}
 	for _, p := range posts {
 		if props, _ := p["props"].(map[string]any); props == nil || props["c3_publish_id"] == "" {
