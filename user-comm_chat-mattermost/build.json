@@ -26,7 +26,8 @@
   },
   "tests": {
     "chat-groups-schema": {"cmd": "node test-chat-groups.mjs", "cwd": "src/code"},
-    "chat-id-literal-guard": {"cmd": "node test-chat-id-literal.mjs", "cwd": "src/code"}
+    "chat-id-literal-guard": {"cmd": "node test-chat-id-literal.mjs", "cwd": "src/code"},
+    "post-deploy-check": {"cmd": "python3 -I test-post-deploy-check.py", "cwd": "src/code"}
   },
   "ports": {
     "app": 8065,
