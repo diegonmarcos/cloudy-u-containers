@@ -231,6 +231,10 @@
       "cmd": "node --experimental-strip-types test-chat-mirror.mts",
       "cwd": "src/code"
     },
+    "telegram-poll": {
+      "cmd": "node --experimental-strip-types test-telegram-poll.mts",
+      "cwd": "src/code"
+    },
     "peers-core": {
       "cmd": "node --experimental-strip-types test-peers-core.mts",
       "cwd": "src/code"

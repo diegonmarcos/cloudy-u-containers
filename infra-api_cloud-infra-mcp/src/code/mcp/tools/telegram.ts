@@ -20,6 +20,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { createRelayFeeder, relayConfig } from "./telegram-relay.js";
 import { chatMirror, runWithMirror } from "./chat-mirror.js";
+import { pollIdsFrom, registerPollWithRelay, sendPollBody, validatePoll } from "./telegram-poll.js";
 
 const DEFAULT_CHAT_ID = "6431508617";
 
@@ -456,6 +457,88 @@ export function registerTelegramTools(server: McpServer) {
           : textResult(`Telegram error: ${result.description ?? "sendDocument failed"}`, true),
         line
       );
+    }
+  );
+
+  // #2087: Questions and Approvals are polls. NON-anonymous, so the c3bot-relay gets a poll_answer naming the voter and the
+  // asking session (the [c3:tag] in the question) is woken with the answer. A Cloud Chat poll is published in parallel.
+  server.tool(
+    "devops.telegram.send_poll",
+    "Send a POLL to the operator (Diego) over the dedicated @Cloud_bot_C3_Infra_bot Telegram channel and as a real poll in Cloud Chat. Use it for Questions (thread 5, brief options) and Approvals (thread 27, options Approve / Deny / Later, the exact action and target in the question). Put the session tag [c3:xxxxxx] in the question: the owner's vote is routed back to the session by it. The poll is non-anonymous. With details_file, that file is sent right after the poll in the same thread, captioned \"details\". Returns the poll message_id and poll id.",
+    {
+      question: z.string().describe("The poll question, at most 300 characters; start it with the session tag [c3:xxxxxx]"),
+      options: z.array(z.string()).min(2).max(10).describe("2 to 10 answer options, each at most 100 characters"),
+      allows_multiple_answers: z.boolean().optional().describe("Let the voter pick several options (default false)"),
+      chat_id: z.string().optional().describe("Target chat id (default: C3_TELEGRAM_CHAT_ID)"),
+      thread_id: z.number().int().optional().describe("Forum topic (message_thread_id) to send into, if any (Questions 5, Approvals 27)"),
+      details_file: z.string().optional().describe("Absolute path of a file with the details, sent right after the poll in the same thread with the caption \"details\""),
+    },
+    async ({ question, options, allows_multiple_answers, chat_id, thread_id, details_file }) => {
+      ensurePollerStarted();
+      if (!botToken()) return missingTokenResult();
+      const check = validatePoll(question, options);
+      if (!check.ok) return textResult(`Invalid poll: ${check.error}`, true);
+
+      let details: { bytes: Uint8Array; name: string } | null = null;
+      if (details_file !== undefined) {
+        try {
+          const bytes = await readFile(details_file);
+          if (bytes.byteLength === 0) return textResult(`${details_file} is empty — nothing to send`, true);
+          if (bytes.byteLength > TELEGRAM_DOCUMENT_LIMIT) return textResult(`${details_file} is ${bytes.byteLength} bytes; Telegram refuses a bot upload over ${TELEGRAM_DOCUMENT_LIMIT} bytes`, true);
+          details = { bytes, name: basename(details_file) };
+        } catch (e) {
+          return textResult(`Cannot read ${details_file}: ${e instanceof Error ? e.message : String(e)}`, true);
+        }
+      }
+
+      const targetChatId = chat_id ?? chatId();
+      const multiple = allows_multiple_answers ?? false;
+      let linkTelegram: (id: string | null) => void = () => {};
+      const telegramPollId = new Promise<string | null>((resolve) => { linkTelegram = resolve; });
+      const { telegram, line } = await runWithMirror(
+        async () => {
+          try {
+            const base = { chatId: targetChatId, question, options, multiple };
+            let result = await tgPost("sendPoll", sendPollBody({ ...base, threadId: thread_id }));
+            if (!result.ok && thread_id !== undefined) result = await tgPost("sendPoll", sendPollBody(base)); // stale thread: still land in the chat
+            linkTelegram(result.ok ? pollIdsFrom(result.result).pollId : null);
+            return result;
+          } catch (e) { linkTelegram(null); throw e; }
+        },
+        async () => {
+          const out = await chatMirror().publishPoll({ chatId: targetChatId, threadId: thread_id, question, options, multiple, telegramPollId });
+          return { status: out.status, reason: out.reason };
+        }
+      );
+      if (telegram.status === "rejected") {
+        const e = telegram.reason;
+        return withMirrorLine(textResult(`Telegram send_poll failed: ${e instanceof Error ? e.message : String(e)}`, true), line);
+      }
+      const result = telegram.value;
+      if (!result.ok) return withMirrorLine(textResult(`Telegram error: ${result.description ?? "sendPoll failed"}`, true), line);
+
+      const ids = pollIdsFrom(result.result);
+      const relayLine = ids.pollId
+        ? await registerPollWithRelay(relayConfig(process.env), { pollId: ids.pollId, chatId: targetChatId, threadId: thread_id, messageId: ids.messageId, question, options })
+        : "relay: no poll id in the Telegram answer";
+      const out: Record<string, unknown> = { message_id: ids.messageId, poll_id: ids.pollId, chat_id: targetChatId, thread_id: thread_id ?? null };
+
+      let detailsLine = "";
+      if (details) {
+        const d = details;
+        const sent = await runWithMirror(
+          async () => {
+            let r = await tgUpload("sendDocument", { chat_id: targetChatId, filename: d.name, bytes: d.bytes, caption: "details", thread_id });
+            if (!r.ok && thread_id !== undefined) r = await tgUpload("sendDocument", { chat_id: targetChatId, filename: d.name, bytes: d.bytes, caption: "details" });
+            return r;
+          },
+          () => chatMirror().publishFile({ chatId: targetChatId, threadId: thread_id, filename: d.name, caption: "details", bytes: d.bytes })
+        );
+        const ok = sent.telegram.status === "fulfilled" && sent.telegram.value.ok;
+        out.details = ok ? `sent ${d.name}` : `failed: ${sent.telegram.status === "fulfilled" ? sent.telegram.value.description ?? "sendDocument failed" : String((sent.telegram.reason as Error)?.message ?? sent.telegram.reason)}`;
+        detailsLine = `\ndetails ${sent.line}`;
+      }
+      return textResult(`${JSON.stringify(out)}\n${line}\n${relayLine}${detailsLine}`);
     }
   );
 

@@ -14,6 +14,7 @@ export interface MirrorConfig { url: string; token: string }
 export const TEXT_TIMEOUT_MS = 5_000;
 export const FILE_TIMEOUT_MS = 60_000;
 export const QUEUE_MAX = 200;
+export const LINK_WAIT_MS = 3_000;
 export const QUEUE_MAX_FILE_BYTES = 5 * 1024 * 1024; // a bigger file is not held in memory for a retry
 const MAX_ATTEMPTS = 8;
 
@@ -29,10 +30,16 @@ export function formatLine(o: MirrorOutcome): string {
 
 type Job =
   | { kind: "text"; publishId: string; chatId: string; threadId?: number; text: string; attempts: number }
+  | { kind: "poll"; publishId: string; chatId: string; threadId?: number; question: string; options: string[]; multiple: boolean; telegramPollId?: string | null; attempts: number }
   | { kind: "file"; publishId: string; chatId: string; threadId?: number; filename: string; caption: string; bytes: Uint8Array; attempts: number };
 
 export interface ChatMirror {
   publishText(a: { chatId: string; threadId?: number; text: string }): Promise<MirrorOutcome>;
+  /**
+   * #2087: a real poll (bridge POST /c3/publish/poll), not text. `telegramPollId` is awaited at most LINK_WAIT_MS so the request
+   * still starts in parallel with Telegram; without the id the two polls are linked by the shared publish_id/poll_id.
+   */
+  publishPoll(a: { chatId: string; threadId?: number; question: string; options: string[]; multiple: boolean; telegramPollId?: Promise<string | null> }): Promise<MirrorOutcome & { pollId: string }>;
   publishFile(a: { chatId: string; threadId?: number; filename: string; caption?: string; bytes: Uint8Array }): Promise<MirrorOutcome>;
   /** One pass over the retry queue (oldest first); stops at the first retryable failure. Returns how many were delivered. */
   drain(): Promise<number>;
@@ -44,6 +51,7 @@ export function createChatMirror(opts: {
   fetchImpl?: typeof fetch;
   textTimeoutMs?: number;
   fileTimeoutMs?: number;
+  linkWaitMs?: number;
   queueMax?: number;
   /** ms between automatic drain passes; 0 disables the timer (tests call drain()). */
   retryEveryMs?: number;
@@ -54,6 +62,7 @@ export function createChatMirror(opts: {
   const fileTimeout = opts.fileTimeoutMs ?? FILE_TIMEOUT_MS;
   const queueMax = opts.queueMax ?? QUEUE_MAX;
   const retryEvery = opts.retryEveryMs ?? 30_000;
+  const linkWait = opts.linkWaitMs ?? LINK_WAIT_MS;
   const queue: Job[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -68,6 +77,16 @@ export function createChatMirror(opts: {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.token}` },
           body: JSON.stringify({ publish_id: job.publishId, chat_id: job.chatId, thread_id: job.threadId ?? null, text: job.text }),
+          signal: AbortSignal.timeout(textTimeout),
+        });
+      } else if (job.kind === "poll") {
+        res = await doFetch(`${cfg.url}/c3/publish/poll`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.token}` },
+          body: JSON.stringify({
+            publish_id: job.publishId, poll_id: job.publishId, chat_id: job.chatId, thread_id: job.threadId ?? null,
+            telegram_poll_id: job.telegramPollId ?? null, question: job.question, options: job.options, multiple: job.multiple,
+          }),
           signal: AbortSignal.timeout(textTimeout),
         });
       } else {
@@ -135,6 +154,20 @@ export function createChatMirror(opts: {
   }
 
   return {
+    publishPoll: async (a) => {
+      const publishId = randomUUID();
+      let telegramPollId: string | null = null;
+      if (a.telegramPollId) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        telegramPollId = await Promise.race([
+          a.telegramPollId.catch(() => null),
+          new Promise<null>((r) => { timer = setTimeout(() => r(null), linkWait); }),
+        ]);
+        clearTimeout(timer);
+      }
+      const out = await run({ kind: "poll", publishId, chatId: a.chatId, threadId: a.threadId, question: a.question, options: a.options, multiple: a.multiple, telegramPollId, attempts: 1 });
+      return { ...out, pollId: publishId };
+    },
     publishText: (a) => run({ kind: "text", publishId: randomUUID(), chatId: a.chatId, threadId: a.threadId, text: a.text, attempts: 1 }),
     publishFile: (a) => run({ kind: "file", publishId: randomUUID(), chatId: a.chatId, threadId: a.threadId, filename: a.filename, caption: a.caption ?? "", bytes: a.bytes, attempts: 1 }),
     drain,

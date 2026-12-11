@@ -162,9 +162,9 @@ await t("both calls start before either finishes (parallel, not sequential)", as
   assert.deepEqual(order.slice(0, 2), ["tg-start", "mirror-start"]);
 });
 
-await t("telegram.ts wires send, send_file and ask through runWithMirror and appends the line (static check)", () => {
+await t("telegram.ts wires send, send_file, ask and send_poll (poll + details) through runWithMirror and appends the line (static check)", () => {
   const src = readFileSync(new URL("./mcp/tools/telegram.ts", import.meta.url), "utf8");
-  assert.equal((src.match(/runWithMirror\(/g) ?? []).length, 3);
+  assert.equal((src.match(/runWithMirror\(/g) ?? []).length, 5);
   assert.match(src, /chatMirror\(\)\.publishText\(\{ chatId: targetChatId, threadId: thread_id, text \}\)/);
   assert.match(src, /chatMirror\(\)\.publishFile\(/);
   assert.match(src, /chatMirror\(\)\.publishText\(\{ chatId: targetChatId, threadId: thread_id, text: question \}\)/);
