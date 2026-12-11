@@ -19,6 +19,7 @@ import { basename } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { createRelayFeeder, relayConfig } from "./telegram-relay.js";
+import { chatMirror, runWithMirror } from "./chat-mirror.js";
 
 const DEFAULT_CHAT_ID = "6431508617";
 
@@ -344,6 +345,11 @@ function textResult(text: string, isError = false) {
   return { content: [{ type: "text" as const, text }], isError };
 }
 
+// #2082: the Telegram settlement drives the result; the cloud-chat mirror only adds one line (see chat-mirror.ts).
+function withMirrorLine(result: ReturnType<typeof textResult>, line: string) {
+  return { ...result, content: [{ type: "text" as const, text: `${result.content[0].text}\n${line}` }] };
+}
+
 function missingTokenResult() {
   return textResult("C3_TELEGRAM_BOT_TOKEN is not set", true);
 }
@@ -369,14 +375,19 @@ export function registerTelegramTools(server: McpServer) {
       if (!botToken()) return missingTokenResult();
 
       const targetChatId = chat_id ?? chatId();
-      try {
-        const result = await sendChunkedMessage(targetChatId, text, thread_id);
-        return result.ok
-          ? textResult("Sent")
-          : textResult(`Telegram error: ${result.description ?? "unknown error"}`, true);
-      } catch (e) {
-        return textResult(`Telegram send failed: ${e instanceof Error ? e.message : String(e)}`, true);
+      const { telegram, line } = await runWithMirror(
+        () => sendChunkedMessage(targetChatId, text, thread_id),
+        () => chatMirror().publishText({ chatId: targetChatId, threadId: thread_id, text })
+      );
+      if (telegram.status === "rejected") {
+        const e = telegram.reason;
+        return withMirrorLine(textResult(`Telegram send failed: ${e instanceof Error ? e.message : String(e)}`, true), line);
       }
+      const result = telegram.value;
+      return withMirrorLine(
+        result.ok ? textResult("Sent") : textResult(`Telegram error: ${result.description ?? "unknown error"}`, true),
+        line
+      );
     }
   );
 
@@ -415,26 +426,36 @@ export function registerTelegramTools(server: McpServer) {
       }
 
       const name = filename ?? basename(path);
-      try {
-        let result = await tgUpload("sendDocument", {
-          chat_id: targetChatId,
-          filename: name,
-          bytes,
-          caption,
-          thread_id,
-        });
-        if (!result.ok && thread_id !== undefined) {
-          // Same thread trap as sendMessage: a stale/invalid message_thread_id
-          // makes Telegram reject the whole send. Retry once unthreaded so the
-          // file still lands in the chat rather than being lost.
-          result = await tgUpload("sendDocument", { chat_id: targetChatId, filename: name, bytes, caption });
-        }
-        return result.ok
-          ? textResult(`Sent ${name} (${bytes.byteLength} bytes)`)
-          : textResult(`Telegram error: ${result.description ?? "sendDocument failed"}`, true);
-      } catch (e) {
-        return textResult(`Telegram send_file failed: ${e instanceof Error ? e.message : String(e)}`, true);
+      const { telegram, line } = await runWithMirror(
+        async () => {
+          let result = await tgUpload("sendDocument", {
+            chat_id: targetChatId,
+            filename: name,
+            bytes,
+            caption,
+            thread_id,
+          });
+          if (!result.ok && thread_id !== undefined) {
+            // Same thread trap as sendMessage: a stale/invalid message_thread_id
+            // makes Telegram reject the whole send. Retry once unthreaded so the
+            // file still lands in the chat rather than being lost.
+            result = await tgUpload("sendDocument", { chat_id: targetChatId, filename: name, bytes, caption });
+          }
+          return result;
+        },
+        () => chatMirror().publishFile({ chatId: targetChatId, threadId: thread_id, filename: name, caption, bytes })
+      );
+      if (telegram.status === "rejected") {
+        const e = telegram.reason;
+        return withMirrorLine(textResult(`Telegram send_file failed: ${e instanceof Error ? e.message : String(e)}`, true), line);
       }
+      const result = telegram.value;
+      return withMirrorLine(
+        result.ok
+          ? textResult(`Sent ${name} (${bytes.byteLength} bytes)`)
+          : textResult(`Telegram error: ${result.description ?? "sendDocument failed"}`, true),
+        line
+      );
     }
   );
 
@@ -462,9 +483,14 @@ export function registerTelegramTools(server: McpServer) {
       const deadlineMs = Date.now() + waitSeconds * 1000;
 
       try {
-        const sent = await sendChunkedMessage(targetChatId, question, thread_id);
+        const { telegram: sentSettled, line: mirrorLine } = await runWithMirror(
+          () => sendChunkedMessage(targetChatId, question, thread_id),
+          () => chatMirror().publishText({ chatId: targetChatId, threadId: thread_id, text: question })
+        );
+        if (sentSettled.status === "rejected") throw sentSettled.reason;
+        const sent = sentSettled.value;
         if (!sent.ok) {
-          return textResult(`Telegram error: ${sent.description ?? "unknown error"}`, true);
+          return withMirrorLine(textResult(`Telegram error: ${sent.description ?? "unknown error"}`, true), mirrorLine);
         }
 
         // Skip stale traffic: only entries with an updateId greater than this
@@ -481,12 +507,12 @@ export function registerTelegramTools(server: McpServer) {
             if (entry.updateId <= watermark) continue;
             if (String(entry.chatId) !== targetChatId) continue;
             if (thread_id !== undefined && entry.threadId !== thread_id) continue;
-            return textResult(JSON.stringify({ replied: true, text: entry.text }));
+            return textResult(`${JSON.stringify({ replied: true, text: entry.text })}\n${mirrorLine}`);
           }
           await sleep(500);
         }
 
-        return textResult(JSON.stringify({ replied: false, note: `timeout after ${waitSeconds}s` }));
+        return textResult(`${JSON.stringify({ replied: false, note: `timeout after ${waitSeconds}s` })}\n${mirrorLine}`);
       } catch (e) {
         return textResult(`Telegram ask failed: ${e instanceof Error ? e.message : String(e)}`, true);
       }
