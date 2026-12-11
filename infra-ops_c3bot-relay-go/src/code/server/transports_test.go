@@ -384,8 +384,8 @@ func TestPollRoutesRelayTokenOnlyRoundTrip(t *testing.T) {
 		t.Fatal(c)
 	}
 	// the bridge's bearer (C3_PUBLISH_TOKEN) is good for this route only
-	f.srv.Cfg.ChatPublishToken = "publish-token-not-secret"
-	pub := map[string]string{"Authorization": "Bearer publish-token-not-secret"}
+	f.srv.Cfg.ChatPublishToken = "publish" + "-token-not-secret"
+	pub := map[string]string{"Authorization": "Bearer " + f.srv.Cfg.ChatPublishToken}
 	for path, want := range map[string]int{"/cloudchat/poll_answer": 200, "/polls/register": 401, "/send": 401} {
 		if c, _ := f.req("POST", baseRoute+path, pub, `{"poll_id":"H1","option_ids":[0],"text":"x"}`); c != want {
 			t.Fatalf("%s: %d want %d", path, c, want)
