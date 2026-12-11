@@ -80,6 +80,10 @@ C3_API_TOKEN = fetch_oidc_token() or os.environ.get("C3_API_TOKEN", "")
 C3_BIND_IP = os.environ.get("C3_BIND_IP", "0.0.0.0")
 C3_PORT = int(os.environ.get("C3_PORT", "8887"))
 C3_ACTION_URL = os.environ.get("C3_ACTION_URL", f"http://mattermost-bots:{C3_PORT}/c3/action")
+# #2087 polls: Mattermost calls this URL when a poll button is pressed; votes are forwarded to the c3bot-relay (mesh), which
+# accepts the bridge's C3_PUBLISH_TOKEN on POST /cloudchat/poll_answer only. Empty relay URL = votes are recorded, not forwarded.
+C3_POLL_URL = os.environ.get("C3_POLL_URL", f"http://mattermost-bots:{C3_PORT}/c3/poll/vote")
+C3BOT_RELAY_URL = os.environ.get("C3BOT_RELAY_URL", "").strip().rstrip("/")
 C3_SLASH_URL = os.environ.get("C3_SLASH_URL", f"http://mattermost-bots:{C3_PORT}/c3")
 _c3_bot_headers = None  # set after c3-bot login, used by slash cmd gpu background
 
@@ -601,16 +605,146 @@ def publish_channel_id(group, topic):
     return None
 
 
-def publish_post(channel_id, publish_id, message, file_ids=None):
+def publish_post(channel_id, publish_id, message, file_ids=None, props=None):
     body = {
         "channel_id": channel_id, "message": message,
-        "props": {"c3_publish_id": publish_id},
+        "props": dict({"c3_publish_id": publish_id}, **(props or {})),
         # Mattermost also dedupes a repeated pending_post_id for ~10 s (column is 26 chars max)
         "pending_post_id": hashlib.sha1(publish_id.encode()).hexdigest()[:26],
     }
     if file_ids:
         body["file_ids"] = file_ids
     return mm_api("POST", "/posts", _c3_bot_headers, json=body)
+
+
+# ── polls (#2087): c3_poll props grammar v1, see build.json#_chat_groups_doc ──────────────────────────────────
+
+POLL_MAX_QUESTION = 300
+POLL_MAX_OPTION = 100
+_poll_lock = threading.Lock()
+
+
+def poll_sig(poll_id, option):
+    """Authenticates a button press: only a post this bridge made carries a valid signature (the vote endpoint has no bearer)."""
+    return hmac.new(C3_PUBLISH_TOKEN.encode(), f"{poll_id}:{option}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def poll_text(poll):
+    """The post message: the plain-text rendering clients without poll support show."""
+    lines = [f"Poll: {poll['question']}"]
+    for i, opt in enumerate(poll["options"]):
+        who = poll["votes"].get(str(i)) or []
+        lines.append(f"{i + 1}. {opt}" + (f" — {len(who)} ({', '.join(who)})" if who else ""))
+    if poll.get("closed"):
+        lines.append("(closed)")
+    return "\n".join(lines)
+
+
+def poll_attachments(poll):
+    """One interactive button per option; stock Mattermost clients vote with these."""
+    if poll.get("closed"):
+        return []
+    return [{
+        "fallback": poll["question"], "text": "Pick several" if poll["multiple"] else "Pick one",
+        "actions": [{
+            "id": f"opt{i}", "name": opt,
+            "integration": {"url": C3_POLL_URL, "context": {"poll_id": poll["poll_id"], "option": i, "sig": poll_sig(poll["poll_id"], i)}},
+        } for i, opt in enumerate(poll["options"])],
+    }]
+
+
+def poll_props(poll):
+    return {"c3_poll": poll, "attachments": poll_attachments(poll)}
+
+
+def parse_poll(payload, publish_id):
+    """The c3_poll object for a /c3/publish/poll body, or None when the body is not a valid poll."""
+    q, opts, multiple = payload.get("question"), payload.get("options"), payload.get("multiple", False)
+    if not isinstance(q, str) or not q.strip() or len(q) > POLL_MAX_QUESTION:
+        return None
+    if not isinstance(opts, list) or not (2 <= len(opts) <= 10):
+        return None
+    if any(not isinstance(o, str) or not o.strip() or len(o) > POLL_MAX_OPTION for o in opts):
+        return None
+    if not isinstance(multiple, bool):
+        return None
+    poll_id, tg = payload.get("poll_id", publish_id), payload.get("telegram_poll_id")
+    if not isinstance(poll_id, str) or not (0 < len(poll_id) <= 128) or not (tg is None or isinstance(tg, str)):
+        return None
+    chat = payload.get("chat_id")
+    thread = payload.get("thread_id")
+    return {"v": 1, "poll_id": poll_id, "telegram_poll_id": tg, "question": q, "options": opts, "multiple": multiple,
+            "closed": False, "votes": {}, "chat_id": None if chat is None else str(chat),
+            "thread_id": thread if isinstance(thread, int) and not isinstance(thread, bool) else None}
+
+
+def apply_vote(poll, user, option):
+    """Single choice: the vote moves to option (a second press on it retracts). Multiple: the press toggles option."""
+    votes = {k: list(v) for k, v in (poll.get("votes") or {}).items()}
+    key = str(option)
+    had = user in votes.get(key, [])
+    if not poll["multiple"]:
+        for k in list(votes):
+            votes[k] = [u for u in votes[k] if u != user]
+    if had:
+        votes[key] = [u for u in votes.get(key, []) if u != user]
+    else:
+        votes[key] = votes.get(key, []) + [user]
+    votes = {k: v for k, v in votes.items() if v}
+    return dict(poll, votes=votes)
+
+
+def user_selection(poll, user):
+    return sorted(i for i in range(len(poll["options"])) if user in (poll["votes"].get(str(i)) or []))
+
+
+def forward_poll_answer(poll, user_id, user, option_ids):
+    """POST the vote to the relay as cloudchat.poll_answer. Never raises; returns a short status for the log."""
+    if not (C3BOT_RELAY_URL and C3_PUBLISH_TOKEN):
+        return "relay not configured"
+    body = {"poll_id": poll["poll_id"], "telegram_poll_id": poll.get("telegram_poll_id"), "option_ids": option_ids,
+            "question": poll["question"], "options": poll["options"], "chat_id": poll.get("chat_id"), "thread_id": poll.get("thread_id"),
+            "from": {"id": user_id, "username": user}}
+    try:
+        r = requests.post(f"{C3BOT_RELAY_URL}/cloudchat/poll_answer", json=body, timeout=5,
+                          headers={"Authorization": f"Bearer {C3_PUBLISH_TOKEN}"})
+        return f"relay {r.status_code}"
+    except Exception as e:
+        return f"relay unreachable: {type(e).__name__}"
+
+
+def handle_poll_vote(payload):
+    """Mattermost interactive-message callback for a poll button. Returns (status, response dict)."""
+    ctx = payload.get("context") or {}
+    poll_id, option, sig = ctx.get("poll_id"), ctx.get("option"), ctx.get("sig")
+    if not isinstance(poll_id, str) or not isinstance(option, int) or isinstance(option, bool) or not isinstance(sig, str) or not C3_PUBLISH_TOKEN:
+        return 400, {"error": "bad vote"}
+    if not hmac.compare_digest(sig.encode(), poll_sig(poll_id, option).encode()):
+        return 401, {"error": "bad signature"}
+    post_id, user, user_id = payload.get("post_id"), payload.get("user_name"), payload.get("user_id")
+    if not isinstance(post_id, str) or not post_id or not isinstance(user, str) or not user:
+        return 400, {"error": "bad vote"}
+    with _poll_lock:
+        if not _c3_bot_headers:
+            return 503, {"error": "bridge not ready"}
+        r = mm_api("GET", f"/posts/{post_id}", _c3_bot_headers)
+        if not r.ok:
+            return 502, {"error": f"post read failed: {r.status_code}"}
+        props = r.json().get("props") or {}
+        poll = props.get("c3_poll")
+        if not isinstance(poll, dict) or poll.get("poll_id") != poll_id or not (0 <= option < len(poll.get("options", []))):
+            return 404, {"error": "poll not found"}
+        if poll.get("closed"):
+            return 200, {"ephemeral_text": "This poll is closed."}
+        poll = apply_vote(poll, user, option)
+        new_props = dict(props, **poll_props(poll))
+        text = poll_text(poll)
+        r = mm_api("PUT", f"/posts/{post_id}/patch", _c3_bot_headers, json={"message": text, "props": new_props})
+        if not r.ok:
+            return 502, {"error": f"post update failed: {r.status_code}"}
+        fwd = forward_poll_answer(poll, user_id, user, user_selection(poll, user))
+    log.info("poll vote %s option %s by %s: %s", poll_id, option, user, fwd)
+    return 200, {"update": {"message": text, "props": new_props}}
 
 
 def handle_publish(path, headers, body):
@@ -621,6 +755,8 @@ def handle_publish(path, headers, body):
     if not hmac.compare_digest(got.encode(), f"Bearer {C3_PUBLISH_TOKEN}".encode()):
         return 401, {"error": "unauthorized"}
     is_file = path.startswith("/c3/publish/file")
+    is_poll = path.startswith("/c3/publish/poll")
+    poll = None
     if is_file:
         q = {k: v[0] for k, v in parse_qs(urlparse(path).query, keep_blank_values=True).items()}
         publish_id, chat_id, thread_id = q.get("publish_id", ""), q.get("chat_id", ""), q.get("thread_id")
@@ -634,13 +770,19 @@ def handle_publish(path, headers, body):
     else:
         try:
             payload = json.loads(body.decode("utf-8"))
-            publish_id, chat_id, thread_id, caption = payload["publish_id"], payload["chat_id"], payload.get("thread_id"), payload["text"]
+            publish_id, chat_id, thread_id = payload["publish_id"], payload["chat_id"], payload.get("thread_id")
+            caption = "" if is_poll else payload["text"]
         except Exception:
             return 400, {"error": "bad request"}
-        if not isinstance(caption, str) or not caption.strip():
+        if not is_poll and (not isinstance(caption, str) or not caption.strip()):
             return 400, {"error": "text required"}
     if not isinstance(publish_id, str) or not (0 < len(publish_id) <= 128) or chat_id in (None, ""):
         return 400, {"error": "publish_id and chat_id required"}
+    if is_poll:
+        poll = parse_poll(payload, publish_id)
+        if poll is None:
+            return 400, {"error": "bad poll"}
+        caption = poll_text(poll)
     dm = route_dm(chat_id)
     group, topic = (None, None) if dm else route_publish(chat_id, thread_id)
     if group is None and dm is None:
@@ -665,13 +807,15 @@ def handle_publish(path, headers, body):
             file_ids = [f["id"] for f in r.json().get("file_infos", [])]
             if not file_ids:
                 return 502, {"error": "upload returned no file"}
-        r = publish_post(channel_id, publish_id, caption, file_ids)
+        r = publish_post(channel_id, publish_id, caption, file_ids, poll_props(poll) if poll else None)
         if not r.ok:
             return 502, {"error": f"post failed: {r.status_code}"}
         if dm:
             resp = {"mirrored": True, "post_id": r.json()["id"], "dm": dm["bot"]}
         else:
             resp = {"mirrored": True, "post_id": r.json()["id"], "group": group["slug"], "topic": topic.get("slug") or topic.get("channel")}
+        if poll:
+            resp["poll_id"] = poll["poll_id"]
         _publish_seen[publish_id] = resp
         while len(_publish_seen) > PUBLISH_LRU_MAX:
             _publish_seen.popitem(last=False)
@@ -682,7 +826,17 @@ class C3CommandHandler(BaseHTTPRequestHandler):
     """HTTP handler for slash commands and interactive button callbacks."""
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
-        if urlparse(self.path).path in ("/c3/publish", "/c3/publish/file"):
+        if urlparse(self.path).path == "/c3/poll/vote":   # #2087: a poll button press (interactive message callback, mesh)
+            try:
+                status, resp = handle_poll_vote(json.loads(self.rfile.read(length).decode("utf-8")))
+            except (ValueError, AttributeError):
+                status, resp = 400, {"error": "bad request"}
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(resp).encode())
+            return
+        if urlparse(self.path).path in ("/c3/publish", "/c3/publish/file", "/c3/publish/poll"):
             if length > PUBLISH_MAX_FILE_BYTES:
                 status, resp = 413, {"error": "too large"}
             else:
