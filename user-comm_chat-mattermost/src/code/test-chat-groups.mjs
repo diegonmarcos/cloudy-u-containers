@@ -1,0 +1,110 @@
+// #2082 C1: schema test of build.json#chat_groups (the one declaration of the Cloud Chat Groups).
+// Usage: node test-chat-groups.mjs   (cwd = anywhere; reads ../../build.json next to this file)
+// Also proves itself: validate() is run on planted defects and must report each one.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Mattermost model.IsValidChannelIdentifier / name rules and the purpose limit (ChannelPurposeMaxRunes).
+export const MM_NAME_RE = /^[a-z0-9]+([a-z\-_0-9]+|(__)?)[a-z0-9]+$/;
+export const MM_NAME_MAX = 64;
+export const MM_PURPOSE_MAX_RUNES = 250;
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function markerFor(g, t) {
+  // Key order is part of the contract: the Python and Go bridges emit exactly this string.
+  return "cloud-chat-group:" + JSON.stringify({
+    v: 1, g: g.slug, gn: g.name, t: t.slug ?? t.channel, l: t.label, o: t.order, i: t.icon ?? "",
+    pin: !!t.pinned, gen: !!t.general, ca: !!g.catch_all,
+  });
+}
+
+export function validate(cfg) {
+  const errs = [];
+  const bad = (m) => errs.push(m);
+  if (!cfg || cfg.version !== 1) bad("version must be 1");
+  if (!Array.isArray(cfg?.groups) || cfg.groups.length === 0) { bad("groups must be a non-empty array"); return errs; }
+  const gslugs = new Set(), chats = new Set();
+  for (const g of cfg.groups) {
+    const w = `group ${g.slug}`;
+    if (typeof g.slug !== "string" || !SLUG.test(g.slug) || g.slug.includes("--")) bad(`${w}: slug must be kebab-case without '--'`);
+    if (gslugs.has(g.slug)) bad(`${w}: duplicate group slug`);
+    gslugs.add(g.slug);
+    if (typeof g.name !== "string" || !g.name) bad(`${w}: name required`);
+    if (!Array.isArray(g.topics) || g.topics.length === 0) { bad(`${w}: topics required`); continue; }
+    const keys = new Set(), orders = new Set(), threads = new Set();
+    let general = 0;
+    for (const t of g.topics) {
+      const k = t.slug ?? t.channel;
+      const tw = `${w} topic ${k}`;
+      if (g.catch_all) {
+        if (typeof t.channel !== "string" || t.slug !== undefined) bad(`${tw}: a catch_all group lists existing channels (channel, no slug)`);
+      } else {
+        if (typeof t.slug !== "string" || !SLUG.test(t.slug) || t.slug.includes("--")) bad(`${tw}: slug must be kebab-case without '--'`);
+        const name = `${g.slug}--${t.slug}`;
+        if (!MM_NAME_RE.test(name) || name.length > MM_NAME_MAX) bad(`${tw}: channel name ${name} is not a valid Mattermost name`);
+      }
+      if (keys.has(k)) bad(`${tw}: duplicate`);
+      keys.add(k);
+      if (!Number.isInteger(t.order) || orders.has(t.order)) bad(`${tw}: order must be a unique integer`);
+      orders.add(t.order);
+      if (typeof t.label !== "string" || !t.label) bad(`${tw}: label required`);
+      if (t.general) general++;
+      if (g.telegram) {
+        if (!("telegram_thread" in t)) bad(`${tw}: telegram_thread required (null for the general topic)`);
+        const th = t.telegram_thread;
+        if (!(th === null || (Number.isInteger(th) && th > 0))) bad(`${tw}: telegram_thread must be null or a positive integer`);
+        if (threads.has(th)) bad(`${tw}: telegram_thread ${th} used twice`);
+        threads.add(th);
+        if (t.general && th !== null) bad(`${tw}: the general topic maps to thread null`);
+      } else if ("telegram_thread" in t) bad(`${tw}: telegram_thread without group telegram`);
+      if (t.icon !== undefined && t.icon !== null && typeof t.icon !== "string") bad(`${tw}: icon must be a string or null`);
+      if (!g.catch_all) {
+        const m = markerFor(g, t);
+        if ([...m].length > MM_PURPOSE_MAX_RUNES) bad(`${tw}: marker is ${[...m].length} runes, over the purpose limit`);
+      }
+    }
+    if (general !== 1) bad(`${w}: exactly one general topic required, found ${general}`);
+    if (g.telegram) {
+      if (typeof g.telegram.chat_id !== "string" || !/^-100\d{6,}$/.test(g.telegram.chat_id)) bad(`${w}: telegram.chat_id must be a -100... string`);
+      if (chats.has(g.telegram.chat_id)) bad(`${w}: telegram.chat_id declared by two groups`);
+      chats.add(g.telegram.chat_id);
+      const u = g.topics.find((t) => t.slug === g.telegram.unknown_thread);
+      if (!u) bad(`${w}: unknown_thread ${g.telegram.unknown_thread} is not a topic slug`);
+      if (!threads.has(null)) bad(`${w}: a topic with telegram_thread null (the forum General thread) is required`);
+    }
+    if (g.catch_all && g.telegram) bad(`${w}: a catch_all group has no telegram mapping`);
+    if (g.bots !== undefined && (!Array.isArray(g.bots) || g.bots.some((b) => typeof b !== "string"))) bad(`${w}: bots must be a string array`);
+  }
+  if (cfg.groups.filter((g) => g.catch_all).length > 1) bad("at most one catch_all group");
+  return errs;
+}
+
+const here = dirname(fileURLToPath(import.meta.url));
+const cfg = JSON.parse(readFileSync(join(here, "..", "..", "build.json"), "utf8")).chat_groups;
+let fail = 0;
+const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name}${extra ? " " + extra : ""}`); if (!ok) fail++; };
+
+const real = validate(cfg);
+check("build.json#chat_groups is valid", real.length === 0, real.join("; "));
+const c3 = cfg.groups.find((g) => g.slug === "c3-bot");
+check("c3-bot topics are summary,questions,waiting,running,done", c3 && c3.topics.map((t) => t.slug).join() === "summary,questions,waiting,running,done");
+check("c3-bot forum threads are null,5,2,6,7", c3 && JSON.stringify(c3.topics.map((t) => t.telegram_thread)) === "[null,5,2,6,7]");
+check("the general group is catch_all with town-square and off-topic", cfg.groups.some((g) => g.slug === "general" && g.catch_all && g.topics.map((t) => t.channel).join() === "town-square,off-topic"));
+check("marker format is stable", markerFor(c3, c3.topics[3]) === 'cloud-chat-group:{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"running","l":"Running","o":4,"i":"⚡","pin":false,"gen":false,"ca":false}');
+
+// planted defects: each must be reported (a guard that cannot go red proves nothing)
+const mut = (f) => { const c = structuredClone(cfg); f(c); return validate(c); };
+const planted = {
+  "duplicate thread": (c) => { c.groups[0].topics[2].telegram_thread = 5; },
+  "unknown_thread not a topic": (c) => { c.groups[0].telegram.unknown_thread = "nope"; },
+  "two general topics": (c) => { c.groups[0].topics[1].general = true; },
+  "bad chat id": (c) => { c.groups[0].telegram.chat_id = "123"; },
+  "slug with --": (c) => { c.groups[0].topics[1].slug = "a--b"; },
+  "marker over purpose limit": (c) => { c.groups[0].topics[1].label = "x".repeat(200); },
+  "missing general thread null": (c) => { c.groups[0].topics[0].telegram_thread = 9; },
+  "wrong version": (c) => { c.version = 2; },
+};
+for (const [n, f] of Object.entries(planted)) check(`planted defect is caught: ${n}`, mut(f).length > 0);
+console.log(fail ? `${fail} failed` : "ok");
+process.exit(fail ? 1 : 0);

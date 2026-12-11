@@ -304,6 +304,8 @@ in
         # ntfy-bridge.py reconciles existing categories to these on bootstrap:
         #   ntfy → NTFY, C3 → AGENTS, default "Channels" → "Projects".
         MM_SIDEBAR_CATEGORIES           = builtins.toJSON buildJson.sidebar_categories;
+        # #2082 Cloud Chat Groups (data-driven, build.json#chat_groups): ensure_groups() bootstrap + /c3/publish routing.
+        MM_CHAT_GROUPS                  = builtins.toJSON buildJson.chat_groups;
         # Mattermost now listens on ${selfWgIp}:${appPort} (WG-bind ONLY), so
         # the bots service must reach it via the WG IP too — localhost no
         # longer carries an mm listener.
