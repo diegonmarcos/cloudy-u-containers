@@ -169,7 +169,7 @@ await t("telegram.ts wires send, send_file and ask through runWithMirror and app
   assert.match(src, /chatMirror\(\)\.publishFile\(/);
   assert.match(src, /chatMirror\(\)\.publishText\(\{ chatId: targetChatId, threadId: thread_id, text: question \}\)/);
   assert.ok(!/C3_PUBLISH_TOKEN/.test(src), "the token is read in chat-mirror.ts only");
-  assert.ok(!/-1006028612484/.test(src), "the forum chat id is declared only in chat_groups");
+  assert.ok(!/-100\d{9,}/.test(src), "no forum chat id literal: it is declared only in chat_groups");
 });
 
 console.log(`${n} tests passed`);

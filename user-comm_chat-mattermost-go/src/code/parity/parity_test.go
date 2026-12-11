@@ -66,6 +66,24 @@ func norm(t *testing.T, v any) any {
 	return out
 }
 
+// declaredChatID is the c3-bot group's Telegram forum chat id, read from the one declaration (build.json#chat_groups).
+func declaredChatID() string {
+	var cg ChatGroupsDecl
+	if err := json.Unmarshal([]byte(chatGroupsJSON()), &cg); err != nil || len(cg.Groups) == 0 || cg.Groups[0].Telegram.ChatID == "" {
+		panic("chat_groups has no telegram chat id")
+	}
+	return cg.Groups[0].Telegram.ChatID
+}
+
+// ChatGroupsDecl is the slice of the declaration declaredChatID needs.
+type ChatGroupsDecl struct {
+	Groups []struct {
+		Telegram struct {
+			ChatID string `json:"chat_id"`
+		} `json:"telegram"`
+	} `json:"groups"`
+}
+
 // publishToken is a throwaway test value (the Bearer header is built from it so no token-shaped literal sits in the source).
 const publishToken = "publish-token-not-secret"
 
@@ -454,7 +472,7 @@ func TestParityPublish(t *testing.T) {
 	goSrv := httptest.NewServer(gb.SlashHandler())
 	defer goSrv.Close()
 
-	const chat = "-1006028612484"
+	chat := declaredChatID()
 	tok := "Bearer " + publishToken
 	jsonBody := func(m map[string]any) string { b, _ := json.Marshal(m); return string(b) }
 	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
@@ -466,7 +484,7 @@ func TestParityPublish(t *testing.T) {
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p1", "chat_id": chat, "thread_id": 6, "text": "running now"}), "Bearer wrong", ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p1", "chat_id": chat, "thread_id": 6, "text": "running now"}), tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p1", "chat_id": chat, "thread_id": 6, "text": "running now"}), tok, ""},
-		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p2", "chat_id": -1006028612484, "thread_id": nil, "text": "summary ⚡ ünï"}), tok, ""},
+		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p2", "chat_id": json.Number(chat), "thread_id": nil, "text": "summary ⚡ ünï"}), tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p3", "chat_id": chat, "thread_id": 99, "text": "unknown thread"}), tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p4", "chat_id": chat, "thread_id": "5", "text": "questions"}), tok, ""},
 		{"/c3/publish", jsonBody(map[string]any{"publish_id": "p5", "chat_id": chat, "thread_id": 2, "text": "waiting"}), tok, ""},
@@ -564,7 +582,7 @@ func TestPublishLRUBound(t *testing.T) {
 	b.SetPublisher("tok-bot", "team-1")
 	h := http.Header{"Authorization": []string{"Bearer " + publishToken}}
 	pub := func(id string) map[string]any {
-		body, _ := json.Marshal(map[string]any{"publish_id": id, "chat_id": "-1006028612484", "thread_id": 6, "text": "x"})
+		body, _ := json.Marshal(map[string]any{"publish_id": id, "chat_id": declaredChatID(), "thread_id": 6, "text": "x"})
 		st, out := b.HandlePublish("/c3/publish", h, body)
 		if st != 200 {
 			t.Fatalf("publish %s: %d %v", id, st, out)
