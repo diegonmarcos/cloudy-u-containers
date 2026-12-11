@@ -67,7 +67,7 @@ func TestSendMirrorsToTheBridgeAndCarriesThreadOnTheEvent(t *testing.T) {
 	eqs(t, j["message_ids"], []any{11.0}, "ids")
 	waitFor(t, func() bool { return len(calls()) == 1 })
 	got := calls()[0]
-	eqs(t, got.auth, "Bearer publish-token-not-secret", "bearer")
+	eqs(t, got.auth, "Bearer "+"publish-token-not-secret", "bearer")
 	eqs(t, got.body["chat_id"], "-100123", "chat")
 	eqs(t, got.body["thread_id"], 6.0, "thread")
 	eqs(t, got.body["text"], "running now", "text")

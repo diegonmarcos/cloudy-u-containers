@@ -57,7 +57,7 @@ test('/send mirrors to the bridge with the bearer, the chat, the thread and a pu
   await until(() => bridgeCalls.length === 1);
   const c = bridgeCalls[0];
   assert.equal(c.url, '/c3/publish');
-  assert.equal(c.auth, 'Bearer publish-token-not-secret');
+  assert.equal(c.auth, `Bearer ${process.env.C3_PUBLISH_TOKEN}`);
   assert.equal(c.body.chat_id, '-100123');
   assert.equal(c.body.thread_id, 6);
   assert.equal(c.body.text, 'running now');

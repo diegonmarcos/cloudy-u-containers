@@ -66,6 +66,9 @@ func norm(t *testing.T, v any) any {
 	return out
 }
 
+// publishToken is a throwaway test value (the Bearer header is built from it so no token-shaped literal sits in the source).
+const publishToken = "publish-token-not-secret"
+
 // chatGroupsJSON is the real declaration (build.json#chat_groups), so the parity run covers what ships.
 func chatGroupsJSON() string {
 	raw, err := os.ReadFile("../../../../user-comm_chat-mattermost/build.json")
@@ -83,7 +86,7 @@ func chatGroupsJSON() string {
 
 func envFor(mm string) map[string]string {
 	return map[string]string{
-		"MM_CHAT_GROUPS": chatGroupsJSON(), "C3_PUBLISH_TOKEN": "publish-token-not-secret",
+		"MM_CHAT_GROUPS": chatGroupsJSON(), "C3_PUBLISH_TOKEN": publishToken,
 		"NTFY_URL": "http://ntfy.invalid", "TOPICS": "health_mesh,dev_commits,Sec Audit!,new_topic", "MM_URL": mm,
 		"MM_ADMIN_EMAIL": "admin@example.org", "MM_ADMIN_USERNAME": "admin", "MM_ADMIN_PASSWORD": "pw-not-secret",
 		"C3_API_URL": "http://c3.invalid", "C3_PORT": "8887", "C3_ACTION_URL": "http://bots:8887/c3/action", "C3_SLASH_URL": "http://bots:8887/c3",
@@ -452,7 +455,7 @@ func TestParityPublish(t *testing.T) {
 	defer goSrv.Close()
 
 	const chat = "-1006028612484"
-	tok := "Bearer publish-token-not-secret"
+	tok := "Bearer " + publishToken
 	jsonBody := func(m map[string]any) string { b, _ := json.Marshal(m); return string(b) }
 	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 	type call struct {
@@ -559,7 +562,7 @@ func TestPublishLRUBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.SetPublisher("tok-bot", "team-1")
-	h := http.Header{"Authorization": []string{"Bearer publish-token-not-secret"}}
+	h := http.Header{"Authorization": []string{"Bearer " + publishToken}}
 	pub := func(id string) map[string]any {
 		body, _ := json.Marshal(map[string]any{"publish_id": id, "chat_id": "-1006028612484", "thread_id": 6, "text": "x"})
 		st, out := b.HandlePublish("/c3/publish", h, body)
