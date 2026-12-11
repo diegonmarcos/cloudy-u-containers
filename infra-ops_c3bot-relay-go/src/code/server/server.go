@@ -34,6 +34,8 @@ type Config struct {
 	WebhookSecret string
 	WebhookURL    string
 	WebhookClient *http.Client // selfTest transport (nil = default)
+	// #2082 C6 chat mirror: the bridge's /c3/publish and its bearer (C3_CHAT_PUBLISH_URL, C3_PUBLISH_TOKEN). Empty = off.
+	ChatPublishURL, ChatPublishToken string
 }
 
 // Server wires the relay, the Telegram client, the failover machine and the lease to HTTP.
@@ -188,7 +190,19 @@ func (s *Server) DoSend(ctx context.Context, msg map[string]any) (map[string]any
 	if !isTruthy(chat) || !isStr || text == "" {
 		return nil, &httpErr{400, "chat_id (or default) and text required"}
 	}
-	ids, err := s.BotA.Send(ctx, chat, text, msg["thread_id"])
+	// #2082: the Telegram call starts first, then the mirror is fired (never awaited) so /send status and latency are unchanged.
+	type sendRes struct {
+		ids []any
+		err error
+	}
+	done := make(chan sendRes, 1)
+	go func() {
+		ids, err := s.BotA.Send(ctx, chat, text, msg["thread_id"])
+		done <- sendRes{ids, err}
+	}()
+	go s.mirrorSend(chat, msg["thread_id"], text)
+	res := <-done
+	ids, err := res.ids, res.err
 	if err != nil {
 		var te *relay.Error
 		if errors.As(err, &te) && te.Code == "unconfigured" {
@@ -196,7 +210,7 @@ func (s *Server) DoSend(ctx context.Context, msg map[string]any) (map[string]any
 		}
 		return nil, &httpErr{502, err.Error()}
 	}
-	s.Relay.Publish("telegram.sent", map[string]any{"chat_id": chat, "text": text, "message_ids": ids})
+	s.Relay.Publish("telegram.sent", map[string]any{"chat_id": chat, "thread_id": msg["thread_id"], "text": text, "message_ids": ids})
 	return map[string]any{"message_ids": ids}, nil
 }
 

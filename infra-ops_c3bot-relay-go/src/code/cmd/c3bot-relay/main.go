@@ -90,7 +90,8 @@ func main() {
 	whURL := env("C3BOT_WEBHOOK_URL", "https://c3-pub.diegonmarcos.com/c3bot-webhook")
 	fo := relay.NewFailover(time.Duration(envNum("HEALTH_WINDOW_S", 600))*time.Second, bot.Configured() && whSecret != "", nil)
 	srv := server.New(server.Config{Base: env("BASE_PATH", "/c3bot-relay"), Token: token, MaxClients: int(envNum("MAX_CLIENTS", 32)),
-		PollMaxWaitS: envNum("POLL_MAX_WAIT_S", 50), DefaultChat: firstOf(allowed), WebhookSecret: whSecret, WebhookURL: whURL},
+		PollMaxWaitS: envNum("POLL_MAX_WAIT_S", 50), DefaultChat: firstOf(allowed), WebhookSecret: whSecret, WebhookURL: whURL,
+		ChatPublishURL: os.Getenv("C3_CHAT_PUBLISH_URL"), ChatPublishToken: os.Getenv("C3_PUBLISH_TOKEN")},
 		rl, bot, fo, relay.NewLease(envNum("LEASE_TTL_S", 900)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)

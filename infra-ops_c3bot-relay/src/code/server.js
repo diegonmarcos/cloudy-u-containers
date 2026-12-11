@@ -14,6 +14,7 @@ import { Relay, Telegram } from './relay.js';
 import { Failover } from './failover.js';
 import { accept } from './ws.js';
 import { Lease } from './lease.js';
+import { createMirror } from './chatmirror.js';
 
 const env = process.env;
 const PORT = +(env.PORT || 3119);
@@ -44,6 +45,7 @@ export const lease = new Lease({ defaultTtlS: +(env.LEASE_TTL_S || 900) });
 export const failover = new Failover({ windowMs: +(env.HEALTH_WINDOW_S || 600) * 1000, configured: botA.configured && !!WEBHOOK_SECRET });
 let pollEnabled = false; // true only after deleteWebhook succeeded; the getUpdates loop never runs beside a webhook
 const sender = () => botA;
+export const chatMirror = createMirror(); // #2082: C3_CHAT_PUBLISH_URL + C3_PUBLISH_TOKEN (.secrets); off without them
 const selfTests = new Set();
 let clients = 0;
 
@@ -93,8 +95,11 @@ async function doSend(msg) {
   const chat_id = msg.chat_id ?? DEFAULT_CHAT;
   if (!chat_id || typeof msg.text !== 'string' || !msg.text) throw Object.assign(new Error('chat_id (or default) and text required'), { status: 400 });
   try {
-    const r = await sender().send({ chat_id, text: msg.text, thread_id: msg.thread_id });
-    relay.publish('telegram.sent', { chat_id, text: msg.text, ...r });
+    const sending = sender().send({ chat_id, text: msg.text, thread_id: msg.thread_id });
+    // #2082: fire-and-forget AFTER the Telegram call has started; never awaited, never throws, so /send status and latency are unchanged.
+    void chatMirror.fire({ chat_id, thread_id: msg.thread_id, text: msg.text });
+    const r = await sending;
+    relay.publish('telegram.sent', { chat_id, thread_id: msg.thread_id ?? null, text: msg.text, ...r });
     return r;
   } catch (e) { throw Object.assign(e, { status: e.code === 'unconfigured' ? 503 : 502 }); }
 }
