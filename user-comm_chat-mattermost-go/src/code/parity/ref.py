@@ -53,6 +53,19 @@ def main():
         except SystemExit:
             pass
         print("ok")
+    elif cmd == "groups":
+        # ensure_groups twice against the same server; the Go test compares the transcript of each run
+        h = {"Authorization": "Bearer tok-admin"}
+        for _ in range(req.get("runs", 2)):
+            m.ensure_groups(h, req["user_id"], req["team_id"])
+        print("ok")
+    elif cmd == "marker":
+        out = []
+        for g in m.CHAT_GROUPS.get("groups", []):
+            for t in g["topics"]:
+                out.append([m.topic_channel_name(g, t), m.group_marker(g, t)])
+        out.append(["purpose", [m.purpose_with_marker(p, "cloud-chat-group:{}") for p in req.get("purposes", [])]])
+        json.dump(out, sys.stdout)
     elif cmd == "funcs":
         out = {
             "sanitize": [m.sanitize_channel(t) for t in req["topics"]],

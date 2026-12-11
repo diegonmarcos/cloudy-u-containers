@@ -44,12 +44,13 @@ type Server struct {
 	cats       map[string][]obj // "user:team" -> categories
 	config     obj
 	posts      map[string][]any
+	members    map[string][]string // channel id -> member user ids (only what the bridge added or the seed lists)
 }
 
 // New starts a fake in the given scenario: "fresh" (empty server, admin must be created) or "established"
 // (admin, team, channels incl. old-prefix and stale ntfy channels, categories, hook, command, bots, users).
 func New(scenario string) *Server {
-	s := &Server{scenario: scenario, cats: map[string][]obj{}, posts: map[string][]any{}}
+	s := &Server{scenario: scenario, cats: map[string][]obj{}, posts: map[string][]any{}, members: map[string][]string{}}
 	s.seed()
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	return s
@@ -74,7 +75,10 @@ func (s *Server) seed() {
 		{"id": "ch-ok", "name": "dev-commits", "display_name": "dev_commits", "purpose": "Mirrored from ntfy topic: dev_commits"},
 		{"id": "ch-stale", "name": "gone-topic", "display_name": "gone_topic", "purpose": "Mirrored from ntfy topic: gone_topic"},
 		{"id": "ch-user", "name": "random", "display_name": "Random", "purpose": "x"},
+		{"id": "ch-off", "name": "off-topic", "display_name": "Off-Topic", "purpose": "Non-work banter"},
+		{"id": "ch-sum", "name": "c3-bot--summary", "display_name": "Summary", "purpose": "hand written\ncloud-chat-group:{\"v\":0}"},
 	}
+	s.members["ch-sum"] = []string{"admin-id"}
 	s.hooks = []obj{{"id": "hook-1", "display_name": "ntfy Bridge"}}
 	s.commands = []obj{{"id": "cmd-1", "trigger": "c3"}}
 	s.bots = []obj{{"user_id": "bot-c3", "username": "c3-bot"}}
@@ -88,13 +92,27 @@ func (s *Server) seed() {
 	s.posts["dm-admin-id-bot-c3"] = nil
 }
 
+// Channel returns a copy of the stored channel with that name (nil when absent).
+func (s *Server) Channel(name string) map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, c := find(s.channels, "name", name); c != nil {
+		out := obj{}
+		for k, v := range c {
+			out[k] = v
+		}
+		return out
+	}
+	return nil
+}
+
 // Reset clears the transcript and re-seeds, keeping the same URL.
 func (s *Server) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.n, s.Transcript = 0, nil
 	s.users, s.teams, s.channels, s.hooks, s.commands, s.bots = nil, nil, nil, nil, nil, nil
-	s.cats, s.posts, s.config = map[string][]obj{}, map[string][]any{}, nil
+	s.cats, s.posts, s.config, s.members = map[string][]obj{}, map[string][]any{}, nil, map[string][]string{}
 	s.seed()
 }
 
@@ -196,6 +214,9 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 	case len(seg) == 3 && seg[0] == "users" && seg[1] == "username":
 		_, u := find(s.users, "username", seg[2])
 		if u == nil {
+			if _, bt := find(s.bots, "username", seg[2]); bt != nil { // a bot account is also a user
+				return 200, nil, obj{"id": bt["user_id"], "username": bt["username"]}
+			}
 			return 404, nil, nf
 		}
 		return 200, nil, u
@@ -215,6 +236,7 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 		}
 		c := obj{"id": s.id("ch-"), "name": b["name"], "display_name": b["display_name"], "purpose": b["purpose"]}
 		s.channels = append(s.channels, c)
+		s.members[c["id"].(string)] = []string{"admin-id"} // the creator (the admin) is a member
 		return 201, nil, c
 	case p == "/channels/direct":
 		ids, _ := body.([]any)
@@ -231,8 +253,31 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 			s.channels = append(s.channels[:i], s.channels[i+1:]...)
 		}
 		return 200, nil, obj{"status": "OK"}
+	case len(seg) == 3 && seg[0] == "channels" && seg[2] == "members" && r.Method == "GET":
+		out := []obj{}
+		for _, u := range s.members[seg[1]] {
+			out = append(out, obj{"channel_id": seg[1], "user_id": u})
+		}
+		return 200, nil, out
 	case len(seg) == 3 && seg[0] == "channels" && seg[2] == "members":
+		if u, ok := b["user_id"].(string); ok {
+			dup := false
+			for _, m := range s.members[seg[1]] {
+				dup = dup || m == u
+			}
+			if !dup {
+				s.members[seg[1]] = append(s.members[seg[1]], u)
+			}
+		}
 		return 201, nil, obj{"channel_id": seg[1]}
+	case len(seg) == 3 && seg[0] == "channels" && seg[2] == "patch" && r.Method == "PUT":
+		if i, _ := find(s.channels, "id", seg[1]); i >= 0 {
+			for k, v := range b {
+				s.channels[i][k] = v
+			}
+			return 200, nil, s.channels[i]
+		}
+		return 404, nil, nf
 	case len(seg) == 3 && seg[0] == "channels" && seg[2] == "posts":
 		order := []any{}
 		for range s.posts[seg[1]] {
@@ -274,6 +319,7 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 			cats := s.cats[key]
 			if cats == nil {
 				cats = []obj{{"id": "cat-ch-" + seg[1], "display_name": "Channels", "type": "channels", "channel_ids": []any{}}}
+				s.cats[key] = cats
 			}
 			return 200, nil, obj{"categories": cats}
 		case r.Method == "POST":
@@ -283,7 +329,12 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 			}
 			s.cats[key] = append(s.cats[key], c)
 			return 200, nil, c
-		default:
+		default: // PUT replaces the stored category with the same id
+			for i, c := range s.cats[key] {
+				if len(seg) > 6 && c["id"] == seg[6] {
+					s.cats[key][i] = b
+				}
+			}
 			return 200, nil, b
 		}
 	case p == "/config" && r.Method == "GET":

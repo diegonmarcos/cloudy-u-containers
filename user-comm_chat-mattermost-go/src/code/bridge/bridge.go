@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,6 +28,7 @@ type Config struct {
 	C3Port                                                   int
 	CatNtfy, CatAgents, CatProjects                          string
 	ClaudePassword, LLMBackends                              string
+	ChatGroups                                               ChatGroups // build.json#chat_groups (MM_CHAT_GROUPS)
 }
 
 func env(k, def string) string {
@@ -74,6 +76,11 @@ func ConfigFromEnv() (*Config, error) {
 	c.C3Port = port
 	c.ActionURL = env("C3_ACTION_URL", fmt.Sprintf("http://mattermost-bots:%d/c3/action", port))
 	c.SlashURL = env("C3_SLASH_URL", fmt.Sprintf("http://mattermost-bots:%d/c3", port))
+	if raw := os.Getenv("MM_CHAT_GROUPS"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &c.ChatGroups); err != nil {
+			return nil, fmt.Errorf("MM_CHAT_GROUPS: %w", err)
+		}
+	}
 	c.ClaudePassword = os.Getenv("MM_CLAUDE_PASSWORD")
 	c.LLMBackends = os.Getenv("MM_AGENTS_LLM_BACKENDS")
 	return c, nil
@@ -88,6 +95,19 @@ type Bridge struct {
 	// ReadOnly (shadow stage) makes every C3 API call other than GET fail locally, so the slash command server of the
 	// shadow cannot wake, sleep, reset, start, stop or restart anything.
 	ReadOnly bool
+
+	gmu      sync.Mutex
+	teamID   string            // set by Bootstrap, used by /c3/publish to resolve a channel by name
+	groupIDs map[string]string // channel name -> id, filled by EnsureGroups
+}
+
+func (b *Bridge) setGroupChannel(name, id string) {
+	b.gmu.Lock()
+	defer b.gmu.Unlock()
+	if b.groupIDs == nil {
+		b.groupIDs = map[string]string{}
+	}
+	b.groupIDs[name] = id
 }
 
 // New returns a bridge with production defaults.

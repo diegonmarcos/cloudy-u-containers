@@ -137,6 +137,12 @@ func (b *Bridge) Bootstrap(startServer func()) (*State, error) {
 	} else {
 		b.logf("C3 bot creation failed — slash command still works")
 	}
+	b.gmu.Lock()
+	b.teamID = teamID
+	b.gmu.Unlock()
+	if err := b.EnsureGroups(h, userID, teamID); err != nil {
+		return nil, err
+	}
 	haiID, _, err := b.CreateHAI(h, teamID)
 	if err != nil {
 		return nil, err

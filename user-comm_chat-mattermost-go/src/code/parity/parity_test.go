@@ -65,9 +65,25 @@ func norm(t *testing.T, v any) any {
 	return out
 }
 
+// chatGroupsJSON is the real declaration (build.json#chat_groups), so the parity run covers what ships.
+func chatGroupsJSON() string {
+	raw, err := os.ReadFile("../../../../user-comm_chat-mattermost/build.json")
+	if err != nil {
+		panic(err)
+	}
+	var bj struct {
+		ChatGroups json.RawMessage `json:"chat_groups"`
+	}
+	if err := json.Unmarshal(raw, &bj); err != nil || len(bj.ChatGroups) == 0 {
+		panic("build.json has no chat_groups")
+	}
+	return string(bj.ChatGroups)
+}
+
 func envFor(mm string) map[string]string {
 	return map[string]string{
-		"NTFY_URL": "http://ntfy.invalid", "TOPICS": "health_mesh,dev_commits,Sec Audit!,new_topic", "MM_URL": mm,
+		"MM_CHAT_GROUPS": chatGroupsJSON(),
+		"NTFY_URL":       "http://ntfy.invalid", "TOPICS": "health_mesh,dev_commits,Sec Audit!,new_topic", "MM_URL": mm,
 		"MM_ADMIN_EMAIL": "admin@example.org", "MM_ADMIN_USERNAME": "admin", "MM_ADMIN_PASSWORD": "pw-not-secret",
 		"C3_API_URL": "http://c3.invalid", "C3_PORT": "8887", "C3_ACTION_URL": "http://bots:8887/c3/action", "C3_SLASH_URL": "http://bots:8887/c3",
 		"MM_SIDEBAR_CATEGORIES":  `{"ntfy": "NTFY", "agents": "AGENTS", "default_channels": "Projects"}`,
@@ -290,5 +306,106 @@ func TestParityMutationIsDetected(t *testing.T) {
 	}
 	if !reflect.DeepEqual(a, norm(t, a)) {
 		t.Fatal("round trip must be stable")
+	}
+}
+
+func TestParityEnsureGroups(t *testing.T) {
+	requirePython(t)
+	fake := fakemm.New("established")
+	defer fake.Close()
+	req := map[string]any{"env": envFor(fake.URL), "user_id": "admin-id", "team_id": "team-1", "runs": 1}
+
+	py(t, "groups", req)
+	pyRun1 := norm(t, fake.Transcript).([]any)
+	pyChan := map[string]any{}
+	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "town-square", "off-topic"} {
+		pyChan[n] = fake.Channel(n)
+	}
+	n1 := len(fake.Transcript)
+	py(t, "groups", req)
+	pyRun2 := norm(t, fake.Transcript[n1:]).([]any)
+
+	fake.Reset()
+	b := bridge.New(goConfig(fake.URL))
+	if err := b.EnsureGroups(map[string]string{"Authorization": "Bearer tok-admin"}, "admin-id", "team-1"); err != nil {
+		t.Fatal(err)
+	}
+	goRun1 := norm(t, fake.Transcript).([]any)
+	goChan := map[string]any{}
+	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "town-square", "off-topic"} {
+		goChan[n] = fake.Channel(n)
+	}
+	m1 := len(fake.Transcript)
+	if err := b.EnsureGroups(map[string]string{"Authorization": "Bearer tok-admin"}, "admin-id", "team-1"); err != nil {
+		t.Fatal(err)
+	}
+	goRun2 := norm(t, fake.Transcript[m1:]).([]any)
+
+	if !reflect.DeepEqual(pyRun1, goRun1) {
+		t.Fatalf("first run differs\n python: %s\n go:     %s", js(pyRun1), js(goRun1))
+	}
+	if !reflect.DeepEqual(pyRun2, goRun2) {
+		t.Fatalf("second run differs\n python: %s\n go:     %s", js(pyRun2), js(goRun2))
+	}
+	if !reflect.DeepEqual(norm(t, pyChan), norm(t, goChan)) {
+		t.Fatalf("channel state differs\n python: %s\n go:     %s", js(pyChan), js(goChan))
+	}
+	writes := func(run []any) (n int) {
+		for _, e := range run {
+			if e.(map[string]any)["method"] != "GET" {
+				n++
+			}
+		}
+		return
+	}
+	if writes(goRun1) < 10 {
+		t.Fatalf("first run must create/mark/add/sync, made %d writes", writes(goRun1))
+	}
+	if w := writes(goRun2); w != 0 {
+		t.Fatalf("second run must make zero writes, made %d: %s", w, js(goRun2))
+	}
+	// the General group marks town-square and off-topic, keeping the text; the hand written marker is replaced
+	want := map[string]string{
+		"c3-bot--summary": "hand written\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"summary","l":"Summary","o":1,"i":"#","pin":true,"gen":true,"ca":false}`,
+		"off-topic":       "Non-work banter\ncloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"off-topic","l":"Off-Topic","o":2,"i":"","pin":false,"gen":false,"ca":true}`,
+		"town-square":     "cloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"town-square","l":"Town Square","o":1,"i":"","pin":true,"gen":true,"ca":true}`,
+	}
+	for n, p := range want {
+		if got := goChan[n].(map[string]any)["purpose"]; got != p {
+			t.Errorf("%s purpose = %q, want %q", n, got, p)
+		}
+	}
+	for _, e := range goRun1 {
+		m := e.(map[string]any)
+		if p, _ := m["path"].(string); strings.Contains(p, "/channels/ch-town/members") || strings.Contains(p, "/channels/ch-off/members") {
+			t.Errorf("a catch_all channel membership was touched: %s", js(e))
+		}
+	}
+}
+
+func TestParityGroupMarkerAndPurpose(t *testing.T) {
+	requirePython(t)
+	purposes := []string{"", "plain", "a\nb", "old\ncloud-chat-group:{\"v\":0}", "cloud-chat-group:{\"v\":0}", "  padded  "}
+	var raw []any
+	_ = json.Unmarshal(py(t, "marker", map[string]any{"env": envFor("http://mm.invalid"), "purposes": purposes}), &raw)
+	var got []any
+	cfg := goConfig("http://mm.invalid")
+	for _, g := range cfg.ChatGroups.Groups {
+		for _, tp := range g.Topics {
+			got = append(got, []any{func() string {
+				if g.CatchAll {
+					return tp.Channel
+				}
+				return g.Slug + "--" + tp.Slug
+			}(), bridge.GroupMarker(g, tp)})
+		}
+	}
+	var gp []any
+	for _, p := range purposes {
+		gp = append(gp, bridge.PurposeWithMarker(p, "cloud-chat-group:{}"))
+	}
+	got = append(got, []any{"purpose", gp})
+	if !reflect.DeepEqual(raw, norm(t, got)) {
+		t.Fatalf("marker/purpose differ\n python: %s\n go:     %s", js(raw), js(got))
 	}
 }
