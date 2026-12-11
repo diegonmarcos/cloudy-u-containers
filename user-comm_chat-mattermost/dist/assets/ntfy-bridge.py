@@ -34,6 +34,12 @@ CAT_NTFY     = _CATS.get("ntfy", "NTFY")
 CAT_AGENTS   = _CATS.get("agents", "AGENTS")
 CAT_PROJECTS = _CATS.get("default_channels", "Projects")
 
+# Cloud Chat Groups (#2082) — data-driven from build.json#chat_groups, injected as MM_CHAT_GROUPS (JSON) by compose.nix.
+# Absent/empty = feature off (ensure_groups and /c3/publish are no-ops).
+CHAT_GROUPS = json.loads(os.environ.get("MM_CHAT_GROUPS") or "{}")
+GROUP_MARKER = "cloud-chat-group:"
+PURPOSE_MAX_RUNES = 250  # Mattermost model.ChannelPurposeMaxRunes
+
 
 def fetch_oidc_token():
     """Fetch OIDC token via client_credentials grant."""
@@ -991,6 +997,136 @@ def ensure_agents_llm_config(headers):
         log.warning("Agents plugin LLM backends config failed: %s", r.text[:200])
 
 
+# ── Cloud Chat Groups (#2082) ─────────────────────────────
+
+_team_id = None            # set in main(), used by /c3/publish to resolve a channel by name
+_group_channel_ids = {}    # channel name -> id, filled by ensure_groups
+
+
+def topic_channel_name(group, topic):
+    """A topic is a public channel named <group>--<topic>; a catch_all group lists existing channels by name."""
+    return topic["channel"] if group.get("catch_all") else f"{group['slug']}--{topic['slug']}"
+
+
+def group_marker(group, topic):
+    """The ONE marker line appended to the channel purpose (key order is part of the contract)."""
+    return GROUP_MARKER + json.dumps({
+        "v": 1, "g": group["slug"], "gn": group["name"], "t": topic.get("slug") or topic["channel"],
+        "l": topic["label"], "o": topic["order"], "i": topic.get("icon") or "",
+        "pin": bool(topic.get("pinned")), "gen": bool(topic.get("general")), "ca": bool(group.get("catch_all")),
+    }, ensure_ascii=False, separators=(",", ":"))
+
+
+def purpose_with_marker(purpose, marker):
+    """Existing purpose text kept, any previous marker line replaced, the new marker appended as the last line."""
+    text = "\n".join(l for l in (purpose or "").split("\n") if not l.startswith(GROUP_MARKER)).strip()
+    return f"{text}\n{marker}" if text else marker
+
+
+def sync_group_category(headers, user_id, team_id, name, channel_ids):
+    """Per-user custom sidebar category `name` holding exactly channel_ids (in order); takes them out of the
+    default Channels category first. Idempotent: no write when already in place."""
+    r = mm_api("GET", f"/users/{user_id}/teams/{team_id}/channels/categories", headers)
+    if not r.ok:
+        log.warning("Failed to get sidebar categories for %s: %s", user_id, r.text[:100])
+        return
+    cats = r.json().get("categories", [])
+    cat = next((c for c in cats if c.get("display_name") == name), None)
+    channels_cat = next((c for c in cats if c.get("type") == "channels"), None)
+    wanted = set(channel_ids)
+    if channels_cat:
+        cleaned = [cid for cid in channels_cat.get("channel_ids", []) if cid not in wanted]
+        if len(cleaned) != len(channels_cat.get("channel_ids", [])):
+            mm_api("PUT", f"/users/{user_id}/teams/{team_id}/channels/categories/{channels_cat['id']}", headers, json={
+                "id": channels_cat["id"], "user_id": user_id, "team_id": team_id,
+                "display_name": channels_cat.get("display_name", "Channels"), "type": "channels", "channel_ids": cleaned,
+            })
+    body = {"user_id": user_id, "team_id": team_id, "display_name": name, "type": "custom", "channel_ids": list(channel_ids)}
+    if cat:
+        if cat.get("channel_ids", []) == list(channel_ids):
+            return
+        body["id"] = cat["id"]
+        r = mm_api("PUT", f"/users/{user_id}/teams/{team_id}/channels/categories/{cat['id']}", headers, json=body)
+    else:
+        r = mm_api("POST", f"/users/{user_id}/teams/{team_id}/channels/categories", headers, json=body)
+    if r.ok:
+        log.info("Group sidebar category %r synced for %s (%d channels)", name, user_id, len(channel_ids))
+    else:
+        log.warning("Failed to sync group category %r: %s", name, r.text[:100])
+
+
+def ensure_groups(headers, user_id, team_id):
+    """Cloud Chat Groups bootstrap (#2082). For every topic of every group: the channel exists (public, named
+    <group>--<topic>), its purpose ends with the marker line, bots and the human accounts are members, and each
+    account's sidebar has a custom category named after the group. A catch_all group only marks existing channels.
+    Idempotent: a second run issues no write."""
+    groups = CHAT_GROUPS.get("groups") or []
+    if not groups:
+        log.info("No chat_groups declared — skipping ensure_groups")
+        return
+    r = mm_api("GET", f"/teams/{team_id}/channels?per_page=200", headers)
+    if not r.ok:
+        log.warning("ensure_groups: cannot list channels: %s", r.text[:100])
+        return
+    existing = {ch["name"]: ch for ch in r.json()}
+    accounts = [user_id]
+    for info in CLAUDE_USERS:
+        r = mm_api("GET", f"/users/username/{info['username']}", headers)
+        if r.ok:
+            accounts.append(r.json()["id"])
+    for group in groups:
+        catch_all = bool(group.get("catch_all"))
+        bot_ids = []
+        for bot in ([] if catch_all else group.get("bots", [])):
+            r = mm_api("GET", f"/users/username/{bot}", headers)
+            if r.ok:
+                bot_ids.append(r.json()["id"])
+            else:
+                log.warning("Group %s: bot %s not found", group["slug"], bot)
+        ids = []
+        for topic in sorted(group.get("topics", []), key=lambda t: t["order"]):
+            name = topic_channel_name(group, topic)
+            marker = group_marker(group, topic)
+            ch = existing.get(name)
+            if ch is None and catch_all:
+                log.warning("Group %s: channel %s does not exist — not created (catch_all only marks)", group["slug"], name)
+                continue
+            if ch is None:
+                r = mm_api("POST", "/channels", headers, json={
+                    "team_id": team_id, "name": name, "display_name": topic["label"], "purpose": marker, "type": "O",
+                })
+                if not r.ok:
+                    log.warning("Failed to create group channel %s: %s", name, r.text[:100])
+                    continue
+                ch = r.json()
+                log.info("Created group channel: %s", name)
+            else:
+                want = purpose_with_marker(ch.get("purpose"), marker)
+                if len(want) > PURPOSE_MAX_RUNES:
+                    log.warning("Group channel %s: purpose + marker is %d runes (> %d) — left unmarked", name, len(want), PURPOSE_MAX_RUNES)
+                elif want != (ch.get("purpose") or ""):
+                    r = mm_api("PUT", f"/channels/{ch['id']}/patch", headers, json={"purpose": want})
+                    if r.ok:
+                        log.info("Marked group channel: %s", name)
+                    else:
+                        log.warning("Failed to mark %s: %s", name, r.text[:100])
+            _group_channel_ids[name] = ch["id"]
+            ids.append(ch["id"])
+            if catch_all:
+                continue
+            r = mm_api("GET", f"/channels/{ch['id']}/members?per_page=200", headers)
+            members = {m["user_id"] for m in r.json()} if r.ok else set()
+            for uid in bot_ids + accounts:
+                if uid not in members:
+                    r = mm_api("POST", f"/channels/{ch['id']}/members", headers, json={"user_id": uid})
+                    if not r.ok:
+                        log.warning("Failed to add %s to %s: %s", uid, name, r.text[:100])
+        if not catch_all and ids:
+            for uid in accounts:
+                sync_group_category(headers, uid, team_id, group["name"], ids)
+    log.info("Chat groups ensured (%d groups)", len(groups))
+
+
 def reconcile_categories(headers, user_id, team_id):
     """Migrate existing sidebar category names to the configured set, in place
     (by id, so channel membership/history is preserved): ntfy→NTFY, C3→AGENTS,
@@ -1071,6 +1207,11 @@ def main():
         log.info("C3 bot ready — DM @c3-bot or use /c3")
     else:
         log.warning("C3 bot creation failed — slash command still works")
+
+    # Cloud Chat Groups (#2082): topic channels, markers, members, sidebar categories (no-op without MM_CHAT_GROUPS).
+    global _team_id
+    _team_id = team_id
+    ensure_groups(headers, user_id, team_id)
 
     # Create HAI AI bot account (no WS listener — rig-agentic-hai handles its own)
     hai_user_id, hai_token = create_hai_ai(headers, team_id)
