@@ -113,6 +113,21 @@ for (const [name, args] of [
   if (relayWiring(...args).length) console.log(`PASS E mutant "${name}" turns the wiring check red`); else { failed++; console.error(`FAIL E mutant "${name}" stays green`); }
 }
 
+// E9 the route admits the edge's stamped identity OR a mesh call that carries a bearer (the phone is mesh first), nothing else
+const routeAuth = (r: string): string[] => {
+  const bad: string[] = [];
+  if (!/identity\(req\.headers\) \?\? feedWho\(req\.headers, req\.socket\.remoteAddress/.test(r)) bad.push("the user is not identity ?? feedWho(socket address)");
+  if (/x-forwarded-for/i.test(r)) bad.push("the route trusts a forwarded-for header");
+  if (!/if \(!user\) return reply\.code\(401\)/.test(r)) bad.push("no 401 without an identity");
+  return bad;
+};
+{ const bad = routeAuth(route); if (!bad.length) console.log("PASS E9 mesh bearer or stamped identity, else 401"); else { failed++; console.error("FAIL E9 " + bad.join("; ")); } }
+for (const [name, r] of [
+  ["identity only (the mesh leg would 401)", route.replace(" ?? feedWho(req.headers, req.socket.remoteAddress ?? \"\")", "")],
+  ["the 401 is gone", route.replace('if (!user) return reply.code(401)', 'if (false) return reply.code(401)')],
+  ["a forwarded-for header is trusted", route + "\nconst ip = req.headers['x-forwarded-for'];"],
+] as [string, string][]) { if (routeAuth(r).length) console.log(`PASS E mutant "${name}" turns the route-auth check red`); else { failed++; console.error(`FAIL E mutant "${name}" stays green`); } }
+
 // F: planted defects
 const src = readFileSync(SRC, "utf8");
 const dir = mkdtempSync(join(tmpdir(), "fa-"));
