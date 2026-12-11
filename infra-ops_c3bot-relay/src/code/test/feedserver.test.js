@@ -93,6 +93,16 @@ test('the owner writes in Cloud SI: a feed item and an owner message for the ses
   assert.equal((await call('/feed/send', FEED, { text: '  ' })).status, 400);
 });
 
+test('the owner writes to a group topic by its key, no chat id needed', async () => {
+  const head = relay.cursor;
+  const r = await (await call('/feed/send', FEED, { text: 'status?', topic: 'running' })).json();
+  const it = feed.byId.get(r.id);
+  assert.deepEqual([it.surface, it.chat_id, it.thread_id, it.topic], ['group', GROUP, 6, 'running']);
+  assert.equal(relay.since(head).find((e) => e.type === 'telegram.message').thread_id, 6);
+  assert.equal(feed.byId.get((await (await call('/feed/send', FEED, { text: 'x', topic: 'topic-99' })).json()).id).thread_id, 99);
+  assert.equal(feed.byId.get((await (await call('/feed/send', FEED, { text: 'dm' })).json()).id).surface, 'dm');
+});
+
 test('files: publish raw bytes, the feed token downloads them as an attachment', async () => {
   const q = new URLSearchParams({ id: 'file1', chat_id: GROUP, thread_id: '5', filename: 'details.md', mime: 'text/markdown', caption: Buffer.from('details').toString('base64') });
   const r = await fetch(`${base}/feed/publish/file?${q}`, { method: 'POST', headers: FULL, body: Buffer.from('# plan') });

@@ -137,7 +137,12 @@ async function feedSend(b) {
   if (!DEFAULT_CHAT) throw Object.assign(new Error('no owner configured (C3BOT_ALLOWED_FROM)'), { status: 503 });
   const id = String(b.id || `owner-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
   const target = b.reply_to ? feed.byId.get(String(b.reply_to)) : null;
-  const r = feed.add({ id, kind: 'owner', from: 'me', chat_id: b.chat_id ?? target?.chat_id ?? DEFAULT_CHAT, thread_id: b.thread_id ?? target?.thread_id, text, reply_to: target?.id });
+  // `topic` (a feed topic key, or topic-<thread>) addresses the C3 group's topic without the client knowing the chat id.
+  const tk = typeof b.topic === 'string' ? TOPICS.find((t) => t.key === b.topic) || (/^topic-(\d{1,12})$/.test(b.topic) ? { thread: +b.topic.slice(6) } : null) : null;
+  const r = feed.add({
+    id, kind: 'owner', from: 'me', text, reply_to: target?.id,
+    chat_id: tk ? feed.groupChat : (b.chat_id ?? target?.chat_id ?? DEFAULT_CHAT), thread_id: tk ? tk.thread : (b.thread_id ?? target?.thread_id),
+  });
   if (r.duplicate) return { seq: r.item.seq, id, duplicate: true };
   const mid = 9_000_000_000 + r.item.seq;
   const message = {

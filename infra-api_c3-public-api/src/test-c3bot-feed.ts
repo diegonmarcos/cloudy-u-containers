@@ -58,6 +58,9 @@ t("C3 answer forwards poll_id and numeric option ids only", () => {
 t("C4 send forwards text, a numeric chat, a thread, reply_to and id only", () => {
   assert.deepEqual(feedSend({ text: "hi", chat_id: -100123, thread_id: "5", reply_to: "q1", id: "m1", from: "evil", poll: 1 })!.body, { text: "hi", chat_id: "-100123", thread_id: 5, reply_to: "q1", id: "m1" });
   assert.deepEqual(feedSend({ text: "hi", chat_id: "x; drop" })!.body, { text: "hi" });
+  assert.deepEqual(feedSend({ text: "hi", topic: "running" })!.body, { text: "hi", topic: "running" });
+  assert.deepEqual(feedSend({ text: "hi", topic: "topic-99" })!.body, { text: "hi", topic: "topic-99" });
+  assert.deepEqual(feedSend({ text: "hi", topic: "../etc" })!.body, { text: "hi" });
   assert.equal(feedSend({ text: "   " }), null); assert.equal(feedSend({ text: "x".repeat(8001) }), null); assert.equal(feedSend({}), null);
 });
 

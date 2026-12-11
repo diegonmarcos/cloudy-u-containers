@@ -58,12 +58,13 @@ export function feedAnswer(b: unknown): Upstream | null {
   return { method: "POST", path: "/feed/answer", body: { poll_id: o.poll_id, option_ids: ids }, timeoutMs: 10_000 };
 }
 
-/** POST /feed/send {text, chat_id, thread_id, reply_to, id}: the owner writes; nothing else is forwarded. */
+/** POST /feed/send {text, chat_id, thread_id, topic, reply_to, id}: the owner writes; nothing else is forwarded. */
 export function feedSend(b: unknown): Upstream | null {
   const o = (b ?? {}) as Record<string, unknown>;
   if (typeof o.text !== "string" || !o.text.trim() || o.text.length > 8000) return null;
   const out: Record<string, unknown> = { text: o.text };
   if (o.chat_id != null && /^-?\d{1,20}$/.test(String(o.chat_id))) out.chat_id = String(o.chat_id);
+  if (typeof o.topic === "string" && /^(summary|questions|approvals|running|waiting|done|topic-\d{1,12})$/.test(o.topic)) out.topic = o.topic;
   if (o.thread_id != null && Number.isInteger(Number(o.thread_id))) out.thread_id = Number(o.thread_id);
   if (typeof o.reply_to === "string" && ID.test(o.reply_to)) out.reply_to = o.reply_to;
   if (typeof o.id === "string" && ID.test(o.id)) out.id = o.id;
