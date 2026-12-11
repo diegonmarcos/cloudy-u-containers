@@ -14,16 +14,17 @@ process.env.BASE_PATH = '/c3bot-relay';
 
 const sent = [];
 let webhookUrl = '';
+let webhookAllowed;
 let failSet = false;
 let infoMode = 'ok'; // ok | error | delivery-error
 const fakeInfo = () => infoMode === 'error' ? { ok: false, error_code: 502, description: 'Bad Gateway' }
-  : { ok: true, result: { url: webhookUrl, last_error_date: infoMode === 'delivery-error' ? Math.ceil(Date.now() / 1000) + 1 : 0, last_error_message: 'Wrong response from the webhook: 502' } };
+  : { ok: true, result: { url: webhookUrl, allowed_updates: webhookAllowed, last_error_date: infoMode === 'delivery-error' ? Math.ceil(Date.now() / 1000) + 1 : 0, last_error_message: 'Wrong response from the webhook: 502' } };
 const fakeTg = http.createServer((req, res) => {
   let b = ''; req.on('data', (d) => b += d);
   req.on('end', () => {
     const body = JSON.parse(b || '{}'); sent.push([req.url, body]); res.setHeader('content-type', 'application/json');
     if (req.url.endsWith('/getWebhookInfo')) return res.end(JSON.stringify(fakeInfo()));
-    if (req.url.endsWith('/setWebhook')) { if (failSet) return res.end(JSON.stringify({ ok: false, error_code: 500, description: 'boom' })); webhookUrl = body.url; return res.end(JSON.stringify({ ok: true, result: true })); }
+    if (req.url.endsWith('/setWebhook')) { if (failSet) return res.end(JSON.stringify({ ok: false, error_code: 500, description: 'boom' })); webhookUrl = body.url; webhookAllowed = body.allowed_updates; return res.end(JSON.stringify({ ok: true, result: true })); }
     if (req.url.endsWith('/deleteWebhook')) { webhookUrl = ''; return res.end(JSON.stringify({ ok: true, result: true })); }
     res.end(JSON.stringify({ ok: true, result: { message_id: 11 } }));
   });
@@ -166,6 +167,14 @@ test('health: webhook healthy -> polling stays off; state and secrets-free snaps
   assert.ok(sent.find(([u, b]) => u.endsWith('/setWebhook') && b.secret_token === 'wh-secret'));
   const h = await (await fetch(`http://${base}/c3bot-relay/health`)).json();
   assert.equal(h.ingest.state, 'webhook');
+  assert.deepEqual(webhookAllowed, ['message', 'edited_message', 'poll_answer', 'poll']); // #2087: polls arrive by webhook too
+  webhookAllowed = ['message', 'edited_message']; // a webhook registered before polls existed is re-registered once
+  const before = sent.filter(([u]) => u.endsWith('/setWebhook')).length;
+  await healthTick({ self: async () => true });
+  assert.equal(sent.filter(([u]) => u.endsWith('/setWebhook')).length, before + 1);
+  assert.ok(webhookAllowed.includes('poll_answer'));
+  await healthTick({ self: async () => true });
+  assert.equal(sent.filter(([u]) => u.endsWith('/setWebhook')).length, before + 1, 'a complete registration is left alone');
   assert.ok(!JSON.stringify(h).includes('wh-secret') && !JSON.stringify(h).includes('FAKE'));
 });
 
@@ -217,4 +226,18 @@ test('mode switch: a failing setWebhook on the way back keeps polling', async ()
 
 test('webhook: other POST paths fall through to the bearer gate (route is exact)', async () => {
   assert.equal((await post({}, 'wh-secret', '/c3bot-relay/other')).status, 401); // falls to the bearer gate
+});
+
+test('#2087 poll routes: relay token only, register then answer round trip over HTTP', async () => {
+  const post = (path, body, hdr = auth) => fetch(`http://${base}${path}`, { method: 'POST', headers: { ...hdr, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await post('/polls/register', { poll_id: 'H1' }, {})).status, 401);
+  assert.equal((await post('/polls/register', {})).status, 400);
+  const r = await post('/polls/register', { poll_id: 'H1', chat_id: -1, thread_id: 5, message_id: 9, question: 'q?', options: ['a', 'b'] });
+  assert.equal(r.status, 200);
+  const head = relay.cursor;
+  const c = await post('/cloudchat/poll_answer', { poll_id: 'H1', option_ids: [1], from: { username: 'diego' } });
+  assert.equal(c.status, 200);
+  const ev = relay.since(head)[0];
+  assert.deepEqual([ev.type, ev.options, ev.thread_id, ev.question], ['cloudchat.poll_answer', ['b'], 5, 'q?']);
+  assert.equal((await post('/cloudchat/poll_answer', { option_ids: [1] })).status, 400);
 });

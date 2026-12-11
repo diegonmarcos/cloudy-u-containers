@@ -157,13 +157,16 @@ func (t *Telegram) Send(ctx context.Context, chatID any, text string, threadID a
 	return ids, nil
 }
 
+// AllowedUpdates is what the relay asks Telegram for (#2087): polls need poll_answer and poll beside the message types.
+var AllowedUpdates = []string{"message", "edited_message", "poll_answer", "poll"}
+
 func (t *Telegram) GetWebhookInfo(ctx context.Context) (map[string]any, error) {
 	return t.API(ctx, "getWebhookInfo", nil, 10*time.Second)
 }
 
 func (t *Telegram) SetWebhook(ctx context.Context, url, secret string) (map[string]any, error) {
 	return t.API(ctx, "setWebhook", map[string]any{"url": url, "secret_token": secret,
-		"allowed_updates": []string{"message", "edited_message"}, "max_connections": 4}, 15*time.Second)
+		"allowed_updates": AllowedUpdates, "max_connections": 4}, 15*time.Second)
 }
 
 // Loop runs getUpdates while gate() is true (Bot A only polls while the webhook is deleted); a closed gate idles without
@@ -193,7 +196,7 @@ func (t *Telegram) Loop(ctx context.Context, onUpdate func(map[string]any), poll
 		}
 		t.set("polling", nil)
 		j, err := t.API(ctx, "getUpdates", map[string]any{"timeout": pollTimeoutS, "offset": off,
-			"allowed_updates": []string{"message", "edited_message"}}, time.Duration(pollTimeoutS+15)*time.Second)
+			"allowed_updates": AllowedUpdates}, time.Duration(pollTimeoutS+15)*time.Second)
 		if err != nil {
 			e := t.Redact(err.Error())
 			t.set("error", &e)

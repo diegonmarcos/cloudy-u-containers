@@ -296,6 +296,26 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) error {
 		writeJSON(w, 200, ok(s.Lease.Release(b["session"])))
 	case r.Method == "GET" && path == "/claim":
 		writeJSON(w, 200, ok(s.Lease.Snapshot()))
+	case r.Method == "POST" && path == "/polls/register":
+		m, err := bodyObj(r, "poll_id")
+		if err != nil {
+			return err
+		}
+		if p := s.Relay.RegisterPoll(m); p != nil {
+			writeJSON(w, 200, map[string]any{"ok": true, "poll": p})
+		} else {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": "poll_id required"})
+		}
+	case r.Method == "POST" && path == "/cloudchat/poll_answer":
+		m, err := bodyObj(r, "poll_id")
+		if err != nil {
+			return err
+		}
+		if ev := s.Relay.IngestCloudChatAnswer(m); ev != nil {
+			writeJSON(w, 200, map[string]any{"ok": true, "seq": ev.Seq()})
+		} else {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": "poll_id required"})
+		}
 	case r.Method == "POST" && path == "/send":
 		m, err := bodyObj(r, "chat_id")
 		if err != nil {
@@ -552,7 +572,17 @@ func (s *Server) HealthTick(ctx context.Context, self func() bool) map[string]an
 		sig.InfoError = strings.TrimSpace(jstr(j["error_code"]) + " " + orDefault(jstr(j["description"]), "not ok"))
 	} else {
 		res := func() map[string]any { m, _ := j["result"].(map[string]any); return m }
-		if jstr(res()["url"]) != s.Cfg.WebhookURL {
+		have := map[string]bool{}
+		if l, _ := res()["allowed_updates"].([]any); l != nil {
+			for _, x := range l {
+				have[jstr(x)] = true
+			}
+		}
+		missing := false
+		for _, t := range relay.AllowedUpdates { // #2087: a webhook registered before polls existed lacks poll_answer/poll
+			missing = missing || !have[t]
+		}
+		if jstr(res()["url"]) != s.Cfg.WebhookURL || missing {
 			set, err := s.BotA.SetWebhook(ctx, s.Cfg.WebhookURL, s.Cfg.WebhookSecret)
 			if good, _ := set["ok"].(bool); err != nil || !good {
 				sig.NotRegistered = true

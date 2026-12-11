@@ -40,6 +40,7 @@ type fixture struct {
 	mu       sync.Mutex
 	sent     []call
 	webhook  string
+	allowed  []any
 	failSet  bool
 	infoMode string // ok | error | delivery-error
 	bot      string
@@ -67,7 +68,8 @@ func newFixtureBot(t *testing.T, bot string) *fixture {
 				if f.infoMode == "delivery-error" {
 					le = int(time.Now().Unix()) + 1
 				}
-				fmt.Fprintf(w, `{"ok":true,"result":{"url":%q,"last_error_date":%d,"last_error_message":"Wrong response from the webhook: 502"}}`, f.webhook, le)
+				au, _ := json.Marshal(f.allowed)
+				fmt.Fprintf(w, `{"ok":true,"result":{"url":%q,"allowed_updates":%s,"last_error_date":%d,"last_error_message":"Wrong response from the webhook: 502"}}`, f.webhook, au, le)
 			}
 		case strings.HasSuffix(r.URL.Path, "/setWebhook"):
 			if f.failSet {
@@ -75,6 +77,7 @@ func newFixtureBot(t *testing.T, bot string) *fixture {
 				return
 			}
 			f.webhook, _ = body["url"].(string)
+			f.allowed, _ = body["allowed_updates"].([]any)
 			fmt.Fprint(w, `{"ok":true,"result":true}`)
 		case strings.HasSuffix(r.URL.Path, "/deleteWebhook"):
 			f.webhook = ""

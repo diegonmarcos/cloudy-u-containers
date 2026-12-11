@@ -45,6 +45,7 @@ type fakeTG struct {
 	mu      sync.Mutex
 	calls   []string
 	webhook string
+	allowed any
 	info    string // ok | error
 }
 
@@ -65,9 +66,11 @@ func newFakeTG() *fakeTG {
 				fmt.Fprint(w, `{"ok":false,"error_code":502,"description":"Bad Gateway"}`)
 				return
 			}
-			fmt.Fprintf(w, `{"ok":true,"result":{"url":%q}}`, f.webhook)
+			au, _ := json.Marshal(f.allowed)
+			fmt.Fprintf(w, `{"ok":true,"result":{"url":%q,"allowed_updates":%s}}`, f.webhook, au)
 		case "setWebhook":
 			f.webhook, _ = body["url"].(string)
+			f.allowed = body["allowed_updates"]
 			f.calls = append(f.calls, fmt.Sprintf("setWebhook secret=%v allowed=%v", body["secret_token"] == secret, body["allowed_updates"]))
 			fmt.Fprint(w, `{"ok":true,"result":true}`)
 		case "deleteWebhook":
@@ -341,6 +344,33 @@ func (im *impl) scenario(t *testing.T) {
 	}
 	im.tg.mu.Unlock()
 	im.modes(t)
+	im.polls()
+}
+
+// polls (#2087): registration, poll/poll_answer webhook updates, the Cloud Chat vote route, then the event stream.
+func (im *impl) polls() {
+	wh := func(label string, v map[string]any) {
+		im.http(label, "POST", prefix+"/telegram/webhook", whHdr, canon(v))
+	}
+	pa := func(id int, pid string, opts []int, uid int) map[string]any {
+		return map[string]any{"update_id": id, "poll_answer": map[string]any{"poll_id": pid, "option_ids": opts,
+			"user": map[string]any{"id": uid, "username": "ann", "first_name": "Ann", "last_name": "Lee"}}}
+	}
+	im.http("pr-nobearer", "POST", prefix+"/polls/register", nil, `{"poll_id":"P1"}`)
+	im.http("pr-empty", "POST", prefix+"/polls/register", bearer, `{}`)
+	im.http("pr-ok", "POST", prefix+"/polls/register", bearer, `{"poll_id":"P1","chat_id":-100,"thread_id":27,"message_id":555,"question":"[c3:abc123] Deploy?","options":["Approve","Deny","Later"]}`)
+	wh("pa-registered", pa(700, "P1", []int{0, 2}, 42))
+	wh("pa-dup", pa(700, "P1", []int{0, 2}, 42))
+	wh("pa-foreign", pa(701, "P1", []int{0}, 99))
+	wh("pa-retract", pa(702, "P1", []int{}, 42))
+	wh("pa-unknown", pa(703, "PX", []int{3}, 42))
+	wh("poll-update", map[string]any{"update_id": 704, "poll": map[string]any{"id": "P2", "question": "q?", "options": []any{map[string]any{"text": "a", "voter_count": 0}, map[string]any{"text": "b", "voter_count": 0}}}})
+	wh("pa-from-poll-update", pa(705, "P2", []int{1}, 42))
+	im.http("cc-nobearer", "POST", prefix+"/cloudchat/poll_answer", nil, `{"poll_id":"C1"}`)
+	im.http("cc-nopoll", "POST", prefix+"/cloudchat/poll_answer", bearer, `{"option_ids":[1]}`)
+	im.http("cc-linked", "POST", prefix+"/cloudchat/poll_answer", bearer, `{"poll_id":"C1","telegram_poll_id":"P1","option_ids":[1],"from":{"username":"diego"}}`)
+	im.http("cc-own", "POST", prefix+"/cloudchat/poll_answer", bearer, `{"poll_id":"C2","question":"own?","options":["x","y"],"chat_id":-100,"thread_id":5,"option_ids":[0],"from":{"id":7,"username":"diego","name":"Diego"}}`)
+	im.http("poll-events", "GET", prefix+"/poll?after=0&wait=0", bearer, "")
 }
 
 func (im *impl) sse(t *testing.T) {

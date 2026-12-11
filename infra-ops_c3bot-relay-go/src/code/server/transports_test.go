@@ -358,3 +358,54 @@ func TestLeaseHTTPBearerGatedHealthHidesHolder(t *testing.T) {
 	_, n := post("/claim", map[string]any{"session": "sess-b"}, auth)
 	eqs(t, n["granted"], true, "b now")
 }
+
+func TestPollRoutesRelayTokenOnlyRoundTrip(t *testing.T) {
+	f := newFixture(t)
+	if c, _ := f.req("POST", baseRoute+"/polls/register", nil, `{"poll_id":"H1"}`); c != 401 {
+		t.Fatal(c)
+	}
+	if c, _ := f.req("POST", baseRoute+"/polls/register", auth, `{}`); c != 400 {
+		t.Fatal(c)
+	}
+	c, j := f.req("POST", baseRoute+"/polls/register", auth, `{"poll_id":"H1","chat_id":-1,"thread_id":5,"message_id":9,"question":"q?","options":["a","b"]}`)
+	if c != 200 || j["ok"] != true {
+		t.Fatal(c, j)
+	}
+	head := f.rl.Cursor()
+	if c, _ := f.req("POST", baseRoute+"/cloudchat/poll_answer", auth, `{"poll_id":"H1","option_ids":[1],"from":{"username":"diego"}}`); c != 200 {
+		t.Fatal(c)
+	}
+	ev := f.rl.Since(float64(head), 10)[0]
+	eqs(t, ev["type"], "cloudchat.poll_answer", "type")
+	eqs(t, ev["options"], []any{"b"}, "options")
+	eqs(t, ev["thread_id"], "5", "thread")
+	eqs(t, ev["question"], "q?", "question")
+	if c, _ := f.req("POST", baseRoute+"/cloudchat/poll_answer", auth, `{"option_ids":[1]}`); c != 400 {
+		t.Fatal(c)
+	}
+}
+
+func TestHealthTickReRegistersWebhookMissingPollTypes(t *testing.T) {
+	f := newFixture(t)
+	f.set(func() { f.webhook = whURL; f.allowed = []any{"message", "edited_message"} })
+	f.srv.HealthTick(ctxT(5*time.Second), func() bool { return true })
+	n := 0
+	for _, c := range f.calls() {
+		if c == "setWebhook" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("setWebhook calls: %d", n)
+	}
+	f.srv.HealthTick(ctxT(5*time.Second), func() bool { return true })
+	m := 0
+	for _, c := range f.calls() {
+		if c == "setWebhook" {
+			m++
+		}
+	}
+	if m != 1 {
+		t.Fatalf("a complete webhook was re-registered: %d", m)
+	}
+}

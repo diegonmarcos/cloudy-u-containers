@@ -2,6 +2,8 @@
 // Transport-agnostic: server.js maps WS, SSE and long-poll onto subscribe() / since() / waitFor().
 
 export const TELEGRAM_MAX = 4096;
+// #2087: polls need poll_answer (who voted what) and poll (question and options); the message types stay.
+export const ALLOWED_UPDATES = ['message', 'edited_message', 'poll_answer', 'poll'];
 
 export function chunkText(text, max = TELEGRAM_MAX) {
   const s = String(text);
@@ -15,11 +17,13 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export class Relay {
-  constructor({ bufferSize = 500, allowedFrom = [], dedupeSize = 2000, statePath = '', saveDelayMs = 200 } = {}) {
+  constructor({ bufferSize = 500, allowedFrom = [], dedupeSize = 2000, statePath = '', saveDelayMs = 200, pollMax = 500 } = {}) {
     this.bufferSize = bufferSize;
     this.dedupeSize = dedupeSize;
     this.seen = new Set();     // dedupe keys across webhook and getUpdates delivery, insertion ordered
     this.chatSig = new Map();  // chat metadata already announced (telegram.chat events)
+    this.polls = new Map();    // #2087: poll.id -> {poll_id, chat_id, thread_id, message_id, question, options:[texts]}, insertion ordered
+    this.pollMax = pollMax;
     this.dupes = 0;
     this.allowed = new Set(allowedFrom.map(Number));
     this.events = [];      // ring of {seq, ts, type, ...}
@@ -39,6 +43,7 @@ export class Relay {
       if (Array.isArray(j.events)) this.events = j.events.slice(-this.bufferSize);
       this.seq = Math.max(+j.seq || 0, this.events.length ? this.events[this.events.length - 1].seq : 0);
       if (Array.isArray(j.seen)) this.seen = new Set(j.seen.slice(-this.dedupeSize));
+      if (Array.isArray(j.polls)) for (const p of j.polls.slice(-this.pollMax)) if (p && p.poll_id != null) this.polls.set(String(p.poll_id), p);
       this.persist.loaded = true;
     } catch (e) { if (e.code !== 'ENOENT') this.persist.error = `load: ${e.message}`; }
   }
@@ -47,7 +52,7 @@ export class Relay {
     try {
       mkdirSync(dirname(this.statePath), { recursive: true });
       const tmp = `${this.statePath}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ v: 1, seq: this.seq, events: this.events, seen: [...this.seen] }));
+      writeFileSync(tmp, JSON.stringify({ v: 1, seq: this.seq, events: this.events, seen: [...this.seen], polls: [...this.polls.values()] }));
       renameSync(tmp, this.statePath);
       this.persist.lastSaveAt = Date.now(); this.persist.error = null;
     } catch (e) { this.persist.error = `save: ${e.message}`; }
@@ -98,11 +103,68 @@ export class Relay {
     if (this.seen.size > this.dedupeSize) this.seen.delete(this.seen.values().next().value);
     return false;
   }
+  // #2087 poll registry. The bot's own sendPoll result carries chat, thread and message id (infra-mcp registers it here);
+  // a `poll` update only carries id, question and options, so it fills what is missing and never overwrites a known field.
+  registerPoll({ poll_id, chat_id = null, thread_id = null, message_id = null, question = null, options = null }) {
+    if (poll_id == null || poll_id === '') return null;
+    const id = String(poll_id);
+    const old = this.polls.get(id) || {};
+    const texts = Array.isArray(options) ? options.map((o) => String(typeof o === 'object' && o ? o.text : o)) : null;
+    const p = {
+      poll_id: id, chat_id: chat_id ?? old.chat_id ?? null, thread_id: thread_id ?? old.thread_id ?? null,
+      message_id: message_id ?? old.message_id ?? null, question: question ?? old.question ?? null, options: texts ?? old.options ?? null,
+    };
+    this.polls.delete(id); this.polls.set(id, p);
+    if (this.polls.size > this.pollMax) this.polls.delete(this.polls.keys().next().value);
+    this.scheduleSave();
+    return p;
+  }
+  // Shared by the Telegram and the Cloud Chat answer: option ids -> texts, chat/thread/message from the remembered poll.
+  pollAnswerEvent(type, source, pollId, optionIds, from, extra = {}) {
+    const p = this.polls.get(String(pollId)) || {};
+    const ids = (Array.isArray(optionIds) ? optionIds : []).map(Number);
+    return this.publish(type, {
+      source, ...extra, poll_id: String(pollId), option_ids: ids, options: ids.map((i) => p.options?.[i] ?? null), from,
+      chat_id: p.chat_id ?? null, thread_id: p.thread_id ?? null, poll_message_id: p.message_id ?? null, question: p.question ?? null,
+    });
+  }
+  // Cloud Chat vote (POST /cloudchat/poll_answer, relay token): same event shape as telegram.poll_answer, source cloud-chat.
+  // chat, thread, message and question come from the body, else from the Telegram poll it is linked to (telegram_poll_id).
+  ingestCloudChatAnswer(b) {
+    if (b.poll_id == null || b.poll_id === '') return null;
+    const k = this.polls.get(String(b.telegram_poll_id ?? '')) || {};
+    this.registerPoll({
+      poll_id: b.poll_id, chat_id: b.chat_id ?? k.chat_id, thread_id: b.thread_id ?? k.thread_id,
+      message_id: b.message_id ?? k.message_id, question: b.question ?? k.question, options: b.options ?? k.options,
+    });
+    const f = b.from || {};
+    return this.pollAnswerEvent('cloudchat.poll_answer', 'cloud-chat', b.poll_id, b.option_ids, {
+      id: f.id ?? null, username: f.username ?? null, name: f.name ?? null,
+    }, { telegram_poll_id: b.telegram_poll_id ?? null });
+  }
+  ingestPoll(u, source) {
+    const q = u.poll;
+    if (!q || q.id == null) return null;
+    this.registerPoll({ poll_id: q.id, question: q.question ?? null, options: q.options ?? null });
+    return null;
+  }
+  ingestPollAnswer(u, source) {
+    const a = u.poll_answer;
+    if (!a || a.poll_id == null) return null;
+    const user = a.user || {};
+    if (u.update_id != null && this.isDuplicate(`pa:${u.update_id}`)) return null;
+    if (this.allowed.size && !this.allowed.has(Number(user.id))) return null;
+    return this.pollAnswerEvent('telegram.poll_answer', source, a.poll_id, a.option_ids, {
+      id: user.id, username: user.username ?? null, name: [user.first_name, user.last_name].filter(Boolean).join(' ') || null,
+    }, { update_id: u.update_id });
+  }
   // Inbound Telegram update -> event. Only allowlisted senders are surfaced (same rule as cloud-infra-mcp telegram.ts).
   // `source` names the ingestion path ('A' webhook, 'P' getUpdates fallback). Every event carries `update`: the raw update for
   // allowlisted senders; for everyone else only chat/topic metadata (no text, no sender) in a telegram.chat event,
   // which lets consumers keep their chat and topic registry without surfacing foreign traffic.
   ingestUpdate(u, source = 'A') {
+    if (u.poll_answer) return this.ingestPollAnswer(u, source);
+    if (u.poll) return this.ingestPoll(u, source);
     const m = u.message || u.edited_message || u.channel_post;
     if (!m) return null;
     if (this.isDuplicate(Relay.dedupeKey(u))) return null;
@@ -160,7 +222,7 @@ export class Telegram {
     return { message_ids: results };
   }
   getWebhookInfo() { return this.api('getWebhookInfo', {}, 10000); }
-  setWebhook({ url, secret_token, allowed_updates = ['message', 'edited_message'] }) {
+  setWebhook({ url, secret_token, allowed_updates = ALLOWED_UPDATES }) {
     return this.api('setWebhook', { url, secret_token, allowed_updates, max_connections: 4 }, 15000);
   }
   // `gate()` (optional) decides per iteration whether this loop may call getUpdates; Bot A only polls while the webhook
@@ -171,7 +233,7 @@ export class Telegram {
       if (gate && !gate()) { this.state = 'standby'; await new Promise((r) => setTimeout(r, idleMs)); continue; }
       try {
         this.state = 'polling';
-        const j = await this.api('getUpdates', { timeout: pollTimeoutS, offset: this.offset, allowed_updates: ['message', 'edited_message'] }, (pollTimeoutS + 15) * 1000);
+        const j = await this.api('getUpdates', { timeout: pollTimeoutS, offset: this.offset, allowed_updates: ALLOWED_UPDATES }, (pollTimeoutS + 15) * 1000);
         if (!j.ok) { this.state = 'error'; this.lastError = `${j.error_code || ''} ${j.description || ''}`.trim(); await new Promise((r) => setTimeout(r, backoffMs)); continue; }
         this.lastError = null;
         for (const u of j.result) { this.offset = u.update_id + 1; onUpdate(u); }

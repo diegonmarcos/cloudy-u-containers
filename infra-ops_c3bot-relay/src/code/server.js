@@ -10,7 +10,7 @@
 // the public route recovers (failover.js). One consumer at a time, so no 409. Outbound stays on Bot A.
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { Relay, Telegram } from './relay.js';
+import { Relay, Telegram, ALLOWED_UPDATES } from './relay.js';
 import { Failover } from './failover.js';
 import { accept } from './ws.js';
 import { Lease } from './lease.js';
@@ -157,7 +157,9 @@ export async function healthTick({ self = selfTest } = {}) {
     let j = await botA.getWebhookInfo();
     if (!j.ok) sig.infoError = `${j.error_code || ''} ${j.description || 'not ok'}`.trim();
     else {
-      if (j.result.url !== WEBHOOK_URL) {
+      // #2087: a webhook registered before polls existed lacks poll_answer/poll; re-register it with the full list.
+      const have = new Set(j.result.allowed_updates || []);
+      if (j.result.url !== WEBHOOK_URL || ALLOWED_UPDATES.some((t) => !have.has(t))) {
         const set = await botA.setWebhook({ url: WEBHOOK_URL, secret_token: WEBHOOK_SECRET });
         if (!set.ok) sig.notRegistered = true; else { j = await botA.getWebhookInfo(); }
       }
@@ -191,6 +193,17 @@ export const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && path === '/release') { const b = await readBody(req); return json(res, 200, { ok: true, ...lease.release(b.session) }); }
     if (req.method === 'GET' && path === '/claim') return json(res, 200, { ok: true, ...lease.snapshot() });
 
+    // #2087 polls (relay token only; read scope gets 403 from READ_ROUTES). /polls/register: infra-mcp tells the relay the chat,
+    // thread, message id, question and options of the poll it just sent (a Telegram poll update carries neither chat nor message).
+    // /cloudchat/poll_answer: the Cloud Chat bridge forwards a vote on its poll as a cloudchat.poll_answer event.
+    if (req.method === 'POST' && path === '/polls/register') {
+      const p = relay.registerPoll(await readBody(req));
+      return p ? json(res, 200, { ok: true, poll: p }) : json(res, 400, { ok: false, error: 'poll_id required' });
+    }
+    if (req.method === 'POST' && path === '/cloudchat/poll_answer') {
+      const ev = relay.ingestCloudChatAnswer(await readBody(req));
+      return ev ? json(res, 200, { ok: true, seq: ev.seq }) : json(res, 400, { ok: false, error: 'poll_id required' });
+    }
     if (req.method === 'POST' && path === '/send') return json(res, 200, { ok: true, ...(await doSend(await readBody(req))) });
     // #2065 live end-to-end probe (relay token only): publishes one relay.test event, never a Telegram message. Routers skip
     // every type but telegram.message, so no session treats it as an owner message. Used by e2e-longpoll.mjs.
