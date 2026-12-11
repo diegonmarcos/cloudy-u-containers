@@ -19,8 +19,6 @@ export const TOPICS = [
   { key: 'waiting', label: 'Waiting', thread: 2 },
   { key: 'done', label: 'Done', thread: 7 },
 ];
-export const GROUP_CHAT = '-1006028612484';
-export const DM_CHAT = '6431508617';
 export const MAX_FILE = 5 * 1024 * 1024;
 
 export function topicOf(thread_id) {
@@ -29,8 +27,11 @@ export function topicOf(thread_id) {
 }
 
 export class Feed {
-  constructor({ statePath = '', max = 2000, maxFiles = 100, groupChat = GROUP_CHAT, dmChat = DM_CHAT, saveDelayMs = 200 } = {}) {
-    this.max = max; this.maxFiles = maxFiles; this.groupChat = String(groupChat); this.dmChat = String(dmChat);
+  // No chat id is spelled here (the forum chat id is declared once, in chat-mattermost build.json#chat_groups): the owner DM is the one chat the
+  // relay already knows (C3BOT_ALLOWED_FROM, passed as dmChat), every other chat is the group, and the group's id is learned from the first
+  // group item it sees (or given by C3BOT_FEED_GROUP_CHAT).
+  constructor({ statePath = '', max = 2000, maxFiles = 100, groupChat = '', dmChat = '', saveDelayMs = 200 } = {}) {
+    this.max = max; this.maxFiles = maxFiles; this.groupChat = String(groupChat || ''); this.dmChat = String(dmChat || '');
     this.items = []; this.seq = 0; this.byId = new Map(); this.files = [];
     this.waiters = new Set(); this.subs = new Set();
     this.statePath = statePath; this.saveDelayMs = saveDelayMs; this.saveTimer = null;
@@ -45,6 +46,7 @@ export class Feed {
       if (Array.isArray(j.items)) { this.items = j.items.slice(-this.max); for (const i of this.items) this.byId.set(i.id, i); }
       this.seq = Math.max(+j.seq || 0, this.items.reduce((m, i) => Math.max(m, i.seq), 0));
       this.files = this.items.filter((i) => i.file).map((i) => i.id).slice(-this.maxFiles);
+      if (!this.groupChat) this.groupChat = this.items.find((i) => i.surface === 'group')?.chat_id || '';
       this.persist.loaded = true;
     } catch (e) { if (e.code !== 'ENOENT') this.persist.error = `load: ${e.message}`; }
   }
@@ -66,7 +68,7 @@ export class Feed {
   flush() { if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; } this.save(); }
   subscribe(fn) { this.subs.add(fn); return () => this.subs.delete(fn); }
 
-  surfaceOf(chat_id) { return String(chat_id) === this.groupChat ? 'group' : 'dm'; }
+  surfaceOf(chat_id) { return String(chat_id) === this.dmChat || chat_id === '' ? 'dm' : 'group'; }
 
   // Stores one item; the same id again returns the stored one with duplicate:true and changes nothing.
   add(p) {
@@ -76,6 +78,7 @@ export class Feed {
     if (old) return { item: old, duplicate: true };
     const chat_id = p.chat_id == null || p.chat_id === '' ? this.dmChat : String(p.chat_id);
     const surface = this.surfaceOf(chat_id);
+    if (surface === 'group' && !this.groupChat) this.groupChat = chat_id;
     const thread_id = surface === 'group' && p.thread_id != null && Number(p.thread_id) !== 1 ? Number(p.thread_id) : null;
     const t = surface === 'group' ? topicOf(thread_id) : null;
     const item = {
@@ -110,6 +113,16 @@ export class Feed {
     if (!it) return null;
     const n = it.poll.options.length;
     it.poll.chosen = [...new Set((option_ids || []).map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x < n))].sort((a, b) => a - b);
+    this.touch(it);
+    return it;
+  }
+  // The owner's reaction on an item (an emoji name, e.g. thumbsup); the only reactor of the feed is the owner, so it is a set of names.
+  react(id, emoji, on) {
+    const it = this.byId.get(String(id));
+    if (!it || !/^[a-z0-9_+-]{1,32}$/.test(String(emoji))) return null;
+    const set = new Set(it.reactions || []);
+    if (on) set.add(emoji); else set.delete(emoji);
+    it.reactions = [...set].slice(0, 24);
     this.touch(it);
     return it;
   }

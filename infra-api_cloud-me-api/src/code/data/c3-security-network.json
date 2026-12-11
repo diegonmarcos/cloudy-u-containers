@@ -139,17 +139,17 @@
       "description": "MCP OAuth 2.1 authorization server for mcp.diegonmarcos.com (option 31.1, approved 2026-10-28): RFC 8414/9728 discovery, RFC 7591 DCR, /authorize behind Authelia, PKCE S256 /token, opaque tokens introspected by introspect-proxy",
       "category": "sec",
       "enabled": true,
-      "host": "gcp-proxy",
+      "host": "oci-apps",
       "dns": "mcp-oauth.mesh.diegonmarcos.com",
       "ports": {
-        "app": 4183
+        "app": 4191
       },
       "containers": [
         {
           "key": "app",
           "container_name": "mcp-oauth",
           "dns": "mcp-oauth.mesh.diegonmarcos.com",
-          "port": 4183,
+          "port": 4191,
           "protocol": "http",
           "mesh_route": true
         }

@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Feed, TOPICS, topicOf, GROUP_CHAT, DM_CHAT } from '../feed.js';
+import { Feed, TOPICS, topicOf } from '../feed.js';
 
-const mk = (o = {}) => new Feed({ ...o });
+const GROUP_CHAT = '-100777', DM_CHAT = '4242';   // any ids: the feed spells none (guard chat-id-literal)
+const mk = (o = {}) => new Feed({ dmChat: DM_CHAT, ...o });
 
 test('the six C3 topics are declared in the owner order with their thread ids', () => {
   assert.deepEqual(TOPICS.map((t) => [t.key, t.thread]), [['summary', null], ['questions', 5], ['approvals', 27], ['running', 6], ['waiting', 2], ['done', 7]]);
@@ -23,6 +24,14 @@ test('a group message carries chat, thread and topic; a DM has no topic', () => 
   const dflt = f.add({ id: 'a3', kind: 'text', text: 'default chat is the DM' }).item;
   assert.equal(dflt.surface, 'dm');
   assert.equal(f.add({ id: 'a4', kind: 'text', chat_id: GROUP_CHAT, text: 'general' }).item.topic, 'summary');
+});
+
+test('the group chat is learned from the first group item, never spelled; a given one is kept', () => {
+  const f = mk(); assert.equal(f.groupChat, '');
+  f.add({ id: 'g', kind: 'text', chat_id: '-100999', text: 'x' }); assert.equal(f.groupChat, '-100999');
+  f.add({ id: 'h', kind: 'text', chat_id: '-100111', text: 'y' }); assert.equal(f.groupChat, '-100999');
+  assert.equal(mk({ groupChat: '-1005' }).groupChat, '-1005');
+  assert.equal(mk({ statePath: undefined }).surfaceOf(DM_CHAT), 'dm');
 });
 
 test('the same publish id is a duplicate and changes nothing; a bad id is refused', () => {

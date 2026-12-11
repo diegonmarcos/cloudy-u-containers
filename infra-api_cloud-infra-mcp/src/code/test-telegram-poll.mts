@@ -83,7 +83,7 @@ await t("telegram.ts registers the tool, uses sendPoll with the non-anonymous bo
   assert.match(src, /"devops\.telegram\.send_poll"/);
   for (const p of ["question: z.string()", "options: z.array(z.string()).min(2).max(10)", "allows_multiple_answers: z.boolean().optional()", "chat_id: z.string().optional()", "thread_id: z.number().int().optional()", "details_file: z.string().optional()"]) assert.ok(src.includes(p), p);
   assert.match(src, /tgPost\("sendPoll", sendPollBody\(/);
-  assert.equal((src.match(/caption: "details"/g) ?? []).length, 3, "details caption on the upload, its unthreaded retry and the Cloud Chat mirror");
+  assert.equal((src.match(/caption: "details"/g) ?? []).length, 4, "details caption on the upload, its unthreaded retry, the Cloud Chat mirror and the C3 Bot feed (#2092)");
   assert.match(src, /chatMirror\(\)\.publishPoll\(/);
   assert.match(src, /registerPollWithRelay\(/);
   assert.ok(!/is_anonymous:\s*true/.test(src));

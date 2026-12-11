@@ -11,7 +11,7 @@ process.env.C3BOT_RELAY_READ_TOKEN = 'read-only-relay-token';
 process.env.C3BOT_FEED_TOKEN = 'feed-reader-token';
 process.env.C3BOT_A_BOT_TOKEN = 'FAKEA';
 process.env.C3BOT_WEBHOOK_SECRET = 'wh-secret';
-process.env.C3BOT_ALLOWED_FROM = '6431508617';
+process.env.C3BOT_ALLOWED_FROM = '4242';
 process.env.BASE_PATH = '/c3bot-relay';
 process.env.C3_PUBLISH_TOKEN = 'publish-token-not-secret';
 
@@ -40,7 +40,7 @@ const FULL = { authorization: 'Bearer full-relay-token' };
 const FEED = { authorization: 'Bearer feed-reader-token' };
 const PUBLIC = { authorization: 'Bearer fleet-edge-bearer', 'x-relay-authorization': 'Bearer feed-reader-token' };
 const call = (path, headers, body, method) => fetch(`${base}${path}`, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
-const GROUP = '-1006028612484';
+const GROUP = '-100777';
 
 test.beforeEach(() => readLimiter.reset());
 test.after(() => { for (const s of sockets) s.destroy(); server.closeAllConnections?.(); server.close(); fakeTg.close(); fakeBridge.close(); });
@@ -78,7 +78,7 @@ test('poll item: Cloud SI answers it, the item shows the choice and sessions get
   assert.equal((await call('/feed/answer', FEED, { poll_id: 'nope', option_ids: [0] })).status, 404);
   // a Telegram vote on the linked poll updates the feed item too
   relay.registerPoll({ poll_id: 'TG1', chat_id: GROUP, thread_id: 27, message_id: 70, question: 'q', options: ['Approve', 'Deny', 'Later'] });
-  relay.ingestUpdate({ update_id: 5, poll_answer: { poll_id: 'TG1', option_ids: [1], user: { id: 6431508617 } } });
+  relay.ingestUpdate({ update_id: 5, poll_answer: { poll_id: 'TG1', option_ids: [1], user: { id: 4242 } } });
   assert.deepEqual(feed.byId.get('poll1').poll.chosen, [1]);
 });
 
@@ -87,13 +87,14 @@ test('the owner writes in Cloud SI: a feed item and an owner message for the ses
   await call('/feed/publish', FULL, { id: 'q1', kind: 'text', chat_id: GROUP, thread_id: 5, text: '[c3:abc123] which stack?' });
   const r = await (await call('/feed/send', FEED, { text: 'the new one', reply_to: 'q1' })).json();
   const ev = relay.since(head).find((e) => e.type === 'telegram.message');
-  assert.deepEqual([ev.source, ev.text, ev.thread_id, ev.from.id], ['cloud-si', 'the new one', 5, 6431508617]);
+  assert.deepEqual([ev.source, ev.text, ev.thread_id, ev.from.id], ['cloud-si', 'the new one', 5, 4242]);
   assert.match(ev.update.message.reply_to_message.text, /\[c3:abc123\]/);
   assert.deepEqual([feed.byId.get(r.id).kind, feed.byId.get(r.id).from, feed.byId.get(r.id).reply_to], ['owner', 'me', 'q1']);
   assert.equal((await call('/feed/send', FEED, { text: '  ' })).status, 400);
 });
 
-test('the owner writes to a group topic by its key, no chat id needed', async () => {
+test('the owner writes to a group topic by its key, no chat id needed (the group is learned from the feed)', async () => {
+  await call('/feed/publish', FULL, { id: 'learn1', kind: 'text', chat_id: GROUP, thread_id: 6, text: 'x' });
   const head = relay.cursor;
   const r = await (await call('/feed/send', FEED, { text: 'status?', topic: 'running' })).json();
   const it = feed.byId.get(r.id);
@@ -101,6 +102,16 @@ test('the owner writes to a group topic by its key, no chat id needed', async ()
   assert.equal(relay.since(head).find((e) => e.type === 'telegram.message').thread_id, 6);
   assert.equal(feed.byId.get((await (await call('/feed/send', FEED, { text: 'x', topic: 'topic-99' })).json()).id).thread_id, 99);
   assert.equal(feed.byId.get((await (await call('/feed/send', FEED, { text: 'dm' })).json()).id).surface, 'dm');
+});
+
+test('the owner reacts to an item and takes it back; the item moves to the head', async () => {
+  await call('/feed/publish', FULL, { id: 'r1', kind: 'text', text: 'react to me' });
+  const a = await (await call('/feed/react', FEED, { id: 'r1', emoji: 'thumbsup' })).json();
+  assert.deepEqual(a.reactions, ['thumbsup']); assert.equal(feed.since(0).at(-1).id, 'r1');
+  assert.deepEqual((await (await call('/feed/react', FEED, { id: 'r1', emoji: 'tada' })).json()).reactions, ['thumbsup', 'tada']);
+  assert.deepEqual((await (await call('/feed/react', FEED, { id: 'r1', emoji: 'thumbsup', on: false })).json()).reactions, ['tada']);
+  assert.equal((await call('/feed/react', FEED, { id: 'r1', emoji: 'No Way!' })).status, 404);
+  assert.equal((await call('/feed/react', FEED, { id: 'nope', emoji: 'tada' })).status, 404);
 });
 
 test('files: publish raw bytes, the feed token downloads them as an attachment', async () => {

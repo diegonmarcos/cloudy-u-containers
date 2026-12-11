@@ -53,7 +53,7 @@ const sender = () => botA;
 export const chatMirror = createMirror(); // #2082: C3_CHAT_PUBLISH_URL + C3_PUBLISH_TOKEN (.secrets); off without them
 export const feed = new Feed({
   statePath: env.RELAY_STATE_FILE ? join(dirname(env.RELAY_STATE_FILE), 'feed.json') : '',
-  groupChat: env.C3BOT_FEED_GROUP_CHAT || undefined, dmChat: DEFAULT_CHAT || undefined,
+  groupChat: env.C3BOT_FEED_GROUP_CHAT || '', dmChat: DEFAULT_CHAT || '',
 });
 export const fcm = createFcm();   // #2092 P3: data-message wake per new feed item; off without FCM_SERVICE_ACCOUNT_JSON
 feed.subscribe((item) => { if (item.rev === 1) void fcm.fire(item); });
@@ -78,7 +78,7 @@ export const scopeOf = (req, url) => {
 };
 const READ_ROUTES = new Set(['GET /poll', 'GET /events', 'POST /claim', 'POST /release', 'GET /claim']);
 // #2092: what the feed token may call: read the feed and its files, vote on a feed poll, write as the owner. Never /send, /ws, /feed/publish.
-const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send']);
+const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send', 'POST /feed/react']);
 const isFeedFile = (m, p) => m === 'GET' && /^\/feed\/file\/[A-Za-z0-9_.:-]{1,80}$/.test(p);
 // Fixed one-minute window for the whole read scope (one token, shared by every cloud session).
 const readRate = { start: 0, n: 0 };
@@ -139,6 +139,7 @@ async function feedSend(b) {
   const target = b.reply_to ? feed.byId.get(String(b.reply_to)) : null;
   // `topic` (a feed topic key, or topic-<thread>) addresses the C3 group's topic without the client knowing the chat id.
   const tk = typeof b.topic === 'string' ? TOPICS.find((t) => t.key === b.topic) || (/^topic-(\d{1,12})$/.test(b.topic) ? { thread: +b.topic.slice(6) } : null) : null;
+  if (tk && !feed.groupChat) throw Object.assign(new Error('the group chat is not known yet (no group message in the feed)'), { status: 409 });
   const r = feed.add({
     id, kind: 'owner', from: 'me', text, reply_to: target?.id,
     chat_id: tk ? feed.groupChat : (b.chat_id ?? target?.chat_id ?? DEFAULT_CHAT), thread_id: tk ? tk.thread : (b.thread_id ?? target?.thread_id),
@@ -299,6 +300,11 @@ export const server = http.createServer(async (req, res) => {
       return res.end(bytes);
     }
     if (req.method === 'POST' && path === '/feed/answer') return json(res, 200, { ok: true, ...(await feedAnswer(await readBody(req))) });
+    if (req.method === 'POST' && path === '/feed/react') {
+      const b = await readBody(req);
+      const it = feed.react(b.id, b.emoji, b.on !== false);
+      return it ? json(res, 200, { ok: true, seq: it.seq, reactions: it.reactions }) : json(res, 404, { ok: false, error: 'no such item or bad emoji name' });
+    }
     if (req.method === 'POST' && path === '/feed/send') return json(res, 200, { ok: true, ...(await feedSend(await readBody(req))) });
     if (req.method === 'POST' && path === '/feed/publish') {
       const b = await readBody(req);

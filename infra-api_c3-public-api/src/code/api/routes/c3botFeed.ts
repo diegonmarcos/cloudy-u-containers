@@ -4,7 +4,7 @@
 // Logic lives in shared/c3bot-feed.ts (zero imports, tested directly); this file is the HTTP shape. The relay is reached with
 // C3BOT_FEED_TOKEN only; no token or upstream URL is ever logged or returned.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedSend, feedWho, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
+import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedWho, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
 
 export async function registerC3botFeed(app: FastifyInstance) {
   const gate = (req: FastifyRequest, reply: FastifyReply): boolean => {
@@ -40,5 +40,6 @@ export async function registerC3botFeed(app: FastifyInstance) {
   app.get("/c3bot/feed", async (req, reply) => gate(req, reply) ? forward(req, reply, feedRead(req.query as Record<string, unknown>)) : reply);
   app.get("/c3bot/feed/file/:id", async (req, reply) => gate(req, reply) ? forward(req, reply, feedFile((req.params as { id?: string }).id)) : reply);
   app.post("/c3bot/feed/answer", async (req, reply) => gate(req, reply) ? forward(req, reply, feedAnswer(req.body)) : reply);
+  app.post("/c3bot/feed/react", async (req, reply) => gate(req, reply) ? forward(req, reply, feedReact(req.body)) : reply);
   app.post("/c3bot/feed/send", async (req, reply) => gate(req, reply) ? forward(req, reply, feedSend(req.body)) : reply);
 }

@@ -4,7 +4,7 @@
 // forwarded (query, answer, send), the relay is reached with the FEED token only, and the route file never forwards caller headers.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedSend, feedWho, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
+import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedWho, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
 
 let failed = 0;
 const t = (name: string, fn: () => void) => {
@@ -62,6 +62,11 @@ t("C4 send forwards text, a numeric chat, a thread, reply_to and id only", () =>
   assert.deepEqual(feedSend({ text: "hi", topic: "topic-99" })!.body, { text: "hi", topic: "topic-99" });
   assert.deepEqual(feedSend({ text: "hi", topic: "../etc" })!.body, { text: "hi" });
   assert.equal(feedSend({ text: "   " }), null); assert.equal(feedSend({ text: "x".repeat(8001) }), null); assert.equal(feedSend({}), null);
+});
+
+t("C5 react forwards an emoji NAME and nothing else", () => {
+  assert.deepEqual(feedReact({ id: "r1", emoji: "thumbsup", on: false, x: 1 })!.body, { id: "r1", emoji: "thumbsup", on: false });
+  assert.equal(feedReact({ id: "r1", emoji: "\u{1F44D}" }), null); assert.equal(feedReact({ id: "../r", emoji: "tada" }), null); assert.equal(feedReact({}), null);
 });
 
 t("D1 build.json declares the feed token as an optional secret and the test", () => {

@@ -58,6 +58,13 @@ export function feedAnswer(b: unknown): Upstream | null {
   return { method: "POST", path: "/feed/answer", body: { poll_id: o.poll_id, option_ids: ids }, timeoutMs: 10_000 };
 }
 
+/** POST /feed/react {id, emoji, on}: an emoji NAME only. */
+export function feedReact(b: unknown): Upstream | null {
+  const o = (b ?? {}) as { id?: unknown; emoji?: unknown; on?: unknown };
+  if (typeof o.id !== "string" || !ID.test(o.id) || typeof o.emoji !== "string" || !/^[a-z0-9_+-]{1,32}$/.test(o.emoji)) return null;
+  return { method: "POST", path: "/feed/react", body: { id: o.id, emoji: o.emoji, on: o.on !== false }, timeoutMs: 10_000 };
+}
+
 /** POST /feed/send {text, chat_id, thread_id, topic, reply_to, id}: the owner writes; nothing else is forwarded. */
 export function feedSend(b: unknown): Upstream | null {
   const o = (b ?? {}) as Record<string, unknown>;
