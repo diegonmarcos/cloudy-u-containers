@@ -191,11 +191,15 @@ func (b *Bridge) publishChannelID(g ChatGroup, t Topic) string {
 	return ""
 }
 
-func (b *Bridge) publishPost(hdr Headers, channelID, publishID, message string, fileIDs []string) (Resp, error) {
+func (b *Bridge) publishPost(hdr Headers, channelID, publishID, message string, fileIDs []string, extra obj) (Resp, error) {
 	sum := sha1.Sum([]byte(publishID))
+	props := obj{"c3_publish_id": publishID}
+	for k, v := range extra {
+		props[k] = v
+	}
 	body := obj{
 		"channel_id": channelID, "message": message,
-		"props":           obj{"c3_publish_id": publishID},
+		"props":           props,
 		"pending_post_id": hex.EncodeToString(sum[:])[:26],
 	}
 	if len(fileIDs) > 0 {
@@ -215,6 +219,8 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 	}
 	u, _ := url.Parse(path)
 	isFile := strings.HasPrefix(path, "/c3/publish/file")
+	isPoll := strings.HasPrefix(path, "/c3/publish/poll")
+	var pollPayload map[string]any
 	var publishID, caption, filename string
 	var chatRaw, threadRaw any
 	if isFile {
@@ -247,16 +253,19 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 		pid, ok1 := payload["publish_id"]
 		cid, ok2 := payload["chat_id"]
 		txt, ok3 := payload["text"]
-		if !ok1 || !ok2 || !ok3 {
+		if !ok1 || !ok2 || (!ok3 && !isPoll) {
 			return 400, obj{"error": "bad request"}
 		}
 		threadRaw = payload["thread_id"]
 		chatRaw = cid
-		ts, isStr := txt.(string)
-		if !isStr || strings.TrimSpace(ts) == "" {
-			return 400, obj{"error": "text required"}
+		if !isPoll {
+			ts, isStr := txt.(string)
+			if !isStr || strings.TrimSpace(ts) == "" {
+				return 400, obj{"error": "text required"}
+			}
+			caption = ts
 		}
-		caption = ts
+		pollPayload = payload
 		ps, isStr := pid.(string)
 		if !isStr {
 			return 400, obj{"error": "publish_id and chat_id required"}
@@ -275,6 +284,13 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 	}
 	if n := len(publishID); n == 0 || n > 128 || chatRaw == nil || chat == "" {
 		return 400, obj{"error": "publish_id and chat_id required"}
+	}
+	var poll obj
+	if isPoll {
+		if poll = parsePoll(pollPayload, publishID); poll == nil {
+			return 400, obj{"error": "bad poll"}
+		}
+		caption = pollText(poll)
 	}
 	dm, isDM := b.routeDM(chat)
 	var g ChatGroup
@@ -335,7 +351,11 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 			return 502, obj{"error": "upload returned no file"}
 		}
 	}
-	r, err := b.publishPost(hdr, channelID, publishID, caption, fileIDs)
+	var extra obj
+	if poll != nil {
+		extra = pollProps(b, poll)
+	}
+	r, err := b.publishPost(hdr, channelID, publishID, caption, fileIDs, extra)
 	if err != nil || !r.OK() {
 		code := 0
 		if err == nil {
@@ -351,6 +371,9 @@ func (b *Bridge) HandlePublish(path string, header http.Header, body []byte) (in
 	resp := obj{"mirrored": true, "post_id": s(o(pv)["id"]), "group": g.Slug, "topic": topic}
 	if isDM {
 		resp = obj{"mirrored": true, "post_id": s(o(pv)["id"]), "dm": dm.Bot}
+	}
+	if poll != nil {
+		resp["poll_id"] = poll["poll_id"]
 	}
 	b.pub.seen[publishID] = b.pub.lru.PushBack(&seenEntry{publishID, resp})
 	for b.pub.lru.Len() > publishLRUMax {

@@ -11,6 +11,7 @@ process.env.C3BOT_WEBHOOK_URL = 'https://edge.invalid/c3bot-webhook';
 process.env.HEALTH_WINDOW_S = '600';
 process.env.C3BOT_ALLOWED_FROM = '42';
 process.env.BASE_PATH = '/c3bot-relay';
+process.env.C3_PUBLISH_TOKEN = 'publish-token-not-secret';
 
 const sent = [];
 let webhookUrl = '';
@@ -240,4 +241,10 @@ test('#2087 poll routes: relay token only, register then answer round trip over 
   const ev = relay.since(head)[0];
   assert.deepEqual([ev.type, ev.options, ev.thread_id, ev.question], ['cloudchat.poll_answer', ['b'], 5, 'q?']);
   assert.equal((await post('/cloudchat/poll_answer', { option_ids: [1] })).status, 400);
+  // the bridge's bearer (C3_PUBLISH_TOKEN) is good for this route only
+  const pub = { authorization: 'Bearer publish-token-not-secret' };
+  assert.equal((await post('/cloudchat/poll_answer', { poll_id: 'H1', option_ids: [0] }, pub)).status, 200);
+  assert.equal((await post('/polls/register', { poll_id: 'H9' }, pub)).status, 401);
+  assert.equal((await post('/send', { text: 'x' }, pub)).status, 401);
+  assert.equal((await post('/cloudchat/poll_answer', { poll_id: 'H1', option_ids: [0] }, { authorization: 'Bearer wrong' })).status, 401);
 });

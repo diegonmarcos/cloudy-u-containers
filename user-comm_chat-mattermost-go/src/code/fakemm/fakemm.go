@@ -44,6 +44,7 @@ type Server struct {
 	cats       map[string][]obj // "user:team" -> categories
 	config     obj
 	posts      map[string][]any
+	byID       map[string]obj      // post id -> stored post (body of POST /posts, patched by PUT /posts/{id}/patch)
 	members    map[string][]string // channel id -> member user ids (only what the bridge added or the seed lists)
 }
 
@@ -112,7 +113,7 @@ func (s *Server) Reset() {
 	defer s.mu.Unlock()
 	s.n, s.Transcript = 0, nil
 	s.users, s.teams, s.channels, s.hooks, s.commands, s.bots = nil, nil, nil, nil, nil, nil
-	s.cats, s.posts, s.config, s.members = map[string][]obj{}, map[string][]any{}, nil, map[string][]string{}
+	s.cats, s.posts, s.config, s.members, s.byID = map[string][]obj{}, map[string][]any{}, nil, map[string][]string{}, nil
 	s.seed()
 }
 
@@ -294,7 +295,29 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 		}
 		return 200, nil, obj{"order": order}
 	case p == "/posts":
-		return 201, nil, obj{"id": s.id("post-")}
+		pid := s.id("post-")
+		if s.byID == nil {
+			s.byID = map[string]obj{}
+		}
+		post := obj{"id": pid}
+		for k, v := range b {
+			post[k] = v
+		}
+		s.byID[pid] = post
+		return 201, nil, obj{"id": pid}
+	case len(seg) == 2 && seg[0] == "posts" && r.Method == "GET":
+		if post, ok := s.byID[seg[1]]; ok {
+			return 200, nil, post
+		}
+		return 404, nil, nf
+	case len(seg) == 3 && seg[0] == "posts" && seg[2] == "patch" && r.Method == "PUT":
+		if post, ok := s.byID[seg[1]]; ok {
+			for k, v := range b {
+				post[k] = v
+			}
+			return 200, nil, post
+		}
+		return 404, nil, nf
 	case p == "/hooks/incoming" && r.Method == "GET":
 		return 200, nil, s.hooks
 	case p == "/hooks/incoming":

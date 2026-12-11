@@ -273,6 +273,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) error {
 	case r.Method == "POST" && (path == "/telegram/webhook" || path == "/webhook"):
 		return s.webhook(w, r)
 	}
+	// #2087: the Cloud Chat bridge forwards a vote with C3_PUBLISH_TOKEN, accepted on this one route only.
+	if r.Method == "POST" && path == "/cloudchat/poll_answer" && s.Cfg.ChatPublishToken != "" {
+		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") && h[7:] != "" && eq(h[7:], s.Cfg.ChatPublishToken) {
+			return s.cloudAnswer(w, r)
+		}
+	}
 	if !s.bearerOK(r) {
 		writeJSON(w, 401, map[string]any{"ok": false, "error": "unauthorized"})
 		return nil
@@ -307,15 +313,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) error {
 			writeJSON(w, 400, map[string]any{"ok": false, "error": "poll_id required"})
 		}
 	case r.Method == "POST" && path == "/cloudchat/poll_answer":
-		m, err := bodyObj(r, "poll_id")
-		if err != nil {
-			return err
-		}
-		if ev := s.Relay.IngestCloudChatAnswer(m); ev != nil {
-			writeJSON(w, 200, map[string]any{"ok": true, "seq": ev.Seq()})
-		} else {
-			writeJSON(w, 400, map[string]any{"ok": false, "error": "poll_id required"})
-		}
+		return s.cloudAnswer(w, r)
 	case r.Method == "POST" && path == "/send":
 		m, err := bodyObj(r, "chat_id")
 		if err != nil {
@@ -624,4 +622,17 @@ func NewEphemeralSecret() string {
 	var b [32]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+func (s *Server) cloudAnswer(w http.ResponseWriter, r *http.Request) error {
+	m, err := bodyObj(r, "poll_id")
+	if err != nil {
+		return err
+	}
+	if ev := s.Relay.IngestCloudChatAnswer(m); ev != nil {
+		writeJSON(w, 200, map[string]any{"ok": true, "seq": ev.Seq()})
+	} else {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": "poll_id required"})
+	}
+	return nil
 }

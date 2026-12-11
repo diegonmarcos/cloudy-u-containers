@@ -30,6 +30,7 @@ type Config struct {
 	ClaudePassword, LLMBackends                              string
 	ChatGroups                                               ChatGroups // build.json#chat_groups (MM_CHAT_GROUPS)
 	PublishToken                                             string     // C3_PUBLISH_TOKEN, bearer of /c3/publish
+	PollURL, RelayURL                                        string     // C3_POLL_URL (poll button callback), C3BOT_RELAY_URL (votes go to the relay)
 }
 
 func env(k, def string) string {
@@ -83,6 +84,8 @@ func ConfigFromEnv() (*Config, error) {
 		}
 	}
 	c.PublishToken = os.Getenv("C3_PUBLISH_TOKEN")
+	c.PollURL = env("C3_POLL_URL", fmt.Sprintf("http://mattermost-bots:%d/c3/poll/vote", port))
+	c.RelayURL = strings.TrimRight(strings.TrimSpace(os.Getenv("C3BOT_RELAY_URL")), "/")
 	c.ClaudePassword = os.Getenv("MM_CLAUDE_PASSWORD")
 	c.LLMBackends = os.Getenv("MM_AGENTS_LLM_BACKENDS")
 	return c, nil

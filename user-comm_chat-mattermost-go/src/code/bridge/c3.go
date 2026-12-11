@@ -372,8 +372,12 @@ func (b *Bridge) SlashHandler() http.Handler {
 			http.Error(w, "Unsupported method", http.StatusNotImplemented)
 			return
 		}
-		if r.URL.Path == "/c3/publish" || r.URL.Path == "/c3/publish/file" {
+		if r.URL.Path == "/c3/publish" || r.URL.Path == "/c3/publish/file" || r.URL.Path == "/c3/publish/poll" {
 			b.servePublish(w, r)
+			return
+		}
+		if r.URL.Path == "/c3/poll/vote" { // #2087: a poll button press (interactive message callback, mesh)
+			b.servePollVote(w, r)
 			return
 		}
 		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))

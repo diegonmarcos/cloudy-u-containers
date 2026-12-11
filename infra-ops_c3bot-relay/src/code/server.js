@@ -22,6 +22,7 @@ const HOST = env.HTTP_HOST || '127.0.0.1';
 const BASE = env.BASE_PATH || '/c3bot-relay';
 const TOKEN = env.C3BOT_RELAY_TOKEN || '';
 const READ_TOKEN = env.C3BOT_RELAY_READ_TOKEN || '';
+const PUBLISH_TOKEN = String(env.C3_PUBLISH_TOKEN || '').trim();
 const READ_RATE_PER_MIN = +(env.READ_RATE_PER_MIN || 240);
 const READ_MAX_WAITERS = +(env.READ_MAX_WAITERS || 16);
 const MAX_CLIENTS = +(env.MAX_CLIENTS || 32);
@@ -90,6 +91,11 @@ const health = () => ({
   tokenConfigured: !!TOKEN, readTokenConfigured: !!READ_TOKEN, botConfigured: botA.configured, lease: { held: !!lease.live(), expiresAt: lease.live() ? lease.expiresAt : null }, persist: relay.persist,
   ingest: { ...failover.snapshot(), webhookSecretConfigured: !!WEBHOOK_SECRET, botA: botA.state, polling: pollEnabled, dupes: relay.dupes },
 });
+
+async function cloudAnswer(req, res) {
+  const ev = relay.ingestCloudChatAnswer(await readBody(req));
+  return ev ? json(res, 200, { ok: true, seq: ev.seq }) : json(res, 400, { ok: false, error: 'poll_id required' });
+}
 
 async function doSend(msg) {
   const chat_id = msg.chat_id ?? DEFAULT_CHAT;
@@ -177,6 +183,8 @@ export const server = http.createServer(async (req, res) => {
     const { url, path } = route(req);
     if (req.method === 'GET' && path === '/health') return json(res, 200, health());
     if (req.method === 'POST' && (path === '/telegram/webhook' || path === '/webhook')) return await webhook(req, res);
+    // #2087: the Cloud Chat bridge forwards a vote with C3_PUBLISH_TOKEN (the secret it already shares with this relay), accepted on this one route only.
+    if (req.method === 'POST' && path === '/cloudchat/poll_answer' && PUBLISH_TOKEN && bearerOf(req.headers.authorization) && eq(bearerOf(req.headers.authorization), PUBLISH_TOKEN)) return await cloudAnswer(req, res);
     const scope = scopeOf(req, url);
     if (!scope) { accessLog(req, path, null, 401); return json(res, 401, { ok: false, error: 'unauthorized' }); }
     if (scope === 'read') {
@@ -200,10 +208,7 @@ export const server = http.createServer(async (req, res) => {
       const p = relay.registerPoll(await readBody(req));
       return p ? json(res, 200, { ok: true, poll: p }) : json(res, 400, { ok: false, error: 'poll_id required' });
     }
-    if (req.method === 'POST' && path === '/cloudchat/poll_answer') {
-      const ev = relay.ingestCloudChatAnswer(await readBody(req));
-      return ev ? json(res, 200, { ok: true, seq: ev.seq }) : json(res, 400, { ok: false, error: 'poll_id required' });
-    }
+    if (req.method === 'POST' && path === '/cloudchat/poll_answer') return await cloudAnswer(req, res);
     if (req.method === 'POST' && path === '/send') return json(res, 200, { ok: true, ...(await doSend(await readBody(req))) });
     // #2065 live end-to-end probe (relay token only): publishes one relay.test event, never a Telegram message. Routers skip
     // every type but telegram.message, so no session treats it as an owner message. Used by e2e-longpoll.mjs.

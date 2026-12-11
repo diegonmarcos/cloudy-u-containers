@@ -383,6 +383,17 @@ func TestPollRoutesRelayTokenOnlyRoundTrip(t *testing.T) {
 	if c, _ := f.req("POST", baseRoute+"/cloudchat/poll_answer", auth, `{"option_ids":[1]}`); c != 400 {
 		t.Fatal(c)
 	}
+	// the bridge's bearer (C3_PUBLISH_TOKEN) is good for this route only
+	f.srv.Cfg.ChatPublishToken = "publish-token-not-secret"
+	pub := map[string]string{"Authorization": "Bearer publish-token-not-secret"}
+	for path, want := range map[string]int{"/cloudchat/poll_answer": 200, "/polls/register": 401, "/send": 401} {
+		if c, _ := f.req("POST", baseRoute+path, pub, `{"poll_id":"H1","option_ids":[0],"text":"x"}`); c != want {
+			t.Fatalf("%s: %d want %d", path, c, want)
+		}
+	}
+	if c, _ := f.req("POST", baseRoute+"/cloudchat/poll_answer", map[string]string{"Authorization": "Bearer wrong"}, `{"poll_id":"H1"}`); c != 401 {
+		t.Fatal(c)
+	}
 }
 
 func TestHealthTickReRegistersWebhookMissingPollTypes(t *testing.T) {
