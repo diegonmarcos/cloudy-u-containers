@@ -179,8 +179,8 @@ try {
     assert.deepEqual(missingParts({ ...cfg, mailTo: "" }), ["mail_to"]);
     assert.deepEqual(missingParts({ ...cfg, bundleDir: "" }), ["bundle", "schema"]);
   });
-  t("E1 the plaintext bundle is served exactly as written, with the schema beside it", () => {
-    const out = loadBundle(cfg);
+  t("E1 a plaintext bundle (acceptPlaintext true, the rollback shape) is served exactly as written, with the schema beside it", () => {
+    const out = loadBundle(cfg, true) as { schema: unknown; bundle: unknown };
     assert.deepEqual(out.bundle, plain);
     assert.deepEqual(out.schema, schema);
   });
@@ -220,8 +220,9 @@ try {
     assert.throws(() => loadBundle(cfg, false), (e) => e instanceof BundleError && /plaintext/.test((e as Error).message));
     assert.ok("sealed" in loadBundle({ ...cfg, bundleFile: "sealed.json" }, false));
   });
-  t("E8 #2097 the transition flag is declared in code and read by the route (flip it false once the sealed bundle has landed)", () => {
-    assert.equal(typeof ACCEPT_PLAINTEXT_BUNDLE, "boolean");
+  t("E8 #2097 the shipped policy is sealed-only: the flag is false and the route reads that default", () => {
+    assert.equal(ACCEPT_PLAINTEXT_BUNDLE, false);
+    assert.throws(() => loadBundle(cfg), (e) => e instanceof BundleError && /plaintext/.test((e as Error).message), "the default accepted a plaintext bundle");
     assert.ok(readFileSync("./code/api/routes/profileConnect.ts", "utf8").includes("loadBundle(pc)"), "the route no longer calls loadBundle with the declared default");
   });
   t("E4 nothing about a key or sops is declared any more (#589)", () => {

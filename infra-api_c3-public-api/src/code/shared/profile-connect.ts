@@ -167,17 +167,16 @@ export const SEALED_KIND = "cloud-vault-bundle";
 const ENVELOPE_KEYS = new Set(["kind", "v", "kdf", "iter", "salt", "iv", "ct", "meta"]);
 
 /**
- * TRANSITION (#2097): true while a plaintext bundle on the mount is still served as before (the emitter is switched to sealed after
- * the app that opens it shipped). The final step sets it false: a plaintext bundle is then refused (bundle_unreadable), so a regression
- * of the emitter can never put the clear text on the wire again.
+ * FINAL POLICY (#2097): false. The emitter was switched to sealed after the app that opens it shipped green, so a plaintext bundle on
+ * the mount is refused (bundle_unreadable): a regression of the emitter can never put the clear text on the wire again.
  */
-export const ACCEPT_PLAINTEXT_BUNDLE = true;
+export const ACCEPT_PLAINTEXT_BUNDLE = false;
 
 /**
  * Read the bundle and its schema from the mount. This server holds no key and never decrypts: a SEALED envelope is passed through as
  * `{schema, sealed}` for the phone to open (Cloud Account BundleSeal). A sops-encrypted file (a `sops` root, `ENC[…]` values) is still
- * refused: it is the file the phone cannot read (#585). A plaintext bundle is served as `{schema, bundle}` only while
- * [ACCEPT_PLAINTEXT_BUNDLE] holds.
+ * refused: it is the file the phone cannot read (#585). A plaintext bundle is served as `{schema, bundle}` only when
+ * [acceptPlaintext] is true (never in production since the switch).
  */
 export function loadBundle(cfg: ProfileConnectCfg, acceptPlaintext: boolean = ACCEPT_PLAINTEXT_BUNDLE):
     { schema: unknown; bundle: unknown } | { schema: unknown; sealed: unknown } {
