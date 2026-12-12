@@ -5,9 +5,9 @@ name: hickory mesh split-horizon guard
 on:
   push:
     branches: [main]
-    paths: ['infra-net_hickory-dns/**', '_shared/test/hickory-mesh-split-horizon-guard.sh', '.github/workflows/hickory-mesh-split-horizon-guard.yml']
+    paths: ['infra-net_hickory-dns/**', '_shared/test/hickory-mesh-split-horizon-guard.sh', '_shared/test-hickory-owned-aaaa.mjs', '.github/workflows/hickory-mesh-split-horizon-guard.yml']
   pull_request:
-    paths: ['infra-net_hickory-dns/**', '_shared/test/hickory-mesh-split-horizon-guard.sh']
+    paths: ['infra-net_hickory-dns/**', '_shared/test/hickory-mesh-split-horizon-guard.sh', '_shared/test-hickory-owned-aaaa.mjs']
   workflow_dispatch:
 
 permissions:
@@ -19,3 +19,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash _shared/test/hickory-mesh-split-horizon-guard.sh
+      - run: node _shared/test-hickory-owned-aaaa.mjs
