@@ -70,7 +70,6 @@
     ],
     "mesh_direct": [
       "authelia",
-      "c3-public-api",
       "cloudy-all-api",
       "caddy",
       "caddy-public",
