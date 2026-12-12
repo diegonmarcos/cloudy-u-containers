@@ -78,7 +78,8 @@ export const scopeOf = (req, url) => {
 };
 const READ_ROUTES = new Set(['GET /poll', 'GET /events', 'POST /claim', 'POST /release', 'GET /claim']);
 // #2092: what the feed token may call: read the feed and its files, vote on a feed poll, write as the owner. Never /send, /ws, /feed/publish.
-const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send', 'POST /feed/send/file', 'POST /feed/react']);
+const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send', 'POST /feed/send/file', 'POST /feed/react',
+  'GET /feed/search', 'GET /feed/read', 'POST /feed/read']);   // #2103 P8 search, P4 read marks
 const isFeedFile = (m, p) => m === 'GET' && /^\/feed\/file\/[A-Za-z0-9_.:-]{1,80}$/.test(p);
 // Fixed one-minute window for the whole read scope (one token, shared by every cloud session).
 const readRate = { start: 0, n: 0 };
@@ -300,6 +301,24 @@ export const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && path === '/cloudchat/poll_answer') return await cloudAnswer(req, res);
     // #2092 P2: the C3 Bot feed. Publishing (relay token only) comes from cloud-infra-mcp's third sink and from /send below; reading,
     // voting and writing as the owner are also open to the feed token. Items carry the DM / group / topic / thread ids.
+    if (req.method === 'GET' && path === '/feed' && url.searchParams.has('before')) {
+      // #2103 P3: history older than `before` (no wait); cursor = the oldest seq returned, so the next page asks before it.
+      const before = Math.max(+(url.searchParams.get('before') || 0) || 0, 0);   // NaN -> 0 (empty page)
+      const limit = Math.min(Math.max(+(url.searchParams.get('limit') || 100), 1), 500);
+      const { items, more } = feed.before(before, limit);
+      return json(res, 200, { ok: true, head: feed.cursor, cursor: items.length ? items[0].seq : before, more, items, topics: TOPICS });
+    }
+    if (req.method === 'GET' && path === '/feed/search') {
+      const q = String(url.searchParams.get('q') || '').slice(0, 200);
+      if (!q.trim()) return json(res, 400, { ok: false, error: 'q required' });
+      const limit = Math.min(Math.max(+(url.searchParams.get('limit') || 50), 1), 200);
+      return json(res, 200, { ok: true, head: feed.cursor, q, items: feed.search(q, limit) });
+    }
+    if (req.method === 'GET' && path === '/feed/read') return json(res, 200, { ok: true, head: feed.cursor, marks: feed.reads });
+    if (req.method === 'POST' && path === '/feed/read') {
+      const b = await readBody(req);
+      return json(res, 200, { ok: true, ...feed.markRead(b.chat_id, b.thread_id, b.seq) });
+    }
     if (req.method === 'GET' && path === '/feed') {
       const after = +(url.searchParams.get('after') || 0);
       const wait = Math.min(+(url.searchParams.get('wait') || 0), POLL_MAX_WAIT_S) * 1000;

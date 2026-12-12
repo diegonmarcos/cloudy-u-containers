@@ -342,7 +342,8 @@ var readRoutes = map[string]bool{"GET /poll": true, "GET /events": true, "POST /
 
 // feedRoutes is what the feed token may call (#2092): read the feed and its files, vote on a feed poll, write as the owner.
 // Never /send, /ws, /feed/publish.
-var feedRoutes = map[string]bool{"GET /feed": true, "POST /feed/answer": true, "POST /feed/send": true, "POST /feed/send/file": true, "POST /feed/react": true}
+var feedRoutes = map[string]bool{"GET /feed": true, "POST /feed/answer": true, "POST /feed/send": true, "POST /feed/send/file": true, "POST /feed/react": true,
+	"GET /feed/search": true, "GET /feed/read": true, "POST /feed/read": true} // #2103 P8 search, P4 read marks
 
 var feedFileRe = regexp.MustCompile(`^/feed/file/[A-Za-z0-9_.:-]{1,80}$`)
 var nonceRe = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)

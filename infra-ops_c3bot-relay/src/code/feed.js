@@ -33,6 +33,7 @@ export class Feed {
   constructor({ statePath = '', max = 2000, maxFiles = 100, groupChat = '', dmChat = '', saveDelayMs = 200 } = {}) {
     this.max = max; this.maxFiles = maxFiles; this.groupChat = String(groupChat || ''); this.dmChat = String(dmChat || '');
     this.items = []; this.seq = 0; this.byId = new Map(); this.files = [];
+    this.reads = {};   // #2103 P4: the owner's read mark per chat (chatKey -> seq), monotonic
     this.waiters = new Set(); this.subs = new Set();
     this.statePath = statePath; this.saveDelayMs = saveDelayMs; this.saveTimer = null;
     this.persist = { enabled: !!statePath, loaded: false, lastSaveAt: null, error: null };
@@ -47,6 +48,7 @@ export class Feed {
       this.seq = Math.max(+j.seq || 0, this.items.reduce((m, i) => Math.max(m, i.seq), 0));
       this.files = this.items.filter((i) => i.file).map((i) => i.id).slice(-this.maxFiles);
       if (!this.groupChat) this.groupChat = this.items.find((i) => i.surface === 'group')?.chat_id || '';
+      if (j.reads && typeof j.reads === 'object') for (const [k, v] of Object.entries(j.reads)) if (Number.isFinite(+v)) this.reads[k] = +v;
       this.persist.loaded = true;
     } catch (e) { if (e.code !== 'ENOENT') this.persist.error = `load: ${e.message}`; }
   }
@@ -55,7 +57,7 @@ export class Feed {
     try {
       mkdirSync(dirname(this.statePath), { recursive: true });
       const tmp = `${this.statePath}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ v: 1, seq: this.seq, items: this.items }));
+      writeFileSync(tmp, JSON.stringify({ v: 1, seq: this.seq, items: this.items, reads: this.reads }));
       renameSync(tmp, this.statePath);
       this.persist.lastSaveAt = Date.now(); this.persist.error = null;
     } catch (e) { this.persist.error = `save: ${e.message}`; }
@@ -135,6 +137,36 @@ export class Feed {
   // The Telegram message id of a published message, learned after the send (used to route a reply to it).
   setTelegramId(id, message_id) { const it = this.byId.get(String(id)); if (it && message_id != null) { it.telegram_message_id = message_id; this.scheduleSave(); } }
   since(after = 0, limit = 100) { return this.items.filter((i) => i.seq > after).slice(0, limit); }
+  // #2103 P3: the page just older than `before` (oldest first, at most limit), for "load older"; more = still older ones exist.
+  before(before, limit = 100) {
+    const older = this.items.filter((i) => i.seq < before);
+    return { items: older.slice(-limit), more: older.length > limit };
+  }
+  // #2103 P8: server search over the stored feed (text, poll question and options, file name, from), case-insensitive, newest first.
+  search(q, limit = 50) {
+    const needle = String(q ?? '').trim().toLowerCase();
+    if (!needle) return [];
+    const hay = (i) => [i.text, i.poll?.question, ...(i.poll?.options || []), i.file?.name, i.from].filter((x) => typeof x === 'string').join('\n').toLowerCase();
+    const out = [];
+    for (let k = this.items.length - 1; k >= 0 && out.length < limit; k--) if (hay(this.items[k]).includes(needle)) out.push(this.items[k]);
+    return out;
+  }
+  // #2103 P4: one read mark per chat: the DM, or the group's topic thread (General = thread 1 = null), keyed like the items.
+  chatKey(chat_id, thread_id) {
+    const chat = chat_id == null || chat_id === '' ? this.dmChat : String(chat_id);
+    const group = this.surfaceOf(chat) === 'group';
+    const thread = group && thread_id != null && Number(thread_id) !== 1 ? Number(thread_id) : null;
+    return `${chat}:${thread ?? ''}`;
+  }
+  // Monotonic: a mark never moves back (two devices, one stale). Returns { key, seq, changed }.
+  markRead(chat_id, thread_id, seq) {
+    const s = Math.floor(+seq);
+    if (!Number.isFinite(s) || s < 0 || s > this.seq) throw Object.assign(new Error('seq must be 0..head'), { status: 400 });
+    const key = this.chatKey(chat_id, thread_id);
+    const changed = s > (this.reads[key] ?? 0);
+    if (changed) { this.reads[key] = s; this.scheduleSave(); }
+    return { key, seq: this.reads[key] ?? 0, changed };
+  }
   waitFor(after, waitMs, limit = 100) {
     const now = this.since(after, limit);
     if (now.length || waitMs <= 0) return Promise.resolve(now);

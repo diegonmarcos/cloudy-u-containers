@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -165,6 +166,7 @@ type Feed struct {
 	subs      []feedSub
 	nextSub   int
 	memFiles  map[string][]byte
+	reads     map[string]int64 // #2103 P4: the owner's read mark per chat (ChatKey -> seq), monotonic
 
 	statePath string
 	saveDelay time.Duration
@@ -174,7 +176,7 @@ type Feed struct {
 
 // NewFeed builds the store and loads the state file when there is one.
 func NewFeed(o FeedOptions) *Feed {
-	f := &Feed{max: o.Max, maxFiles: o.MaxFiles, groupChat: o.GroupChat, dmChat: o.DMChat, byID: map[string]*Item{},
+	f := &Feed{max: o.Max, maxFiles: o.MaxFiles, groupChat: o.GroupChat, dmChat: o.DMChat, byID: map[string]*Item{}, reads: map[string]int64{},
 		notify: make(chan struct{}), statePath: o.StatePath, saveDelay: o.SaveDelay}
 	if f.max <= 0 {
 		f.max = 2000
@@ -232,8 +234,9 @@ func (f *Feed) load() {
 		return
 	}
 	var j struct {
-		Seq   json.Number `json:"seq"`
-		Items []*Item     `json:"items"`
+		Seq   json.Number            `json:"seq"`
+		Items []*Item                `json:"items"`
+		Reads map[string]json.Number `json:"reads"`
 	}
 	if err := json.Unmarshal(b, &j); err != nil {
 		e := "load: " + err.Error()
@@ -268,6 +271,11 @@ func (f *Feed) load() {
 	if n, err := j.Seq.Int64(); err == nil && n > f.seq {
 		f.seq = n
 	}
+	for k, v := range j.Reads {
+		if n, err := v.Float64(); err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
+			f.reads[k] = int64(n)
+		}
+	}
 	f.persist.Loaded = true
 }
 
@@ -281,7 +289,7 @@ func (f *Feed) save() {
 		return
 	}
 	tmp := f.statePath + ".tmp"
-	b, err := json.Marshal(map[string]any{"v": 1, "seq": f.seq, "items": f.items})
+	b, err := json.Marshal(map[string]any{"v": 1, "seq": f.seq, "items": f.items, "reads": f.reads})
 	if err == nil {
 		err = os.WriteFile(tmp, b, 0o644)
 	}
@@ -669,6 +677,108 @@ func (f *Feed) sinceLocked(after float64, limit int) []Item {
 				break
 			}
 		}
+	}
+	return out
+}
+
+// Before is #2103 P3: the page just older than `before` (oldest first, at most limit); more = still older ones exist.
+func (f *Feed) Before(before float64, limit int) ([]Item, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	older := []*Item{}
+	for _, it := range f.items {
+		if float64(it.Seq) < before {
+			older = append(older, it)
+		}
+	}
+	start := 0
+	if len(older) > limit {
+		start = len(older) - limit
+	}
+	out := make([]Item, 0, len(older)-start)
+	for _, it := range older[start:] {
+		out = append(out, it.clone())
+	}
+	return out, len(older) > limit
+}
+
+// Search is #2103 P8: case-insensitive match over text, poll question and options, file name and from; newest first.
+func (f *Feed) Search(q string, limit int) []Item {
+	needle := strings.ToLower(strings.TrimSpace(q))
+	out := []Item{}
+	if needle == "" {
+		return out
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k := len(f.items) - 1; k >= 0 && len(out) < limit; k-- {
+		it := f.items[k]
+		parts := []string{it.Text}
+		if it.Poll != nil {
+			parts = append(parts, it.Poll.Question)
+			parts = append(parts, it.Poll.Options...)
+		}
+		if n, ok := it.FileMap()["name"].(string); ok {
+			parts = append(parts, n)
+		}
+		if s, ok := it.From.(string); ok {
+			parts = append(parts, s)
+		}
+		if strings.Contains(strings.ToLower(strings.Join(parts, "\n")), needle) {
+			out = append(out, it.clone())
+		}
+	}
+	return out
+}
+
+// ChatKey is #2103 P4: one key per chat, the DM or the group's topic thread (General = thread 1 = no thread).
+func (f *Feed) ChatKey(chatID, threadID any) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.chatKeyLocked(chatID, threadID)
+}
+
+func (f *Feed) chatKeyLocked(chatID, threadID any) string {
+	chat := f.dmChat
+	if s, isStr := chatID.(string); chatID != nil && !(isStr && s == "") {
+		chat = jsString(chatID)
+	}
+	thread := ""
+	if f.surfaceOf(chat) == "group" && threadID != nil {
+		if n := jsNumber(threadID); n != 1 {
+			thread = strconv.FormatFloat(n, 'f', -1, 64)
+		}
+	}
+	return chat + ":" + thread
+}
+
+// MarkRead is #2103 P4: a monotonic read mark (it never moves back); seq must be 0..head.
+func (f *Feed) MarkRead(chatID, threadID, seq any) (string, int64, bool, error) {
+	n := math.NaN() // +undefined is NaN; +null is 0, as in the Node relay
+	if _, undef := seq.(jsUndef); !undef {
+		n = math.Floor(jsNumber(seq))
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > float64(f.seq) {
+		return "", 0, false, &httpErr{400, "seq must be 0..head"}
+	}
+	key := f.chatKeyLocked(chatID, threadID)
+	changed := int64(n) > f.reads[key]
+	if changed {
+		f.reads[key] = int64(n)
+		f.scheduleSave()
+	}
+	return key, f.reads[key], changed, nil
+}
+
+// Reads is a copy of every read mark.
+func (f *Feed) Reads() map[string]int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[string]int64, len(f.reads))
+	for k, v := range f.reads {
+		out[k] = v
 	}
 	return out
 }

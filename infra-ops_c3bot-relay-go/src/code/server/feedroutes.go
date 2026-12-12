@@ -309,6 +309,47 @@ func topicsJSON() []Topic { return Topics }
 func (s *Server) feedRoute(w http.ResponseWriter, r *http.Request, path string) (bool, error) {
 	m := r.Method
 	switch {
+	case m == "GET" && path == "/feed" && r.URL.Query().Has("before"):
+		// #2103 P3: history older than `before` (no wait); cursor = the oldest seq returned, so the next page asks before it.
+		q := r.URL.Query()
+		before := qnum(q.Get("before"), 0)
+		if math.IsNaN(before) || before < 0 {
+			before = 0 // NaN -> 0 (empty page), as the Node relay
+		}
+		limit := jsInt(math.Min(math.Max(qnum(q.Get("limit"), 100), 1), 500))
+		items, more := s.Feed.Before(before, limit)
+		var cursor any = before
+		if len(items) > 0 {
+			cursor = items[0].Seq
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "head": s.Feed.Cursor(), "cursor": cursor, "more": more, "items": items, "topics": topicsJSON()})
+	case m == "GET" && path == "/feed/search":
+		q := r.URL.Query().Get("q")
+		if len(q) > 200 {
+			q = q[:200]
+		}
+		if strings.TrimSpace(q) == "" {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": "q required"})
+			return true, nil
+		}
+		limit := jsInt(math.Min(math.Max(qnum(r.URL.Query().Get("limit"), 50), 1), 200))
+		writeJSON(w, 200, map[string]any{"ok": true, "head": s.Feed.Cursor(), "q": q, "items": s.Feed.Search(q, limit)})
+	case m == "GET" && path == "/feed/read":
+		writeJSON(w, 200, map[string]any{"ok": true, "head": s.Feed.Cursor(), "marks": s.Feed.Reads()})
+	case m == "POST" && path == "/feed/read":
+		b, err := bodyObj(r, "chat_id")
+		if err != nil {
+			return true, err
+		}
+		var sv any = jsUndef{}
+		if v, has := b["seq"]; has {
+			sv = v
+		}
+		key, seq, changed, err := s.Feed.MarkRead(b["chat_id"], b["thread_id"], sv)
+		if err != nil {
+			return true, err
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "key": key, "seq": seq, "changed": changed})
 	case m == "GET" && path == "/feed":
 		q := r.URL.Query()
 		after := qnum(q.Get("after"), 0)
