@@ -69,13 +69,15 @@
 @m_imap_diegonmarcos_com tls sni imap.diegonmarcos.com
 route @m_imap_diegonmarcos_com {
   proxy {
-    upstream 10.0.0.6:2993
+    proxy_protocol v2
+    upstream 10.0.0.6:3993
   }
 }
 @m_smtps_diegonmarcos_com tls sni smtps.diegonmarcos.com
 route @m_smtps_diegonmarcos_com {
   proxy {
-    upstream 10.0.0.6:2465
+    proxy_protocol v2
+    upstream 10.0.0.6:3465
   }
 }
           @public tls sni diegonmarcos.com www.diegonmarcos.com linktree.diegonmarcos.com nexus.diegonmarcos.com suite.diegonmarcos.com maps.diegonmarcos.com vpn.diegonmarcos.com matrix.diegonmarcos.com mcp.diegonmarcos.com auth.diegonmarcos.com account.diegonmarcos.com sso.diegonmarcos.com c3-pvt.diegonmarcos.com
