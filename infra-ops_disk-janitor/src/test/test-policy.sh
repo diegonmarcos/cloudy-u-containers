@@ -15,6 +15,7 @@ case "$1 $2" in
 "volume inspect") if [ "$3" = "{{json .Labels}}" ]; then echo null; else echo "2026-09-01T00:00:00Z"; fi;;
 "ps --format") echo nothing;;
 "rmi "*|"builder prune") exit 0;;
+"image prune") echo "$*" >> "$PRUNE_LOG"; echo "Total reclaimed space: 0B";;
 "ps -aq"*) ;;
 esac
 STUB
@@ -26,7 +27,13 @@ touch -d '90 days ago' "$G/caches/transforms-4/stale/f" "$G/caches/modules-2/fil
 # Staging fixture: one 3-day-old orphan, one live (fresh) staging dir.
 S="$T/hostcache"; mkdir -p "$S/cgc-db-staging.OLD" "$S/cgc-db-staging.NEW"
 touch "$S/cgc-db-staging.NEW/f"; touch -d '3 days ago' "$S/cgc-db-staging.OLD" "$S/cgc-db-staging.OLD"/. 
-run() { STAGING_PARENT="$S" NPM_CACHE_HOMES="$T/nonpm" GIT_GC_ROOTS="$T/nogit" PATH="$T/bin:$PATH" HOST_ROOT=/ STATE_DIR="$T/state" RUN_ONCE=true NTFY_URL= ALERT_FREE_GB=0 \
+# #2096 P3 retention fixture: an old and a fresh log in the declared dir, an old file beside it (never touched).
+V="$T/vol"; mkdir -p "$V/dagu/dag-runs/old-run" "$V/dagu/data"
+touch "$V/dagu/dag-runs/old-run/log" "$V/dagu/dag-runs/fresh.log" "$V/dagu/data/old.db"
+touch -d '45 days ago' "$V/dagu/dag-runs/old-run/log" "$V/dagu/data/old.db"
+export PRUNE_LOG="$T/prunes"; : > "$PRUNE_LOG"
+RET="dagu:dag-runs:30 dagu:/etc:30 dagu:../x:30 dagu:data:0 dagu:.:30 nothere:logs:30"
+run() { VOLUME_ROOT="$V" VOLUME_RETENTION="$RET" STAGING_PARENT="$S" NPM_CACHE_HOMES="$T/nonpm" GIT_GC_ROOTS="$T/nogit" PATH="$T/bin:$PATH" HOST_ROOT=/ STATE_DIR="$T/state" RUN_ONCE=true NTFY_URL= ALERT_FREE_GB=0 \
   GRADLE_HOME_PATH="$G" LANCE_HOMES="$T/nolance" DISPATCH_CONTAINERS=none:claude "$@" bash "$HERE/../code/entrypoint.sh"; }
 OUT=$(MODE=dry-run run env)
 echo "$OUT"
@@ -43,6 +50,8 @@ grep -q '"mode":"dry-run"' "$T/state/metrics.json" || fail "metrics not written"
 grep -q 'would remove caches/transforms-4/stale' <<<"$OUT" || fail "stale gradle entry not selected"
 ! grep -q 'caches/transforms-4/fresh' <<<"$OUT"   || fail "fresh gradle entry selected"
 [ -e "$G/caches/transforms-4/stale/f" ]    || fail "dry-run removed gradle data"
+[ -e "$V/dagu/dag-runs/old-run/log" ]     || fail "dry-run removed a retained file"
+! grep -qx 'image prune.*' "$PRUNE_LOG"   || fail "dry-run ran image prune -a"
 grep -q 'would remove staging orphan cgc-db-staging.OLD' <<<"$OUT" || fail "old staging orphan not selected"
 ! grep -q 'cgc-db-staging.NEW' <<<"$OUT" || fail "live staging dir selected"
 # aggressive + enforce: same keep rules, deletion actually happens (stub docker rmi succeeds)
@@ -53,4 +62,30 @@ grep -q 'rmi sha256:ddd' <<<"$OUT2"        || fail "aggressive: dangling image n
 [ ! -e "$G/caches/transforms-4/stale" ]    || fail "enforce: stale gradle entry kept"
 [ -e "$G/caches/transforms-4/fresh/f" ]    || fail "enforce: fresh gradle entry removed"
 [ ! -e "$S/cgc-db-staging.OLD" ] && [ -e "$S/cgc-db-staging.NEW/f" ] || fail "enforce: staging sweep wrong"
+# #2096 P3: image prune -a past 336h and per-volume retention
+grep -q 'would run: docker image prune -a -f --filter until=336h' <<<"$OUT" || fail "dry-run: image prune -a not announced"
+grep -q 'would remove 1 file(s) (0 MB) older than 30d in dagu/dag-runs' <<<"$OUT" || fail "dry-run: retention candidate count wrong"
+for bad in "dagu:/etc:30" "dagu:../x:30" "dagu:data:0" "dagu:.:30"; do grep -qF "SKIP retention '$bad'" <<<"$OUT" || fail "bad retention entry $bad not refused"; done
+grep -q 'SKIP retention nothere/logs: not mounted' <<<"$OUT" || fail "unmounted volume not skipped"
+grep -q '"retained_files":1' "$T/state/metrics.json" || fail "metrics lack retained_files"
+grep -qx 'image prune -a -f --filter until=336h' "$PRUNE_LOG" || fail "enforce: image prune -a not run"
+[ ! -e "$V/dagu/dag-runs/old-run" ] || fail "enforce: old log (and its emptied dir) kept"
+[ -e "$V/dagu/dag-runs/fresh.log" ] || fail "enforce: fresh log removed"
+[ -e "$V/dagu/data/old.db" ] || fail "enforce: a file outside the declared dir was touched"
+[ -d "$V/dagu/dag-runs" ] || fail "enforce: the declared dir itself was removed"
+OUT3=$(MODE=enforce run env IMAGE_PRUNE_ALL_UNTIL_HOURS=0); : > "$PRUNE_LOG"
+grep -q 'SKIP: IMAGE_PRUNE_ALL_UNTIL_HOURS=0' <<<"$OUT3" || fail "IMAGE_PRUNE_ALL_UNTIL_HOURS=0 does not switch it off"
+# declared, not hand-set: compose.nix renders build.json#volume_retention and mounts each volume
+grep -q 'map (r: "${r.volume}:${r.path}:${toString r.max_age_days}") retention' "$HERE/../compose.nix" || fail "compose.nix does not render volume_retention"
+grep -q '++ map (v: "${v}:/vol/${v}") retentionVols' "$HERE/../compose.nix" || fail "compose.nix does not mount the retention volumes"
+python3 -I - "$HERE/../../build.json" <<'PY' || fail "build.json volume_retention invalid"
+import json, sys
+r = json.load(open(sys.argv[1])).get("volume_retention", [])
+assert r, "nothing declared"
+for e in r:
+    assert e["volume"] and "/" not in e["volume"], e
+    assert e["path"] and not e["path"].startswith("/") and ".." not in e["path"] and e["path"] != ".", e
+    assert isinstance(e["max_age_days"], int) and e["max_age_days"] >= 7, e
+    assert e.get("class") in ("log", "cache", "index"), e
+PY
 echo "PASS disk-janitor dry-run policy"

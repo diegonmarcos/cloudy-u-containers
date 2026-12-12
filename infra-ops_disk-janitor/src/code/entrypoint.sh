@@ -89,6 +89,11 @@ DISPATCH_ROOT="${DISPATCH_ROOT:-/home/appuser/git}"
 REAP_SCRIPT="${REAP_SCRIPT:-$DISPATCH_ROOT/cloud-u-containers/_dispatch/reap.sh}"
 LOG_RETENTION_DAYS="${LOG_RETENTION_DAYS:-30}"
 ALERT_FREE_GB="${ALERT_FREE_GB:-12}"
+# #2096 P3: unused images of ANY tag older than this go (`docker image prune -a --filter until=`); 0 = off
+IMAGE_PRUNE_ALL_UNTIL_HOURS="${IMAGE_PRUNE_ALL_UNTIL_HOURS:-336}"
+# #2096 P3: per-volume retention declared in build.json#volume_retention, "volume:relpath:days ..."
+VOLUME_RETENTION="${VOLUME_RETENTION:-}"
+VOLUME_ROOT="${VOLUME_ROOT:-/vol}"
 NTFY_URL="${NTFY_URL:-}"
 NTFY_TOPIC="${NTFY_TOPIC:-health_resources}"
 HOST_ROOT="${HOST_ROOT:-/host}"
@@ -99,7 +104,7 @@ export SCHEDULE MODE IMAGE_MIN_AGE_HOURS IMAGE_KEEP_PREVIOUS DANGLING_MIN_AGE_HO
   STAGING_PARENT STAGING_MAX_AGE_HOURS NPM_CACHE_HOMES NPM_CACHE_MAX_MB NPM_CACHE_CONTAINER \
   GIT_GC_ROOTS GIT_GC_LOOSE_MB GIT_GC_MAX_PACKS \
   VOLUME_MIN_AGE_DAYS DISPATCH_CONTAINERS DISPATCH_ROOT REAP_SCRIPT LOG_RETENTION_DAYS ALERT_FREE_GB \
-  NTFY_URL NTFY_TOPIC HOST_ROOT STATE_DIR
+  NTFY_URL NTFY_TOPIC HOST_ROOT STATE_DIR IMAGE_PRUNE_ALL_UNTIL_HOURS VOLUME_RETENTION VOLUME_ROOT
 
 for v in IMAGE_MIN_AGE_HOURS IMAGE_KEEP_PREVIOUS DANGLING_MIN_AGE_HOURS BUILD_CACHE_MIN_AGE_HOURS VOLUME_MIN_AGE_DAYS LOG_RETENTION_DAYS ALERT_FREE_GB RUNNER_WORK_MIN_AGE_DAYS GRADLE_MAX_AGE_DAYS \
   STAGING_MAX_AGE_HOURS NPM_CACHE_MAX_MB GIT_GC_LOOSE_MB GIT_GC_MAX_PACKS; do
@@ -117,7 +122,7 @@ DRY=1; [ "$MODE" = enforce ] && DRY=0
 free_kb() { df -Pk "$HOST_ROOT" 2>/dev/null | awk 'NR==2{print $4}'; }
 pct_used() { df -Pk "$HOST_ROOT" 2>/dev/null | awk 'NR==2{gsub("%","",$5); print $5}'; }
 
-N_IMG=0; N_VOL=0; KEPT_SLOTS=""; N_LOGS=0; N_RUNNER=0; N_GRADLE=0; N_CACHE=0
+N_RETAIN=0; N_IMG=0; N_VOL=0; KEPT_SLOTS=""; N_LOGS=0; N_RUNNER=0; N_GRADLE=0; N_CACHE=0
 
 # ── 1. images ─────────────────────────────────────────────────────────────
 # Keep: every image a container (any state) references, plus the newest
@@ -402,6 +407,43 @@ trim_caches() {
   done
 }
 
+# ── 11. all unused images past an age (#2096 P3) ────────────────────────────
+# Step 1 keeps the newest IMAGE_KEEP_PREVIOUS unused image per repository forever;
+# this lets even that rollback copy go once it is IMAGE_PRUNE_ALL_UNTIL_HOURS old.
+# `docker image prune -a` never removes an image a container (running or stopped) uses.
+prune_images_all_until() {
+  case "$IMAGE_PRUNE_ALL_UNTIL_HOURS" in ''|*[!0-9]*|0) log "  SKIP: IMAGE_PRUNE_ALL_UNTIL_HOURS=${IMAGE_PRUNE_ALL_UNTIL_HOURS:-}"; return 0;; esac
+  if [ $DRY = 1 ]; then log "  [dry-run] would run: docker image prune -a -f --filter until=${IMAGE_PRUNE_ALL_UNTIL_HOURS}h"
+  else docker image prune -a -f --filter "until=${IMAGE_PRUNE_ALL_UNTIL_HOURS}h" 2>&1 | tail -1 | while IFS= read -r l; do log "  image prune -a: $l"; done; fi
+}
+
+# ── 12. per-volume retention (#2096 P3) ─────────────────────────────────────
+# build.json#volume_retention names a log/cache/index DIRECTORY inside a named
+# volume and an age; files older than that go, then the empty dirs under it.
+# The volume itself, its root and anything outside the declared dir are never
+# touched; a bad entry (absolute path, '..', no age) is skipped and logged.
+retain_volumes() {
+  local e vol rel days dir n mb
+  for e in $VOLUME_RETENTION; do
+    IFS=: read -r vol rel days <<<"$e"
+    case "$vol/$rel" in *..*) log "  SKIP retention '$e': '..' in the entry"; continue;; esac
+    case "$rel" in ''|/*|.) log "  SKIP retention '$e': the path must be a relative dir inside the volume"; continue;; esac
+    case "$days" in ''|*[!0-9]*|0) log "  SKIP retention '$e': days must be a positive integer"; continue;; esac
+    case "$vol" in ''|*/*) log "  SKIP retention '$e': bad volume name"; continue;; esac
+    dir="$VOLUME_ROOT/$vol/$rel"
+    [ -d "$dir" ] || { log "  SKIP retention $vol/$rel: not mounted"; continue; }
+    n=$(find "$dir" -xdev -type f -mtime +"$days" 2>/dev/null | wc -l | tr -d ' ')
+    mb=$(find "$dir" -xdev -type f -mtime +"$days" -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {printf "%d", s/1048576}')
+    if [ $DRY = 1 ]; then log "  [dry-run] would remove $n file(s) (${mb} MB) older than ${days}d in $vol/$rel"
+    else
+      find "$dir" -xdev -type f -mtime +"$days" -delete 2>/dev/null
+      find "$dir" -xdev -mindepth 1 -type d -empty -delete 2>/dev/null
+      log "  removed $n file(s) (${mb} MB) older than ${days}d in $vol/$rel"
+    fi
+    N_RETAIN=$((N_RETAIN + n))
+  done
+}
+
 notify() {
   [ -n "$NTFY_URL" ] || return 0
   curl -fsS -m 10 -H "Title: $1" -H "Priority: ${3:-default}" -H "Tags: floppy_disk" \
@@ -433,11 +475,13 @@ run_pass() {
   log "gradle cache >${GRADLE_MAX_AGE_DAYS}d unused"; trim_gradle
   log "cgc lance volumes"; gc_lance_volumes
   log "caches: staging >${STAGING_MAX_AGE_HOURS}h, npm >${NPM_CACHE_MAX_MB}MB, git loose >${GIT_GC_LOOSE_MB}MB/packs >${GIT_GC_MAX_PACKS}"; trim_caches
+  log "images: every unused image >${IMAGE_PRUNE_ALL_UNTIL_HOURS}h"; prune_images_all_until
+  log "volume retention: ${VOLUME_RETENTION:-none declared}"; retain_volumes
   after=$(free_kb)
   local free_gb=$((after / 1048576)) used; used=$(pct_used)
-  log "done — images=$N_IMG volumes=$N_VOL logs=$N_LOGS runner_paths=$N_RUNNER gradle_dirs=$N_GRADLE caches=$N_CACHE kept_slots='${KEPT_SLOTS# }' free ${free_gb} GB (${used}% used), reclaimed $(((after - before) / 1024)) MB"
+  log "done — images=$N_IMG volumes=$N_VOL logs=$N_LOGS runner_paths=$N_RUNNER gradle_dirs=$N_GRADLE caches=$N_CACHE retained_files=$N_RETAIN kept_slots='${KEPT_SLOTS# }' free ${free_gb} GB (${used}% used), reclaimed $(((after - before) / 1024)) MB"
   cat >"$STATE_DIR/metrics.json.tmp" <<EOF
-{"ts":"$(date -u +%FT%TZ)","mode":"$MODE","free_gb":$free_gb,"used_pct":${used:-null},"reclaimed_mb":$(((after - before) / 1024)),"images":$N_IMG,"volumes":$N_VOL,"logs":$N_LOGS,"runner_paths":$N_RUNNER,"gradle_dirs":$N_GRADLE,"caches":$N_CACHE,"aggressive":$AGGRESSIVE,"kept_slots":"${KEPT_SLOTS# }","alert_free_gb":$ALERT_FREE_GB}
+{"ts":"$(date -u +%FT%TZ)","mode":"$MODE","free_gb":$free_gb,"used_pct":${used:-null},"reclaimed_mb":$(((after - before) / 1024)),"images":$N_IMG,"volumes":$N_VOL,"logs":$N_LOGS,"runner_paths":$N_RUNNER,"gradle_dirs":$N_GRADLE,"caches":$N_CACHE,"retained_files":$N_RETAIN,"aggressive":$AGGRESSIVE,"kept_slots":"${KEPT_SLOTS# }","alert_free_gb":$ALERT_FREE_GB}
 EOF
   mv "$STATE_DIR/metrics.json.tmp" "$STATE_DIR/metrics.json"
   if [ -n "$after" ] && [ "$free_gb" -lt "$ALERT_FREE_GB" ]; then

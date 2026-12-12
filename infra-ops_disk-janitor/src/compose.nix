@@ -35,6 +35,14 @@
 
 let
   app = buildJson.containers.app;
+  # #2096 P3 per-volume retention (build.json#volume_retention): the janitor gets
+  # "volume:path:days ..." and each declared volume mounted at /vol/<volume>.
+  retention = buildJson.volume_retention or [];
+  retentionEnv = builtins.concatStringsSep " "
+    (map (r: "${r.volume}:${r.path}:${toString r.max_age_days}") retention);
+  mounted = [ "my-ai-api-home" "octocode_db" "octocode_db_pvt" "claude-superset-api-home" "octocode_repos" ];
+  retentionVols = builtins.filter (v: !(builtins.elem v mounted))
+    (builtins.attrNames (builtins.listToAttrs (map (r: { name = r.volume; value = true; }) retention)));
 in
 {
   services = {
@@ -71,6 +79,8 @@ in
         NTFY_URL                  = "\${NTFY_URL:-http://10.0.0.6:8090}";
         NTFY_TOPIC                = "\${NTFY_TOPIC:-health_resources}";
         HOST_ROOT                 = "/host";
+        IMAGE_PRUNE_ALL_UNTIL_HOURS = "\${IMAGE_PRUNE_ALL_UNTIL_HOURS:-${toString (buildJson.image_prune_all_until_hours or 336)}}";
+        VOLUME_RETENTION          = retentionEnv;
       };
       volumes = [
         "/var/run/docker.sock:/var/run/docker.sock"
@@ -86,7 +96,7 @@ in
         "/home/ubuntu/.cache:/vol/host-cache"
         "claude-superset-api-home:/vol/claude-superset-api-home"
         "octocode_repos:/vol/octocode_repos"
-      ];
+      ] ++ map (v: "${v}:/vol/${v}") retentionVols;
       healthcheck = {
         test     = [ "CMD" "test" "-S" "/var/run/docker.sock" ];
         interval = "5m";
@@ -110,5 +120,5 @@ in
     octocode_db_pvt = { name = "octocode_db_pvt"; };
     claude-superset-api-home = { name = "claude-superset-api-home"; };
     octocode_repos  = { name = "octocode_repos"; };
-  };
+  } // builtins.listToAttrs (map (v: { name = v; value = { name = v; }; }) retentionVols);
 }

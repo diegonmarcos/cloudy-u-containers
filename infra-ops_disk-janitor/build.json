@@ -41,6 +41,13 @@
   "build": {
     "headers_enforced": true
   },
+  "_doc_volume_retention": "#2096 P3 per-volume retention, applied by the janitor (entrypoint.sh retain_volumes, MODE=enforce): files older than max_age_days inside the named DIRECTORY of a named volume are deleted, then the empty dirs under it; the volume, its root and everything outside the dir are never touched. Only log, cache and index directories belong here, never data. Measured on oci-apps 2026-12-12 (Ship disk report): dagu_dagu_data/dag-runs 505 MB of DAG run logs; claude-superset-api-home/.cache 594 MB and hermes-agent-data/home/.cache 741 MB of regenerable caches (huggingface, pip, npx). compose.nix mounts each declared volume at /vol/<volume>. image_prune_all_until_hours: unused images of any tag older than this go (docker image prune -a --filter until=336h), on top of step 1's keep-one-previous rule. journald is already capped declaratively (cloudy-t-infra vm-pilot protection/resource-bouncer.nix SystemMaxUse=500M).",
+  "volume_retention": [
+    { "volume": "dagu_dagu_data", "path": "dag-runs", "max_age_days": 30, "class": "log" },
+    { "volume": "claude-superset-api-home", "path": ".cache", "max_age_days": 30, "class": "cache" },
+    { "volume": "hermes-agent-data", "path": "home/.cache", "max_age_days": 30, "class": "cache" }
+  ],
+  "image_prune_all_until_hours": 336,
   "tests": {
     "policy-dry-run": {
       "cmd": "bash test/test-policy.sh",
