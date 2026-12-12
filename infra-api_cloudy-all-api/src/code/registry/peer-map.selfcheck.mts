@@ -24,7 +24,7 @@
  * And the failure mode itself: a container that cannot identify itself must
  * RAISE, never hand back an empty candidate list that reads like success.
  */
-import { mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, symlinkSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, symlinkSync, realpathSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -141,8 +141,11 @@ check("describeCandidates names the paths tried", () => {
 });
 
 check("peerMapCandidates is callable in this tree and names this container", () => {
-  // process.argv[1] here is this self-check, inside the c3-services-api tree.
-  assert.match(peerMapCandidates().join(","), /build-c3-services-api\.json/);
+  // process.argv[1] here is this self-check, inside this container's own tree.
+  // The expected name is read from that tree's declaration, never a literal,
+  // so a container rename cannot leave this assertion stale again.
+  const declared = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "build.json"), "utf8")).name;
+  assert.match(peerMapCandidates().join(","), new RegExp(`build-${declared}\\.json`));
 });
 
 rmSync(fleet, { recursive: true, force: true });
