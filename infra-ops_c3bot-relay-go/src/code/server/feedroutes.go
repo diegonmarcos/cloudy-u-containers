@@ -386,12 +386,16 @@ func (s *Server) feedRoute(w http.ResponseWriter, r *http.Request, path string) 
 		if v, has := b["on"]; has && v == false {
 			on = false
 		}
-		it := s.Feed.React(jsKeyString(b, "id"), jsKeyString(b, "emoji"), on)
+		var emoji any = jsUndef{}
+		if v, has := b["emoji"]; has {
+			emoji = v
+		}
+		it := s.Feed.React(jsKeyString(b, "id"), emoji, on)
 		if it == nil {
 			writeJSON(w, 404, map[string]any{"ok": false, "error": "no such item or bad emoji name"})
 			return true, nil
 		}
-		reactions := []string{}
+		reactions := []any{}
 		if it.Reactions != nil {
 			reactions = *it.Reactions
 		}

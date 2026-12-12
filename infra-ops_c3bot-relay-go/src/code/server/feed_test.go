@@ -4,6 +4,7 @@ package server
 // cursor and long wait, files, restart.
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -201,6 +202,23 @@ func TestTheFeedSurvivesARestartItemsCursorPollChoice(t *testing.T) {
 	}
 	n, _, _ := b.Add(map[string]any{"id": "n", "kind": "text", "text": "x"})
 	eqs(t, n.Seq, a.Cursor()+1, "next seq continues")
+}
+
+func TestAReactionWithoutAnEmojiIsUndefinedInTheSetAndRendersAsNull(t *testing.T) {
+	f := mkFeed(FeedOptions{})
+	_, _, _ = f.Add(map[string]any{"id": "u1", "kind": "text", "text": "react"})
+	a := f.React("u1", jsUndef{}, true)
+	b, _ := json.Marshal(*a.Reactions)
+	eqs(t, string(b), "[null]", "undefined renders as null, like JSON.stringify")
+	a = f.React("u1", "undefined", true)
+	b, _ = json.Marshal(*a.Reactions)
+	eqs(t, string(b), `[null,"undefined"]`, "the string undefined is another member than the value undefined")
+	a = f.React("u1", jsUndef{}, true)
+	b, _ = json.Marshal(*a.Reactions)
+	eqs(t, string(b), `[null,"undefined"]`, "the value undefined is added once")
+	a = f.React("u1", jsUndef{}, false)
+	b, _ = json.Marshal(*a.Reactions)
+	eqs(t, string(b), `["undefined"]`, "and taken back")
 }
 
 func TestAReactionIsASetOfNamesTakenBackAndMovesTheItemToTheHead(t *testing.T) {

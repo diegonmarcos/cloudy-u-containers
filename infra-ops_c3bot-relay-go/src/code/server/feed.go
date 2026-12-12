@@ -91,7 +91,7 @@ type Item struct {
 	Poll              *FeedPoll `json:"poll,omitempty"`
 	File              any       `json:"file,omitempty"`
 	ReplyTo           string    `json:"reply_to,omitempty"`
-	Reactions         *[]string `json:"reactions,omitempty"`
+	Reactions         *[]any    `json:"reactions,omitempty"`
 	TelegramMessageID any       `json:"telegram_message_id,omitempty"`
 }
 
@@ -111,7 +111,7 @@ func (it *Item) clone() Item {
 		c.File = n
 	}
 	if it.Reactions != nil {
-		r := append([]string{}, *it.Reactions...)
+		r := append([]any{}, *it.Reactions...)
 		c.Reactions = &r
 	}
 	return c
@@ -554,23 +554,62 @@ func (f *Feed) ApplyAnswer(pollID string, telegramPollID any, optionIDs any) (*I
 	return &out, nil
 }
 
+// jsUndef is the JS value undefined inside a reaction set: a /feed/react body without "emoji" stores undefined (String() of it
+// is "undefined", so it passes the name check), and JSON.stringify renders it as null, like an explicit null.
+type jsUndef struct{}
+
+func (jsUndef) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
+
+// reactionName is String(emoji) for the name check.
+func reactionName(emoji any) string {
+	if _, ok := emoji.(jsUndef); ok {
+		return "undefined"
+	}
+	return jsString(emoji)
+}
+
+// sameReaction is Set membership (SameValueZero): strings, booleans and numbers by value, null and undefined each by
+// themselves; an array or object is only ever the same as itself, and a fresh body value never is.
+func sameReaction(a, b any) bool {
+	switch x := a.(type) {
+	case nil:
+		return b == nil
+	case jsUndef:
+		_, ok := b.(jsUndef)
+		return ok
+	case string:
+		y, ok := b.(string)
+		return ok && x == y
+	case bool:
+		y, ok := b.(bool)
+		return ok && x == y
+	case json.Number, float64, int, int64:
+		switch b.(type) {
+		case json.Number, float64, int, int64:
+			return jsNumber(a) == jsNumber(b)
+		}
+	}
+	return false
+}
+
 // React sets or clears the owner's reaction (an emoji name, e.g. thumbsup) on an item; the only reactor of the feed is the
-// owner, so it is a set of names. nil for an unknown item or a bad name.
-func (f *Feed) React(id, emoji string, on bool) *Item {
+// owner, so it is a set of names. emoji is the body value as the relay received it (a string, or whatever the body held).
+// nil for an unknown item or a bad name.
+func (f *Feed) React(id string, emoji any, on bool) *Item {
 	var e emission
 	f.mu.Lock()
 	it := f.byID[id]
-	if it == nil || !emojiRe.MatchString(emoji) {
+	if it == nil || !emojiRe.MatchString(reactionName(emoji)) {
 		f.mu.Unlock()
 		return nil
 	}
-	var set []string
+	var set []any
 	if it.Reactions != nil {
 		set = append(set, *it.Reactions...)
 	}
 	has := -1
 	for i, r := range set {
-		if r == emoji {
+		if sameReaction(r, emoji) {
 			has = i
 		}
 	}
@@ -584,7 +623,7 @@ func (f *Feed) React(id, emoji string, on bool) *Item {
 		set = set[:24]
 	}
 	if set == nil {
-		set = []string{}
+		set = []any{}
 	}
 	it.Reactions = &set
 	f.touchLocked(it, &e)
