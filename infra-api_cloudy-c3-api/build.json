@@ -103,6 +103,10 @@
       "cmd": "node test-reports-xray.ts",
       "cwd": "src"
     },
+    "reports-graph": {
+      "cmd": "node test-reports-graph.ts",
+      "cwd": "src"
+    },
     "service-events": {
       "cmd": "node test-service-events.ts",
       "cwd": "src"

@@ -17,6 +17,7 @@
 
 import { FastifyPluginAsync } from "fastify";
 import { XRAY_KINDS, dataFamilyOk, dataPath, reportInput } from "../../shared/libs/reports-data.js";
+import { CHECK_ID_RE, checkView, graphFamilyOk, graphOf, layersView, parseReport, type Report } from "../../shared/libs/reports-graph.js";
 
 const GH_API = "https://api.github.com";
 const OWNER_REPO = "diegonmarcos/cloudy-t-infra";
@@ -274,6 +275,118 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(502).send({ error: `github: ${res.status}` });
       const text = await res.text();
       return reply.header("content-type", "application/json; charset=utf-8").send(text);
+    },
+  );
+
+  // ── #1978 G1-G3: graph routes over one published c3-report/v1 body (the same cloud-data body R1 proxies; nothing is probed or stored here) ──
+  // The body is read with this API's token (cloud-data is PRIVATE); the pure view functions live in shared/libs/reports-graph.ts.
+  const loadReport = async (family: string, reply: any): Promise<Report | null> => {
+    if (!graphFamilyOk(family)) {
+      reply.code(400).send({ error: `not a c3-report/v1 family: ${family}` });
+      return null;
+    }
+    const token = process.env.GITHUB_TOKEN;
+    if (!token) {
+      reply.code(501).send({ error: "GITHUB_TOKEN not configured on c3-infra-api: cloud-data is private" });
+      return null;
+    }
+    const res = await fetch(
+      `${GH_API}/repos/${DATA_REPO}/contents/${dataPath(DATA_PATH, family)}?ref=main`,
+      {
+        headers: { ...ghHeaders(token), accept: "application/vnd.github.raw+json" },
+        signal: AbortSignal.timeout(15000),
+      },
+    ).catch(() => null);
+    if (res === null) {
+      reply.code(502).send({ error: "github: unreachable" });
+      return null;
+    }
+    if (res.status === 404) {
+      reply.code(404).send({ error: `NOT_FOUND: ${family} is not published yet` });
+      return null;
+    }
+    if (!res.ok) {
+      reply.code(502).send({ error: `github: ${res.status}` });
+      return null;
+    }
+    const parsed = parseReport(await res.text());
+    if ("error" in parsed) {
+      reply.code(422).send({ error: parsed.error });
+      return null;
+    }
+    return parsed.report;
+  };
+  const familyParam = {
+    type: "object",
+    required: ["family"],
+    properties: { family: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,96}$" } },
+  } as const;
+
+  // G1: the whole dependency graph (nodes, needs edges, roots, layers); ?layer= keeps one layer, ?failing=1 only failing checks
+  app.get<{ Params: { family: string }; Querystring: { layer?: string; failing?: string } }>(
+    "/reports/graph/:family",
+    {
+      schema: {
+        tags: ["reports"],
+        summary: "G1 dependency graph of one published c3-report/v1 report (nodes, needs edges, roots, layers)",
+        params: familyParam,
+        querystring: {
+          type: "object",
+          properties: {
+            layer: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,48}$" },
+            failing: { type: "string", enum: ["0", "1"] },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const r = await loadReport(req.params.family, reply);
+      if (r === null) return reply;
+      return reply.send(graphOf(req.params.family, r, { layer: req.query.layer, failingOnly: req.query.failing === "1" }));
+    },
+  );
+
+  // G2: one check: its needs, who needs it, the causal chain to its root and what that root explains
+  app.get<{ Params: { family: string; id: string } }>(
+    "/reports/graph/:family/check/:id",
+    {
+      schema: {
+        tags: ["reports"],
+        summary: "G2 one check of a published report: needs, needed_by, chain to its root, what the root explains",
+        params: {
+          type: "object",
+          required: ["family", "id"],
+          properties: {
+            family: familyParam.properties.family,
+            id: { type: "string", pattern: "^[A-Za-z0-9_.:/@{}-]{1,160}$" },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!CHECK_ID_RE.test(req.params.id)) return reply.code(400).send({ error: "not a check id" });
+      const r = await loadReport(req.params.family, reply);
+      if (r === null) return reply;
+      const v = checkView(req.params.family, r, req.params.id);
+      if (v === null) return reply.code(404).send({ error: `NOT_FOUND: no check ${req.params.id} in ${req.params.family}` });
+      return reply.send(v);
+    },
+  );
+
+  // G3: one light per layer with the six counts (health-core layer_light rules)
+  app.get<{ Params: { family: string } }>(
+    "/reports/graph/:family/layers",
+    {
+      schema: {
+        tags: ["reports"],
+        summary: "G3 layer lights of a published report: light and ok/warn/down/caused/blocked/not_served per layer",
+        params: familyParam,
+      },
+    },
+    async (req, reply) => {
+      const r = await loadReport(req.params.family, reply);
+      if (r === null) return reply;
+      return reply.send(layersView(req.params.family, r));
     },
   );
 
