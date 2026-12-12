@@ -24,10 +24,22 @@ export type Verdict =
 
 const DEVICE = /^[A-Za-z0-9._-]{1,40}$/;
 
+/**
+ * #2103 null when [url] can carry the relay bearer: an absolute http(s) URL whose http form names its port (a port-less http mesh name is
+ * the hub's vhost, which only answers a redirect to https, and the bearer is dropped on that hop). The route also never follows a redirect.
+ */
+export function relayUrlProblem(url: string): string | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return "not a URL"; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return "not http(s)";
+  if (u.protocol === "http:" && !u.port) return "an http relay address without its port reaches the hub, which only redirects";
+  return null;
+}
+
 /** The parts of the config that are missing, by name (never a value). Empty = configured. */
 export function missingParts(cfg: FleetAlertCfg): string[] {
   const m: string[] = [];
-  if (!cfg.relayUrl) m.push("relay_url");
+  if (!cfg.relayUrl || relayUrlProblem(cfg.relayUrl)) m.push("relay_url");
   if (!cfg.relayToken) m.push("relay_token");
   if (Object.keys(cfg.codes).length === 0) m.push("codes");
   if (!(cfg.dedupeS > 0)) m.push("dedupe_s");

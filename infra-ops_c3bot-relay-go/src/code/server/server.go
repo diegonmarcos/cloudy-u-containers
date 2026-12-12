@@ -1,6 +1,11 @@
 // Package server is the HTTP face of c3bot-relay (Go port of server.js): WebSocket /ws, SSE /events, long-poll /poll,
 // outbound POST /send, the session lease (/claim, /release), the Telegram webhook receiver and /health. Bearer-gated
 // (C3BOT_RELAY_TOKEN); /health and the webhook (own secret) are open.
+// #2065 read scope: C3BOT_RELAY_READ_TOKEN may read (/poll, /events) and hold the lease (/claim, /release) and nothing else
+// (no /send, no /ws). It is accepted only in a header, never in the URL: `Authorization: Bearer` on the mesh, or
+// `X-Relay-Authorization: Bearer` on the public c3-pvt route, where Authorization carries the fleet bearer the edge gate
+// checks first. Read-scope calls are rate-limited (READ_RATE_PER_MIN, READ_MAX_WAITERS) and logged one JSON line each.
+// #2092 the C3 Bot feed (feed.go, feedroutes.go): C3BOT_FEED_TOKEN reads the feed, votes and writes as the owner.
 package server
 
 import (
@@ -14,7 +19,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +44,20 @@ type Config struct {
 	WebhookClient *http.Client // selfTest transport (nil = default)
 	// #2082 C6 chat mirror: the bridge's /c3/publish and its bearer (C3_CHAT_PUBLISH_URL, C3_PUBLISH_TOKEN). Empty = off.
 	ChatPublishURL, ChatPublishToken string
+	// #2065 read scope: C3BOT_RELAY_READ_TOKEN, READ_RATE_PER_MIN (240), READ_MAX_WAITERS (16).
+	ReadToken      string
+	ReadRatePerMin int
+	ReadMaxWaiters int
+	// #2092 feed: C3BOT_FEED_TOKEN (feed routes only), C3BOT_FEED_GROUP_CHAT, RELAY_STATE_FILE (feed.json beside it).
+	FeedToken     string
+	FeedGroupChat string
+	StateFile     string
+	FeedMax       int // 2000
+	FeedMaxFiles  int // 100
+	// FCM sends the wake for a new feed item (nil = built from the process environment: off without FCM_SERVICE_ACCOUNT_JSON).
+	FCM *FCM
+	// LogFn receives one JSON line per access-log record (nil = stdout).
+	LogFn func(line string)
 }
 
 // Server wires the relay, the Telegram client, the failover machine and the lease to HTTP.
@@ -45,7 +67,13 @@ type Server struct {
 	BotA     *relay.Telegram
 	Failover *relay.Failover
 	Lease    *relay.Lease
+	Feed     *Feed
+	FCM      *FCM
 
+	readMu      sync.Mutex
+	readWin     int64 // start of the fixed one-minute window (ms)
+	readN       int
+	waiters     int
 	clients     atomic.Int32
 	pollEnabled atomic.Bool // true only after deleteWebhook succeeded; the getUpdates loop never runs beside a webhook
 	stMu        sync.Mutex
@@ -62,7 +90,42 @@ func New(cfg Config, r *relay.Relay, bot *relay.Telegram, f *relay.Failover, l *
 	if cfg.WebhookURL == "" {
 		cfg.WebhookURL = "https://c3-pub.diegonmarcos.com/c3bot-webhook"
 	}
-	return &Server{Cfg: cfg, Relay: r, BotA: bot, Failover: f, Lease: l, selfTests: map[string]struct{}{}}
+	if cfg.ReadRatePerMin == 0 {
+		cfg.ReadRatePerMin = 240
+	}
+	if cfg.ReadMaxWaiters == 0 {
+		cfg.ReadMaxWaiters = 16
+	}
+	s := &Server{Cfg: cfg, Relay: r, BotA: bot, Failover: f, Lease: l, selfTests: map[string]struct{}{}}
+	statePath := ""
+	if cfg.StateFile != "" {
+		statePath = filepath.Join(filepath.Dir(cfg.StateFile), "feed.json")
+	}
+	s.Feed = NewFeed(FeedOptions{StatePath: statePath, Max: cfg.FeedMax, MaxFiles: cfg.FeedMaxFiles, GroupChat: cfg.FeedGroupChat, DMChat: cfg.DefaultChat})
+	s.FCM = cfg.FCM
+	if s.FCM == nil {
+		s.FCM = NewFCM(nil) // #2092 P3: a data-message wake per new feed item; off without FCM_SERVICE_ACCOUNT_JSON
+	}
+	s.Feed.Subscribe(func(it Item) {
+		if it.Rev == 1 {
+			go s.FCM.Fire(it)
+		}
+	})
+	// A vote (Telegram poll_answer, or a Cloud Chat one) updates the feed poll; the Cloud SI vote is applied by /feed/answer itself.
+	r.Subscribe(func(ev relay.Event) {
+		if t := ev["type"]; (t == "telegram.poll_answer" || t == "cloudchat.poll_answer") && ev["source"] != "cloud-si" {
+			pid, _ := ev["poll_id"].(string)
+			_, _ = s.Feed.ApplyAnswer(pid, ev["telegram_poll_id"], ev["option_ids"])
+		}
+	})
+	return s
+}
+
+// ResetReadLimiter clears the read-scope window and waiter count (tests).
+func (s *Server) ResetReadLimiter() {
+	s.readMu.Lock()
+	s.readWin, s.readN, s.waiters = 0, 0, 0
+	s.readMu.Unlock()
 }
 
 // PollEnabled gates the getUpdates loop.
@@ -101,16 +164,45 @@ func merge(base map[string]any, more map[string]any) map[string]any {
 
 func ok(more map[string]any) map[string]any { return merge(map[string]any{"ok": true}, more) }
 
-func (s *Server) bearerOK(r *http.Request) bool {
-	h := r.Header.Get("Authorization")
-	var t string
-	if strings.HasPrefix(h, "Bearer ") {
-		t = h[7:]
-	} else {
-		t = r.URL.Query().Get("token")
+func bearerOf(v string) string {
+	if strings.HasPrefix(v, "Bearer ") {
+		return v[7:]
 	}
-	return s.Cfg.Token != "" && t != "" && eq(t, s.Cfg.Token)
+	return ""
 }
+
+// scopeOf is "full" (the relay token, header or legacy ?token=), "read" (the read token, header only), "feed" (the feed
+// token, header only) or "". The relay token wins.
+func (s *Server) scopeOf(r *http.Request) string {
+	auth := bearerOf(r.Header.Get("Authorization"))
+	var cands []string
+	for _, c := range []string{auth, bearerOf(r.Header.Get("X-Relay-Authorization"))} {
+		if c != "" {
+			cands = append(cands, c)
+		}
+	}
+	has := func(want string) bool {
+		for _, c := range cands {
+			if eq(c, want) {
+				return true
+			}
+		}
+		return false
+	}
+	q := r.URL.Query().Get("token")
+	if s.Cfg.Token != "" && (has(s.Cfg.Token) || (auth == "" && q != "" && eq(q, s.Cfg.Token))) {
+		return "full"
+	}
+	if s.Cfg.ReadToken != "" && has(s.Cfg.ReadToken) {
+		return "read"
+	}
+	if s.Cfg.FeedToken != "" && has(s.Cfg.FeedToken) {
+		return "feed"
+	}
+	return ""
+}
+
+func (s *Server) bearerOK(r *http.Request) bool { return s.scopeOf(r) == "full" }
 
 var errNullBody = errors.New("null body")
 
@@ -150,7 +242,7 @@ func bodyObj(r *http.Request, prop string) (map[string]any, error) {
 }
 
 func (s *Server) route(r *http.Request) string {
-	p := r.URL.Path
+	p := r.URL.EscapedPath()
 	if strings.HasPrefix(p, s.Cfg.Base) && s.Cfg.Base != "" {
 		p = p[len(s.Cfg.Base):]
 		if p == "" {
@@ -176,7 +268,7 @@ func (s *Server) Health() map[string]any {
 	ing["polling"] = s.PollEnabled()
 	ing["dupes"] = s.Relay.Dupes()
 	return map[string]any{"ok": true, "telegram": s.BotA.State(), "telegramError": tgErr, "cursor": s.Relay.Cursor(), "clients": s.Clients(),
-		"transports": []string{"ws", "sse", "poll"}, "tokenConfigured": s.Cfg.Token != "", "botConfigured": s.BotA.Configured(),
+		"transports": []string{"ws", "sse", "poll"}, "tokenConfigured": s.Cfg.Token != "", "readTokenConfigured": s.Cfg.ReadToken != "", "botConfigured": s.BotA.Configured(),
 		"lease": map[string]any{"held": s.Lease.Live() != "", "expiresAt": exp}, "persist": s.Relay.Persist(), "ingest": ing}
 }
 
@@ -201,6 +293,8 @@ func (s *Server) DoSend(ctx context.Context, msg map[string]any) (map[string]any
 		done <- sendRes{ids, err}
 	}()
 	go s.mirrorSend(chat, msg["thread_id"], text)
+	// #2092: the third sink, independent too: a feed failure never changes the /send answer.
+	_, _, _ = s.Feed.Add(map[string]any{"id": newSendID(), "kind": "text", "chat_id": chat, "thread_id": msg["thread_id"], "text": text})
 	res := <-done
 	ids, err := res.ids, res.err
 	if err != nil {
@@ -241,6 +335,117 @@ func status(err error) int {
 	return 500
 }
 
+// ---- read scope (#2065) ----
+
+// readRoutes is what the read token may call: read and hold the lease, nothing else.
+var readRoutes = map[string]bool{"GET /poll": true, "GET /events": true, "POST /claim": true, "POST /release": true, "GET /claim": true}
+
+// feedRoutes is what the feed token may call (#2092): read the feed and its files, vote on a feed poll, write as the owner.
+// Never /send, /ws, /feed/publish.
+var feedRoutes = map[string]bool{"GET /feed": true, "POST /feed/answer": true, "POST /feed/send": true, "POST /feed/send/file": true, "POST /feed/react": true}
+
+var feedFileRe = regexp.MustCompile(`^/feed/file/[A-Za-z0-9_.:-]{1,80}$`)
+var nonceRe = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+
+func isFeedFile(method, path string) bool { return method == "GET" && feedFileRe.MatchString(path) }
+
+// readAllowed is a fixed one-minute window for the whole read scope (one token, shared by every cloud session).
+func (s *Server) readAllowed(nowMs int64) bool {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	if nowMs-s.readWin >= 60000 {
+		s.readWin, s.readN = nowMs, 0
+	}
+	s.readN++
+	return s.readN <= s.Cfg.ReadRatePerMin
+}
+
+func (s *Server) acquireWaiter() bool {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	if s.waiters >= s.Cfg.ReadMaxWaiters {
+		return false
+	}
+	s.waiters++
+	return true
+}
+
+func (s *Server) releaseWaiter() {
+	s.readMu.Lock()
+	s.waiters--
+	s.readMu.Unlock()
+}
+
+// statusWriter remembers the status of a read-scope response for its access-log line.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(c int) {
+	if w.status == 0 {
+		w.status = c
+	}
+	w.ResponseWriter.WriteHeader(c)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = 200
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Flush() {
+	if w.status == 0 {
+		w.status = 200
+	}
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *statusWriter) code() int {
+	if w.status == 0 {
+		return 200
+	}
+	return w.status
+}
+
+func clientIP(r *http.Request) string {
+	if x := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); x != "" {
+		return x
+	}
+	if x := r.Header.Get("X-Real-Ip"); x != "" {
+		return x
+	}
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return h
+}
+
+// accessLog writes one JSON line per read-scope call and per refused credential; never the token, never the query string.
+func (s *Server) accessLog(r *http.Request, path, scope string, st int, extra map[string]any) {
+	defer func() { _ = recover() }() // logging never breaks a request
+	if scope == "" {
+		scope = "none"
+	}
+	o := map[string]any{"t": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), "log": "access", "scope": scope, "m": r.Method, "p": path, "ip": clientIP(r), "st": st}
+	for k, v := range extra {
+		o[k] = v
+	}
+	b, _ := json.Marshal(o)
+	if s.Cfg.LogFn != nil {
+		s.Cfg.LogFn(string(b))
+		return
+	}
+	fmt.Println(string(b))
+}
+
 // ---- handler ----
 
 // Handler is the whole HTTP surface.
@@ -252,7 +457,7 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
-func (s *Server) serve(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) (err error) {
 	path := s.route(r)
 	isUpgrade := strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 	if isUpgrade && r.Method == http.MethodGet {
@@ -274,14 +479,57 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) error {
 		return s.webhook(w, r)
 	}
 	// #2087: the Cloud Chat bridge forwards a vote with C3_PUBLISH_TOKEN, accepted on this one route only.
-	if r.Method == "POST" && path == "/cloudchat/poll_answer" && s.Cfg.ChatPublishToken != "" {
-		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") && h[7:] != "" && eq(h[7:], s.Cfg.ChatPublishToken) {
+	if pt := strings.TrimSpace(s.Cfg.ChatPublishToken); r.Method == "POST" && path == "/cloudchat/poll_answer" && pt != "" {
+		if b := bearerOf(r.Header.Get("Authorization")); b != "" && eq(b, pt) {
 			return s.cloudAnswer(w, r)
 		}
 	}
-	if !s.bearerOK(r) {
+	scope := s.scopeOf(r)
+	if scope == "" {
+		s.accessLog(r, path, "", 401, nil)
 		writeJSON(w, 401, map[string]any{"ok": false, "error": "unauthorized"})
 		return nil
+	}
+	if scope == "read" || scope == "feed" {
+		key := r.Method + " " + path
+		allowed := false
+		if scope == "read" {
+			allowed = readRoutes[key]
+		} else {
+			allowed = feedRoutes[key] || isFeedFile(r.Method, path)
+		}
+		if !allowed {
+			s.accessLog(r, path, scope, 403, nil)
+			writeJSON(w, 403, map[string]any{"ok": false, "error": scope + "-only token: this route needs the relay token"})
+			return nil
+		}
+		if !s.readAllowed(time.Now().UnixMilli()) {
+			s.accessLog(r, path, scope, 429, nil)
+			w.Header().Set("retry-after", "60")
+			writeJSON(w, 429, map[string]any{"ok": false, "error": "rate limited"})
+			return nil
+		}
+		if path == "/poll" || path == "/events" || path == "/feed" {
+			if !s.acquireWaiter() {
+				s.accessLog(r, path, scope, 429, map[string]any{"waiters": s.Cfg.ReadMaxWaiters})
+				w.Header().Set("retry-after", "5")
+				writeJSON(w, 429, map[string]any{"ok": false, "error": "too many read waiters"})
+				return nil
+			}
+			defer s.releaseWaiter()
+		}
+		sw := &statusWriter{ResponseWriter: w}
+		w = sw
+		defer func() {
+			st := sw.code()
+			if err != nil {
+				st = status(err)
+			}
+			s.accessLog(r, path, scope, st, nil)
+		}()
+	}
+	if handled, ferr := s.feedRoute(w, r, path); handled {
+		return ferr
 	}
 	switch {
 	case r.Method == "POST" && path == "/claim":
@@ -314,6 +562,23 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) error {
 		}
 	case r.Method == "POST" && path == "/cloudchat/poll_answer":
 		return s.cloudAnswer(w, r)
+	case r.Method == "POST" && path == "/publish":
+		// #2065 live end-to-end probe (relay token only): publishes one relay.test event, never a Telegram message. Routers skip
+		// every type but telegram.message, so no session treats it as an owner message. Used by e2e-longpoll.mjs.
+		b, err := bodyObj(r, "nonce")
+		if err != nil {
+			return err
+		}
+		nonce := ""
+		if jsTruthy(b["nonce"]) {
+			nonce = jsString(b["nonce"])
+		}
+		if !nonceRe.MatchString(nonce) {
+			writeJSON(w, 400, map[string]any{"ok": false, "error": "nonce (1-64 of [A-Za-z0-9_.:-]) required"})
+			return nil
+		}
+		ev := s.Relay.Publish("relay.test", map[string]any{"nonce": nonce})
+		writeJSON(w, 200, map[string]any{"ok": true, "seq": ev.Seq(), "ts": ev["ts"]})
 	case r.Method == "POST" && path == "/send":
 		m, err := bodyObj(r, "chat_id")
 		if err != nil {

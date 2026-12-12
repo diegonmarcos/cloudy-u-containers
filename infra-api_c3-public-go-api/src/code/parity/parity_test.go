@@ -393,7 +393,10 @@ func encodeB64(b []byte) string {
 
 var codeRe = regexp.MustCompile(`SuperApp Connect code: (\d{6})`)
 
-func profileFlow(t *testing.T, label string, n, g *inst, diffs *int) {
+// sealedBundle is the envelope the vault emits since #2097 (the server holds no key and passes it through as {schema, sealed}).
+const sealedBundle = `{"kind":"cloud-vault-bundle","v":1,"kdf":"pbkdf2-sha256","iter":600000,"salt":"c2FsdA==","iv":"aXY=","ct":"Y3Q=","meta":{"n":1.50,"z":[1,{"a":"é"}]}}`
+
+func profileFlow(t *testing.T, label string, n, g *inst, bundleFile string, diffs *int) {
 	auth := map[string]string{"X-Auth-User": "diego"}
 	post := func(i *inst, path, body string, hdr map[string]string) rec {
 		h := map[string]string{"Content-Type": "application/json"}
@@ -447,6 +450,29 @@ func profileFlow(t *testing.T, label string, n, g *inst, diffs *int) {
 	check("fetch ok", post(n, "/profile/connect/fetch", `{"code":" `+cn+` "}`, auth2), post(g, "/profile/connect/fetch", `{"code":" `+cg+` "}`, auth2))
 	check("fetch single use", post(n, "/profile/connect/fetch", `{"code":"`+cn+`"}`, auth2), post(g, "/profile/connect/fetch", `{"code":"`+cg+`"}`, auth2))
 	check("fetch bad json", post(n, "/profile/connect/fetch", `{bad`, auth2).withoutBody(), post(g, "/profile/connect/fetch", `{bad`, auth2).withoutBody())
+	// the mounted bundle in every shape the emitter or a stale mount can put there (#2097 final policy: only a sealed envelope is served)
+	variants := []struct{ name, body string }{
+		{"plaintext (refused)", `{"schema_version":3,"profile":{"name":"Diego","n":1.50},"z":[1,{"a":"é"}]}`},
+		{"plaintext without schema_version", `{"a":1}`},
+		{"sops root", `{"sops":{"mac":"x"},"schema_version":3}`},
+		{"not an object", `[1,2]`},
+		{"null root", `null`},
+		{"sealed with a stray key", `{"kind":"cloud-vault-bundle","v":1,"iter":1,"salt":"s","iv":"i","ct":"c","x":2,"7":1}`},
+		{"sealed without a ciphertext", `{"kind":"cloud-vault-bundle","v":1,"iter":1,"salt":"s","iv":"i"}`},
+		{"sealed with the wrong version", `{"kind":"cloud-vault-bundle","v":2,"iter":1,"salt":"s","iv":"i","ct":"c"}`},
+		{"sealed with a string iter", `{"kind":"cloud-vault-bundle","v":1,"iter":"1","salt":"s","iv":"i","ct":"c"}`},
+		{"another kind", `{"kind":"other","schema_version":3}`},
+	}
+	for k, v := range variants {
+		if err := os.WriteFile(bundleFile, []byte(v.body), 0o644); err != nil {
+			t.Fatalf("write bundle variant: %v", err)
+		}
+		id := map[string]string{"X-Auth-User": fmt.Sprintf("variant%d", k)}
+		check("variant start "+v.name, post(n, "/profile/connect/start", "", id), post(g, "/profile/connect/start", "", id))
+		cn, cg = lastCode(n), lastCode(g)
+		check("variant fetch "+v.name, post(n, "/profile/connect/fetch", `{"code":"`+cn+`"}`, id), post(g, "/profile/connect/fetch", `{"code":"`+cg+`"}`, id))
+	}
+	_ = os.WriteFile(bundleFile, []byte(sealedBundle), 0o644)
 }
 
 func (r rec) withoutBody() rec {
@@ -494,7 +520,7 @@ func TestParity(t *testing.T) {
 	work := t.TempDir()
 	bundle := filepath.Join(work, "bundle")
 	_ = os.MkdirAll(bundle, 0o755)
-	_ = os.WriteFile(filepath.Join(bundle, "profile-secrets.json"), []byte(`{"schema_version":3,"profile":{"name":"Diego","n":1.50},"z":[1,{"a":"é"}]}`), 0o644)
+	_ = os.WriteFile(filepath.Join(bundle, "profile-secrets.json"), []byte(sealedBundle), 0o644)
 	_ = os.WriteFile(filepath.Join(bundle, "schema.json"), []byte(`{"type":"object","title":"<S>"}`), 0o644)
 	superapp := filepath.Join(work, "superapp")
 	_ = os.MkdirAll(superapp, 0o755)
@@ -593,7 +619,7 @@ func TestParity(t *testing.T) {
 		t.Errorf("a retry after the slow session finished must be answered delivered/deduped without a new send\n  node: %+v\n  go:   %+v", a, b)
 	}
 
-	profileFlow(t, "profile", node, goI, &diffs)
+	profileFlow(t, "profile", node, goI, filepath.Join(bundle, "profile-secrets.json"), &diffs)
 
 	// everything the fakes saw
 	if x, y := smtpView(node.smtp.snapshot()), smtpView(goI.smtp.snapshot()); x != y {

@@ -394,7 +394,7 @@ func (s *Server) profileFetch(w http.ResponseWriter, r *http.Request) {
 		s.sendJSON(w, r, 403, obj("error", v.Err))
 		return
 	}
-	schema, bundle, err := LoadBundle(s.cfg.Profile)
+	schema, payload, key, err := LoadBundle(s.cfg.Profile, AcceptPlaintextBundle)
 	if err != nil {
 		if be, ok := err.(*BundleError); ok {
 			fmt.Fprintf(os.Stderr, "profile_connect.bundle_unreadable %s\n", be.Msg)
@@ -404,5 +404,5 @@ func (s *Server) profileFetch(w http.ResponseWriter, r *http.Request) {
 		s.errorHandler(w, r, 500, err.Error())
 		return
 	}
-	s.sendJSON(w, r, 200, obj("schema", schema, "bundle", bundle))
+	s.sendJSON(w, r, 200, obj("schema", schema, key, payload))
 }

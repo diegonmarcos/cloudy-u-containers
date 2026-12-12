@@ -35,6 +35,7 @@ capital-stack-finterminal-web  IN A  10.0.0.1
 cloudy-ai-api  IN A  10.0.0.6
 cloudy-ai-embeddings-api  IN A  10.0.0.1
 c3bot-relay  IN A  10.0.0.6
+c3-public-api  IN A  10.0.0.6
 cloudy-all-mcp  IN A  10.0.0.6
 cloudy-apps-communication-mcp  IN A  10.0.0.6
 cloudy-apps-drive-mcp  IN A  10.0.0.6
@@ -61,6 +62,7 @@ my-ai-api  IN AAAA  fd0c:1d00::6
 cloud-cgc-pvt-mcp  IN AAAA  fd0c:1d00::6
 cloudy-ai-api  IN AAAA  fd0c:1d00::6
 c3bot-relay  IN AAAA  fd0c:1d00::6
+c3-public-api  IN AAAA  fd0c:1d00::6
 cloudy-all-mcp  IN AAAA  fd0c:1d00::6
 cloudy-apps-communication-mcp  IN AAAA  fd0c:1d00::6
 cloudy-apps-drive-mcp  IN AAAA  fd0c:1d00::6

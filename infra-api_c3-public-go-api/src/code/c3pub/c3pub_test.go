@@ -186,12 +186,40 @@ func TestMissingParts(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 	_ = os.WriteFile(dir+"/b.json", []byte(`{"sops":{},"schema_version":1}`), 0o644)
-	if _, _, err := LoadBundle(c); err == nil || !strings.Contains(err.Error(), "sops-encrypted") {
+	if _, _, _, err := LoadBundle(c, false); err == nil || !strings.Contains(err.Error(), "sops-encrypted") {
 		t.Errorf("a sops bundle is refused: %v", err)
 	}
 	_ = os.WriteFile(dir+"/b.json", []byte(`{"a":1}`), 0o644)
-	if _, _, err := LoadBundle(c); err == nil || !strings.Contains(err.Error(), "schema_version") {
+	if _, _, _, err := LoadBundle(c, false); err == nil || !strings.Contains(err.Error(), "schema_version") {
 		t.Errorf("a bundle without schema_version is refused: %v", err)
+	}
+	// #2097: the final policy refuses a plaintext bundle; a sealed envelope is passed through under "sealed"
+	_ = os.WriteFile(dir+"/b.json", []byte(`{"schema_version":3,"a":1}`), 0o644)
+	if _, _, _, err := LoadBundle(c, false); err == nil || !strings.Contains(err.Error(), "bundle is plaintext") {
+		t.Errorf("a plaintext bundle is refused under the final policy: %v", err)
+	}
+	if _, _, k, err := LoadBundle(c, true); err != nil || k != "bundle" {
+		t.Errorf("a plaintext bundle is served only when accepted: %v %q", err, k)
+	}
+	sealed := `{"kind":"cloud-vault-bundle","v":1,"kdf":"pbkdf2","iter":600000,"salt":"s","iv":"i","ct":"c","meta":{}}`
+	_ = os.WriteFile(dir+"/b.json", []byte(sealed), 0o644)
+	if _, _, k, err := LoadBundle(c, false); err != nil || k != "sealed" {
+		t.Errorf("a sealed envelope is passed through: %v %q", err, k)
+	}
+	for name, body := range map[string]string{
+		"a stray key":    `{"kind":"cloud-vault-bundle","v":1,"iter":1,"salt":"s","iv":"i","ct":"c","7":1,"x":2}`,
+		"an empty field": `{"kind":"cloud-vault-bundle","v":1,"iter":1,"salt":"","iv":"i","ct":"c"}`,
+		"a wrong v":      `{"kind":"cloud-vault-bundle","v":2,"iter":1,"salt":"s","iv":"i","ct":"c"}`,
+		"a string iter":  `{"kind":"cloud-vault-bundle","v":1,"iter":"1","salt":"s","iv":"i","ct":"c"}`,
+	} {
+		_ = os.WriteFile(dir+"/b.json", []byte(body), 0o644)
+		if _, _, _, err := LoadBundle(c, false); err == nil || !strings.Contains(err.Error(), "sealed bundle is malformed") {
+			t.Errorf("%s is refused: %v", name, err)
+		}
+	}
+	_ = os.WriteFile(dir+"/b.json", []byte(`{"kind":"cloud-vault-bundle","v":1,"iter":1,"salt":"s","iv":"i","ct":"c","x":2,"7":1}`), 0o644)
+	if _, _, _, err := LoadBundle(c, false); err == nil || !strings.Contains(err.Error(), "outside the envelope: 7,x") {
+		t.Errorf("stray keys are listed in JS key order (indexes first): %v", err)
 	}
 }
 
