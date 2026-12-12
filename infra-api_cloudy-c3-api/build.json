@@ -107,6 +107,18 @@
       "cmd": "node test-service-events.ts",
       "cwd": "src"
     },
+    "tick-phases": {
+      "cmd": "node test-tick-phases.ts",
+      "cwd": "src"
+    },
+    "incidents": {
+      "cmd": "node test-incidents.ts",
+      "cwd": "src"
+    },
+    "tls-expiry": {
+      "cmd": "node test-tls-expiry.ts",
+      "cwd": "src"
+    },
     "endpoint-list": {
       "cmd": "node test-endpoint-list.ts",
       "cwd": "src"

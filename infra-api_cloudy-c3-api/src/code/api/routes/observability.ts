@@ -43,11 +43,18 @@ import {
   getAlertState,
   updateAlertState,
   pruneOldRecords,
+  getIncidents,
+  getIncident,
+  applyIncidentPlan,
 } from "../../shared/libs/db.js";
 import { resolveVmId, getConfig } from "../../shared/libs/config.js";
 import { endpointList, filterEndpoints } from "../../shared/libs/endpoint-list.js";
 import { DAGU_API, DAGU_API_PATH, daguHeaders } from "../../shared/libs/ops.js";
-import { pollerEvents, getLastFleetHealthSnapshot, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
+import { pollerEvents, getLastFleetHealthSnapshot, getTickTimings, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
+import { phaseSummary } from "../../shared/libs/tick-phases.js";
+import { SEVERITIES, durationS, reconcile, sortIncidents, type Severity } from "../../shared/libs/incidents.js";
+import { classifyExpiry, collectTlsExpiry, sortTlsRows, tlsHosts, type TlsRow } from "../../shared/libs/tls-expiry.js";
+import { realProbes } from "../mailLive.js";
 import { latencySeries, latestPerVm, uptimeWindowHours } from "../../shared/libs/health-history.js";
 import { restartHistory, serviceUptime } from "../../shared/libs/service-events.js";
 
@@ -722,6 +729,88 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
     try { services = (getConfig().services ?? {}) as Record<string, unknown>; } catch { services = {}; }
     const endpoints = filterEndpoints(endpointList(services), { vm, service: q.service, all: q.all === "true" });
     return { vm: vm ?? null, service: q.service ?? null, count: endpoints.length, endpoints };
+  });
+
+  // #1977 fleet per-phase timings: the poller's last ticks (sample = batched SSH probe of every VM, broadcast,
+  // rollup, alerts, incidents) and each VM's probe time, with count/last/p50/p95/max. In memory: empty after a restart.
+  app.get("/v2/health/phases", {
+    schema: { tags: ["Observability v2"], summary: "#1977 fleet per-phase timings of the poller tick (per phase and per VM: last, p50, p95, max ms) and the last ticks" },
+  }, async (req) => {
+    const q = req.query as { limit?: string };
+    const ticks = getTickTimings(Math.min(1000, Math.max(1, num(q.limit) ?? 30)));
+    return { count: ticks.length, summary: phaseSummary(ticks), ticks };
+  });
+
+  // #1977 fleet TLS expiry: every declared public hostname's certificate (notAfter, days left, status), worst first.
+  // Read live on :443 at most once per 10 min (cached); ?refresh=true forces a read, ?warn_days= / ?crit_days= reclassify.
+  let tlsCache: { at: number; rows: TlsRow[] } | null = null;
+  app.get("/v2/health/tls", {
+    schema: { tags: ["Observability v2"], summary: "#1977 fleet TLS expiry: declared public hostnames, certificate notAfter, days left, ok/warn/critical/expired/error" },
+  }, async (req) => {
+    const q = req.query as { refresh?: string; warn_days?: string; crit_days?: string; host?: string };
+    const warnDays = num(q.warn_days) ?? 21;
+    const critDays = num(q.crit_days) ?? 7;
+    let services: Record<string, unknown> = {};
+    try { services = (getConfig().services ?? {}) as Record<string, unknown>; } catch { services = {}; }
+    const hosts = tlsHosts(services).filter((h) => !q.host || h.host === q.host);
+    const fresh = tlsCache && Date.now() - tlsCache.at < 600_000 && q.refresh !== "true" && !q.host;
+    let rows: TlsRow[];
+    if (fresh) rows = tlsCache!.rows;
+    else {
+      rows = await collectTlsExpiry(hosts, (h, p) => realProbes.cert(h, p), { warnDays: 0, critDays: 0 });
+      if (!q.host) tlsCache = { at: Date.now(), rows };
+    }
+    // classification follows the asked thresholds, the cached read only holds notAfter
+    const now = Date.now();
+    const out = sortTlsRows(rows.map((r) => (r.not_after ? { ...r, ...classifyExpiry(r.not_after, now, warnDays, critDays) } : r)));
+    const counts: Record<string, number> = {};
+    for (const r of out) counts[r.status] = (counts[r.status] ?? 0) + 1;
+    return { read_at: new Date(fresh ? tlsCache!.at : now).toISOString(), cached: Boolean(fresh), warn_days: warnDays, crit_days: critDays, count: out.length, counts, hosts: out };
+  });
+
+  // #1977 incident store: the poller opens one incident per outage (VM unreachable, alert rule breached) and resolves it
+  // on the first good observation; operators open/resolve by hand. Open ones are in every window.
+  app.get("/v2/incidents", {
+    schema: { tags: ["Observability v2"], summary: "#1977 incidents (open first), with duration; ?status=open|resolved ?kind= ?target= ?days=/?hours= (default 7 d) ?limit=" },
+  }, async (req) => {
+    const q = req.query as { status?: string; kind?: string; target?: string; hours?: string; days?: string; limit?: string };
+    const windowHours = uptimeWindowHours({ days: num(q.days) ?? (num(q.hours) === undefined ? 7 : undefined), hours: num(q.hours) });
+    const status = q.status === "open" || q.status === "resolved" ? q.status : undefined;
+    const limit = Math.min(10_000, Math.max(1, num(q.limit) ?? 500));
+    const now = Date.now();
+    const rows = sortIncidents(getIncidents({ status, kind: q.kind, target: q.target, since: sinceIso(windowHours), limit }));
+    return { windowHours, open: rows.filter((r) => r.status === "open").length, count: rows.length, incidents: rows.map((r) => ({ ...r, duration_s: durationS(r, now) })) };
+  });
+
+  app.get("/v2/incidents/:id", {
+    schema: { tags: ["Observability v2"], summary: "#1977 one incident by id" },
+  }, async (req, reply) => {
+    const i = getIncident(Number((req.params as { id: string }).id));
+    return i ? { ...i, duration_s: durationS(i, Date.now()) } : reply.code(404).send({ error: "no such incident" });
+  });
+
+  app.post("/v2/incidents", {
+    schema: { tags: ["Observability v2"], summary: "#1977 open an incident by hand (kind, target, title; severity info|warning|critical; detail). An open incident of the same kind+target is touched instead." },
+  }, async (req, reply) => {
+    const b = (req.body ?? {}) as { kind?: string; target?: string; title?: string; severity?: string; detail?: string };
+    if (!b.kind || !b.target || !b.title) return reply.code(400).send({ error: "kind, target and title are required" });
+    if (b.severity && !SEVERITIES.includes(b.severity as Severity)) return reply.code(400).send({ error: `severity must be one of ${SEVERITIES.join(", ")}` });
+    const now = new Date().toISOString();
+    const plan = reconcile(getIncidents({ status: "open", kind: b.kind, target: b.target, limit: 1 }),
+      [{ kind: b.kind, target: b.target, failing: true, severity: (b.severity as Severity) ?? "warning", title: b.title, detail: b.detail, source: "manual" }], now);
+    const [opened] = applyIncidentPlan(plan, now);
+    const id = opened ?? plan.touch[0]?.id;
+    return { opened: opened !== undefined, incident: id === undefined ? null : getIncident(id) };
+  });
+
+  app.post("/v2/incidents/:id/resolve", {
+    schema: { tags: ["Observability v2"], summary: "#1977 resolve an open incident by hand" },
+  }, async (req, reply) => {
+    const i = getIncident(Number((req.params as { id: string }).id));
+    if (!i) return reply.code(404).send({ error: "no such incident" });
+    if (i.status !== "open") return { resolved: false, incident: i };
+    applyIncidentPlan({ open: [], touch: [], resolve: [i.id] }, new Date().toISOString());
+    return { resolved: true, incident: getIncident(i.id) };
   });
 
   app.get("/v2/health/all-services", {

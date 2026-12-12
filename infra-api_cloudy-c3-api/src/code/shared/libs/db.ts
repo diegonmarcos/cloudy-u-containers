@@ -12,6 +12,7 @@ import { existsSync, mkdirSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import type { ServiceEvent } from "./service-events.js";
+import type { Incident, Plan } from "./incidents.js";
 
 // ── DB Path ──────────────────────────────────────────────────────────────
 
@@ -80,6 +81,26 @@ function initSchema(db: Database.Database) {
 
     CREATE INDEX IF NOT EXISTS idx_service_events_ts ON service_events(ts);
     CREATE INDEX IF NOT EXISTS idx_service_events_key ON service_events(vm, name, ts);
+
+    -- #1977 incident store: one row per outage of one target (kind + target), opened on the first failing
+    -- observation, touched while it keeps failing, resolved on the first good one (incidents.ts reconcile).
+    CREATE TABLE IF NOT EXISTS incidents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      target TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT,
+      source TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      opened_at TEXT NOT NULL,
+      last_seen TEXT NOT NULL,
+      resolved_at TEXT,
+      occurrences INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_incidents_open ON incidents(status, kind, target);
+    CREATE INDEX IF NOT EXISTS idx_incidents_opened ON incidents(opened_at);
 
     CREATE TABLE IF NOT EXISTS audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -278,6 +299,41 @@ export function getHealthHistory(query: HealthHistoryQuery = {}): HealthHistoryR
     containers_total: r.containers_total as number | null,
     error: r.error as string | null,
   }));
+}
+
+// #1977 incident store (see incidents.ts for the open/touch/resolve decision)
+
+export function getIncidents(q: { status?: "open" | "resolved"; kind?: string; target?: string; since?: string; limit?: number } = {}): Incident[] {
+  const db = getDb();
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (q.status) { conditions.push("status = ?"); params.push(q.status); }
+  if (q.kind) { conditions.push("kind = ?"); params.push(q.kind); }
+  if (q.target) { conditions.push("target = ?"); params.push(q.target); }
+  // an incident still open is in every window, however old it is
+  if (q.since) { conditions.push("(status = 'open' OR opened_at >= ? OR resolved_at >= ?)"); params.push(q.since, q.since); }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  return db.prepare(`SELECT * FROM incidents ${where} ORDER BY opened_at DESC, id DESC LIMIT ?`).all(...params, q.limit ?? 1000) as Incident[];
+}
+
+export function getIncident(id: number): Incident | null {
+  return (getDb().prepare("SELECT * FROM incidents WHERE id = ?").get(id) as Incident | undefined) ?? null;
+}
+
+/** Apply a reconcile() plan in one transaction; returns the ids opened. */
+export function applyIncidentPlan(plan: Plan, nowIso: string): number[] {
+  const db = getDb();
+  const ins = db.prepare(`INSERT INTO incidents (kind, target, severity, title, detail, source, status, opened_at, last_seen)
+    VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)`);
+  const touch = db.prepare("UPDATE incidents SET last_seen = ?, detail = ?, occurrences = occurrences + 1 WHERE id = ? AND status = 'open'");
+  const res = db.prepare("UPDATE incidents SET status = 'resolved', resolved_at = ?, last_seen = ? WHERE id = ? AND status = 'open'");
+  const opened: number[] = [];
+  db.transaction(() => {
+    for (const o of plan.open) opened.push(Number(ins.run(o.kind, o.target, o.severity, o.title, o.detail, o.source, o.opened_at, nowIso).lastInsertRowid));
+    for (const t of plan.touch) touch.run(nowIso, t.detail, t.id);
+    for (const id of plan.resolve) res.run(nowIso, nowIso, id);
+  })();
+  return opened;
 }
 
 // #1977 service events (per container, on change only; see service-events.ts)
@@ -518,6 +574,8 @@ export function pruneOldRecords(daysToKeep = 30): { healthDeleted: number; audit
   const m = pruneMetrics(daysToKeep);
   const al = db.prepare("DELETE FROM alert_history WHERE status = 'resolved' AND ts < ?").run(cutoff);
   const l = db.prepare("DELETE FROM log_lines WHERE ts < ?").run(cutoff);
+  // #1977 incidents: resolved ones age out; an open incident is kept whatever its age
+  db.prepare("DELETE FROM incidents WHERE status = 'resolved' AND resolved_at < ?").run(cutoff);
   // #1977 service events: the newest event of each container is kept whatever its age (it is that container's current state)
   const se = db.prepare(
     "DELETE FROM service_events WHERE ts < ? AND id NOT IN (SELECT MAX(id) FROM service_events GROUP BY vm, name)",

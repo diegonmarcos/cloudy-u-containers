@@ -33,12 +33,16 @@ import {
   getLatestMetric,
   listAlertRules,
   getOpenAlertForRule,
+  getIncidents,
+  applyIncidentPlan,
   recordAlertFired,
   recordAlertResolved,
   type MetricName,
 } from "./db.js";
 import { sendNotification } from "./notify.js";
 import { healthRecordFor, parseFreeMem } from "./health-history.js";
+import { TickRing, timePhase, type TickTiming } from "./tick-phases.js";
+import { reconcile, type Observation } from "./incidents.js";
 import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
@@ -67,6 +71,11 @@ export interface FleetHealthSnapshot {
 }
 
 let _lastSnapshot: FleetHealthSnapshot | null = null;
+/** #1977 the last ticks' per-phase timings (newest first via list()) */
+const _tickTimings = new TickRing(Number(process.env.C3_TICK_TIMINGS_KEEP ?? 120));
+export function getTickTimings(limit?: number): TickTiming[] {
+  return _tickTimings.list(limit);
+}
 export function getLastFleetHealthSnapshot(): FleetHealthSnapshot | null {
   return _lastSnapshot;
 }
@@ -224,14 +233,20 @@ function compareOp(value: number, op: string, threshold: number): boolean {
 // call id + fire time of the Jev decision made for each open alert rule (for the outcome on resolve)
 const jevCalls = new Map<number | string, { call: string; at: number }>();
 
-export async function evaluateAlertRules(): Promise<void> {
+export async function evaluateAlertRules(): Promise<Observation[]> {
   const rules = listAlertRules().filter((r) => r.enabled);
+  const obs: Observation[] = [];
   for (const rule of rules) {
     const point = getLatestMetric(rule.target, rule.metric as MetricName);
     if (!point) continue;
 
     const breached = compareOp(point.value, rule.op, rule.threshold);
     const open = getOpenAlertForRule(rule.id);
+    // #1977 incident store: every evaluated rule is one observation of its (rule, target)
+    obs.push({
+      kind: "alert", target: `${rule.name} @ ${rule.target}`, failing: breached, severity: "warning", source: "alert-rules",
+      title: `ALERT: ${rule.name}`, detail: `${rule.target} ${rule.metric} ${rule.op} ${rule.threshold} (current: ${point.value})`,
+    });
 
     if (breached && !open) {
       const fired = recordAlertFired(rule.id, rule.target, rule.metric, point.value);
@@ -259,24 +274,52 @@ export async function evaluateAlertRules(): Promise<void> {
       pollerEvents.emit("alert-resolved", { ...open, status: "resolved" });
     }
   }
+  return obs;
+}
+
+/** #1977 this tick's VM probes as incident observations (a VM that was not probed is not observed). */
+export function vmObservations(snap: FleetHealthSnapshot): Observation[] {
+  return snap.vms.map((v) => ({
+    kind: "vm-unreachable", target: v.vm, failing: !v.reachable, severity: "critical" as const, source: "poller",
+    title: `VM unreachable: ${v.vm}`, detail: v.error ?? undefined,
+  }));
+}
+
+/** A failed incident write never fails the tick. */
+function safeIncidents(obs: Observation[]): void {
+  try {
+    const now = new Date().toISOString();
+    applyIncidentPlan(reconcile(getIncidents({ status: "open", limit: 100_000 }), obs, now), now);
+  } catch (err) {
+    process.stderr.write(`[c3-api] incident store write failed: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
 }
 
 async function runTick(): Promise<void> {
   if (_running) return; // never overlap ticks
   _running = true;
   _tickCount++;
+  // #1977 per-phase timings of this tick (kept in memory, GET /v2/health/phases)
+  const timing: TickTiming = { tick: _tickCount, started: new Date().toISOString(), total_ms: 0, phases: {}, vms: {} };
+  const t0 = Date.now();
   try {
-    _lastSnapshot = await sampleAllTargets();
-    pollerEvents.emit("health", _lastSnapshot);
+    const snap = await timePhase(timing, "sample", () => sampleAllTargets());
+    _lastSnapshot = snap;
+    for (const v of snap.vms) if (typeof v.latency_ms === "number") timing.vms[v.vm] = v.latency_ms;
+    await timePhase(timing, "broadcast", () => { pollerEvents.emit("health", snap); });
 
     if (_tickCount % ROLLUP_EVERY_N_TICKS === 0) {
-      rollupMetrics();
+      await timePhase(timing, "rollup", () => rollupMetrics());
     }
 
-    await evaluateAlertRules();
+    const alertObs = await timePhase(timing, "alerts", () => evaluateAlertRules());
+    await timePhase(timing, "incidents", () => safeIncidents([...vmObservations(snap), ...alertObs]));
   } catch (err) {
+    timing.error = (err instanceof Error ? err.message : String(err)).slice(0, 200);
     process.stderr.write(`[c3-api] poller tick failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
   } finally {
+    timing.total_ms = Date.now() - t0;
+    _tickTimings.push(timing);
     _running = false;
   }
 }
