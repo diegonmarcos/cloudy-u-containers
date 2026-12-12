@@ -163,10 +163,10 @@ export class Feed {
     return existsSync(p) ? readFileSync(p) : null;
   }
   dropFile(it) { if (it.file) { try { if (this.filesDir) rmSync(join(this.filesDir, it.id), { force: true }); else this.memFiles?.delete(it.id); } catch { /* best effort */ } } }
-  addFile({ id, bytes, name, mime, caption, chat_id, thread_id, ts }) {
+  addFile({ id, bytes, name, mime, caption, chat_id, thread_id, ts, kind = 'file', from, reply_to }) {
     if (bytes.length > MAX_FILE) throw Object.assign(new Error(`file over ${MAX_FILE} bytes`), { status: 413 });
     const safe = String(name || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 120);
-    const r = this.add({ id, kind: 'file', chat_id, thread_id, ts, text: caption || '', file: { name: safe, size: bytes.length, mime: mime || 'application/octet-stream', caption: caption || '' } });
+    const r = this.add({ id, kind, from, reply_to, chat_id, thread_id, ts, text: caption || '', file: { name: safe, size: bytes.length, mime: mime || 'application/octet-stream', caption: caption || '' } });
     if (!r.duplicate) {
       this.saveFile(r.item.id, bytes);
       this.files.push(r.item.id);

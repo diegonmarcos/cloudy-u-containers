@@ -34,7 +34,10 @@ export function feedWho(headers: Record<string, string | string[] | undefined>, 
 
 export const WAIT_MAX_S = 20;
 
-export interface Upstream { method: "GET" | "POST"; path: string; body?: unknown; timeoutMs: number; raw?: boolean }
+export interface Upstream { method: "GET" | "POST"; path: string; body?: unknown; bytes?: Uint8Array; timeoutMs: number; raw?: boolean }
+
+/** The largest attachment the relay stores (feed.js MAX_FILE); the route lifts the global body limit to this for the upload only. */
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 const ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 
@@ -78,9 +81,30 @@ export function feedSend(b: unknown): Upstream | null {
   return { method: "POST", path: "/feed/send", body: out, timeoutMs: 10_000 };
 }
 
+/**
+ * POST /feed/send/file?id&filename&mime&topic&chat_id&thread_id&reply_to&caption (raw bytes): the owner sends an attachment.
+ * Only those query keys are forwarded (each checked); the bytes go through untouched. null = refuse (empty, over the cap, no bytes).
+ */
+export function feedSendFile(q: Record<string, unknown>, bytes: unknown): Upstream | null {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_FILE_BYTES) return null;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const p = new URLSearchParams();
+  const id = str(q.id); if (ID.test(id)) p.set("id", id);
+  const name = str(q.filename).replace(/[^\w.\- ]+/g, "_").slice(0, 120); p.set("filename", name || "file");
+  const mime = str(q.mime); if (/^[\w.+-]{1,60}\/[\w.+-]{1,100}$/.test(mime)) p.set("mime", mime);
+  const topic = str(q.topic); if (/^(summary|questions|approvals|running|waiting|done|topic-\d{1,12})$/.test(topic)) p.set("topic", topic);
+  const chat = str(q.chat_id); if (/^-?\d{1,20}$/.test(chat)) p.set("chat_id", chat);
+  const th = str(q.thread_id); if (/^\d{1,12}$/.test(th)) p.set("thread_id", th);
+  const rt = str(q.reply_to); if (ID.test(rt)) p.set("reply_to", rt);
+  const cap = str(q.caption); if (cap && cap.length <= 11000 && /^[A-Za-z0-9+/=]+$/.test(cap)) p.set("caption", cap);
+  return { method: "POST", path: `/feed/send/file?${p}`, bytes, timeoutMs: 30_000 };
+}
+
 /** The upstream request init: the feed token as the relay's bearer, never anything the caller sent. */
 export function upstreamInit(cfg: FeedCfg, u: Upstream): { url: string; init: RequestInit } {
   const headers: Record<string, string> = { authorization: `Bearer ${cfg.token}` };
-  if (u.body !== undefined) headers["content-type"] = "application/json";
-  return { url: `${cfg.base}${u.path}`, init: { method: u.method, headers, body: u.body === undefined ? undefined : JSON.stringify(u.body), signal: AbortSignal.timeout(u.timeoutMs) } };
+  if (u.bytes !== undefined) headers["content-type"] = "application/octet-stream";
+  else if (u.body !== undefined) headers["content-type"] = "application/json";
+  const body = u.bytes !== undefined ? u.bytes : u.body === undefined ? undefined : JSON.stringify(u.body);
+  return { url: `${cfg.base}${u.path}`, init: { method: u.method, headers, body: body as BodyInit | undefined, signal: AbortSignal.timeout(u.timeoutMs) } };
 }

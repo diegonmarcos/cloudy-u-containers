@@ -4,7 +4,7 @@
 // forwarded (query, answer, send), the relay is reached with the FEED token only, and the route file never forwards caller headers.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedWho, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
+import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
 
 let failed = 0;
 const t = (name: string, fn: () => void) => {
@@ -67,6 +67,23 @@ t("C4 send forwards text, a numeric chat, a thread, reply_to and id only", () =>
 t("C5 react forwards an emoji NAME and nothing else", () => {
   assert.deepEqual(feedReact({ id: "r1", emoji: "thumbsup", on: false, x: 1 })!.body, { id: "r1", emoji: "thumbsup", on: false });
   assert.equal(feedReact({ id: "r1", emoji: "\u{1F44D}" }), null); assert.equal(feedReact({ id: "../r", emoji: "tada" }), null); assert.equal(feedReact({}), null);
+});
+
+t("C6 send/file forwards the checked query keys and the bytes untouched; empty, oversize and non-bytes are refused", () => {
+  const b = new Uint8Array([1, 2, 3]);
+  const u = feedSendFile({ id: "o1", filename: "../a b.png", mime: "image/png", topic: "questions", chat_id: "-100", thread_id: "5", reply_to: "q1", caption: "aGk=", evil: "x", token: "t" }, b)!;
+  assert.equal(u.path, "/feed/send/file?id=o1&filename=.._a+b.png&mime=image%2Fpng&topic=questions&chat_id=-100&thread_id=5&reply_to=q1&caption=aGk%3D");
+  assert.equal(u.bytes, b); assert.equal(u.method, "POST");
+  assert.equal(feedSendFile({ id: "../x", mime: "text/x;y", topic: "../e", chat_id: "a", caption: "<b>" }, b)!.path, "/feed/send/file?filename=file");
+  assert.equal(feedSendFile({}, new Uint8Array(0)), null); assert.equal(feedSendFile({}, new Uint8Array(MAX_FILE_BYTES + 1)), null);
+  assert.equal(feedSendFile({}, "text"), null); assert.equal(feedSendFile({}, undefined), null);
+  const { init } = upstreamInit({ base: "http://r", token: "FEEDTOK" }, u);
+  assert.deepEqual(init.headers, { authorization: "Bearer FEEDTOK", "content-type": "application/octet-stream" }); assert.equal(init.body, b);
+});
+t("C7 the upload route lifts the body limit to the attachment cap for itself only", () => {
+  const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
+  assert.match(src, /"\/c3bot\/feed\/send\/file", \{ bodyLimit: MAX_FILE_BYTES/);
+  assert.equal((src.match(/bodyLimit/g) ?? []).length, 1);
 });
 
 t("D1 build.json declares the feed token as an optional secret and the test", () => {

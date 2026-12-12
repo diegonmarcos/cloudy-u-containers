@@ -125,6 +125,27 @@ test('files: publish raw bytes, the feed token downloads them as an attachment',
   assert.equal((await fetch(`${base}/feed/file/file1`)).status, 401);
 });
 
+test('the owner sends an attachment from Cloud SI: owner file item, downloadable, one owner message for the sessions', async () => {
+  const head = relay.cursor;
+  const q = new URLSearchParams({ id: 'of1', topic: 'questions', filename: '../plan.txt', mime: 'text/plain', caption: Buffer.from('see this').toString('base64') });
+  const post = (qq, h, body) => fetch(`${base}/feed/send/file?${qq}`, { method: 'POST', headers: h, body });
+  const r = await post(q, FEED, Buffer.from('owner bytes'));
+  assert.equal(r.status, 200);
+  const it = feed.byId.get('of1');
+  assert.deepEqual([it.kind, it.from, it.surface, it.topic, it.file.size, it.file.name, it.text], ['owner', 'me', 'group', 'questions', 11, '.._plan.txt', 'see this']);
+  assert.equal(await (await fetch(`${base}/feed/file/of1`, { headers: FEED })).text(), 'owner bytes');
+  const ev = relay.since(head).filter((e) => e.type === 'telegram.message' && e.source === 'cloud-si');
+  assert.equal(ev.length, 1); assert.match(ev[0].text, /^\[attachment \.\._plan\.txt, text\/plain, 11 bytes, feed file of1\] see this$/); assert.equal(ev[0].thread_id, 5);
+  // the same id again is a no-op; an empty body, no token and the read token are refused
+  const d = await (await post(q, FEED, Buffer.from('owner bytes'))).json(); assert.equal(d.duplicate, true);
+  assert.equal(relay.since(head).filter((e) => e.source === 'cloud-si').length, 1);
+  assert.equal((await post(new URLSearchParams({ id: 'of2' }), FEED, Buffer.alloc(0))).status, 400);
+  assert.equal((await post(q, {}, Buffer.from('x'))).status, 401);
+  // over the cap: the relay cuts the upload (413 or a closed socket) and stores nothing
+  const big = await post(new URLSearchParams({ id: 'of3' }), FEED, Buffer.alloc(5 * 1024 * 1024 + 1)).then((x) => x.status, () => 413);
+  assert.equal(big, 413); assert.equal(feed.byId.has('of3'), false);
+});
+
 test('long-poll: GET /feed waits and wakes on a new item', async () => {
   const head = feed.cursor; const t0 = Date.now();
   const p = call(`/feed?after=${head}&wait=20`, FEED).then((r) => r.json());

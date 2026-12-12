@@ -78,7 +78,7 @@ export const scopeOf = (req, url) => {
 };
 const READ_ROUTES = new Set(['GET /poll', 'GET /events', 'POST /claim', 'POST /release', 'GET /claim']);
 // #2092: what the feed token may call: read the feed and its files, vote on a feed poll, write as the owner. Never /send, /ws, /feed/publish.
-const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send', 'POST /feed/react']);
+const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send', 'POST /feed/send/file', 'POST /feed/react']);
 const isFeedFile = (m, p) => m === 'GET' && /^\/feed\/file\/[A-Za-z0-9_.:-]{1,80}$/.test(p);
 // Fixed one-minute window for the whole read scope (one token, shared by every cloud session).
 const readRate = { start: 0, n: 0 };
@@ -131,31 +131,50 @@ async function feedAnswer(b) {
 
 // #2092: the owner writes in Cloud SI (DM or a group topic). The feed keeps it as an owner item and the sessions get it as an owner
 // message (telegram.message, source cloud-si) with the replied-to item as reply_to_message, so the reply routes by its [c3:tag].
+// `topic` (a feed topic key, or topic-<thread>) addresses the C3 group's topic without the client knowing the chat id.
+function ownerTarget(b) {
+  if (!DEFAULT_CHAT) throw Object.assign(new Error('no owner configured (C3BOT_ALLOWED_FROM)'), { status: 503 });
+  const target = b.reply_to ? feed.byId.get(String(b.reply_to)) : null;
+  const tk = typeof b.topic === 'string' ? TOPICS.find((t) => t.key === b.topic) || (/^topic-(\d{1,12})$/.test(b.topic) ? { thread: +b.topic.slice(6) } : null) : null;
+  if (tk && !feed.groupChat) throw Object.assign(new Error('the group chat is not known yet (no group message in the feed)'), { status: 409 });
+  return { target, chat_id: tk ? feed.groupChat : (b.chat_id ?? target?.chat_id ?? DEFAULT_CHAT), thread_id: tk ? tk.thread : (b.thread_id ?? target?.thread_id) };
+}
+// The sessions get an owner item as one telegram.message (source cloud-si); a reply carries the replied-to item as reply_to_message.
+function ownerEvent(item, text, target) {
+  const mid = 9_000_000_000 + item.seq;
+  const message = {
+    message_id: mid, date: Math.floor(item.ts / 1000), chat: { id: Number(item.chat_id) }, from: { id: Number(DEFAULT_CHAT) }, text,
+    ...(item.thread_id != null ? { message_thread_id: item.thread_id } : {}),
+    ...(target ? { reply_to_message: { message_id: target.telegram_message_id ?? 8_000_000_000 + target.seq, text: target.text } } : {}),
+  };
+  return relay.publish('telegram.message', {
+    source: 'cloud-si', update: { update_id: mid, message }, update_id: mid, chat_id: message.chat.id, thread_id: item.thread_id,
+    from: { id: Number(DEFAULT_CHAT), username: 'cloud-si', name: 'Cloud SI' }, message_id: mid, text, date: message.date,
+  });
+}
+const newOwnerId = () => `owner-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 async function feedSend(b) {
   const text = typeof b.text === 'string' ? b.text.trim() : '';
   if (!text) throw Object.assign(new Error('text required'), { status: 400 });
-  if (!DEFAULT_CHAT) throw Object.assign(new Error('no owner configured (C3BOT_ALLOWED_FROM)'), { status: 503 });
-  const id = String(b.id || `owner-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
-  const target = b.reply_to ? feed.byId.get(String(b.reply_to)) : null;
-  // `topic` (a feed topic key, or topic-<thread>) addresses the C3 group's topic without the client knowing the chat id.
-  const tk = typeof b.topic === 'string' ? TOPICS.find((t) => t.key === b.topic) || (/^topic-(\d{1,12})$/.test(b.topic) ? { thread: +b.topic.slice(6) } : null) : null;
-  if (tk && !feed.groupChat) throw Object.assign(new Error('the group chat is not known yet (no group message in the feed)'), { status: 409 });
-  const r = feed.add({
-    id, kind: 'owner', from: 'me', text, reply_to: target?.id,
-    chat_id: tk ? feed.groupChat : (b.chat_id ?? target?.chat_id ?? DEFAULT_CHAT), thread_id: tk ? tk.thread : (b.thread_id ?? target?.thread_id),
-  });
+  const { target, chat_id, thread_id } = ownerTarget(b);
+  const id = String(b.id || newOwnerId());
+  const r = feed.add({ id, kind: 'owner', from: 'me', text, reply_to: target?.id, chat_id, thread_id });
   if (r.duplicate) return { seq: r.item.seq, id, duplicate: true };
-  const mid = 9_000_000_000 + r.item.seq;
-  const message = {
-    message_id: mid, date: Math.floor(r.item.ts / 1000), chat: { id: Number(r.item.chat_id) }, from: { id: Number(DEFAULT_CHAT) }, text,
-    ...(r.item.thread_id != null ? { message_thread_id: r.item.thread_id } : {}),
-    ...(target ? { reply_to_message: { message_id: target.telegram_message_id ?? 8_000_000_000 + target.seq, text: target.text } } : {}),
-  };
-  const ev = relay.publish('telegram.message', {
-    source: 'cloud-si', update: { update_id: mid, message }, update_id: mid, chat_id: message.chat.id, thread_id: r.item.thread_id,
-    from: { id: Number(DEFAULT_CHAT), username: 'cloud-si', name: 'Cloud SI' }, message_id: mid, text, date: message.date,
-  });
-  return { seq: r.item.seq, id, event: ev.seq };
+  return { seq: r.item.seq, id, event: ownerEvent(r.item, text, target).seq };
+}
+
+// #2092: the owner sends an attachment from Cloud SI. The feed keeps it as an owner file item (bytes under feed-files, downloadable
+// by the same GET /feed/file/<id>); the sessions get one owner message that names the file, so the asking session knows it exists.
+async function feedSendFile(q, bytes) {
+  if (!bytes.length) throw Object.assign(new Error('empty file'), { status: 400 });
+  const caption = q.get('caption') ? Buffer.from(q.get('caption'), 'base64').toString('utf8') : '';
+  const { target, chat_id, thread_id } = ownerTarget({ topic: q.get('topic') || undefined, chat_id: q.get('chat_id') || undefined, thread_id: q.get('thread_id') ?? undefined, reply_to: q.get('reply_to') || undefined });
+  const id = String(q.get('id') || newOwnerId());
+  const r = feed.addFile({ id, bytes, name: q.get('filename'), mime: q.get('mime'), caption, chat_id, thread_id, kind: 'owner', from: 'me', reply_to: target?.id });
+  if (r.duplicate) return { seq: r.item.seq, id, duplicate: true };
+  const f = r.item.file;
+  const text = `[attachment ${f.name}, ${f.mime}, ${f.size} bytes, feed file ${id}]${caption ? ` ${caption}` : ''}`;
+  return { seq: r.item.seq, id, event: ownerEvent(r.item, text, target).seq };
 }
 
 async function cloudAnswer(req, res) {
@@ -305,6 +324,7 @@ export const server = http.createServer(async (req, res) => {
       const it = feed.react(b.id, b.emoji, b.on !== false);
       return it ? json(res, 200, { ok: true, seq: it.seq, reactions: it.reactions }) : json(res, 404, { ok: false, error: 'no such item or bad emoji name' });
     }
+    if (req.method === 'POST' && path === '/feed/send/file') return json(res, 200, { ok: true, ...(await feedSendFile(url.searchParams, await readRaw(req, MAX_FILE))) });
     if (req.method === 'POST' && path === '/feed/send') return json(res, 200, { ok: true, ...(await feedSend(await readBody(req))) });
     if (req.method === 'POST' && path === '/feed/publish') {
       const b = await readBody(req);

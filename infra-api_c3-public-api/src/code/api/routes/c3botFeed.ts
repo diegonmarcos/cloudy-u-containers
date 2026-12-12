@@ -1,10 +1,10 @@
-// ── C3 Bot feed for Cloud SI (#2092) — GET /c3bot/feed, GET /c3bot/feed/file/:id, POST /c3bot/feed/answer, POST /c3bot/feed/send ──
+// ── C3 Bot feed for Cloud SI (#2092) — GET /c3bot/feed, GET /c3bot/feed/file/:id, POST /c3bot/feed/answer, POST /c3bot/feed/send, POST /c3bot/feed/send/file (raw bytes, query: id filename mime topic chat_id thread_id reply_to caption) ──
 //   Public URL: https://api.diegonmarcos.com/pub/c3bot/feed (Caddy bearer gate; /c3bot/* is absent from public_paths[]).
 //   Mesh URL:   http://c3-public-api.mesh.diegonmarcos.com:8087/c3bot/feed (mesh first, the bearer still required).
 // Logic lives in shared/c3bot-feed.ts (zero imports, tested directly); this file is the HTTP shape. The relay is reached with
 // C3BOT_FEED_TOKEN only; no token or upstream URL is ever logged or returned.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedWho, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
+import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
 
 export async function registerC3botFeed(app: FastifyInstance) {
   const gate = (req: FastifyRequest, reply: FastifyReply): boolean => {
@@ -41,5 +41,6 @@ export async function registerC3botFeed(app: FastifyInstance) {
   app.get("/c3bot/feed/file/:id", async (req, reply) => gate(req, reply) ? forward(req, reply, feedFile((req.params as { id?: string }).id)) : reply);
   app.post("/c3bot/feed/answer", async (req, reply) => gate(req, reply) ? forward(req, reply, feedAnswer(req.body)) : reply);
   app.post("/c3bot/feed/react", async (req, reply) => gate(req, reply) ? forward(req, reply, feedReact(req.body)) : reply);
+  app.post("/c3bot/feed/send/file", { bodyLimit: MAX_FILE_BYTES + 1024 }, async (req, reply) => gate(req, reply) ? forward(req, reply, feedSendFile(req.query as Record<string, unknown>, req.body)) : reply);
   app.post("/c3bot/feed/send", async (req, reply) => gate(req, reply) ? forward(req, reply, feedSend(req.body)) : reply);
 }
