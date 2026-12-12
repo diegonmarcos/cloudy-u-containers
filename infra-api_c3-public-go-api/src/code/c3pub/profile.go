@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -160,40 +162,102 @@ func MissingParts(c ProfileCfg) []string {
 	return miss
 }
 
-// BundleError: the mounted bundle is not the plaintext export the phone can read.
+// BundleError: the mounted bundle is not one the phone can read.
 type BundleError struct{ Msg string }
 
 func (e *BundleError) Error() string { return e.Msg }
 
-// LoadBundle reads the bundle and its schema from the mount. A still sops-encrypted file is refused (#585/#589).
-func LoadBundle(c ProfileCfg) (schema, bundle any, err error) {
+// sealedKind is the sealed envelope cloud-vault's emit.py writes (PBKDF2-HMAC-SHA256 -> AES-256-GCM, keyed by a credential the
+// phone holds, #2097).
+const sealedKind = "cloud-vault-bundle"
+
+var envelopeKeys = map[string]bool{"kind": true, "v": true, "kdf": true, "iter": true, "salt": true, "iv": true, "ct": true, "meta": true}
+
+// AcceptPlaintextBundle is the FINAL POLICY of #2097: false. A plaintext bundle on the mount is refused (bundle_unreadable), so a
+// regression of the emitter can never put the clear text on the wire again.
+const AcceptPlaintextBundle = false
+
+// jsOwnKeys is Object.keys: array-index keys ascending first, then the others in insertion order.
+func jsOwnKeys(o *ojson.Obj) []string {
+	var idx, rest []string
+	for _, k := range o.Keys {
+		if n, err := strconv.ParseUint(k, 10, 64); err == nil && n < 4294967295 && strconv.FormatUint(n, 10) == k {
+			idx = append(idx, k)
+		} else {
+			rest = append(rest, k)
+		}
+	}
+	sort.Slice(idx, func(i, j int) bool {
+		a, _ := strconv.ParseUint(idx[i], 10, 64)
+		b, _ := strconv.ParseUint(idx[j], 10, 64)
+		return a < b
+	})
+	return append(idx, rest...)
+}
+
+// LoadBundle reads the bundle and its schema from the mount. This server holds no key and never decrypts: a SEALED envelope is
+// passed through (key "sealed") for the phone to open. A sops-encrypted file is refused (#585); a plaintext bundle (key "bundle")
+// is served only when acceptPlaintext is true (never in production since #2097).
+func LoadBundle(c ProfileCfg, acceptPlaintext bool) (schema, payload any, key string, err error) {
 	b, rerr := os.ReadFile(filepath.Join(c.BundleDir, c.BundleFile))
 	if rerr != nil {
-		return nil, nil, &BundleError{"bundle unreadable: " + jsErrText(rerr)}
+		return nil, nil, "", &BundleError{"bundle unreadable: " + jsErrText(rerr)}
 	}
 	bv, perr := ojson.Parse([]byte(ojson.ReplaceInvalidUTF8(b)))
 	if perr != nil {
-		return nil, nil, &BundleError{"bundle unreadable: " + perr.Error()}
+		return nil, nil, "", &BundleError{"bundle unreadable: " + perr.Error()}
 	}
 	root, ok := bv.(*ojson.Obj)
 	if !ok {
-		return nil, nil, &BundleError{"bundle is not a JSON object"}
+		return nil, nil, "", &BundleError{"bundle is not a JSON object"}
 	}
 	if _, has := root.Get("sops"); has {
-		return nil, nil, &BundleError{"bundle is sops-encrypted (sops root) — the vault emits plaintext since #589; re-sync the mount"}
-	}
-	if _, has := root.Get("schema_version"); !has {
-		return nil, nil, &BundleError{"bundle has no schema_version"}
+		return nil, nil, "", &BundleError{"bundle is sops-encrypted (sops root) — the phone cannot read sops; the vault seals it with its own envelope; re-sync the mount"}
 	}
 	sb, rerr := os.ReadFile(filepath.Join(c.BundleDir, c.SchemaFile))
 	if rerr != nil {
-		return nil, nil, rerr
+		return nil, nil, "", rerr
 	}
 	sv, perr := ojson.Parse([]byte(ojson.ReplaceInvalidUTF8(sb)))
 	if perr != nil {
-		return nil, nil, perr
+		return nil, nil, "", perr
 	}
-	return sv, bv, nil
+	if kind, _ := root.Get("kind"); kind == sealedKind {
+		var stray []string
+		for _, k := range jsOwnKeys(root) {
+			if !envelopeKeys[k] {
+				stray = append(stray, k)
+			}
+		}
+		str := func(k string) bool {
+			v, _ := root.Get(k)
+			s, isStr := v.(string)
+			return isStr && len(s) > 0
+		}
+		v, _ := root.Get("v")
+		iter, _ := root.Get("iter")
+		vOne := false
+		switch n := v.(type) {
+		case ojson.Num:
+			vOne = float64(n) == 1
+		}
+		_, iterNum := iter.(ojson.Num)
+		if len(stray) > 0 || !(str("salt") && str("iv") && str("ct")) || !vOne || !iterNum {
+			what := "envelope fields"
+			if len(stray) > 0 {
+				what = "keys outside the envelope: " + strings.Join(stray, ",")
+			}
+			return nil, nil, "", &BundleError{"sealed bundle is malformed (" + what + ")"}
+		}
+		return sv, bv, "sealed", nil
+	}
+	if _, has := root.Get("schema_version"); !has {
+		return nil, nil, "", &BundleError{"bundle has no schema_version"}
+	}
+	if !acceptPlaintext {
+		return nil, nil, "", &BundleError{"bundle is plaintext — the vault emits it sealed since #2097; re-sync the mount"}
+	}
+	return sv, bv, "bundle", nil
 }
 
 func jsErrText(err error) string {
