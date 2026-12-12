@@ -4,7 +4,7 @@
 // Logic lives in shared/c3bot-feed.ts (zero imports, tested directly); this file is the HTTP shape. The relay is reached with
 // C3BOT_FEED_TOKEN only; no token or upstream URL is ever logged or returned.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
+import { feedAnswer, feedCfg, feedFile, feedMarkRead, feedRead, feedReadMarks, feedReact, feedSearch, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
 
 export async function registerC3botFeed(app: FastifyInstance) {
   const gate = (req: FastifyRequest, reply: FastifyReply): boolean => {
@@ -43,6 +43,10 @@ export async function registerC3botFeed(app: FastifyInstance) {
   };
 
   app.get("/c3bot/feed", async (req, reply) => gate(req, reply) ? forward(req, reply, feedRead(req.query as Record<string, unknown>)) : reply);
+  // #2103 P8 search, P4 read marks (one per chat); P3 older history is GET /c3bot/feed?before=
+  app.get("/c3bot/feed/search", async (req, reply) => gate(req, reply) ? forward(req, reply, feedSearch(req.query as Record<string, unknown>)) : reply);
+  app.get("/c3bot/feed/read", async (req, reply) => gate(req, reply) ? forward(req, reply, feedReadMarks()) : reply);
+  app.post("/c3bot/feed/read", async (req, reply) => gate(req, reply) ? forward(req, reply, feedMarkRead(req.body)) : reply);
   app.get("/c3bot/feed/file/:id", async (req, reply) => gate(req, reply) ? forward(req, reply, feedFile((req.params as { id?: string }).id)) : reply);
   app.post("/c3bot/feed/answer", async (req, reply) => gate(req, reply) ? forward(req, reply, feedAnswer(req.body)) : reply);
   app.post("/c3bot/feed/react", async (req, reply) => gate(req, reply) ? forward(req, reply, feedReact(req.body)) : reply);

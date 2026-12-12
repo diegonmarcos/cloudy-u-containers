@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
+import { feedAnswer, feedCfg, feedFile, feedMarkRead, feedRead, feedReadMarks, feedReact, feedSearch, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
 
 let failed = 0;
 const t = (name: string, fn: () => void) => {
@@ -70,6 +70,28 @@ t("B2 the upstream gets the feed token and nothing the caller sent", () => {
 t("C1 read: wait is capped, after/limit are numbers, unknown params are dropped", () => {
   assert.equal(feedRead({ wait: "999", after: "3", limit: "9999", token: "x", surface: "dm" }).path, `/feed?after=3&wait=${WAIT_MAX_S}&limit=500`);
   assert.equal(feedRead({ after: "abc", wait: "-4", limit: "0" }).path, "/feed?after=0&wait=0&limit=1");
+});
+t("C1b #2103 P3 before: older history passes before and limit only, never wait or after", () => {
+  assert.equal(feedRead({ before: "40", limit: "9999", wait: "20", after: "3", token: "x" }).path, "/feed?before=40&limit=500");
+  assert.equal(feedRead({ before: "abc" }).path, "/feed?before=0&limit=100");
+  assert.equal(feedRead({ before: "" , after: "2" }).path, "/feed?after=2&wait=0&limit=100", "an empty before is the forward read");
+  assert.equal(feedRead({ before: "7" }).timeoutMs, 10_000);
+});
+t("C1c #2103 P8 search passes q and a capped limit only; blank or oversize q is refused", () => {
+  assert.equal(feedSearch({ q: "deploy now", limit: "999", token: "x" })!.path, "/feed/search?q=deploy+now&limit=200");
+  assert.equal(feedSearch({ q: "x" })!.path, "/feed/search?q=x&limit=50");
+  for (const bad of [{}, { q: "  " }, { q: "x".repeat(201) }, { q: 5 }]) assert.equal(feedSearch(bad as Record<string, unknown>), null, JSON.stringify(bad));
+});
+t("C1d #2103 P4 read marks: GET lists them; POST forwards a numeric chat, a numeric thread and an integer seq only", () => {
+  assert.deepEqual(feedReadMarks(), { method: "GET", path: "/feed/read", timeoutMs: 10_000 });
+  assert.deepEqual(feedMarkRead({ chat_id: -100123, thread_id: "5", seq: 42, evil: 1 })!.body, { seq: 42, chat_id: "-100123", thread_id: 5 });
+  assert.deepEqual(feedMarkRead({ seq: 0 })!.body, { seq: 0 }, "the DM: no chat, no thread");
+  for (const bad of [{}, { seq: -1 }, { seq: 1.5 }, { seq: "3" }, { seq: 1, chat_id: "x; drop" }, { seq: 1, thread_id: "../5" }, null])
+    assert.equal(feedMarkRead(bad), null, JSON.stringify(bad));
+  const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
+  for (const r of [/app\.get\("\/c3bot\/feed\/search", .*feedSearch\(/, /app\.get\("\/c3bot\/feed\/read", .*feedReadMarks\(\)/, /app\.post\("\/c3bot\/feed\/read", .*feedMarkRead\(req\.body\)/])
+    assert.match(src, r);
+  assert.equal((src.match(/gate\(req, reply\) \? forward/g) ?? []).length, 9, "every feed route is behind the fleet-bearer gate");
 });
 t("C2 file ids are plain ids: a path or traversal is refused", () => {
   assert.equal(feedFile("f1")!.path, "/feed/file/f1");

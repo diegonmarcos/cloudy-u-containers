@@ -59,12 +59,41 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 const ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 
-/** GET /feed: only after, wait (capped), limit pass; everything else is dropped. */
+const nonNeg = (v: unknown, d: number, max: number) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, max) : d; };
+
+/** GET /feed: only after, wait (capped), limit pass; everything else is dropped. #2103 P3: `before` (older history) switches
+ *  to the relay's backwards page: only before and limit pass, no wait. */
 export function feedRead(q: Record<string, unknown>): Upstream {
-  const n = (v: unknown, d: number, max: number) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, max) : d; };
+  const n = nonNeg;
+  if (q.before !== undefined && q.before !== "") {
+    const p = new URLSearchParams({ before: String(n(q.before, 0, Number.MAX_SAFE_INTEGER)), limit: String(Math.max(1, n(q.limit, 100, 500))) });
+    return { method: "GET", path: `/feed?${p}`, timeoutMs: 10_000 };
+  }
   const wait = n(q.wait, 0, WAIT_MAX_S);
   const p = new URLSearchParams({ after: String(n(q.after, 0, Number.MAX_SAFE_INTEGER)), wait: String(wait), limit: String(Math.max(1, n(q.limit, 100, 500))) });
   return { method: "GET", path: `/feed?${p}`, timeoutMs: (wait + 10) * 1000 };
+}
+
+/** #2103 P8 GET /feed/search: q (1..200 chars, trimmed non-empty) and limit only. */
+export function feedSearch(q: Record<string, unknown>): Upstream | null {
+  if (typeof q.q !== "string" || !q.q.trim() || q.q.length > 200) return null;
+  const p = new URLSearchParams({ q: q.q, limit: String(Math.max(1, nonNeg(q.limit, 50, 200))) });
+  return { method: "GET", path: `/feed/search?${p}`, timeoutMs: 10_000 };
+}
+
+/** #2103 P4 GET /feed/read: every read mark. */
+export function feedReadMarks(): Upstream {
+  return { method: "GET", path: "/feed/read", timeoutMs: 10_000 };
+}
+
+/** #2103 P4 POST /feed/read {chat_id, thread_id, seq}: a numeric chat id, a numeric thread, an integer seq; nothing else. */
+export function feedMarkRead(b: unknown): Upstream | null {
+  const o = (b ?? {}) as Record<string, unknown>;
+  if (!Number.isInteger(o.seq) || (o.seq as number) < 0) return null;
+  const out: Record<string, unknown> = { seq: o.seq };
+  if (o.chat_id != null && o.chat_id !== "") { if (!/^-?\d{1,20}$/.test(String(o.chat_id))) return null; out.chat_id = String(o.chat_id); }
+  if (o.thread_id != null && o.thread_id !== "") { if (!/^\d{1,12}$/.test(String(o.thread_id))) return null; out.thread_id = Number(o.thread_id); }
+  return { method: "POST", path: "/feed/read", body: out, timeoutMs: 10_000 };
 }
 
 export function feedFile(id: unknown): Upstream | null {
