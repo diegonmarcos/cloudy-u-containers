@@ -31,7 +31,7 @@
 //!     folders happen to be named.
 
 use crate::email::Email;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -41,6 +41,12 @@ pub fn open(db_path: &str) -> anyhow::Result<Connection> {
     // busy_timeout: maddy itself writes this DB while the sorter runs, and without a timeout every
     // overlap failed at once with SQLITE_BUSY ("database is locked"), failing the whole pass.
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")?;
+    // #2067: WAL lets maddy's deliveries commit while the sorter reads (in rollback-journal mode every sorter
+    // SELECT blocked them). maddy already runs imapsql.db in WAL (measured 2026-12-12) and the mode is stored in
+    // the file, so this only asserts it; best effort, it never fails a run.
+    if let Err(e) = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0)) {
+        tracing::warn!("journal_mode=WAL not set: {e}");
+    }
     Ok(conn)
 }
 
@@ -201,7 +207,9 @@ pub fn clear_distributed(conn: &Connection, inbox_id: i64, ids: &[i64]) -> anyho
     if ids.is_empty() {
         return Ok(());
     }
-    let tx = conn.unchecked_transaction()?;
+    // IMMEDIATE: take the write lock up front, so a busy DB waits under busy_timeout instead of failing at once
+    // on the read-to-write upgrade (SQLITE_BUSY_SNAPSHOT is not retried by the busy handler).
+    let tx = rusqlite::Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     for id in ids {
         tx.execute(
             "DELETE FROM flags WHERE mboxId = ?1 AND msgId = ?2 AND flag = '$distributed'",
@@ -266,14 +274,40 @@ pub fn backup(db_path: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub fn resync_msgs_count(conn: &Connection, user_id: i64) -> anyhow::Result<()> {
-    conn.execute(
-        "UPDATE mboxes SET msgsCount = (
-           SELECT COUNT(*) FROM msgs WHERE msgs.mboxId = mboxes.id
-         ) WHERE uid = ?1",
-        params![user_id],
-    )?;
-    Ok(())
+/// Corrects `mboxes.msgsCount` for this user's mailboxes and returns how many rows it changed.
+///
+/// #2067: this used to be one unconditional `UPDATE ... = (SELECT COUNT(*) ...)` on every poll, i.e. a write
+/// transaction holding imapsql.db's single write lock for a full count of `msgs` every 120 s even when nothing
+/// had changed, competing with maddy's deliveries. The counts are now read first (a WAL reader blocks no one) and
+/// only mailboxes whose count is actually wrong are written; an idle poll writes nothing. Called with the
+/// sorter's open batch transaction after a copy, so the fix-up commits together with it.
+pub fn resync_msgs_count(conn: &Connection, user_id: i64) -> anyhow::Result<usize> {
+    let wrong: Vec<(i64, i64)> = {
+        let mut stmt = conn.prepare(
+            "SELECT b.id, (SELECT COUNT(*) FROM msgs m WHERE m.mboxId = b.id) AS n
+               FROM mboxes b WHERE b.uid = ?1 AND b.msgsCount IS NOT n",
+        )?;
+        let rows = stmt
+            .query_map(params![user_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    if wrong.is_empty() {
+        return Ok(0);
+    }
+    // Inside the caller's batch transaction: write there (SQLite has no nested BEGIN); else one IMMEDIATE tx.
+    let tx = if conn.is_autocommit() {
+        Some(rusqlite::Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?)
+    } else {
+        None
+    };
+    for (id, n) in &wrong {
+        conn.execute("UPDATE mboxes SET msgsCount = ?1 WHERE id = ?2", params![n, id])?;
+    }
+    if let Some(tx) = tx {
+        tx.commit()?;
+    }
+    Ok(wrong.len())
 }
 
 /// One planned copy: source INBOX msgId -> target mailbox name.
@@ -308,7 +342,9 @@ pub fn inbox_rows_page(
 /// row in the target is not duplicated, the INBOX original is just marked
 /// processed), then marks EVERY scanned INBOX original \Seen + $distributed
 /// (including ones that matched nothing and stay in INBOX only). One
-/// transaction for the whole batch.
+/// transaction for the whole batch: the copies, the INBOX marks
+/// and the msgsCount fix-up commit together (#2067: one write lock per
+/// poll instead of two, and none on an idle poll).
 pub fn apply_plan(
     conn: &mut Connection,
     inbox_id: i64,
@@ -316,12 +352,15 @@ pub fn apply_plan(
     plans: &[Plan],
     all_scanned_ids: &[i64],
 ) -> anyhow::Result<(usize, usize)> {
+    if plans.is_empty() && all_scanned_ids.is_empty() {
+        return Ok((0, 0));
+    }
     let mut by_target: HashMap<&str, Vec<(i64, bool)>> = HashMap::new();
     for p in plans {
         by_target.entry(p.target_folder.as_str()).or_default().push((p.src_msg_id, p.keep_seen));
     }
 
-    let tx = conn.transaction()?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut copied = 0usize;
     let mut skipped = 0usize;
 
@@ -400,6 +439,7 @@ pub fn apply_plan(
         tx.execute("UPDATE msgs SET seen = 1 WHERE mboxId = ?1 AND msgId = ?2", params![inbox_id, id])?;
     }
 
+    resync_msgs_count(&tx, user_id)?;
     tx.commit()?;
     Ok((copied, skipped))
 }
@@ -466,7 +506,7 @@ pub fn cleanup_stale_mailboxes(
         return Ok((0, 0));
     }
 
-    let tx = conn.transaction()?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut rehomed = 0usize;
 
     let mut inbox_uid: i64 =
@@ -542,4 +582,101 @@ pub fn cleanup_stale_mailboxes(
 
     tx.commit()?;
     Ok((stale.len(), rehomed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// go-imap-sql's tables, reduced to the columns the sorter touches.
+    fn fixture() -> (Connection, i64, i64, i64) {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT);
+             CREATE TABLE mboxes (id INTEGER PRIMARY KEY, uid INTEGER, name TEXT, uidnext INTEGER, msgsCount INTEGER);
+             CREATE TABLE extKeys (id TEXT PRIMARY KEY, refs INTEGER);
+             CREATE TABLE msgs (mboxId INTEGER, msgId INTEGER, date INTEGER, bodyLen INTEGER, mark INTEGER,
+               bodyStructure BLOB, cachedHeader BLOB, extBodyKey TEXT, seen INTEGER, recent INTEGER,
+               compressAlgo TEXT, PRIMARY KEY (mboxId, msgId));
+             CREATE TABLE flags (mboxId INTEGER, msgId INTEGER, flag TEXT, UNIQUE (mboxId, msgId, flag));
+             INSERT INTO users VALUES (1, 'me');
+             INSERT INTO mboxes VALUES (10, 1, 'INBOX', 3, 2), (20, 1, 'Fa', 1, 0);
+             INSERT INTO extKeys VALUES ('k1', 1), ('k2', 1);
+             INSERT INTO msgs VALUES (10, 1, 0, 1, 0, x'', x'', 'k1', 0, 1, ''), (10, 2, 0, 1, 0, x'', x'', 'k2', 0, 1, '');",
+        )
+        .unwrap();
+        (conn, 1, 10, 20)
+    }
+
+    fn total_changes(conn: &Connection) -> i64 {
+        conn.query_row("SELECT total_changes()", [], |r| r.get(0)).unwrap()
+    }
+
+    fn count(conn: &Connection, mbox: i64) -> i64 {
+        conn.query_row("SELECT msgsCount FROM mboxes WHERE id = ?1", params![mbox], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn idle_resync_writes_nothing() {
+        let (conn, uid, _, _) = fixture();
+        let before = total_changes(&conn);
+        assert_eq!(resync_msgs_count(&conn, uid).unwrap(), 0);
+        assert_eq!(total_changes(&conn), before, "an idle poll must not write");
+    }
+
+    #[test]
+    fn resync_fixes_only_wrong_counts() {
+        let (conn, uid, inbox, fa) = fixture();
+        conn.execute("UPDATE mboxes SET msgsCount = 7 WHERE id = ?1", params![fa]).unwrap();
+        assert_eq!(resync_msgs_count(&conn, uid).unwrap(), 1);
+        assert_eq!(count(&conn, fa), 0);
+        assert_eq!(count(&conn, inbox), 2);
+    }
+
+    #[test]
+    fn apply_plan_batches_copy_marks_and_count_in_one_commit() {
+        let (mut conn, uid, inbox, fa) = fixture();
+        // A stale count is corrected by the same transaction as the copy.
+        conn.execute("UPDATE mboxes SET msgsCount = 9 WHERE id = ?1", params![inbox]).unwrap();
+        let plans = vec![
+            Plan { target_folder: "Fa".into(), src_msg_id: 1, keep_seen: false },
+            Plan { target_folder: "Fa".into(), src_msg_id: 2, keep_seen: false },
+        ];
+        let (copied, skipped) = apply_plan(&mut conn, inbox, uid, &plans, &[1, 2]).unwrap();
+        assert_eq!((copied, skipped), (2, 0));
+        assert!(conn.is_autocommit(), "the batch committed");
+        assert_eq!(count(&conn, fa), 2);
+        assert_eq!(count(&conn, inbox), 2);
+        let marked: i64 = conn
+            .query_row("SELECT COUNT(*) FROM flags WHERE mboxId = ?1 AND flag = '$distributed'", params![inbox], |r| r.get(0))
+            .unwrap();
+        assert_eq!(marked, 2);
+        // Idempotent: a second pass copies nothing and leaves the counts alone.
+        let (copied, skipped) = apply_plan(&mut conn, inbox, uid, &plans, &[1, 2]).unwrap();
+        assert_eq!((copied, skipped), (0, 2));
+        assert_eq!(count(&conn, fa), 2);
+    }
+
+    #[test]
+    fn apply_plan_with_nothing_to_do_opens_no_transaction() {
+        let (mut conn, uid, inbox, _) = fixture();
+        let before = total_changes(&conn);
+        assert_eq!(apply_plan(&mut conn, inbox, uid, &[], &[]).unwrap(), (0, 0));
+        assert_eq!(total_changes(&conn), before);
+    }
+
+    #[test]
+    fn open_keeps_wal_and_busy_timeout() {
+        let path = std::env::temp_dir().join(format!("maddy-sorter-wal-{}.db", std::process::id()));
+        let p = path.to_str().unwrap();
+        let conn = open(p).unwrap();
+        let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+        let busy: i64 = conn.query_row("PRAGMA busy_timeout", [], |r| r.get(0)).unwrap();
+        drop(conn);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{p}{suffix}"));
+        }
+        assert_eq!(mode, "wal");
+        assert!(busy >= 5000);
+    }
 }

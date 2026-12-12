@@ -170,7 +170,7 @@ fn one_run(db_path: &str, rules_path: &str, rules: &Rules) -> Result<()> {
         jev::save_pending(&path, &all);
     }
 
-    db::resync_msgs_count(&conn, user_id)?;
+    // msgsCount was fixed up inside apply_plan's transaction (#2067).
     db::write_state_hash(&state_path, new_hash)?;
     db::write_state_hash(&sender_state_path, new_sender_hash)?;
     auth_backfill(db_path, rules_path, rules, &mut conn, inbox_id, user_id)?;
