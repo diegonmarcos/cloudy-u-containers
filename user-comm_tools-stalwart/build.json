@@ -171,6 +171,28 @@
           "desc": "IMAPS (host:2993 → stalwart:993)"
         },
         {
+          "port": 3993,
+          "container_port": 1993,
+          "protocol": "tls",
+          "bind": [
+            "10.0.0.6",
+            "10.1.0.4"
+          ],
+          "service": "imap_ssl_proxy",
+          "desc": "IMAPS for the hub's layer4 imap. SNI route ONLY (host:3993 → stalwart:1993, listener imaps-proxy, #2027): every connection must start with a PROXY v2 header, so Stalwart sees the real client. Direct clients use 2993."
+        },
+        {
+          "port": 3465,
+          "container_port": 1465,
+          "protocol": "tls",
+          "bind": [
+            "10.0.0.6",
+            "10.1.0.4"
+          ],
+          "service": "smtp_ssl_proxy",
+          "desc": "SMTPS for the hub's layer4 smtps. SNI route ONLY (host:3465 → stalwart:1465, listener submissions-proxy, #2027): every connection must start with a PROXY v2 header. Direct clients use 2465."
+        },
+        {
           "port": 2080,
           "container_port": 8080,
           "protocol": "http",
@@ -308,6 +330,31 @@
     "172.18.0.0/16",
     "172.16.100.0/24"
   ],
+  "_doc_proxy_listeners": "#2027 real client addresses for IMAPS/SMTPS. Two extra Stalwart listeners (x:NetworkListener, stalwart v0.16.5 crates/registry/src/schema/structs.rs NetworkListener) that trust the bridge gateway and the meshes as PROXY-protocol senders (overrideProxyTrustedNetworks), reconciled by name by activate.sh Step F3 through configs/apply-listeners.py, then one container restart because listeners bind at start-up. Published as host 3993/3465 (extra_ports imap_ssl_proxy/smtp_ssl_proxy); the hub's layer4 imap./smtps. SNI routes (proxy.primary.l4_ports) send PROXY v2 there, so Stalwart logs and bans the real client instead of 172.16.100.1. Separate listeners, not the standard 993/465: in v0.16.5 a connection from a trusted proxy network without a PROXY header is dropped (crates/common/src/network/listen.rs ProxyError), and cloud-mail-mcp and the health probes reach 2993/2465 directly through the same gateway without one. Every source of these two ports must send the header: the trusted list covers the bridge (docker-proxy hop) and both meshes (in case the source address is preserved). Gate: src/test-apply-listeners.py.",
+  "proxy_listeners": [
+    {
+      "name": "imaps-proxy",
+      "protocol": "imap",
+      "bind": "[::]:1993",
+      "tls": true,
+      "proxy_trusted": [
+        "172.16.100.0/24",
+        "10.0.0.0/24",
+        "10.1.0.0/24"
+      ]
+    },
+    {
+      "name": "submissions-proxy",
+      "protocol": "smtp",
+      "bind": "[::]:1465",
+      "tls": true,
+      "proxy_trusted": [
+        "172.16.100.0/24",
+        "10.0.0.0/24",
+        "10.1.0.0/24"
+      ]
+    }
+  ],
   "_doc_security": "#2027. Declared x:Security registry singleton fields (stalwart v0.16.5 crates/registry/src/schema/structs.rs Security), applied by activate.sh Step F2 through configs/apply-security.py; only the keys listed here are compared and written. scanBanRate null turns the port-scan auto-ban off: every connection through a docker published port (public edge reverse proxy, the hub's layer4 SNI routes for imap./smtps., maddy relay, the admin API) arrives from the stalwart_default bridge gateway 172.16.100.1, and AllowedIp 172.16.100.0/24 (allowed_ips above) does not exempt that ban class in v0.16.5. On 2026-12-02 10:07-10:38 UTC nine invalid IMAP connections banned the gateway forever (ban period null) and took web mail, SMTP and IMAP down; scanBanRate null was set at runtime that day and verified (40 TLS connections sending HTTP to :2993, no BlockedIp). The previous value, for a deliberate rollback: {\"count\": 30, \"period\": 86400000}. The auth, abuse and loiter bans stay at their defaults. proxyTrustedNetworks is deliberately not declared: it makes Stalwart expect a PROXY header from those sources, and nothing in front of the published ports sends one yet. Gate: src/test-apply-security.py. Ban periods (#2027, 2026-12-09): every ban class declares a 1 h period (3600000 ms, the same Duration unit as Rate.period) instead of the default null (permanent). Every client Stalwart sees is the bridge gateway or a mesh address, so a ban that still lands on a shared address now lifts itself within an hour instead of keeping mail down until someone deletes the BlockedIp; the auth, abuse and loiter rates stay at their defaults. The allowed list (allowed_ips) exempts every ban class once loaded; Step F issues ReloadSettings after creating an AllowedIp, because the allowed list only takes effect after that action or a restart (Stalwart docs, Auto-ban). Verified 2026-12-09 on oci-apps: three scanBanPaths requests (/wp-login.php, /cgi-bin/test.cgi, /xmlrpc.php) from 172.16.100.4 on stalwart_default answered 404 and left BlockedIp empty.",
   "security": {
     "scanBanRate": null,
@@ -358,6 +405,7 @@
     "mail-stack-limits": { "cmd": "node ../_shared/test-mail-stack-limits.mjs" },
     "stalwart-host": { "cmd": "node ../_shared/test-stalwart-host.mjs" },
     "delivery-ledger": { "cmd": "python3 test-apply-delivery-ledger.py", "cwd": "src" },
-    "security": { "cmd": "python3 test-apply-security.py", "cwd": "src" }
+    "security": { "cmd": "python3 test-apply-security.py", "cwd": "src" },
+    "proxy-listeners": { "cmd": "python3 test-apply-listeners.py", "cwd": "src" }
   }
 }

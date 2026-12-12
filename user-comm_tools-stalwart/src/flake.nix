@@ -156,6 +156,12 @@
     # hands it to apply-security.py, which writes only the declared keys.
     securityJson = builtins.toJSON (buildJson.security or {});
 
+    # #2027 PROXY-protocol listeners (x:NetworkListener) for the hub's layer4
+    # SNI routes — build.json#proxy_listeners emitted as
+    # configs/proxy-listeners.json; activate.sh Step F3 hands it to
+    # apply-listeners.py, which creates/updates only the declared names.
+    proxyListenersJson = builtins.toJSON (buildJson.proxy_listeners or []);
+
   in {
     packages = forAllSystems (system: let
       pkgs = nixpkgs.legacyPackages.${system};
@@ -188,6 +194,9 @@
           # #2027: Stalwart auto-ban settings (x:Security) + their JMAP helper.
           { name = "security.json"; text = securityJson; }
           { name = "apply-security.py"; vars = {}; }
+          # #2027: PROXY-protocol listeners (x:NetworkListener) + their JMAP helper.
+          { name = "proxy-listeners.json"; text = proxyListenersJson; }
+          { name = "apply-listeners.py"; vars = {}; }
         ];
         # mail-rules.json bind-mounted from dist/assets/. The sorter itself is
         # compiled into its own image (build.json::docker.native_build).
