@@ -118,14 +118,16 @@
           @sni_imap_diegonmarcos_com tls sni imap.diegonmarcos.com
           route @sni_imap_diegonmarcos_com {
             proxy {
-              upstream 10.0.0.6:2993
+              upstream 10.0.0.6:3993
+                  proxy_protocol v2
             }
           }
           # SMTPS via SNI on :443 → Stalwart :2465 (Maddy's :465 is legacy) (SNI: smtps.diegonmarcos.com)
           @sni_smtps_diegonmarcos_com tls sni smtps.diegonmarcos.com
           route @sni_smtps_diegonmarcos_com {
             proxy {
-              upstream 10.0.0.6:2465
+              upstream 10.0.0.6:3465
+                  proxy_protocol v2
             }
           }
           # Fall-through: TLS that does NOT match any mail SNI → internal HTTPS
