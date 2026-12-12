@@ -706,8 +706,9 @@ def forward_poll_answer(poll, user_id, user, option_ids):
             "question": poll["question"], "options": poll["options"], "chat_id": poll.get("chat_id"), "thread_id": poll.get("thread_id"),
             "from": {"id": user_id, "username": user}}
     try:
+        # #2103: never follow a redirect: a redirect means a wrong relay address, and the bearer must not travel on.
         r = requests.post(f"{C3BOT_RELAY_URL}/cloudchat/poll_answer", json=body, timeout=5,
-                          headers={"Authorization": f"Bearer {C3_PUBLISH_TOKEN}"})
+                          headers={"Authorization": f"Bearer {C3_PUBLISH_TOKEN}"}, allow_redirects=False)
         return f"relay {r.status_code}"
     except Exception as e:
         return f"relay unreachable: {type(e).__name__}"
