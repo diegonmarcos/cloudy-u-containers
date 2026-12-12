@@ -317,7 +317,9 @@ in
         C3_SLASH_URL                    = "http://mattermost-bots:${toString c3Port}/c3";
         # #2087 polls: the poll button callback (Mattermost -> bridge) and the relay the votes are forwarded to (mesh; auth is C3_PUBLISH_TOKEN from .secrets).
         C3_POLL_URL                     = "http://mattermost-bots:${toString c3Port}/c3/poll/vote";
-        C3BOT_RELAY_URL                 = "http://c3bot-relay-http-3119.mesh.diegonmarcos.com/c3bot-relay";
+        # #2103 (as P1a): the owned mesh record WITH its port. The port-less hub name answered 308 to https,
+        # so the vote POST never reached the relay (urllib/requests do not re-POST a 308 with its bearer).
+        C3BOT_RELAY_URL                 = "http://c3bot-relay.mesh.diegonmarcos.com:3119/c3bot-relay";
         AUTHELIA_OIDC_CLIENT_ID         = "mattermost-cc";
         AUTHELIA_OIDC_CLIENT_SECRET     = "\${AUTHELIA_OIDC_MATTERMOST_SECRET}";
         AUTHELIA_TOKEN_URL              = "https://auth.${base_domain}/api/oidc/token";

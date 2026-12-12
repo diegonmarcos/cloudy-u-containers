@@ -42,7 +42,8 @@ class PollTests(unittest.TestCase):
         self.mm, self.sent = FakeMM(), []
         m.mm_api = self.mm
         m._c3_bot_headers = {"Authorization": "Bearer tok-bot"}
-        m.requests.post = lambda url, json=None, headers=None, timeout=0: (self.sent.append((url, headers, json)), R(200))[1]
+        m.requests.post = lambda url, json=None, headers=None, timeout=0, allow_redirects=True: (self.sent.append((url, headers, json)), self.redir.append(allow_redirects), R(200))[2]
+        self.redir = []
         poll = m.parse_poll(base(telegram_poll_id="tg1", chat_id="-100", thread_id=27), "q1")
         self.mm.posts["post1"] = {"id": "post1", "props": dict({"c3_publish_id": "q1"}, **m.poll_props(poll))}
 
@@ -89,6 +90,18 @@ class PollTests(unittest.TestCase):
         self.assertIn("2. Deny — 1 (anna)", self.mm.posts["post1"]["message"])
         self.assertEqual(self.mm.posts["post1"]["props"]["c3_poll"]["votes"], {"1": ["anna"]})
         self.assertEqual(self.mm.posts["post1"]["props"]["c3_publish_id"], "q1")
+        self.assertEqual(self.redir, [False], "#2103: the vote POST never follows a redirect (the bearer stays on the relay)")
+
+    def test_compose_relay_address_is_the_owned_mesh_record_with_its_port(self):
+        # #2103 as P1a: the same relay base c3-public-api declares (build.json c3bot_feed.relay_url), never the port-less hub name
+        src = open(os.path.join(HERE, "..", "compose.nix")).read()
+        line = [l for l in src.splitlines() if l.strip().startswith("C3BOT_RELAY_URL")]
+        self.assertEqual(len(line), 1)
+        url = line[0].split('"')[1]
+        canon = json.load(open(os.path.join(HERE, "..", "..", "..", "infra-api_c3-public-api", "build.json")))["c3bot_feed"]["relay_url"]
+        self.assertTrue(url.startswith(canon + "/"), url)
+        host_port = url.split("//", 1)[1].split("/", 1)[0]
+        self.assertRegex(host_port, r"^[a-z0-9-]+\.mesh\.diegonmarcos\.com:\d+$")
 
     def test_bad_signature_and_unknown_poll_record_nothing(self):
         self.assertEqual(self.vote(0, sig="0" * 32)[0], 401)
