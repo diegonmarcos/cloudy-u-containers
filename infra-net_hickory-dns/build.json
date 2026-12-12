@@ -13,6 +13,7 @@
       "1.1.1.1",
       "8.8.8.8"
     ],
+    "_records_aaaa_doc": "#2070: an owned A-only row not on the hub gets a generated AAAA (that VM's wg0 ULA, 10.0.0.N to fd0c:1d00::N) in flake.nix, because hickory answers the zone wildcard AAAA (the hub) for an owned name with no AAAA of its own and a zone file cannot hold an empty NODATA AAAA. Guard: _shared/test-hickory-owned-aaaa.mjs.",
     "_records_doc": "Per-zone specific A records emitted BEFORE the wildcard so they win over the catch-all `* IN A <caddy_wg_ip>`. NOTE: do NOT override `mail.diegonmarcos.com` / `jmap.diegonmarcos.com` / `imap.diegonmarcos.com` here — those hostnames must still resolve to the public Caddy edge (oci-analytics) for HTTPS probes; the wildcard already covers that. The `mesh.diegonmarcos.com` zone is purely internal so its records can point straight at the backend VMs.",
     "records": {
       "mesh.diegonmarcos.com": [

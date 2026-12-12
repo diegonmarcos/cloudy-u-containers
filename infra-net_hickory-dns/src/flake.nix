@@ -78,9 +78,25 @@
     mkZoneText = suffix:
       let
         zoneRecords = records.${suffix} or [];
+        # #2070: hickory answers an AAAA query for an owned name that has only
+        # an A row from the zone wildcard (the hub fd0c:1d00::1), so a v6-first
+        # client dials the hub, where nothing listens. A zone file cannot hold
+        # an empty AAAA (NODATA), so every owned A-only row that is NOT the hub
+        # itself gets an explicit AAAA: the same VM's wg0 ULA (A 10.0.0.N maps
+        # to fd0c:1d00::N, the mapping the declared rows already use). The owned
+        # name then never inherits the wildcard; a v4-only bind refuses at once
+        # on the right host and Happy Eyeballs falls back to the A row.
+        hasAAAA = n: lib.any (r: r.name == n && r.type == "AAAA") zoneRecords;
+        ulaOf = a:
+          let m = builtins.match "10\\.0\\.0\\.([0-9]+)" a; in
+          if m == null then throw "hickory #2070: A-only owned row ${a} is not a 10.0.0.N mesh address; declare its AAAA explicitly"
+          else "fd0c:1d00::${builtins.head m}";
+        aOnly = lib.filter (r: r.type == "A" && r.value != caddy_wg_ip && !(hasAAAA r.name)) zoneRecords;
+        autoAAAA = lib.optionals (caddy_wg_ipv6 != null)
+          (map (r: { name = r.name; type = "AAAA"; value = ulaOf r.value; }) aOnly);
         recordBlock = lib.concatMapStrings (r:
           "${r.name}  IN ${r.type}  ${r.value}\n"
-        ) zoneRecords;
+        ) (zoneRecords ++ autoAAAA);
       in
         "$ORIGIN ${suffix}.\n"
         + "$TTL 60\n"
