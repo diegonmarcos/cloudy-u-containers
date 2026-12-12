@@ -83,12 +83,12 @@
     "parity-compare": {
       "cmd": "PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run TestParity ./parity/",
       "cwd": "src/code",
-      "_doc": "Reference = the Node relay (infra-ops_c3bot-relay/src/code/server.js) run under node with its own throwaway token and a fake Telegram API; the same request sequences go to both and the transcripts must be identical. See parity/parity_test.go."
+      "_doc": "Reference = the Node relay (infra-ops_c3bot-relay/src/code/server.js) run under node with its own throwaway token and a fake Telegram API; the same request sequences go to both and the transcripts must be identical. See parity/parity_test.go (relay, read scope #2065, the C3 Bot feed #2092 incl. owner attachments) and parity/feed_parity_test.go (also TestParityE2ELongpoll: e2e-longpoll.mjs against both)."
     },
     "handover-parity": {
       "cmd": "PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run 'TestHandover' ./parity/",
       "cwd": "src/code",
-      "_doc": "Cutover contract (#1873): a state file written by the Node relay, read by the Go port, must give the same replay, cursor, dedupe and next sequence number as a Node restart; the rollback direction (Go writes, Node reads) likewise. TestHandoverMutations requires four mutations (lost state file, dropped dedupe set, truncated ring, wrong allow-list) to be caught. See parity/handover_test.go."
+      "_doc": "Cutover contract (#1873): a state file written by the Node relay, read by the Go port, must give the same replay, cursor, dedupe and next sequence number as a Node restart; the rollback direction (Go writes, Node reads) likewise. The C3 Bot feed (#2092: feed.json and feed-files/ beside the state file) crosses the switch with it: items, cursor, poll choice, reaction, both attachments, dedupe by id, next sequence number. TestHandoverMutations requires six mutations (lost state file, dropped dedupe set, truncated ring, wrong allow-list, lost feed, lost feed attachment) to be caught. See parity/handover_test.go."
     },
     "cutover-guard": {
       "cmd": "bash test-cutover-declarations.sh",

@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -33,6 +34,8 @@ import (
 )
 
 const (
+	readTk = "parity-read-token" // #2065 read scope
+	feedTk = "parity-feed-token" // #2092 feed reader
 	token  = "parity-relay-token"
 	secret = "parity-wh-secret"
 	botTok = "PARITYBOT"
@@ -139,7 +142,9 @@ func envFor(port int, tg *fakeTG) []string {
 	return append(os.Environ(), "PORT="+fmt.Sprint(port), "HTTP_HOST=127.0.0.1", "BASE_PATH="+prefix, "C3BOT_RELAY_TOKEN="+token,
 		"C3BOT_WEBHOOK_SECRET="+secret, "C3BOT_A_BOT_TOKEN="+botTok, "C3BOT_ALLOWED_FROM=42", "TELEGRAM_API_BASE="+tg.srv.URL,
 		"C3BOT_WEBHOOK_URL=http://127.0.0.1:"+fmt.Sprint(port)+prefix+"/telegram/webhook", "CHECK_INTERVAL_S=1", "HEALTH_WINDOW_S=600",
-		"BUFFER_SIZE=500", "MAX_CLIENTS=32", "POLL_MAX_WAIT_S=50", "RELAY_STATE_FILE=", "NODE_ENV=")
+		"BUFFER_SIZE=500", "MAX_CLIENTS=32", "POLL_MAX_WAIT_S=50", "RELAY_STATE_FILE=", "NODE_ENV=",
+		"C3BOT_RELAY_READ_TOKEN="+readTk, "C3BOT_FEED_TOKEN="+feedTk, "C3BOT_FEED_GROUP_CHAT=", "FCM_SERVICE_ACCOUNT_JSON=", "C3_CHAT_PUBLISH_URL=", "C3_PUBLISH_TOKEN=",
+		"READ_RATE_PER_MIN=240", "READ_MAX_WAITERS=16")
 }
 
 func startNode(t *testing.T) *impl {
@@ -171,7 +176,8 @@ func startGo(t *testing.T) *impl {
 	rl := relay.New(relay.Options{BufferSize: 500, AllowedFrom: []string{"42"}})
 	fo := relay.NewFailover(600*time.Second, true, nil)
 	srv := server.New(server.Config{Base: prefix, Token: token, MaxClients: 32, PollMaxWaitS: 50, DefaultChat: "42", WebhookSecret: secret,
-		WebhookURL: fmt.Sprintf("http://127.0.0.1:%d%s/telegram/webhook", port, prefix)}, rl, bot, fo, relay.NewLease(900))
+		WebhookURL: fmt.Sprintf("http://127.0.0.1:%d%s/telegram/webhook", port, prefix), ReadToken: readTk, FeedToken: feedTk,
+		FCM: server.NewFCM(func(string) string { return "" })}, rl, bot, fo, relay.NewLease(900))
 	hs := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", port), Handler: srv.Handler()}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { _ = hs.ListenAndServe() }()
@@ -195,7 +201,12 @@ func startGo(t *testing.T) *impl {
 
 // ---- normalisation ----
 
+var genIDInText = regexp.MustCompile(`(send|owner)-[0-9a-z]+-[0-9a-z]{6}`)
+
 var volatile = map[string]bool{"ts": true, "lastSaveAt": true, "since": true, "lastWebhookAt": true, "at": true, "expiresAt": true, "retryInS": true}
+
+// genID matches the ids the relay makes for itself (send-<ms36>-<rand6>, owner-<ms36>-<rand6>).
+var genID = regexp.MustCompile(`^(send|owner)-[0-9a-z]+-[0-9a-z]{6}$`)
 
 func norm(v any) any {
 	switch t := v.(type) {
@@ -205,6 +216,23 @@ func norm(v any) any {
 				if x != nil {
 					t[k] = "<volatile>"
 				}
+				continue
+			}
+			// a Telegram date in the fixtures is small; a date the relay stamped itself is the wall clock
+			if k == "date" {
+				if n, ok := x.(json.Number); ok {
+					if f, _ := n.Float64(); f > 1e9 {
+						t[k] = "<volatile>"
+						continue
+					}
+				}
+			}
+			if str, ok := x.(string); ok && (k == "id" || k == "reply_to") && genID.MatchString(str) {
+				t[k] = "<gen-id>"
+				continue
+			}
+			if str, ok := x.(string); ok && k == "text" {
+				t[k] = genIDInText.ReplaceAllString(str, "<gen-id>")
 				continue
 			}
 			t[k] = norm(x)
@@ -228,7 +256,7 @@ func normJSON(b []byte) string {
 }
 
 // http runs one request and appends "label: status ctype body" to the transcript.
-func (im *impl) http(label, method, path string, hdr map[string]string, body string) {
+func (im *impl) http(label, method, path string, hdr map[string]string, body string, show ...string) {
 	var rd io.Reader
 	if body != "" {
 		rd = strings.NewReader(body)
@@ -245,6 +273,9 @@ func (im *impl) http(label, method, path string, hdr map[string]string, body str
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	im.out = append(im.out, fmt.Sprintf("%s: %d %s %s", label, resp.StatusCode, resp.Header.Get("content-type"), normJSON(b)))
+	for _, h := range show {
+		im.out = append(im.out, fmt.Sprintf("%s| %s: %s", label, strings.ToLower(h), resp.Header.Get(h)))
+	}
 }
 
 // fire posts a webhook update without logging it (it races the stream being recorded).
@@ -345,6 +376,8 @@ func (im *impl) scenario(t *testing.T) {
 	im.tg.mu.Unlock()
 	im.modes(t)
 	im.polls()
+	im.readScope()
+	im.feedScenario()
 }
 
 // polls (#2087): registration, poll/poll_answer webhook updates, the Cloud Chat vote route, then the event stream.

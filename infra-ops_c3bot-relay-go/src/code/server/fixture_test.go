@@ -44,11 +44,18 @@ type fixture struct {
 	failSet  bool
 	infoMode string // ok | error | delivery-error
 	bot      string
+	tgDown   bool   // sendMessage answers {ok:false} (Telegram down)
+	tgURL    string // fake Telegram base
+	logs     []string
+	logMu    sync.Mutex
 }
 
 func newFixture(t *testing.T) *fixture { return newFixtureBot(t, botTok) }
 
-func newFixtureBot(t *testing.T, bot string) *fixture {
+func newFixtureBot(t *testing.T, bot string) *fixture { return newFixtureWith(t, bot, nil) }
+
+// newFixtureWith builds the fixture and lets the test adjust the server Config before the server is made.
+func newFixtureWith(t *testing.T, bot string, mut func(*Config)) *fixture {
 	f := &fixture{t: t, infoMode: "ok", bot: bot}
 	tg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -83,15 +90,24 @@ func newFixtureBot(t *testing.T, bot string) *fixture {
 			f.webhook = ""
 			fmt.Fprint(w, `{"ok":true,"result":true}`)
 		default:
+			if f.tgDown {
+				fmt.Fprint(w, `{"ok":false,"description":"telegram down"}`)
+				return
+			}
 			fmt.Fprint(w, `{"ok":true,"result":{"message_id":11}}`)
 		}
 	}))
 	t.Cleanup(tg.Close)
+	f.tgURL = tg.URL
 	f.rl = relay.New(relay.Options{BufferSize: 500, AllowedFrom: []string{"42"}})
 	botc := relay.NewTelegram(bot, tg.URL)
 	fo := relay.NewFailover(600*time.Second, botc.Configured() && true, nil)
-	f.srv = New(Config{Base: baseRoute, Token: tok, MaxClients: 32, PollMaxWaitS: 50, DefaultChat: "42", WebhookSecret: whSecret, WebhookURL: whURL},
-		f.rl, botc, fo, relay.NewLease(900))
+	cfg := Config{Base: baseRoute, Token: tok, MaxClients: 32, PollMaxWaitS: 50, DefaultChat: "42", WebhookSecret: whSecret, WebhookURL: whURL,
+		LogFn: func(l string) { f.logMu.Lock(); f.logs = append(f.logs, l); f.logMu.Unlock() }}
+	if mut != nil {
+		mut(&cfg)
+	}
+	f.srv = New(cfg, f.rl, botc, fo, relay.NewLease(900))
 	f.hs = httptest.NewServer(f.srv.Handler())
 	t.Cleanup(func() { f.hs.CloseClientConnections(); f.hs.Close() })
 	f.host = strings.TrimPrefix(f.hs.URL, "http://")
@@ -177,4 +193,27 @@ func jsonObj(v map[string]any) map[string]any {
 	var m map[string]any
 	_ = d.Decode(&m)
 	return m
+}
+
+// logged returns the access-log lines written so far.
+func (f *fixture) logged() []string {
+	f.logMu.Lock()
+	defer f.logMu.Unlock()
+	return append([]string{}, f.logs...)
+}
+
+// reqRaw performs a call with a raw body and returns status, headers and body bytes.
+func (f *fixture) reqRaw(method, path string, hdr map[string]string, body []byte) (int, http.Header, []byte) {
+	f.t.Helper()
+	rq, _ := http.NewRequest(method, "http://"+f.host+path, strings.NewReader(string(body)))
+	for k, v := range hdr {
+		rq.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(rq)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header, b
 }

@@ -1,5 +1,5 @@
 // c3bot-relay: Telegram <-> c3 over WebSocket (/ws), SSE (/events) and long-poll (/poll); outbound POST /send; session
-// lease POST /claim, /release. Go port of the Node service in infra-ops_c3bot-relay (same environment, same routes).
+// lease POST /claim, /release; read scope (C3BOT_RELAY_READ_TOKEN, #2065) and the C3 Bot feed (/feed/*, #2092). Go port of the Node service in infra-ops_c3bot-relay (same environment, same routes).
 //
 //	c3bot-relay [-listen HOST:PORT]     serve (default $HTTP_HOST:$PORT)
 //	c3bot-relay -healthcheck URL        exit 0 when URL answers 2xx (distroless has no curl)
@@ -67,8 +67,12 @@ func main() {
 
 	shadowMode := env("SHADOW_EPHEMERAL", "") == "1"
 	token, whSecret, botToken := os.Getenv("C3BOT_RELAY_TOKEN"), os.Getenv("C3BOT_WEBHOOK_SECRET"), os.Getenv("C3BOT_A_BOT_TOKEN")
+	readToken, feedToken := os.Getenv("C3BOT_RELAY_READ_TOKEN"), os.Getenv("C3BOT_FEED_TOKEN")
+	var fcm *server.FCM
 	if shadowMode {
 		token, whSecret, botToken = server.NewEphemeralSecret(), server.NewEphemeralSecret(), ""
+		readToken, feedToken = "", ""                          // nothing outside the process can read the shadow's feed
+		fcm = server.NewFCM(func(string) string { return "" }) // and the shadow never sends a wake
 	}
 	// Fail loudly: a missing bearer must stop the container (health and Ship go red), never serve open.
 	if token == "" {
@@ -91,7 +95,9 @@ func main() {
 	fo := relay.NewFailover(time.Duration(envNum("HEALTH_WINDOW_S", 600))*time.Second, bot.Configured() && whSecret != "", nil)
 	srv := server.New(server.Config{Base: env("BASE_PATH", "/c3bot-relay"), Token: token, MaxClients: int(envNum("MAX_CLIENTS", 32)),
 		PollMaxWaitS: envNum("POLL_MAX_WAIT_S", 50), DefaultChat: firstOf(allowed), WebhookSecret: whSecret, WebhookURL: whURL,
-		ChatPublishURL: os.Getenv("C3_CHAT_PUBLISH_URL"), ChatPublishToken: os.Getenv("C3_PUBLISH_TOKEN")},
+		ChatPublishURL: os.Getenv("C3_CHAT_PUBLISH_URL"), ChatPublishToken: os.Getenv("C3_PUBLISH_TOKEN"),
+		ReadToken: readToken, ReadRatePerMin: int(envNum("READ_RATE_PER_MIN", 240)), ReadMaxWaiters: int(envNum("READ_MAX_WAITERS", 16)),
+		FeedToken: feedToken, FeedGroupChat: os.Getenv("C3BOT_FEED_GROUP_CHAT"), StateFile: os.Getenv("RELAY_STATE_FILE"), FCM: fcm},
 		rl, bot, fo, relay.NewLease(envNum("LEASE_TTL_S", 900)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -119,6 +125,7 @@ func main() {
 	go func() {
 		<-ctx.Done()
 		rl.Flush()
+		srv.Feed.Flush()
 		bot.Stop()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

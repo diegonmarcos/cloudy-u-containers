@@ -803,6 +803,12 @@ func (r *Relay) ingestPollAnswer(u map[string]any, source string) Event {
 // IngestCloudChatAnswer is POST /cloudchat/poll_answer: the same event as telegram.poll_answer with source cloud-chat. Chat,
 // thread, message and question come from the body, else from the Telegram poll it is linked to (telegram_poll_id).
 func (r *Relay) IngestCloudChatAnswer(b map[string]any) Event {
+	return r.IngestCloudChatAnswerFrom(b, "cloud-chat")
+}
+
+// IngestCloudChatAnswerFrom is IngestCloudChatAnswer with the event source named: a vote made in Cloud SI (POST
+// /feed/answer) is the same cloudchat.poll_answer with source cloud-si (#2092).
+func (r *Relay) IngestCloudChatAnswerFrom(b map[string]any, source string) Event {
 	if pollKey(b["poll_id"]) == "" {
 		return nil
 	}
@@ -830,6 +836,6 @@ func (r *Relay) IngestCloudChatAnswer(b map[string]any) Event {
 	r.registerPoll(in)
 	f := obj(b["from"])
 	from := map[string]any{"id": f["id"], "username": f["username"], "name": f["name"]}
-	return r.pollAnswerEvent("cloudchat.poll_answer", "cloud-chat", b["poll_id"], b["option_ids"], from,
+	return r.pollAnswerEvent("cloudchat.poll_answer", source, b["poll_id"], b["option_ids"], from,
 		map[string]any{"telegram_poll_id": b["telegram_poll_id"]})
 }
