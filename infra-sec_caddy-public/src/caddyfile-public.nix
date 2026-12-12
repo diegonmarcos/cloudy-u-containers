@@ -179,10 +179,13 @@ let
   publicSnis = (caddyPublic.public_sni_hosts or []) ++ (if ea.multiSso.enabled then ea.multiSso.extraHosts else []) ++ (map (e: e.host) geoCfg.edge_terminated);
   sniSlug    = h: lib.replaceStrings [ "." "-" ] [ "_" "_" ] h;
   allMuxSnis = (map (r: r.sni) mailL4) ++ publicSnis;
+  # #2027: a route that declares proxy_protocol (Stalwart's imaps-proxy/submissions-proxy listeners) gets the
+  # client's address in a PROXY v2 header, exactly like the hub's mkSniInnerRoute; those listeners refuse
+  # any connection without one.
   mkMailL4Route = r: ''
         @m_${sniSlug r.sni} tls sni ${r.sni}
         route @m_${sniSlug r.sni} {
-          proxy {
+          proxy {${if (r.proxy_protocol or false) then "\n    proxy_protocol v2" else ""}
             upstream ${r.upstream}
           }
         }'';
