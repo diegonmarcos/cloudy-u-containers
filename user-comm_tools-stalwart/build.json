@@ -49,19 +49,22 @@
       "security_import": "security_jmap",
       "max_upload": "50MB",
       "_doc_root_response_json_removed": "Initially tried serving a STATIC session JSON at jmap.diegonmarcos.com/ to bypass Stalwart's :2443 port leak in apiUrl/downloadUrl/etc. BROKE LTT.rs because the static JSON has empty accounts: {} — JMAP clients NEED the authenticated per-user response which only Stalwart can generate (it includes the user's account ID, capabilities per account, etc.). The :2443 leak is a real Stalwart limitation but reverting to runtime session is the lesser evil. Static-JSON approach is preserved in caddyfile.nix root_response_json schema for non-stateful endpoints (where applicable).",
+      "_doc_l4_proxy_protocol": "#2027 (2026-12-12): the imap./smtps. SNI routes send a PROXY v2 header (proxy_protocol: true, passed through by the cloudy-t-infra derive) to Stalwart's dedicated imaps-proxy/submissions-proxy listeners (host 3993/3465, see proxy_listeners), so Stalwart logs and bans the real client instead of the bridge gateway. Direct clients keep 2993/2465 without a header. Rollback: upstream back to oci-apps:2993/2465 and drop proxy_protocol.",
       "_doc_l4_ports": "Stalwart serves JMAP via jmap.diegonmarcos.com (HTTPS reverse_proxy to :2443) and classical IMAPS/SMTPS via SNI on :443 → its own :2993/:2465 listeners. These two SNI routes used to be declared in user-comm_tools-maddy/build.json even though Stalwart terminates them; moved here so that retiring Maddy's directory cannot silently delete the live mail endpoints. Maddy keeps only :25.",
       "l4_ports": [
         {
           "port": 443,
           "sni": "imap.diegonmarcos.com",
-          "upstream": "oci-apps:2993",
+          "upstream": "oci-apps:3993",
+          "proxy_protocol": true,
           "comment": "IMAPS via SNI on :443 -> STALWART :2993 (2026-09-02). Maddy :993 (go-imap v1) advertises no CONDSTORE/QRESYNC/UIDPLUS, which forces clients into a full flag rescan of every synced folder each poll -- measured on-device: 9355 UID FLAGS fetches per 15-min pass, all night, phone dead at 04:49. Stalwart :2993 advertises CONDSTORE+QRESYNC+UIDPLUS+IMAP4rev2. The earlier objection to :2993 (IMAP clients see Stalwart's ENTIRE 1*-9* + A*-F* tree because JMAP and IMAP share one store) is mitigated by the subscription policy in mail-rules-profile-diego.json folder_options: only INBOX + the F* sender folders are subscribed, and clients honouring LSUB/subscriptions see the intended menu. Maddy keeps :25 inbound and its store stays intact for rollback: revert this upstream to oci-mail:993.",
           "protocol": "tls"
         },
         {
           "port": 443,
           "sni": "smtps.diegonmarcos.com",
-          "upstream": "oci-apps:2465",
+          "upstream": "oci-apps:3465",
+          "proxy_protocol": true,
           "comment": "SMTPS via SNI on :443 → Stalwart :2465 (Maddy's :465 is legacy)",
           "protocol": "tls"
         }

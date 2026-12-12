@@ -46,8 +46,9 @@ const f = stalwartFacts(sb);
 check("A1 stalwart deploys on oci-apps", f.host === HOST, `deploy.host=${f.host}`);
 check("A2 sorter image is built for arm64 (oci-apps is Ampere A1)", f.arch === "arm64", `docker.arch=${f.arch}`);
 check("A3 every published port binds the oci-apps wg0 / wg-public addresses only", JSON.stringify(f.binds) === JSON.stringify([WG0, WG_PUBLIC].sort()), `binds=${f.binds.join(",")}`);
-check("A4 imap SNI route upstream is oci-apps:2993", f.l4["imap.diegonmarcos.com"] === `${HOST}:2993`, f.l4["imap.diegonmarcos.com"]);
-check("A5 smtps SNI route upstream is oci-apps:2465", f.l4["smtps.diegonmarcos.com"] === `${HOST}:2465`, f.l4["smtps.diegonmarcos.com"]);
+// #2027: the SNI routes reach the PROXY-protocol listeners (imaps-proxy 3993, submissions-proxy 3465); 2993/2465 stay for direct clients
+check("A4 imap SNI route upstream is oci-apps:3993 (imaps-proxy)", f.l4["imap.diegonmarcos.com"] === `${HOST}:3993`, f.l4["imap.diegonmarcos.com"]);
+check("A5 smtps SNI route upstream is oci-apps:3465 (submissions-proxy)", f.l4["smtps.diegonmarcos.com"] === `${HOST}:3465`, f.l4["smtps.diegonmarcos.com"]);
 check("A6 the upstream image is a pinned multi-arch tag", /^stalwartlabs\/stalwart:v\d+\.\d+\.\d+$/.test(sb?.containers?.app?.image ?? ""), sb?.containers?.app?.image);
 const wp = json("infra-net_wireguard-public/build.json");
 const apps = (wp?.wireguard_public?.peers ?? wp?.wireguard_public?.nodes ?? wp?.wireguard_public?.members ?? []).find?.((n) => n.name === HOST);
