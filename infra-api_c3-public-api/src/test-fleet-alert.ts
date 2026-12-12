@@ -72,6 +72,10 @@ function suite(m: any): string[] {
     assert.deepEqual(m.missingParts(cfg()), []);
     assert.deepEqual(m.missingParts(cfg({ relayToken: "", relayUrl: "", codes: {}, dedupeS: 0, ratePerHour: 0 })).sort(), ["codes", "dedupe_s", "rate_per_hour", "relay_token", "relay_url"]);
   });
+  t("E1b #2103 a port-less http relay name (the hub vhost that only redirects) is not a relay address", () => {
+    assert.deepEqual(m.missingParts(cfg({ relayUrl: "http://c3bot-relay-http-3119.mesh.diegonmarcos.com/send" })), ["relay_url"]);
+    assert.deepEqual(m.missingParts(cfg({ relayUrl: "http://c3bot-relay.mesh.diegonmarcos.com:3119/send" })), []);
+  });
   return bad;
 }
 
@@ -84,7 +88,8 @@ const compose = readFileSync("compose.nix", "utf8"), app = readFileSync("code/ap
 for (const [name, ok] of [
   ["E2 compose.nix passes codes, windows, url and the token env NAME", ["FLEET_ALERT_CODES_JSON = builtins.toJSON fa.codes", "fa.dedupe_s", "fa.rate_per_hour", "fa.relay_url", "fa.relay_token_env"].every((x) => compose.includes(x))],
   ["E3 app.ts registers the route", app.includes("registerFleetAlert(app, cfg)")],
-  ["E4 the relay is addressed by a mesh name, not a public TLD", /^http:\/\/[a-z0-9-]+\.mesh\.diegonmarcos\.com\//.test(fa.relay_url)],
+  ["E4 the relay is addressed by a mesh name with its port, not a public TLD", /^http:\/\/[a-z0-9-]+\.mesh\.diegonmarcos\.com:\d+\//.test(fa.relay_url)],
+  ["E10 #2103 the relay fetch never follows a redirect (the bearer would be dropped or re-sent)", /redirect: "error"/.test(route)],
   ["E5 the token VALUE is not in build.json and the route never logs it", fa.relay_token_env && !JSON.stringify(fa).match(/[0-9a-f]{32,}/) && !/log\.\w+\([^)]*relayToken/.test(route)],
   ["E6 /fleet/alert is not a public path (bearer gate at Caddy)", !(bj.proxy?.primary?.public_paths ?? []).some((p: string) => p.startsWith("/fleet"))],
 ] as [string, boolean][]) { if (ok) console.log("PASS " + name); else { failed++; console.error("FAIL " + name); } }
@@ -93,8 +98,8 @@ for (const [name, ok] of [
 const feedSrc = readFileSync("code/shared/c3bot-feed.ts", "utf8");
 const relayWiring = (url: string, secrets: any, tokenEnv: string, feed: string): string[] => {
   const bad: string[] = [];
-  const host = /^http:\/\/([a-z0-9-]+\.mesh\.diegonmarcos\.com)\/send$/.exec(url)?.[1];
-  if (!host) bad.push("relay_url is not http://<mesh name>/send");
+  const host = /^http:\/\/([a-z0-9-]+\.mesh\.diegonmarcos\.com:\d+)\/send$/.exec(url)?.[1];
+  if (!host) bad.push("relay_url is not http://<mesh name>:<port>/send");
   else if (!feed.includes("http://" + host)) bad.push("relay_url host differs from the one the C3 Bot feed route addresses");
   if (!Array.isArray(secrets?.optional) || !secrets.optional.includes(tokenEnv)) bad.push("secrets does not declare " + tokenEnv + " by name");
   if (Object.values(secrets ?? {}).some((v) => typeof v === "string" && /[0-9a-f]{32,}/.test(v))) bad.push("a secret value is in build.json");
@@ -106,7 +111,8 @@ for (const [name, bad] of [["E7 the relay URL is POST /send on the mesh name the
 for (const [name, args] of [
   ["a public TLD relay", ["http://relay.example.com/send", bj.secrets, fa.relay_token_env, feedSrc]],
   ["the wrong path", [fa.relay_url.replace("/send", "/publish"), bj.secrets, fa.relay_token_env, feedSrc]],
-  ["another mesh host than the feed route", ["http://other.mesh.diegonmarcos.com/send", bj.secrets, fa.relay_token_env, feedSrc]],
+  ["another mesh host than the feed route", ["http://other.mesh.diegonmarcos.com:3119/send", bj.secrets, fa.relay_token_env, feedSrc]],
+  ["#2103 a port-less mesh name (the hub vhost that only redirects)", ["http://c3bot-relay-http-3119.mesh.diegonmarcos.com/send", bj.secrets, fa.relay_token_env, feedSrc]],
   ["the token name is not declared", [fa.relay_url, { optional: [] }, fa.relay_token_env, feedSrc]],
   ["a value in secrets", [fa.relay_url, { optional: [fa.relay_token_env], _doc: "a".repeat(64) }, fa.relay_token_env, feedSrc]],
 ] as [string, [string, any, string, string]][]) {
@@ -140,6 +146,7 @@ const mutants: [string, string, string][] = [
   ["a refused report still spends the budget", "    if (!def) return", "    this.sent.push(nowMs);\n    if (!def) return"],
   ["free text is forwarded", "def.text}${device", "def.text}${(body as any).message ?? ''}${device"],
   ["missingParts never reports the token", 'if (!cfg.relayToken) m.push("relay_token");', ""],
+  ["#2103 a port-less http relay passes", 'if (u.protocol === "http:" && !u.port) return', "if (false) return"],
 ];
 try {
   let i = 0;

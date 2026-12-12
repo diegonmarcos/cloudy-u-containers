@@ -1,6 +1,6 @@
 // #2092 P2: the C3 Bot feed for Cloud SI, served by c3-public-api. The phone holds the FLEET BEARER (Cloud Account delivers it) and
 // nothing of the relay: it calls this route mesh first (c3-public-api.mesh.diegonmarcos.com:8087/c3bot/feed, no edge) and, off the
-// mesh, https://api.diegonmarcos.com/pub/c3bot/feed behind the edge gate (introspect-proxy validates the bearer and stamps
+// mesh, https://c3-pvt.diegonmarcos.com/c3-public-api/c3bot/feed (#2103; https://api.diegonmarcos.com/pub/c3bot/feed still answers) behind the edge gate (introspect-proxy validates the bearer and stamps
 // X-Auth-User; the mesh check reads the socket address, never the forwarded-for header). This service then talks to the c3bot-relay on the mesh with its own feed token (C3BOT_FEED_TOKEN, .secrets only,
 // feed routes only: it can never /send, /ws or /poll). The relay's bearer never reaches the phone and the fleet bearer never
 // reaches the relay.
@@ -9,10 +9,28 @@
 
 export interface FeedCfg { base: string; token: string }
 
+/**
+ * #2103 P1a the relay's default address: the OWNED mesh record c3bot-relay (infra-net_hickory-dns, 10.0.0.6) with its port, so no hub
+ * hop and no redirect. The former default `http://c3bot-relay-http-3119.mesh.diegonmarcos.com` (no port, no owned record) resolved to
+ * the hub, which answers port 80 only with a 308 to https; fetch followed it cross-origin and dropped the Authorization header, so the
+ * relay answered every feed read 401 (RC1). build.json#c3bot_feed.relay_url declares the same value (compose.nix passes it).
+ */
+export const RELAY_DEFAULT = "http://c3bot-relay.mesh.diegonmarcos.com:3119";
+
+/** #2103 null when [base] can carry the feed token: an absolute http(s) URL, and an http one names its port (a port-less http name is a hub vhost that only redirects). */
+export function relayBaseProblem(base: string): string | null {
+  let u: URL;
+  try { u = new URL(base); } catch { return "not a URL"; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return "not http(s)";
+  if (u.protocol === "http:" && !u.port) return "an http relay address without its port reaches the hub, which only redirects";
+  if (u.username || u.password || u.search || u.hash) return "credentials, a query or a fragment in the relay address";
+  return null;
+}
+
 export function feedCfg(env: Record<string, string | undefined>): FeedCfg | null {
   const token = (env.C3BOT_FEED_TOKEN ?? "").trim();
-  const base = (env.C3BOT_RELAY_URL ?? "http://c3bot-relay-http-3119.mesh.diegonmarcos.com").trim().replace(/\/+$/, "");
-  return token && base ? { base, token } : null;
+  const base = (env.C3BOT_RELAY_URL ?? RELAY_DEFAULT).trim().replace(/\/+$/, "");
+  return token && base && relayBaseProblem(base) === null ? { base, token } : null;
 }
 
 const MESH = /^(10\.0\.0\.|10\.1\.0\.|172\.(1[6-9]|2\d|3[01])\.|127\.0\.0\.1$|::1$)/;
@@ -106,5 +124,6 @@ export function upstreamInit(cfg: FeedCfg, u: Upstream): { url: string; init: Re
   if (u.bytes !== undefined) headers["content-type"] = "application/octet-stream";
   else if (u.body !== undefined) headers["content-type"] = "application/json";
   const body = u.bytes !== undefined ? u.bytes : u.body === undefined ? undefined : JSON.stringify(u.body);
-  return { url: `${cfg.base}${u.path}`, init: { method: u.method, headers, body: body as BodyInit | undefined, signal: AbortSignal.timeout(u.timeoutMs) } };
+  // #2103 redirect: "error": the token is never re-sent to wherever a redirect points, and a redirecting upstream fails loudly (502 relay_unreachable) instead of reading as the relay's 401
+  return { url: `${cfg.base}${u.path}`, init: { method: u.method, headers, body: body as BodyInit | undefined, redirect: "error", signal: AbortSignal.timeout(u.timeoutMs) } };
 }

@@ -8,7 +8,8 @@ let n = 0;
 const t = async (name: string, fn: () => Promise<void> | void) => { await fn(); n++; console.log(`ok - ${name}`); };
 
 const stub = (replies: unknown[], seen: { url: string; auth: string }[] = []) =>
-  (async (url: string, init: { headers: Record<string, string> }) => {
+  (async (url: string, init: { headers: Record<string, string>; redirect?: string }) => {
+    if (init.redirect !== "error") throw new Error("#2103 the relay poll must not follow a redirect");
     seen.push({ url, auth: init.headers.authorization });
     const body = replies.shift() ?? { ok: true, cursor: 0, head: 0, events: [] };
     return { ok: true, status: 200, json: async () => body };
@@ -19,7 +20,7 @@ await t("relayConfig is off without the relay bearer and defaults to the mesh ad
   assert.equal(relayConfig({}), null);
   assert.equal(relayConfig({ C3BOT_RELAY_TOKEN: "  " }), null);
   const c = relayConfig({ C3BOT_RELAY_TOKEN: "tok" })!;
-  assert.match(c.base, /^http:\/\/c3bot-relay.*\.mesh\.diegonmarcos\.com$/);
+  assert.equal(c.base, "http://c3bot-relay.mesh.diegonmarcos.com:3119");   // #2103 P1a the owned record with its port, no hub redirect
   assert.equal(relayConfig({ C3BOT_RELAY_TOKEN_MCP: "viaConsumer" })!.token, "viaConsumer"); // the CI consumer-fragment key name
   assert.equal(relayConfig({ C3BOT_RELAY_TOKEN: "tok", C3BOT_RELAY_URL: "http://x:1/c3bot-relay/" })!.base, "http://x:1/c3bot-relay");
 });

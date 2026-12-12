@@ -102,6 +102,8 @@ in
         FLEET_ALERT_RATE_PER_HOUR = toString fa.rate_per_hour;
         FLEET_ALERT_RELAY_URL = fa.relay_url;
         FLEET_ALERT_RELAY_TOKEN_ENV = fa.relay_token_env;
+        # #2103 P1a the C3 Bot feed's relay: the owned mesh record with its port (build.json#c3bot_feed.relay_url), no hub hop, no redirect.
+        C3BOT_RELAY_URL = buildJson.c3bot_feed.relay_url;
       };
       volumes = [
         # Bundle (plaintext, #589) + schema only; read-only. The source is the

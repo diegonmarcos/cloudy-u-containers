@@ -4,7 +4,8 @@
 // forwarded (query, answer, send), the relay is reached with the FEED token only, and the route file never forwards caller headers.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
+import { createServer } from "node:http";
+import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
 
 let failed = 0;
 const t = (name: string, fn: () => void) => {
@@ -33,7 +34,30 @@ t("A4 the route decides on the socket address, not on req.ip (forwarded-for is s
 t("B1 config needs the feed token; the relay URL defaults to the mesh", () => {
   assert.equal(feedCfg({}), null);
   assert.deepEqual(feedCfg({ C3BOT_FEED_TOKEN: "t", C3BOT_RELAY_URL: "http://r:3119/" }), { base: "http://r:3119", token: "t" });
-  assert.match(feedCfg({ C3BOT_FEED_TOKEN: "t" })!.base, /\.mesh\.diegonmarcos\.com$/);
+  // #2103 P1a the default is the OWNED mesh record of the relay with its port (no hub hop, no redirect)
+  assert.equal(feedCfg({ C3BOT_FEED_TOKEN: "t" })!.base, "http://c3bot-relay.mesh.diegonmarcos.com:3119");
+  assert.match(RELAY_DEFAULT, /^http:\/\/c3bot-relay\.mesh\.diegonmarcos\.com:\d+$/);
+});
+t("B1b #2103 planted defect: a port-less http name (the hub vhost, which only redirects to https) is not a relay address", () => {
+  assert.equal(feedCfg({ C3BOT_FEED_TOKEN: "t", C3BOT_RELAY_URL: "http://c3bot-relay-http-3119.mesh.diegonmarcos.com" }), null);
+  assert.ok(relayBaseProblem("http://c3bot-relay-http-3119.mesh.diegonmarcos.com"));
+  for (const bad of ["c3bot-relay:3119", "ftp://r:21", "http://u:p@r:3119", "http://r:3119?x=1"]) assert.ok(relayBaseProblem(bad), bad);
+  assert.equal(relayBaseProblem("http://c3bot-relay.mesh.diegonmarcos.com:3119"), null);
+  assert.equal(relayBaseProblem("https://relay.example.org"), null);
+});
+t("B1c #2103 the upstream fetch never follows a redirect", () => {
+  assert.equal((upstreamInit({ base: "http://r:1", token: "x" }, feedRead({})).init as RequestInit).redirect, "error");
+});
+t("B1d #2103 the route names a relay address that cannot carry the token, never its value", () => {
+  const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
+  assert.match(src, /relayBaseProblem\(base\) \? \["C3BOT_RELAY_URL"\]/);
+});
+t("B1e #2103 build.json declares the relay address once and compose.nix passes it", () => {
+  const bj = JSON.parse(readFileSync("../build.json", "utf8"));
+  assert.equal(bj.c3bot_feed?.relay_url, RELAY_DEFAULT);
+  assert.equal(relayBaseProblem(bj.c3bot_feed.relay_url), null);
+  assert.ok(readFileSync("compose.nix", "utf8").includes("C3BOT_RELAY_URL = buildJson.c3bot_feed.relay_url;"));
+  assert.ok(bj.fleet_alert.relay_url.startsWith(RELAY_DEFAULT + "/"), "the alert route reaches the same relay address");
 });
 t("B2 the upstream gets the feed token and nothing the caller sent", () => {
   const { url, init } = upstreamInit({ base: "http://r", token: "FEEDTOK" }, feedRead({ after: "5" }));
@@ -93,6 +117,29 @@ t("D1 build.json declares the feed token as an optional secret and the test", ()
   assert.ok(!(bj.secrets?.required ?? []).includes("C3BOT_FEED_TOKEN"), "optional: the service starts without it");
   assert.ok(!(bj.proxy.primary.public_paths ?? []).some((p: string) => p.includes("c3bot")), "/c3bot/* is NOT a public path: the edge gate applies");
 });
+
+// #2103 planted defect, live: an upstream that redirects (the hub's 308 to https) must fail loudly, and the token never reaches the target.
+{
+  let leaked = 0;
+  const target = createServer((req, res) => { if (req.headers.authorization) leaked++; res.end('{"ok":true,"items":[]}'); });
+  await new Promise<void>((r) => target.listen(0, "127.0.0.1", () => r()));
+  const tp = (target.address() as { port: number }).port;
+  const hub = createServer((req, res) => { res.writeHead(308, { location: `http://localhost:${tp}${req.url}` }); res.end(); });
+  await new Promise<void>((r) => hub.listen(0, "127.0.0.1", () => r()));
+  const hp = (hub.address() as { port: number }).port;
+  try {
+    const { url, init } = upstreamInit({ base: `http://127.0.0.1:${hp}`, token: "FEEDTOK" }, feedRead({ after: "0" }));
+    let threw = false;
+    try { await fetch(url, init); } catch { threw = true; }
+    if (threw && leaked === 0) console.log("PASS B1f a redirecting upstream fails loudly and the token never follows it");
+    else { failed++; console.error(`FAIL B1f a redirecting upstream: threw=${threw} leaked=${leaked}`); }
+    // the mutant: the same call with redirects followed reaches the target (the bug this guards against)
+    const { redirect: _r, ...followed } = init as RequestInit & { redirect?: string };
+    const r = await fetch(url, followed).catch(() => null);
+    if (r && r.ok) console.log("PASS B1f mutant: with redirects followed the call silently lands on the redirect target");
+    else { failed++; console.error("FAIL B1f mutant did not reproduce the followed redirect"); }
+  } finally { hub.close(); target.close(); }
+}
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("all passed");

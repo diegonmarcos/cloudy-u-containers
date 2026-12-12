@@ -1,10 +1,10 @@
 // ── C3 Bot feed for Cloud SI (#2092) — GET /c3bot/feed, GET /c3bot/feed/file/:id, POST /c3bot/feed/answer, POST /c3bot/feed/send, POST /c3bot/feed/send/file (raw bytes, query: id filename mime topic chat_id thread_id reply_to caption) ──
-//   Public URL: https://api.diegonmarcos.com/pub/c3bot/feed (Caddy bearer gate; /c3bot/* is absent from public_paths[]).
+//   Public URL: https://c3-pvt.diegonmarcos.com/c3-public-api/c3bot/feed (#2103, the c3-pvt tier) and https://api.diegonmarcos.com/pub/c3bot/feed (Caddy bearer gate; /c3bot/* is absent from public_paths[]).
 //   Mesh URL:   http://c3-public-api.mesh.diegonmarcos.com:8087/c3bot/feed (mesh first, the bearer still required).
 // Logic lives in shared/c3bot-feed.ts (zero imports, tested directly); this file is the HTTP shape. The relay is reached with
 // C3BOT_FEED_TOKEN only; no token or upstream URL is ever logged or returned.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
+import { feedAnswer, feedCfg, feedFile, feedRead, feedReact, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, type Upstream } from "../../shared/c3bot-feed.js";
 
 export async function registerC3botFeed(app: FastifyInstance) {
   const gate = (req: FastifyRequest, reply: FastifyReply): boolean => {
@@ -18,7 +18,12 @@ export async function registerC3botFeed(app: FastifyInstance) {
   const forward = async (req: FastifyRequest, reply: FastifyReply, u: Upstream | null) => {
     if (!u) return reply.code(400).send({ error: "bad_request" });
     const cfg = feedCfg(process.env);
-    if (!cfg) { req.log.warn("c3bot_feed.not_configured"); return reply.code(503).send({ error: "not_configured", missing: ["C3BOT_FEED_TOKEN"] }); }
+    if (!cfg) {
+      // #2103 name what is missing: the token, or a relay address that cannot carry it (never the value of either)
+      const base = (process.env.C3BOT_RELAY_URL ?? RELAY_DEFAULT).trim().replace(/\/+$/, "");
+      const missing = [...((process.env.C3BOT_FEED_TOKEN ?? "").trim() ? [] : ["C3BOT_FEED_TOKEN"]), ...(relayBaseProblem(base) ? ["C3BOT_RELAY_URL"] : [])];
+      req.log.warn({ missing }, "c3bot_feed.not_configured"); return reply.code(503).send({ error: "not_configured", missing });
+    }
     try {
       const { url, init } = upstreamInit(cfg, u);
       const r = await fetch(url, init);

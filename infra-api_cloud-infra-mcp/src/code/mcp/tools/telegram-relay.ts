@@ -10,7 +10,8 @@ interface PollReply { ok: boolean; cursor: number; head?: number; events: RelayE
 export function relayConfig(env: NodeJS.ProcessEnv): { base: string; token: string } | null {
   const token = (env.C3BOT_RELAY_TOKEN ?? env.C3BOT_RELAY_TOKEN_MCP ?? "").trim();
   if (!token) return null;
-  const base = (env.C3BOT_RELAY_URL ?? "http://c3bot-relay-http-3119.mesh.diegonmarcos.com").replace(/\/+$/, "");
+  // #2103 P1a the owned mesh record with its port (no hub hop, whose 308 to https dropped the bearer)
+  const base = (env.C3BOT_RELAY_URL ?? "http://c3bot-relay.mesh.diegonmarcos.com:3119").replace(/\/+$/, "");
   return { base, token };
 }
 
@@ -33,6 +34,7 @@ export function createRelayFeeder(opts: {
     async pollOnce(): Promise<number> {
       const r = await f(`${opts.base}/poll?after=${cursor}&wait=${wait}`, {
         headers: { authorization: `Bearer ${opts.token}` },
+        redirect: "error",   // #2103 the relay bearer never follows a redirect
         signal: AbortSignal.timeout((wait + 10) * 1000),
       });
       if (!r.ok) throw new Error(`relay /poll HTTP ${r.status}`);

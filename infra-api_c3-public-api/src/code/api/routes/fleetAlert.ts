@@ -31,6 +31,8 @@ export async function registerFleetAlert(app: FastifyInstance, cfg: AppConfig) {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${fa.relayToken}` },
         body: JSON.stringify({ text: v.text }),
+        // #2103 never follow a redirect with the relay bearer: a redirecting relay address fails loudly (502 relay_unreachable)
+        redirect: "error",
         signal: AbortSignal.timeout(cfg.limits.request_timeout_ms),
       });
       if (!r.ok) { req.log.error({ status: r.status }, "fleet_alert.relay_refused"); return reply.code(502).send({ error: "relay_refused" }); }

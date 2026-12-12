@@ -17,10 +17,16 @@ const MAX_ATTEMPTS = 8;
 
 export interface FeedConfig { base: string; token: string }
 
+/**
+ * #2103 P1a the relay's default address: the OWNED mesh record c3bot-relay (10.0.0.6) with its port. The former port-less
+ * c3bot-relay-http-3119 name had no owned record, reached the hub, and the hub's 308 to https dropped the bearer (RC1).
+ */
+export const RELAY_DEFAULT = "http://c3bot-relay.mesh.diegonmarcos.com:3119";
+
 export function feedConfig(env: Record<string, string | undefined>): FeedConfig | null {
   const token = (env.C3BOT_RELAY_TOKEN ?? env.C3BOT_RELAY_TOKEN_MCP ?? "").trim();
   if (!token) return null;
-  const base = (env.C3BOT_RELAY_URL ?? "http://c3bot-relay-http-3119.mesh.diegonmarcos.com").trim().replace(/\/+$/, "");
+  const base = (env.C3BOT_RELAY_URL ?? RELAY_DEFAULT).trim().replace(/\/+$/, "");
   return { base, token };
 }
 
@@ -65,12 +71,12 @@ export function createFeedSink(opts: {
       if (job.kind === "file") {
         const q = new URLSearchParams({ id: job.id, chat_id: job.chatId, filename: job.filename, caption: Buffer.from(job.caption, "utf8").toString("base64") });
         if (job.threadId !== undefined) q.set("thread_id", String(job.threadId));
-        res = await doFetch(`${cfg.base}/feed/publish/file?${q}`, { method: "POST", headers: { ...auth, "Content-Type": "application/octet-stream" }, body: new Blob([job.bytes]), signal: AbortSignal.timeout(fileTimeout) });
+        res = await doFetch(`${cfg.base}/feed/publish/file?${q}`, { method: "POST", headers: { ...auth, "Content-Type": "application/octet-stream" }, body: new Blob([job.bytes]), redirect: "error", signal: AbortSignal.timeout(fileTimeout) });
       } else {
         const body = job.kind === "text"
           ? { id: job.id, kind: "text", chat_id: job.chatId, thread_id: job.threadId ?? null, text: job.text }
           : { id: job.id, kind: "poll", chat_id: job.chatId, thread_id: job.threadId ?? null, question: job.question, options: job.options, multiple: job.multiple, telegram_poll_id: job.telegramPollId };
-        res = await doFetch(`${cfg.base}/feed/publish`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(textTimeout) });
+        res = await doFetch(`${cfg.base}/feed/publish`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(textTimeout) });
       }
       if (res.status === 401 || res.status === 403) return { out: { status: "failed", reason: "unauthorized (check C3BOT_RELAY_TOKEN)" }, retry: false };
       if (res.status === 429 || res.status >= 500) return { out: { status: "failed", reason: `http ${res.status}` }, retry: true };

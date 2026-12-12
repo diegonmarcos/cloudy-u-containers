@@ -18,7 +18,8 @@ const mk = (fetchImpl: typeof fetch, extra = {}) => createFeedSink({ env: ENV, f
 await t("config: relay token needed; MCP alias accepted; url loses its trailing slash; default is the mesh relay", () => {
   assert.equal(feedConfig({}), null);
   assert.deepEqual(feedConfig(ENV), { base: "http://relay:3119", token: "relay-tok" });
-  assert.equal(feedConfig({ C3BOT_RELAY_TOKEN_MCP: "x" })?.base, "http://c3bot-relay-http-3119.mesh.diegonmarcos.com");
+  // #2103 P1a the owned mesh record with its port: the port-less hub name redirected and dropped the bearer
+  assert.equal(feedConfig({ C3BOT_RELAY_TOKEN_MCP: "x" })?.base, "http://c3bot-relay.mesh.diegonmarcos.com:3119");
 });
 
 await t("not configured: skipped, no request", async () => {
@@ -110,6 +111,14 @@ await t("telegram.ts passes the feed sink as the third sink at all five fan-out 
   assert.equal((src.match(/feedSink\(\)\.publish(Text|File|Poll)\(/g) ?? []).length, 5);
   const feed = readFileSync(new URL("./mcp/tools/c3-feed.ts", import.meta.url), "utf8");
   assert.ok(!/^import .* from "(?!node:)[^"]*\.js"/m.test(feed.replace(/import type[^\n]*/g, "")), "c3-feed.ts has no value imports besides node:*");
+});
+
+await t("#2103 every publish refuses to follow a redirect (the bearer never rides a redirect)", async () => {
+  const seen: Seen[] = [];
+  const sink = mk(stub(async () => reply(200, { ok: true }), seen));
+  await sink.publishText({ chatId: "1", text: "hi" });
+  await sink.publishFile({ chatId: "1", filename: "a.txt", bytes: new Uint8Array([1]) });
+  assert.ok(seen.length >= 2 && seen.every((s) => s.init.redirect === "error"), JSON.stringify(seen.map((s) => s.init.redirect)));
 });
 
 clearInterval(keepAlive);
