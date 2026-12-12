@@ -1,0 +1,1 @@
+[{"bind":"[::]:1993","name":"imaps-proxy","protocol":"imap","proxy_trusted":["172.16.100.0/24","10.0.0.0/24","10.1.0.0/24"],"tls":true},{"bind":"[::]:1465","name":"submissions-proxy","protocol":"smtp","proxy_trusted":["172.16.100.0/24","10.0.0.0/24","10.1.0.0/24"],"tls":true}]

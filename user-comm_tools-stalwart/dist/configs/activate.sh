@@ -44,6 +44,8 @@ LEDGER_FILE="$CONFIGS_DIR/delivery-ledger.json"
 APPLY_LEDGER_PY="$CONFIGS_DIR/apply-delivery-ledger.py"
 SECURITY_FILE="$CONFIGS_DIR/security.json"
 APPLY_SECURITY_PY="$CONFIGS_DIR/apply-security.py"
+LISTENERS_FILE="$CONFIGS_DIR/proxy-listeners.json"
+APPLY_LISTENERS_PY="$CONFIGS_DIR/apply-listeners.py"
 TLS_DIR="/opt/containers/maddy/tls"
 
 # Admin identity sourced from build.json#users.admin (data-driven). The
@@ -578,6 +580,29 @@ if [ -s "$SECURITY_FILE" ] && [ -f "$APPLY_SECURITY_PY" ]; then
   printf '%s\n' "$SECURITY_OUT"
 fi
 
+# ── Step F3: PROXY-protocol listeners (#2027, admin scope) ──────────────
+# Data: $LISTENERS_FILE (build.json#proxy_listeners via the flake). Engine:
+# $APPLY_LISTENERS_PY reconciles the declared x:NetworkListener objects by
+# name (the standard listeners are never touched). These are the only
+# listeners that trust the bridge gateway as a PROXY sender, so the hub's
+# layer4 imap./smtps. routes hand Stalwart the real client address. Listeners
+# bind at start-up: a created/changed one needs one restart, done here, then
+# a wait for the admin API. A failure is reported (tally listeners_failed,
+# SUMMARY line) and does not turn the ship red: the standard listeners serve
+# mail either way.
+if [ -s "$LISTENERS_FILE" ] && [ -f "$APPLY_LISTENERS_PY" ]; then
+  echo "[activate] Ensuring PROXY-protocol listeners (x:NetworkListener)..."
+  LISTENERS_OUT=$(ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PW="$ADMIN_PW" python3 "$APPLY_LISTENERS_PY" "$LISTENERS_FILE" "$BASE" 2>&1) || tally listeners_failed "apply-listeners.py rc=$?"
+  printf '%s\n' "$LISTENERS_OUT"
+  if printf '%s' "$LISTENERS_OUT" | grep -q 'RESULT restart=1'; then
+    echo "[activate]   listener created/changed — restarting stalwart so it binds"
+    docker restart stalwart >/dev/null 2>&1 || tally listeners_failed "docker restart stalwart failed"
+    _i=0
+    until curl -sk -o /dev/null -m 5 "$BASE/jmap/session" 2>/dev/null || [ "$_i" -ge 30 ]; do _i=$((_i+1)); sleep 2; done
+    echo "[activate]   stalwart back after restart (waited $((_i*2))s)"
+  fi
+fi
+
 # ── Step G: inbound throttle cap raise (admin scope) ────────────────────
 # Stalwart ships two MtaInboundThrottle defaults: a per-remote-IP throttle
 # (5/sec — a sane runaway backstop, left untouched) and a per-(senderDomain,
@@ -758,7 +783,8 @@ SIEVE_OK=$(tally_count sieve_ok)
 SIEVE_FAILED=$(tally_count sieve_failed)
 LEDGER_FAILED=$(tally_count ledger_failed)
 SECURITY_FAILED=$(tally_count security_failed)
-echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED security_failed=$SECURITY_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
+LISTENERS_FAILED=$(tally_count listeners_failed)
+echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED security_failed=$SECURITY_FAILED listeners_failed=$LISTENERS_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
 
 TOTAL_FAILED=$((ACCOUNTS_FAILED + USERS_FAILED + MAILBOXES_FAILED + SIEVE_FAILED))
 if [ "$TOTAL_FAILED" -gt 0 ]; then
