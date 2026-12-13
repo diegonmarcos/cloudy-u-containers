@@ -14,15 +14,19 @@ const UMAMI_BASE = registry.getBaseUrl("umami") ?? "http://10.0.0.6:3006";
 
 // #2105 Umami self-hosted has no API keys: its API takes the JWT that POST /api/auth/login returns, and every
 // call without one is HTTP 401 (the phone's "not read: upstream HTTP 401" on every Analytics section, because
-// UMAMI_API_TOKEN was never provisioned). UMAMI_USERNAME / UMAMI_PASSWORD come from this service's vault fragments
-// (sops-copy of infra-obs_umami ADMIN_USERNAME / ADMIN_PASSWORD); the JWT is cached and refreshed once on a 401.
+// UMAMI_API_TOKEN was never provisioned). UMAMI_PASSWORD comes from this service's vault fragment (sops-copy of infra-obs_umami
+// ADMIN_PASSWORD), the login name is UMAMI_LOGIN (UMAMI_USERNAME overrides it); the JWT is cached and refreshed once on a 401.
 // A provisioned UMAMI_API_TOKEN still wins. Credentials travel in a header / request body, never a URL or argv.
 let umamiJwt: string | null = null;
 
+// The login NAME is the account infra-obs_umami's setup.sh creates and owns: the literal "admin" (it never reads ADMIN_USERNAME,
+// whose vault value is not that login — a login with it is refused, measured 2026-12-13). Only the password is a secret.
+const UMAMI_LOGIN = "admin";
+
 async function umamiLogin(): Promise<{ token: string } | { error: string; status: number }> {
-  const username = process.env.UMAMI_USERNAME ?? "";
+  const username = process.env.UMAMI_USERNAME || UMAMI_LOGIN;
   const password = process.env.UMAMI_PASSWORD ?? "";
-  if (!username || !password) return { error: "HTTP 401: no Umami credential provisioned (UMAMI_USERNAME/UMAMI_PASSWORD or UMAMI_API_TOKEN missing from c3-services-mcp secrets)", status: 401 };
+  if (!password) return { error: "HTTP 401: no Umami credential provisioned (UMAMI_PASSWORD or UMAMI_API_TOKEN missing from c3-services-mcp secrets)", status: 401 };
   const r = await httpFetch("POST", `${UMAMI_BASE}/api/auth/login`, JSON.stringify({ username, password }), 15_000);
   const token = (r.data as { token?: unknown } | null)?.token;
   if (!r.ok || typeof token !== "string" || !token) return { error: `HTTP ${r.status || 0}: Umami login refused (${r.error ?? "no token in answer"})`, status: r.status || 401 };

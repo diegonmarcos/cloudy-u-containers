@@ -73,7 +73,8 @@ check("C2 a 401 drops the cached JWT and logs in again once", /r\.status !== 401
 check("C3 a provisioned UMAMI_API_TOKEN still wins", /if \(fixed\) return call\(fixed\)/.test(umami));
 check("C4 Umami credentials go through fetch (httpFetch), never curl argv", /httpFetch\(/.test(umami) && !/rawHttpRequest/.test(umami));
 check("C5 Matomo token_auth goes in a POST form body, never a URL", /httpFetch\("POST", `\$\{MATOMO_BASE\}\/index\.php`, form\.toString\(\)/.test(matomo) && !/\/\?\$\{qs/.test(matomo) && !/rawHttpRequest/.test(matomo));
-check("C6 a missing credential is named in the error, not a bare 401", /MATOMO_API_TOKEN missing/.test(matomo) && /UMAMI_PASSWORD or UMAMI_API_TOKEN\) missing|UMAMI_USERNAME\/UMAMI_PASSWORD or UMAMI_API_TOKEN missing/.test(umami));
+check("C6 a missing credential is named in the error, not a bare 401", /MATOMO_API_TOKEN missing/.test(matomo) && /UMAMI_PASSWORD or UMAMI_API_TOKEN missing/.test(umami));
+check("C9 the login name is the account infra-obs_umami setup.sh owns (admin), not ADMIN_USERNAME", /const UMAMI_LOGIN = "admin"/.test(umami) && /process\.env\.UMAMI_USERNAME \|\| UMAMI_LOGIN/.test(umami) && /json_obj2 username admin/.test(readFileSync(join(TOOLS, "..", "..", "..", "..", "..", "infra-obs_umami", "src", "templates", "setup.sh.tpl"), "utf8")));
 check("C7 meta.ts has no second Umami/Matomo client (one place holds the auth)", /from "\.\/matomo\.js"/.test(meta) && /from "\.\/umami\.js"/.test(meta) && !/function (umamiApi|matomoApiCall)/.test(meta));
 check("C8 httpFetch keeps the HttpResult shape", /export async function httpFetch/.test(http) && /error: r\.status >= 400 \? `HTTP \$\{r\.status\}`/.test(http));
 
