@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { rawHttpRequest } from "../../shared/http.js";
+import { httpFetch } from "../http-fetch.js";
 import { registry } from "../../registry/index.js";
 import { MATOMO_PERIODS, MATOMO_REPORT_METHODS, matomoGoalRows, matomoReportParams } from "./analytics-reports.js";
 
@@ -11,21 +11,25 @@ import { MATOMO_PERIODS, MATOMO_REPORT_METHODS, matomoGoalRows, matomoReportPara
 // Every tool in this file therefore aimed at a host that does not serve it.
 const MATOMO_BASE = registry.getBaseUrl("matomo") ?? "http://10.0.0.6:8080";
 
-function matomoApiData(method: string, params: Record<string, string> = {}): unknown {
+// #2105 token_auth travels in a POST form body, never in a URL (it lands in access logs) or an argv. An absent
+// MATOMO_API_TOKEN is named in the error instead of the bare upstream 401 the phone showed. The token comes from
+// this service's vault fragment (sops-create in CI); infra-obs_matomo registers the same value at start.
+export async function matomoApiData(method: string, params: Record<string, string> = {}): Promise<unknown> {
   const token = process.env.MATOMO_API_TOKEN ?? "";
-  const qs = new URLSearchParams({
+  if (!token) return { error: "HTTP 401: no Matomo credential provisioned (MATOMO_API_TOKEN missing from c3-services-mcp secrets)", status: 401 };
+  const form = new URLSearchParams({
     module: "API",
     method,
     format: "JSON",
-    token_auth: token,
     ...params,
+    token_auth: token,
   });
-  const result = rawHttpRequest("GET", `${MATOMO_BASE}/?${qs.toString()}`);
+  const result = await httpFetch("POST", `${MATOMO_BASE}/index.php`, form.toString(), 30_000, {}, "application/x-www-form-urlencoded");
   return result.ok ? result.data : { error: result.error, status: result.status };
 }
 
-function matomoApiCall(method: string, params: Record<string, string> = {}): string {
-  return JSON.stringify(matomoApiData(method, params), null, 2);
+export async function matomoApiCall(method: string, params: Record<string, string> = {}): Promise<string> {
+  return JSON.stringify(await matomoApiData(method, params), null, 2);
 }
 
 export function registerMatomoTools(server: McpServer) {
@@ -38,7 +42,7 @@ export function registerMatomoTools(server: McpServer) {
       date: z.string().default("today").describe("Date or range"),
     },
     async ({ idSite, period, date }) => ({
-      content: [{ type: "text" as const, text: matomoApiCall("VisitsSummary.get", { idSite, period, date }) }],
+      content: [{ type: "text" as const, text: await matomoApiCall("VisitsSummary.get", { idSite, period, date }) }],
     })
   );
 
@@ -47,7 +51,7 @@ export function registerMatomoTools(server: McpServer) {
     "List all tracked sites in Matomo",
     {},
     async () => ({
-      content: [{ type: "text" as const, text: matomoApiCall("SitesManager.getAllSites") }],
+      content: [{ type: "text" as const, text: await matomoApiCall("SitesManager.getAllSites") }],
     })
   );
 
@@ -60,7 +64,7 @@ export function registerMatomoTools(server: McpServer) {
       date: z.string().default("today"),
     },
     async ({ idSite, period, date }) => ({
-      content: [{ type: "text" as const, text: matomoApiCall("Actions.get", { idSite, period, date }) }],
+      content: [{ type: "text" as const, text: await matomoApiCall("Actions.get", { idSite, period, date }) }],
     })
   );
 
@@ -73,7 +77,7 @@ export function registerMatomoTools(server: McpServer) {
       date: z.string().default("today"),
     },
     async ({ idSite, period, date }) => ({
-      content: [{ type: "text" as const, text: matomoApiCall("Referrers.get", { idSite, period, date }) }],
+      content: [{ type: "text" as const, text: await matomoApiCall("Referrers.get", { idSite, period, date }) }],
     })
   );
 
@@ -87,7 +91,7 @@ export function registerMatomoTools(server: McpServer) {
       filter_limit: z.number().int().optional().describe("Max visits (Matomo's default applies when absent; -1 = all)"),
     },
     async ({ idSite, period, date, filter_limit }) => ({
-      content: [{ type: "text" as const, text: matomoApiCall("Live.getLastVisitsDetails", { idSite, period, date, ...(filter_limit === undefined ? {} : { filter_limit: String(filter_limit) }) }) }],
+      content: [{ type: "text" as const, text: await matomoApiCall("Live.getLastVisitsDetails", { idSite, period, date, ...(filter_limit === undefined ? {} : { filter_limit: String(filter_limit) }) }) }],
     })
   );
 
@@ -105,7 +109,7 @@ export function registerMatomoTools(server: McpServer) {
       idGoal: z.string().optional().describe("Goal id (Goals.get)"),
     },
     async (a) => ({
-      content: [{ type: "text" as const, text: matomoApiCall(a.method, matomoReportParams(a)) }],
+      content: [{ type: "text" as const, text: await matomoApiCall(a.method, matomoReportParams(a)) }],
     })
   );
 
@@ -118,7 +122,7 @@ export function registerMatomoTools(server: McpServer) {
       date: z.string().default("today"),
     },
     async ({ idSite, period, date }) => {
-      const defs = matomoApiData("Goals.getGoals", { idSite });
+      const defs = await matomoApiData("Goals.getGoals", { idSite });
       if (defs && typeof defs === "object" && !Array.isArray(defs) && ("error" in defs || (defs as { result?: unknown }).result === "error")) {
         return { content: [{ type: "text" as const, text: JSON.stringify(defs, null, 2) }] };
       }
@@ -126,7 +130,7 @@ export function registerMatomoTools(server: McpServer) {
       const per: Record<string, unknown> = {};
       for (const g of list as Array<Record<string, unknown>>) {
         const id = String(g?.idgoal ?? "");
-        if (id) per[id] = matomoApiData("Goals.get", matomoReportParams({ idSite, method: "Goals.get", period, date, idGoal: id, flat: false }));
+        if (id) per[id] = await matomoApiData("Goals.get", matomoReportParams({ idSite, method: "Goals.get", period, date, idGoal: id, flat: false }));
       }
       return { content: [{ type: "text" as const, text: JSON.stringify(matomoGoalRows(defs, per), null, 2) }] };
     }
@@ -140,7 +144,7 @@ export function registerMatomoTools(server: McpServer) {
       lastMinutes: z.number().int().min(1).max(1440).default(30),
     },
     async ({ idSite, lastMinutes }) => ({
-      content: [{ type: "text" as const, text: matomoApiCall("Live.getCounters", { idSite, lastMinutes: String(lastMinutes) }) }],
+      content: [{ type: "text" as const, text: await matomoApiCall("Live.getCounters", { idSite, lastMinutes: String(lastMinutes) }) }],
     })
   );
 }

@@ -63,5 +63,19 @@ check("U9 the goal body is the v3 report shape with ISO dates", body.type === "g
 check("U10 a bad timestamp is refused", throws(() => R.isoOf("not a date")));
 check("U11 the Umami token goes in a header, never in a URL", !/token=|api_key=/i.test(umami) && /Authorization/.test(umami));
 
+// #2105: the phone read "upstream HTTP 401" on every section: neither credential was provisioned and Umami
+// self-hosted has no API keys. Umami logs in for a JWT and refreshes it on a 401; Matomo's token_auth goes in a
+// POST body. Neither credential may reach a URL or a process argv.
+const http = readFileSync(join(TOOLS, "..", "http-fetch.ts"), "utf8");
+const meta = readFileSync(join(TOOLS, "meta.ts"), "utf8");
+check("C1 Umami logs in at /api/auth/login with UMAMI_USERNAME/UMAMI_PASSWORD (no login -> red)", /\/api\/auth\/login/.test(umami) && /UMAMI_USERNAME/.test(umami) && /UMAMI_PASSWORD/.test(umami));
+check("C2 a 401 drops the cached JWT and logs in again once", /r\.status !== 401/.test(umami) && /umamiJwt = null/.test(umami) && /attempt < 2/.test(umami));
+check("C3 a provisioned UMAMI_API_TOKEN still wins", /if \(fixed\) return call\(fixed\)/.test(umami));
+check("C4 Umami credentials go through fetch (httpFetch), never curl argv", /httpFetch\(/.test(umami) && !/rawHttpRequest/.test(umami));
+check("C5 Matomo token_auth goes in a POST form body, never a URL", /httpFetch\("POST", `\$\{MATOMO_BASE\}\/index\.php`, form\.toString\(\)/.test(matomo) && !/\/\?\$\{qs/.test(matomo) && !/rawHttpRequest/.test(matomo));
+check("C6 a missing credential is named in the error, not a bare 401", /MATOMO_API_TOKEN missing/.test(matomo) && /UMAMI_PASSWORD or UMAMI_API_TOKEN\) missing|UMAMI_USERNAME\/UMAMI_PASSWORD or UMAMI_API_TOKEN missing/.test(umami));
+check("C7 meta.ts has no second Umami/Matomo client (one place holds the auth)", /from "\.\/matomo\.js"/.test(meta) && /from "\.\/umami\.js"/.test(meta) && !/function (umamiApi|matomoApiCall)/.test(meta));
+check("C8 httpFetch keeps the HttpResult shape", /export async function httpFetch/.test(http) && /error: r\.status >= 400 \? `HTTP \$\{r\.status\}`/.test(http));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

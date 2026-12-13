@@ -1,6 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { rawHttpRequest } from "../../shared/http.js";
+import { matomoApiCall } from "./matomo.js";
+import { umamiApi } from "./umami.js";
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
@@ -65,18 +67,7 @@ function daguHeaders(): Record<string, string> {
 }
 
 // ── Matomo ────────────────────────────────────────────────────────────────────
-// Resolved from the service registry, which derives it from infra-obs_matomo's
-// own build.json (deploy.host oci-apps -> 10.0.0.6, ports.app 8080). The
-// literal here is only the fallback for when the registry has no entry — and
-// it read 10.0.0.4:8080, which is oci-analytics, where Matomo has never run.
-// Every tool in this file therefore aimed at a host that does not serve it.
-const MATOMO_BASE = registry.getBaseUrl("matomo") ?? "http://10.0.0.6:8080";
-function matomoApiCall(method: string, params: Record<string, string> = {}): string {
-  const token = process.env.MATOMO_API_TOKEN ?? "";
-  const qs = new URLSearchParams({ module: "API", method, format: "JSON", token_auth: token, ...params });
-  const result = rawHttpRequest("GET", `${MATOMO_BASE}/?${qs.toString()}`);
-  return JSON.stringify(result.ok ? result.data : { error: result.error, status: result.status }, null, 2);
-}
+// #2105 one Matomo client: matomo.ts (token in a POST body, missing token named).
 
 // ── NocoDB ────────────────────────────────────────────────────────────────────
 const NOCODB_BASE = "http://10.0.0.6:8085";
@@ -206,18 +197,7 @@ function vwApi(path: string): string {
 }
 
 // ── Umami ─────────────────────────────────────────────────────────────────────
-// Resolved from the service registry, which derives it from infra-obs_umami's
-// own build.json (deploy.host oci-analytics -> 10.0.0.4, ports.app 3006). The
-// fallback literal read :3000, Umami's upstream default port, which this
-// deployment has never used — nothing listens there.
-const UMAMI_BASE = registry.getBaseUrl("umami") ?? "http://10.0.0.4:3006";
-function umamiApi(method: string, path: string, body?: string): string {
-  const token = process.env.UMAMI_API_TOKEN ?? "";
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const result = rawHttpRequest(method, `${UMAMI_BASE}/api${path}`, body, 15_000, headers);
-  return JSON.stringify(result.ok ? result.data : { error: result.error, status: result.status }, null, 2);
-}
+// #2105 one Umami client: umami.ts (login JWT, refreshed on a 401).
 
 // ── Rig ───────────────────────────────────────────────────────────────────────
 const RIG_HEAVY = "http://10.0.0.6:8090";
@@ -353,15 +333,15 @@ export function registerMetaTools(server: McpServer) {
     const p = (params ?? {}) as any;
     switch (method) {
       case "visits":
-        return { content: [{ type: "text" as const, text: matomoApiCall("VisitsSummary.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
+        return { content: [{ type: "text" as const, text: await matomoApiCall("VisitsSummary.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
       case "sites":
-        return { content: [{ type: "text" as const, text: matomoApiCall("SitesManager.getAllSites") }] };
+        return { content: [{ type: "text" as const, text: await matomoApiCall("SitesManager.getAllSites") }] };
       case "actions":
-        return { content: [{ type: "text" as const, text: matomoApiCall("Actions.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
+        return { content: [{ type: "text" as const, text: await matomoApiCall("Actions.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
       case "referrers":
-        return { content: [{ type: "text" as const, text: matomoApiCall("Referrers.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
+        return { content: [{ type: "text" as const, text: await matomoApiCall("Referrers.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
       case "live":
-        return { content: [{ type: "text" as const, text: matomoApiCall("Live.getLastVisitsDetails", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
+        return { content: [{ type: "text" as const, text: await matomoApiCall("Live.getLastVisitsDetails", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
       default:
         return { content: [{ type: "text" as const, text: `Unknown method: ${method}` }], isError: true };
     }
@@ -668,17 +648,17 @@ export function registerMetaTools(server: McpServer) {
 
       // ── Umami ─────────────────────────────────────────────────────────────
       case "umami.websites":
-        return { content: [{ type: "text" as const, text: umamiApi("GET", "/websites") }] };
+        return { content: [{ type: "text" as const, text: await umamiApi("GET", "/websites") }] };
       case "umami.website_stats":
-        return { content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/stats?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}`) }] };
+        return { content: [{ type: "text" as const, text: await umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/stats?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}`) }] };
       case "umami.pageviews":
-        return { content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/pageviews?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}&unit=${p.unit ?? "day"}`) }] };
+        return { content: [{ type: "text" as const, text: await umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/pageviews?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}&unit=${p.unit ?? "day"}`) }] };
       case "umami.metrics":
-        return { content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/metrics?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}&type=${p.type}&limit=${p.limit ?? 20}`) }] };
+        return { content: [{ type: "text" as const, text: await umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/metrics?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}&type=${p.type}&limit=${p.limit ?? 20}`) }] };
       case "umami.active":
-        return { content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/active`) }] };
+        return { content: [{ type: "text" as const, text: await umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/active`) }] };
       case "umami.events":
-        return { content: [{ type: "text" as const, text: umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/events?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}`) }] };
+        return { content: [{ type: "text" as const, text: await umamiApi("GET", `/websites/${encodeURIComponent(p.website_id)}/events?startAt=${encodeURIComponent(p.start_at)}&endAt=${encodeURIComponent(p.end_at)}`) }] };
 
       // ── Rig ───────────────────────────────────────────────────────────────
       case "rig.status":

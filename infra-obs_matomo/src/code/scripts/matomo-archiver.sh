@@ -9,6 +9,37 @@ LAST_UPDATE=0
 
 echo "[archiver] Starting periodic archiver (every ${ARCHIVE_INTERVAL}s)"
 
+# ─── #2105 API token (fleet CI credential) ─────────────────────────────────
+# MATOMO_API_TOKEN is generated in CI (sops-create) and delivered from the vault both here
+# (secrets.api-token.yaml) and to c3-services-mcp (its consumer fragment). Matomo only accepts a
+# token_auth it holds hashed in user_token_auth, so register the value once for the superuser,
+# idempotently, through Matomo's own model (hashTokenAuth = the salted hash Matomo checks).
+# The value is read from the environment inside PHP; it never reaches an argv or a log.
+ensure_api_token() {
+    [ -n "${MATOMO_API_TOKEN:-}" ] || { echo "[archiver] MATOMO_API_TOKEN not provisioned; API token not registered"; return 0; }
+    php -d memory_limit=256M -r '
+        define("PIWIK_INCLUDE_PATH", "/var/www/html");
+        define("PIWIK_USER_PATH", "/var/www/html");
+        define("PIWIK_ENABLE_DISPATCH", false);
+        define("PIWIK_ENABLE_ERROR_HANDLER", false);
+        define("PIWIK_ENABLE_SESSION_START", false);
+        require_once PIWIK_INCLUDE_PATH . "/index.php";
+        \Piwik\FrontController::getInstance()->init();
+        $m = new \Piwik\Plugins\UsersManager\Model();
+        $h = $m->hashTokenAuth(getenv("MATOMO_API_TOKEN"));
+        if ($m->getUserByTokenAuth($h)) { echo "[archiver] API token already registered\n"; exit(0); }
+        $su = $m->getUsersHavingSuperUserAccess();
+        if (empty($su)) { echo "[archiver] no superuser yet; API token not registered\n"; exit(0); }
+        $m->addTokenAuth($su[0]["login"], $h, "c3-services-mcp (fleet CI, #2105)", \Piwik\Date::now()->getDatetime());
+        echo "[archiver] API token registered for the superuser\n";
+    ' 2>&1 | grep -E '^\[archiver\]|Error|error' || echo "[archiver] WARNING: API token registration failed (non-fatal)"
+}
+for _i in $(seq 1 30); do
+    MYSQL_PWD="${MATOMO_DATABASE_PASSWORD}" mariadb -u "${MATOMO_DATABASE_USERNAME:-matomo}" --socket=/run/mysqld/mysqld.sock -e "SELECT 1" >/dev/null 2>&1 && break
+    sleep 2
+done
+ensure_api_token
+
 while true; do
     sleep "$ARCHIVE_INTERVAL"
 
