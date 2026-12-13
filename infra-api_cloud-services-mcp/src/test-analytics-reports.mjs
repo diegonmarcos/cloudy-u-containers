@@ -77,5 +77,8 @@ check("C6 a missing credential is named in the error, not a bare 401", /MATOMO_A
 check("C7 meta.ts has no second Umami/Matomo client (one place holds the auth)", /from "\.\/matomo\.js"/.test(meta) && /from "\.\/umami\.js"/.test(meta) && !/function (umamiApi|matomoApiCall)/.test(meta));
 check("C8 httpFetch keeps the HttpResult shape", /export async function httpFetch/.test(http) && /error: r\.status >= 400 \? `HTTP \$\{r\.status\}`/.test(http));
 
+check("D1 infra.matomo.report takes an optional page-dimension segment only (drill-down)", /segment: z\.string\(\)\.max\(400\)\.regex\(\/\^\(pageUrl\|pageTitle\|entryPageUrl\|exitPageUrl\)/.test(matomo) && /\.\.\.\(a\.segment \? \{ segment: a\.segment \} : \{\}\)/.test(matomo));
+check("D2 infra.umami.metrics takes an optional path filter, kept on the alias retry", /path: z\.string\(\)\.max\(400\)\.optional\(\)/.test(umami) && (umami.match(/\+ filter\)/g) || []).length === 2);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

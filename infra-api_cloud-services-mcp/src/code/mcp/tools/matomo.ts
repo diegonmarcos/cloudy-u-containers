@@ -107,9 +107,12 @@ export function registerMatomoTools(server: McpServer) {
       filter_limit: z.number().int().default(100).describe("Max rows (-1 = all)"),
       flat: z.boolean().default(true).describe("Flatten sub-tables (page URLs as full paths)"),
       idGoal: z.string().optional().describe("Goal id (Goals.get)"),
+      // #2105 drill-down: one page's referrers, countries and devices (Cloud C3 Analytics). Read-only segment on a page dimension only.
+      segment: z.string().max(400).regex(/^(pageUrl|pageTitle|entryPageUrl|exitPageUrl)(==|=@)[^;,]+$/).optional()
+        .describe("Optional segment on one page dimension, e.g. pageUrl=@%2Fpricing (url-encoded value)"),
     },
     async (a) => ({
-      content: [{ type: "text" as const, text: await matomoApiCall(a.method, matomoReportParams(a)) }],
+      content: [{ type: "text" as const, text: await matomoApiCall(a.method, { ...matomoReportParams(a), ...(a.segment ? { segment: a.segment } : {}) }) }],
     })
   );
 

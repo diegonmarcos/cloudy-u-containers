@@ -97,12 +97,15 @@ export function registerUmamiTools(server: McpServer) {
       end_at: z.string().describe("End timestamp"),
       type: z.enum(UMAMI_METRIC_TYPES).describe("Metric type (url/path, entry, exit, title, query, referrer, domain, channel, utmSource..utmTerm, browser, os, device, screen, language, country, region, city, event, tag, hostname)"),
       limit: z.number().default(20).describe("Max results"),
+      // #2105 drill-down: the breakdown of the hits on one page (Cloud C3 Analytics page -> referrers, countries, devices).
+      path: z.string().max(400).optional().describe("Optional filter: only hits on this page path"),
     },
-    async ({ website_id, start_at, end_at, type, limit }) => {
+    async ({ website_id, start_at, end_at, type, limit, path }) => {
+      const filter = path ? `&path=${encodeURIComponent(path)}` : "";
       // #2047 Umami v3 refuses `url` (it is `path`) and v2 refuses `path`: one retry with the other name on a 400.
-      let r = await umamiResult("GET", umamiMetricsPath(website_id, start_at, end_at, type, limit));
+      let r = await umamiResult("GET", umamiMetricsPath(website_id, start_at, end_at, type, limit) + filter);
       const alt = UMAMI_TYPE_ALIAS[type];
-      if (!r.ok && r.status === 400 && alt) r = await umamiResult("GET", umamiMetricsPath(website_id, start_at, end_at, alt, limit));
+      if (!r.ok && r.status === 400 && alt) r = await umamiResult("GET", umamiMetricsPath(website_id, start_at, end_at, alt, limit) + filter);
       return { content: [{ type: "text" as const, text: JSON.stringify(r.ok ? r.data : { error: r.error, status: r.status }, null, 2) }] };
     }
   );
