@@ -13,7 +13,7 @@ echo "[archiver] Starting periodic archiver (every ${ARCHIVE_INTERVAL}s)"
 # MATOMO_API_TOKEN is generated in CI (sops-create) and delivered from the vault both here
 # (secrets.api-token.yaml) and to c3-services-mcp (its consumer fragment). Matomo only accepts a
 # token_auth it holds hashed in user_token_auth, so register the value once for the superuser,
-# idempotently, through Matomo's own model (hashTokenAuth = the salted hash Matomo checks).
+# idempotently, through Matomo's own model (it salts and hashes the raw value itself).
 # The value is read from the environment inside PHP; it never reaches an argv or a log.
 ensure_api_token() {
     [ -n "${MATOMO_API_TOKEN:-}" ] || { echo "[archiver] MATOMO_API_TOKEN not provisioned; API token not registered"; return 0; }
@@ -29,11 +29,15 @@ ensure_api_token() {
         $env->init();
         \Piwik\FrontController::getInstance()->init();
         $m = new \Piwik\Plugins\UsersManager\Model();
-        $h = $m->hashTokenAuth(getenv("MATOMO_API_TOKEN"));
-        if ($m->getUserByTokenAuth($h)) { echo "[archiver] API token already registered\n"; exit(0); }
+        $t = getenv("MATOMO_API_TOKEN");
+        $desc = "c3-services-mcp (fleet CI, #2105)";
+        // Matomo 5 hashes inside getUserByTokenAuth and addTokenAuth: both take the RAW token
+        if ($m->getUserByTokenAuth($t)) { echo "[archiver] API token already registered\n"; exit(0); }
         $su = $m->getUsersHavingSuperUserAccess();
         if (empty($su)) { echo "[archiver] no superuser yet; API token not registered\n"; exit(0); }
-        $m->addTokenAuth($su[0]["login"], $h, "c3-services-mcp (fleet CI, #2105)", \Piwik\Date::now()->getDatetime());
+        // a stale row of ours (rotated value, or the double-hashed first attempt) is replaced, never left behind
+        \Piwik\Db::query("DELETE FROM " . \Piwik\Common::prefixTable("user_token_auth") . " WHERE description = ?", [$desc]);
+        $m->addTokenAuth($su[0]["login"], $t, $desc, \Piwik\Date::now()->getDatetime());
         echo "[archiver] API token registered for the superuser\n";
     ' 2>&1 | grep -E '^\[archiver\]|Error|error' || echo "[archiver] WARNING: API token registration failed (non-fatal)"
 }
