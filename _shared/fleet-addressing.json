@@ -173,7 +173,19 @@
     "pvt": {
       "host": "c3-pvt.diegonmarcos.com",
       "cloudflare_proxied": false,
-      "path_source": "route.container"
+      "path_source": "route.container",
+      "mcp_aliases": {
+        "_doc": "#2110: c3-pvt MCP paths that are NOT a container name: the MCP rebrand names (#1450) and the merged endpoints, each served by the container that now owns it. Rendered by infra-sec_caddy caddyfile.nix next to the /{container}/* handles, behind the same edge_auth gate (cookie or bearer). `container` = the c3-pvt route whose upstream it reuses, or `upstream` = a mesh host:port that has no container route on c3-pvt; `mcp_path` = the upstream path a client's /mcp lands on (the merged android endpoint); `replaces: true` = the container route of the SAME name is dropped because that old container is gone (its 502 was the defect). The vault is never listed here (mesh only, addressing rule). Guard: infra-api_cloudy-all-mcp/src/test/test-mcp-catalogue.mjs (every router server and alias has a c3-pvt path).",
+        "cloudy-c3-mcp": {"container": "cloud-infra-mcp"},
+        "c3-infra-mcp": {"container": "cloud-infra-mcp"},
+        "cloudy-android-mcp": {"container": "cloud-infra-mcp", "mcp_path": "/mcp-android"},
+        "cloudy-cgc-pub-mcp": {"container": "cloud-cgc-pub-mcp"},
+        "cloud-me-cgc-pvt-mcp": {"upstream": "10.0.0.6:3107"},
+        "cloud-cgc-pvt-mcp": {"upstream": "10.0.0.6:3107"},
+        "cloud-mattermost-mcp": {"container": "cloudy-apps-communication-mcp", "replaces": true},
+        "g-workspace": {"container": "google-workspace-mcp"},
+        "g-personal": {"container": "google-personal-mcp"}
+      }
     },
     "mesh": {
       "suffix": ".mesh.diegonmarcos.com",

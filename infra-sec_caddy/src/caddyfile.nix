@@ -1059,7 +1059,11 @@ ${denyBlock}'';
 
   # The IdP is never mounted under a path (cookie domain, OIDC issuer); the empty-body guard is
   # NOT inlined per handle (45 copies is the 2026-10-22 OOM shape); API clients see upstream errors as-is.
-  c3PvtExcluded = [ "authelia" ];
+  # #2110: MCP alias paths (fleet-addressing.json tiers.pvt.mcp_aliases). `replaces` drops the container
+  # route of the same name (its old container is gone), so the alias is the only handle for that path.
+  c3PvtMcpAliasesRaw = removeAttrs (fa.tiers.pvt.mcp_aliases or { }) [ "_doc" ];
+  c3PvtReplaced = lib.attrNames (lib.filterAttrs (_: a: a.replaces or false) c3PvtMcpAliasesRaw);
+  c3PvtExcluded = [ "authelia" ] ++ c3PvtReplaced;
   c3PvtRoutes = lib.attrValues (lib.listToAttrs (map (r: lib.nameValuePair r.container r)
     (lib.filter (r: (r.container or null) != null && !(r.landing_only or false) && !(builtins.elem r.container c3PvtExcluded)) caddyRoutes.routes)));
 
@@ -1085,6 +1089,23 @@ ${flush}        }
         }
       }'') c3PvtAliases;
 
+  c3PvtMcpAliasHandles = lib.concatStringsSep "\n" (lib.mapAttrsToList (path: a:
+    let
+      r = if a ? container then lib.findFirst (x: x.container == a.container) null c3PvtRoutes else null;
+      up = if a ? upstream then a.upstream
+           else if r == null then throw "c3-pvt mcp alias /${path}: no c3-pvt route for container ${a.container or "?"}"
+           else r.upstream;
+      rw = if a ? mcp_path then "        rewrite /mcp ${a.mcp_path}\n" else "";
+    in if builtins.any (x: x.container == path) c3PvtRoutes
+       then throw "c3-pvt mcp alias /${path} collides with a container route (set replaces = true if the old container is gone)"
+       else ''
+      handle_path /${path}/* {
+${rw}        reverse_proxy ${up} {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }'') c3PvtMcpAliasesRaw);
+
   mkC3PvtSite = ''
     # Routing tier pvt (#1104): path per container behind the shared gate (cookie or bearer)
     ${c3PvtHost} {
@@ -1094,6 +1115,7 @@ ${flush}        }
 ${indentLines legacyRedirectsPvt}
 ${lib.concatMapStringsSep "\n" mkC3PvtHandle c3PvtRoutes}
 ${c3PvtAliasHandles}
+${c3PvtMcpAliasHandles}
       handle {
         error "Not Found" 404
       }
