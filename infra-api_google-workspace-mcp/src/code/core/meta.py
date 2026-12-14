@@ -142,8 +142,14 @@ GROUPS = {
 }
 
 
-def _make_handler(dispatch_dict: dict, tool_description: str):
+def _make_handler(dispatch_dict: dict, tool_description: str, docs: dict | None = None):
     async def handler(method: str, params: str = "{}") -> str:
+        # #2110: method "help" returns every method's own description and JSON-schema parameters
+        # (captured from the wrapped tools before they are removed), so the fleet router's
+        # catalogue carries full per-method schemas. Read-only, no Google call, no token.
+        if method == "help" and "help" not in dispatch_dict:
+            import json
+            return json.dumps({"methods": docs or {}})
         fn = dispatch_dict.get(method)
         if fn is None:
             available = sorted(dispatch_dict.keys())
@@ -162,19 +168,25 @@ def register_meta_tools(server):
     for group_name, method_names in GROUPS.items():
         # Only include methods that survived tier/permission filtering
         dispatch = {}
+        docs = {}
         for name in method_names:
             if name in components:
                 obj = components[name]
                 dispatch[name] = obj.fn if hasattr(obj, "fn") else obj
+                docs[name] = {
+                    "description": getattr(obj, "description", None) or (getattr(dispatch[name], "__doc__", None) or "").strip(),
+                    "parameters": getattr(obj, "parameters", None) or {"type": "object", "properties": {}},
+                }
 
         if not dispatch:
             continue
 
         desc = (
             f"Google Workspace {group_name.replace('workspace_', '')} operations. "
-            f"Methods: {', '.join(sorted(dispatch.keys()))}"
+            f"Methods: {', '.join(sorted(dispatch.keys()))}. "
+            f'method "help" returns every method\'s description and JSON-schema params.'
         )
-        handler = _make_handler(dispatch, desc)
+        handler = _make_handler(dispatch, desc, docs)
         handler.__name__ = group_name
         server.tool()(handler)
 
