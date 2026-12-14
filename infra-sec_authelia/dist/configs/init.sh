@@ -59,18 +59,42 @@ awk '{ print "              " $0 }' /run/secrets/AUTHELIA_OIDC_JWKS_KEY >> /tmp/
 TOTP_SEED_FILE=/run/secrets/AUTHELIA_USER_ME_TOTP_SECRET
 if [ -s "$TOTP_SEED_FILE" ]; then
   echo "[init] Re-asserting TOTP factor for me@diegonmarcos.com..."
-  TOTP_SECRET=$(cat "$TOTP_SEED_FILE")
-  # --force: overwrite any existing row → idempotent
-  # #1884 its stdout is the otpauth:// URI with the seed: never let it reach the container log.
-  # algorithm/digits/period match the Aegis export (SHA1/6/30 = RFC6238 default)
-  authelia storage user totp generate "me@diegonmarcos.com" \
-    --secret "$TOTP_SECRET" \
-    --algorithm SHA1 --digits 6 --period 30 \
-    --force \
-    --config /config/configuration.yml >/dev/null 2>&1 \
-    && echo "[init]   TOTP imported OK" \
-    || echo "[init]   WARNING: TOTP import failed (non-fatal)"
-  unset TOTP_SECRET
+  # #1884 (5): the seed reaches the authelia CLI BY FILE (storage user totp import <yaml>), never as
+  # an argument (an argv is visible in the process list). All files live in a 0700 tmpfs dir that is
+  # removed at the end; no command output reaches the log. The import is checked semantically:
+  # `export uri` must carry exactly the seed (base32), else the old `generate --secret` path restores
+  # the factor, so a format surprise can never leave the owner without TOTP.
+  # algorithm/digits/period match the Aegis export (SHA1/6/30 = RFC6238 default).
+  TD=$(mktemp -d /dev/shm/totp.XXXXXX 2>/dev/null || mktemp -d)
+  chmod 700 "$TD"
+  SEED_B32=$(tr -d ' \t\r\n=' < "$TOTP_SEED_FILE" | tr 'a-z' 'A-Z')
+  {
+    printf 'totp_configurations:\n  - created_at: %s\n    username: me@diegonmarcos.com\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf '    issuer: diegonmarcos.com\n    algorithm: SHA1\n    digits: 6\n    period: 30\n    secret: '
+    printf '%s' "$SEED_B32" | base64 | tr -d '\n'
+    printf '\n'
+  } > "$TD/import.yml"
+  TOTP_OK=0
+  authelia storage user totp delete "me@diegonmarcos.com" --config /config/configuration.yml >/dev/null 2>&1 || true
+  if authelia storage user totp import "$TD/import.yml" --config /config/configuration.yml >/dev/null 2>&1 \
+     && (cd "$TD" && authelia storage user totp export uri --config /config/configuration.yml > "$TD/uri.txt" 2>/dev/null) \
+     && printf 'secret=%s&\n' "$SEED_B32" > "$TD/pat" \
+     && sed 's/$/\&/' "$TD/uri.txt" | grep -qF -f "$TD/pat"; then
+    TOTP_OK=1
+    echo "[init]   TOTP imported OK (by file, verified)"
+  fi
+  if [ "$TOTP_OK" -ne 1 ]; then
+    # fallback: the pre-#1884(5) path (seed as an argument), so the factor is never lost
+    authelia storage user totp generate "me@diegonmarcos.com" \
+      --secret "$SEED_B32" \
+      --algorithm SHA1 --digits 6 --period 30 \
+      --force \
+      --config /config/configuration.yml >/dev/null 2>&1 \
+      && echo "[init]   WARNING: TOTP file import not verified; restored by the argument path" \
+      || echo "[init]   WARNING: TOTP import failed (non-fatal)"
+  fi
+  rm -rf "$TD"
+  unset SEED_B32 TOTP_OK TD
 fi
 
 # #1886: authelia FATALs at boot when redis is not answering yet ("redis
