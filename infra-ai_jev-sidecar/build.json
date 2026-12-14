@@ -1,6 +1,9 @@
 {
   "name": "jev-sidecar",
-  "taxonomy": {"group": "Infra Apps", "category": "Ops-Observability"},
+  "taxonomy": {
+    "group": "Infra Apps",
+    "category": "Ops-Observability"
+  },
   "description": "Jev decisions sidecar on oci-apps (#881) — `jev-gate serve`: POST /decide/<use> with {state, questions} on the WireGuard mesh for the sites that cannot carry a gate of their own (Dagu DAGs, journal-ntfy.sh, maddy post-hoc). One OPENROUTER_API_KEY, one answer cache, one daily USD cap and per-use hourly limits, one journal on stdout for the fleet's log-shipper (OpenObserve). Jev only suggests: every failure answers {ok:false, reason} and the caller keeps today's behaviour. Uses are declared in _shared/jev-gate/jev-gate.json, the same file the agent CLIs' gate reads. WG-only, never public.",
   "dns": "jev-sidecar.mesh.diegonmarcos.com",
   "ports": {
@@ -48,5 +51,6 @@
       "cmd": "python3 test-jev-gate.py",
       "cwd": "../_shared"
     }
-  }
+  },
+  "_doc_mirror": "#1879: JEV_MIRROR_URL (compose.nix) points at the Go shadow jev-sidecar-go; every answered /decide and /outcome is replayed there after the answer, GET /mirror serves the parity tally (see infra-ai_jev-sidecar-go/build.json _doc_mirror). The Python sidecar stays the hermes plugin shim after a cutover."
 }

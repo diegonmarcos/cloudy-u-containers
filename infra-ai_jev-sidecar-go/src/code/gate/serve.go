@@ -15,6 +15,7 @@ import (
 const maxBody = 65536
 
 var postRe = regexp.MustCompile(`^/(decide|outcome)/([A-Za-z0-9_.-]{1,64})$`)
+var mirrorRe = regexp.MustCompile(`^/mirror/(decide|outcome)/([A-Za-z0-9_.-]{1,64})$`)
 
 func send(w http.ResponseWriter, code int, obj any) {
 	body := pyjson.DumpsDefault(obj)
@@ -39,6 +40,10 @@ func Handler(cfg Config) http.Handler {
 				send(w, 404, pyjson.Obj("ok", false, "reason", "not_found"))
 			}
 		case http.MethodPost:
+			if mm := mirrorRe.FindStringSubmatch(path); mm != nil {
+				serveMirror(w, r, cfg, mm[1], mm[2])
+				return
+			}
 			m := postRe.FindStringSubmatch(path)
 			if m == nil {
 				send(w, 404, pyjson.Obj("ok", false, "reason", "not_found"))

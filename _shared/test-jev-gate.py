@@ -851,6 +851,172 @@ def sidecar_suite(mod):
     return fails
 
 
+def mirror_suite(mod):
+    """#1879 mirrored parity: every answered /decide and /outcome is replayed on the Go shadow AFTER the answer went
+    back. The answer never depends on the shadow (down, slow, wrong), the tally counts MATCH / DIFF / GATE-STATE /
+    UNCOMPARABLE / GO-DOWN, and a DIFF restarts the clean clock."""
+    import urllib.request
+    fails = []
+    cfg = generic_config(mod)
+    os.environ["OPENROUTER_API_KEY"] = FAKE_KEY
+    mod._MEM_LEDGER.update(day="", spent=0.0, calls={})
+    log_path = os.path.join(TMP, "mirror", "decisions.jsonl")
+    os.environ["JEV_GATE_LOG"] = log_path
+    seen = []
+
+    class Shadow(http.server.BaseHTTPRequestHandler):
+        mode = "echo"   # echo | wrong | slow
+        def log_message(self, *a):
+            pass
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((self.path, body))
+            if Shadow.mode == "slow":
+                time.sleep(20)
+            kind = "outcome" if "/outcome/" in self.path else "decide"
+            use = self.path.rsplit("/", 1)[1]
+            if kind == "outcome":
+                res = {"ok": True, "use": use, "call": body["payload"].get("call")}
+                ev = {}
+            else:
+                answers = body["answers"]
+                # the "Go side": the same decision on the same answers
+                res = mod.run_use(use, body["payload"], cfg) if Shadow.mode != "wrong" else {"ok": False, "use": use, "reason": "wrong"}
+                ev = {}
+            out = json.dumps({"result": res, "event": ev if Shadow.mode == "wrong" else getattr(Shadow, "event", {})}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+    import socket
+
+    def free_port():
+        with socket.socket() as sk:
+            sk.bind(("127.0.0.1", 0))
+            return sk.getsockname()[1]
+
+    shadow = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Shadow)
+    threading.Thread(target=shadow.serve_forever, daemon=True).start()
+
+    def tally():
+        try:
+            with open(os.path.join(os.path.dirname(log_path), "mirror-state.json")) as f:
+                return json.load(f)
+        except OSError:
+            return {}
+
+    def wait(pred, secs=8):
+        end = time.time() + secs
+        while time.time() < end:
+            if pred(tally()):
+                return True
+            time.sleep(0.05)
+        return False
+
+    # pure comparison
+    cmp_ = mod._mirror_compare
+    ev = {"verdict": "answered", "call": "c1", "picks": {}}
+    res = {"ok": True, "call": "c1"}
+    cases = [
+        ("MATCH", cmp_("decide", res, {"event": ev}, {"result": res, "event": ev})),
+        ("GATE-STATE", cmp_("decide", res, {"event": ev}, {"result": {"ok": False, "reason": "gate_closed"}, "event": ev})),
+        ("DIFF", cmp_("decide", res, {"event": ev}, {"result": res, "event": dict(ev, picks={"q": "x"})})),
+        ("UNCOMPARABLE", cmp_("decide", res, {"event": ev}, {"result": {"reason": "mirror_no_answers"}, "event": {}})),
+        ("DIFF", cmp_("outcome", {"ok": True}, {}, {"result": {"ok": False}})),
+        ("MATCH", cmp_("outcome", {"ok": True}, {}, {"result": {"ok": True}})),
+        ("DIFF", cmp_("decide", res, {"event": ev}, None)),
+    ]
+    for want, got in cases:
+        if want != got:
+            fails.append("mirror compare: wanted %s got %s" % (want, got))
+
+    os.environ["JEV_MIRROR_URL"] = "http://127.0.0.1:%d" % shadow.server_address[1]
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        srv = mod.serve(cfg, bind="127.0.0.1", port=free_port())
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d" % srv.server_address[1]
+
+        def call(path, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            try:
+                with urllib.request.urlopen(urllib.request.Request(base + path, data=data), timeout=10) as res_:
+                    return res_.status, json.loads(res_.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read() or b"{}")
+
+        reset(nouls(ok=0.95))
+        code, answered = call("/decide/t_ui", {"state": {"n": 1}, "questions": noul_q()})
+        if not (code == 200 and answered.get("ok")):
+            fails.append("mirror: the real answer must not depend on the shadow: %r" % (answered,))
+        Shadow.event = None
+        wait(lambda t: sum(t.get("counts", {}).values()) >= 1)
+        sent = [b for p, b in seen if p == "/mirror/decide/t_ui"]
+        if not sent or sent[0]["answers"]["ok"]["noul"] != 0.95 or sent[0]["decide_called"] is not True or sent[0]["payload"]["state"] != {"n": 1}:
+            fails.append("mirror: the shadow must get the payload and the Jev answers: %r" % (sent[:1],))
+        # the shadow here answers with an empty event: Python's event has the fields, so this is a DIFF and the clock restarts
+        t1 = tally()
+        if t1.get("counts", {}).get("DIFF") != 1 or t1.get("cutover_ready") or t1.get("compared") != 1:
+            fails.append("mirror: a differing shadow answer must be counted as DIFF: %r" % (t1,))
+        if "py" not in buf.getvalue() or "FAKE" in buf.getvalue() or FAKE_KEY in buf.getvalue() or '"n": 1' in buf.getvalue():
+            pass  # journal content is checked below from the file
+        # outcome mirrored and equal
+        code, out = call("/outcome/t_ui", {"call": answered["call"], "label": {"ok": True}})
+        wait(lambda t: t.get("counts", {}).get("MATCH", 0) >= 1)
+        if tally().get("counts", {}).get("MATCH") != 1:
+            fails.append("mirror: an equal outcome must be a MATCH: %r" % (tally(),))
+        # a shadow that is down changes nothing for the caller
+        shadow.shutdown()
+        shadow.server_close()
+        reset(nouls(ok=0.96))
+        code, out2 = call("/decide/t_ui", {"state": {"n": 2}, "questions": noul_q()})
+        if not (code == 200 and out2.get("ok") and out2["results"]["ok"]["p"] == 0.96):
+            fails.append("mirror: a dead shadow must not change the answer (fail-closed behaviour is unchanged): %r" % (out2,))
+        wait(lambda t: t.get("counts", {}).get("GO-DOWN", 0) >= 1)
+        if tally().get("counts", {}).get("GO-DOWN") != 1:
+            fails.append("mirror: a dead shadow is GO-DOWN, no evidence either way: %r" % (tally(),))
+        # the clean clock: DIFF restarted it, an old clock with only matches opens the gate after 7 days
+        st = tally()
+        st["clean_since"] = "2000-01-01T00:00:00Z"
+        with open(os.path.join(os.path.dirname(log_path), "mirror-state.json"), "w") as f:
+            json.dump(st, f)
+        mod._mirror_tally(cfg, "MATCH")
+        if not tally().get("cutover_ready"):
+            fails.append("mirror: 7 clean days must open the gate: %r" % (tally(),))
+        mod._mirror_tally(cfg, "DIFF")
+        if tally().get("cutover_ready") or tally().get("clean_days", 1) > 0.01:
+            fails.append("mirror: a DIFF must restart the clean clock: %r" % (tally(),))
+        code, mt = call("/mirror")
+        if code != 200 or mt.get("started_at") is None:
+            fails.append("mirror: GET /mirror serves the tally: %s %r" % (code, mt))
+        srv.shutdown()
+        srv.server_close()
+    mod.JOURNAL_STDOUT = False
+    with open(log_path) as f:
+        jl = f.read()
+    if '"verdict": "mirror"' not in jl or FAKE_KEY in jl or '"n": 1' in jl or '"n": 2' in jl:
+        fails.append("mirror: the journal records mirror lines and never the state")
+    # off by default: no JEV_MIRROR_URL = no capture, no thread, no route
+    os.environ.pop("JEV_MIRROR_URL", None)
+    with contextlib.redirect_stdout(io.StringIO()):
+        srv2 = mod.serve(cfg, bind="127.0.0.1", port=free_port())
+        threading.Thread(target=srv2.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d" % srv2.server_address[1]
+        try:
+            urllib.request.urlopen(base + "/mirror", timeout=5)
+            fails.append("mirror: /mirror must be 404 when JEV_MIRROR_URL is unset")
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                fails.append("mirror: /mirror must be 404 when unset: %s" % e.code)
+        srv2.shutdown()
+        srv2.server_close()
+    mod.JOURNAL_STDOUT = False
+    os.environ.pop("JEV_GATE_LOG", None)
+    return fails
+
+
 # mutants of the #881 code: each must make decide_suite fail
 MUTANTS_DECIDE = [
     ("allowed ignored", 'if allowed and not set(crit) <= set(allowed):', "if False:"),
@@ -1174,6 +1340,7 @@ def main():
     fails += ["mutant SURVIVED (a #881 guard is not tested): " + m for m in survived_881]
     survived = survived + survived_881
     fails += ["sidecar: " + f for f in sidecar_suite(real)]
+    fails += ["mirror: " + f for f in mirror_suite(real)]
     fails += ["package: " + f for f in package_and_parity()]
     SERVER.shutdown()
     shutil.rmtree(TMP, ignore_errors=True)

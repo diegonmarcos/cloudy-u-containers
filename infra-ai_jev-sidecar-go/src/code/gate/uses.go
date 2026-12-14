@@ -274,7 +274,7 @@ func RunUse(use string, payload any, cfg Config) (out *pyjson.OMap) {
 			return result(use, u, hit, true, key[:12])
 		}
 	}
-	answers, meta := Decide(state, qm, cfg, 0, false, use)
+	answers, meta := decideFor(cfg)(state, qm, cfg, 0, false, use)
 	var results *pyjson.OMap
 	if answers != nil && answers.Len() > 0 {
 		results = ReadVerdicts(answers, qm, u)

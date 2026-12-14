@@ -45,6 +45,7 @@ func Merge(e Event, others ...*pyjson.OMap) Event {
 // Log is log(): append one JSONL decision; never the state text, never fails.
 func Log(cfg Config, event Event) {
 	defer func() { _ = recover() }()
+	mirrorCapture(cfg, event)
 	line := pyjson.NewMap()
 	line.Set("ts", int64(time.Now().Unix()))
 	line.Set("src", "jev-gate")

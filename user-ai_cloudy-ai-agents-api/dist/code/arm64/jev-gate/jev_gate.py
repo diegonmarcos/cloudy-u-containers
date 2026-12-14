@@ -22,6 +22,7 @@ safety() adds the touched files' code-graph impact to the state Jev scores.
 Fail-safe contract: no key, a timeout, an HTTP error, a malformed answer or ANY exception means
 "no opinion", and every adapter maps no opinion to exactly what the host would do without the gate.
 """
+import calendar
 import hashlib
 import http.server
 import json
@@ -137,10 +138,18 @@ def _prob(x):
 # their stdout is the hook's answer.
 JOURNAL_STDOUT = False
 
+# Mirrored parity (#1879): the decision-bearing fields of a journal event (timing and hashes are not compared) and the
+# per-request capture the sidecar handler arms. Only `serve` ever sets a capture; the hook CLIs never do.
+MIRROR_FIELDS = ("verdict", "reason", "call", "scores", "picks", "threshold", "use", "class")
+_TL = threading.local()
+
 
 def log(cfg, **event):
     """Append one JSONL decision. Never the state text. Never raises."""
     try:
+        cap = getattr(_TL, "cap", None)
+        if cap is not None and event.get("verdict") not in (None, "outcome", "mirror"):
+            cap["event"] = {k: event[k] for k in MIRROR_FIELDS if k in event}
         line = json.dumps({"ts": int(time.time()), "src": "jev-gate", **event})
         if JOURNAL_STDOUT:
             try:
@@ -846,6 +855,9 @@ def run_use(use, payload, cfg):
                 log(cfg, verdict="cached", call=key[:12], **ev)
                 return _held(cfg, use, u, ev, key[:12]) or _result(use, u, hit, True, key[:12])
         answers, meta = decide(state, questions, cfg, use=use)
+        cap = getattr(_TL, "cap", None)
+        if cap is not None:   # mirrored parity (#1879): what Jev answered, replayed on the Go shadow
+            cap["decide"] = {"answers": answers, "meta": {k: v for k, v in meta.items() if k == "error"}}
         results = read_verdicts(answers, questions, u) if answers else None
         if results is None:
             reason = meta.get("error") or "malformed"
@@ -1005,6 +1017,115 @@ def decide_cli(argv, stdin, cfg):
 MAX_BODY = 65536
 
 
+# ── mirrored parity (#1879) ──────────────────────────────────────────────────────────────────
+# With JEV_MIRROR_URL set (the oci-apps sidecar only), every /decide and /outcome request is replayed AFTER the answer
+# has gone back to the caller: the same payload plus the Decisions answers this process got from Jev go to the Go
+# shadow's POST /mirror/<kind>/<use>, which runs its own decision code on those answers. Both outcomes are compared and
+# one journal line (verdict "mirror") records MATCH, DIFF, GATE-STATE (same decision, the evidence gate of the two
+# journals differs), UNCOMPARABLE (answered from the cache, nothing to replay) or GO-DOWN. The Go answer is never used;
+# a down, slow or wrong shadow cannot change an answer, and the gate keeps failing closed exactly as before.
+# The clock (`clean_since`) restarts on every DIFF; GET /mirror serves the tally; 7 clean days is the cutover gate.
+
+MIRROR_GATE_DAYS = 7
+_MIRROR_LOCK = threading.Lock()
+_MIRROR_SLOTS = threading.BoundedSemaphore(8)
+
+
+def _mirror_state_path(cfg):
+    p = os.path.expanduser(os.environ.get("JEV_GATE_LOG") or cfg["log_path"])
+    return os.path.join(os.path.dirname(p), "mirror-state.json")
+
+
+def _mirror_load(cfg):
+    try:
+        with open(_mirror_state_path(cfg)) as f:
+            st = json.load(f)
+        if isinstance(st, dict) and st.get("started_at"):
+            return st
+    except (OSError, ValueError):
+        pass
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return {"started_at": now, "clean_since": now, "counts": {}, "compared": 0, "gate_days": MIRROR_GATE_DAYS}
+
+
+def _mirror_tally(cfg, verdict, now=None):
+    """Count one mirrored request; DIFF restarts the clean clock. Returns the tally. Never raises."""
+    try:
+        with _MIRROR_LOCK:
+            st = _mirror_load(cfg)
+            t = time.time() if now is None else now
+            iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+            st["counts"][verdict] = st["counts"].get(verdict, 0) + 1
+            if verdict in ("MATCH", "DIFF", "GATE-STATE"):
+                st["compared"] = st.get("compared", 0) + 1
+            if verdict == "DIFF":
+                st["last_diff_at"] = iso
+                st["clean_since"] = iso
+            st["last_mirror_at"] = iso
+            since = calendar.timegm(time.strptime(st["clean_since"], "%Y-%m-%dT%H:%M:%SZ"))
+            st["clean_days"] = round(max(0.0, t - since) / 86400.0, 3)
+            st["cutover_ready"] = bool(st["clean_days"] >= MIRROR_GATE_DAYS and st.get("compared", 0) > 0)
+            path = _mirror_state_path(cfg)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w") as f:
+                json.dump(st, f, indent=1)
+            os.replace(path + ".tmp", path)
+            return st
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _mirror_compare(kind, py_res, py_cap, go):
+    """MATCH / DIFF / GATE-STATE / UNCOMPARABLE for one mirrored request (pure: no I/O)."""
+    go_res = go.get("result") if isinstance(go, dict) else None
+    if not isinstance(go_res, dict):
+        return "DIFF"
+    if kind == "outcome":
+        return "MATCH" if go_res == py_res else "DIFF"
+    if go_res.get("reason") == "mirror_no_answers":
+        return "UNCOMPARABLE"
+    if (py_cap.get("event") or {}) != (go.get("event") or {}):
+        return "DIFF"
+    return "MATCH" if go_res == py_res else "GATE-STATE"
+
+
+def _mirror_work(cfg, url, kind, use, payload, py_res, cap):
+    try:
+        body = {"payload": payload, "decide_called": "decide" in cap,
+                "answers": (cap.get("decide") or {}).get("answers"), "meta": (cap.get("decide") or {}).get("meta") or {}}
+        req = urllib.request.Request("%s/mirror/%s/%s" % (url, kind, use), data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                go = json.loads(r.read())
+        except Exception as e:  # noqa: BLE001 — shadow down or slow: no evidence either way
+            log(cfg, verdict="mirror", mirror="GO-DOWN", kind=kind, use=use, error=type(e).__name__)
+            _mirror_tally(cfg, "GO-DOWN")
+            return
+        v = _mirror_compare(kind, py_res, cap, go)
+        extra = {} if v == "MATCH" else {"py": {"result": py_res, "event": cap.get("event")}, "go": go}
+        log(cfg, verdict="mirror", mirror=v, kind=kind, use=use, call=(py_res or {}).get("call"), **extra)
+        _mirror_tally(cfg, v)
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        _MIRROR_SLOTS.release()
+
+
+def mirror_async(cfg, kind, use, payload, py_res, cap):
+    """Replay one answered request on the Go shadow in a daemon thread; at most 8 in flight, the rest are skipped."""
+    url = (os.environ.get("JEV_MIRROR_URL") or "").rstrip("/")
+    if not url:
+        return
+    try:
+        if not _MIRROR_SLOTS.acquire(blocking=False):
+            _mirror_tally(cfg, "SKIPPED")
+            return
+        threading.Thread(target=_mirror_work, args=(cfg, url, kind, use, payload, py_res, cap), daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def make_handler(cfg):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -1024,6 +1145,8 @@ def make_handler(cfg):
                 return self._send(200, {"ok": True, "uses": names, "key": bool(_key(cfg))})
             if self.path == "/precision":
                 return self._send(200, precision_report(cfg))
+            if self.path == "/mirror" and os.environ.get("JEV_MIRROR_URL"):
+                return self._send(200, _mirror_load(cfg))
             self._send(404, {"ok": False, "reason": "not_found"})
 
         def do_POST(self):
@@ -1040,10 +1163,19 @@ def make_handler(cfg):
                 payload = json.loads(self.rfile.read(n))
             except ValueError:
                 return self._send(400, {"ok": False, "reason": "bad_request"})
-            if m.group(1) == "outcome":
-                return self._send(200, outcome(cfg, m.group(2), (payload or {}).get("call"), (payload or {}).get("label"))
-                                  if isinstance(payload, dict) else {"ok": False, "reason": "bad_request"})
-            self._send(200, run_use(m.group(2), payload, cfg))
+            cap = {} if os.environ.get("JEV_MIRROR_URL") else None
+            _TL.cap = cap
+            try:
+                if m.group(1) == "outcome":
+                    res = (outcome(cfg, m.group(2), (payload or {}).get("call"), (payload or {}).get("label"))
+                           if isinstance(payload, dict) else {"ok": False, "reason": "bad_request"})
+                else:
+                    res = run_use(m.group(2), payload, cfg)
+            finally:
+                _TL.cap = None
+            self._send(200, res)
+            if cap is not None:
+                mirror_async(cfg, m.group(1), m.group(2), payload, res, cap)
     return Handler
 
 
