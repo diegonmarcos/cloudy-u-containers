@@ -1,10 +1,11 @@
 {
   "name": "c3-services-api",
   "version": "1.0.0",
-  "description": "C3 Services — Unified service API gateway",
+  "description": "C3 Services \u2014 Unified service API gateway",
   "type": "module",
   "dependencies": {
     "@fastify/cors": "^10.0.0",
+    "@fastify/static": "9.0.0",
     "@fastify/swagger": "^9.4.0",
     "@fastify/swagger-ui": "^5.2.0",
     "@modelcontextprotocol/sdk": "^1.12.0",
@@ -18,5 +19,6 @@
     "@types/node": "^22.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
-  }
+  },
+  "_doc_static_pin": "@fastify/static is pinned to 9.0.0: from 9.1.0 its wildcard handler strips the plugin prefix from the full request URL, so under @fastify/swagger-ui's /docs prefix every /docs/static/* file answers 404 and Swagger UI loads no CSS or JS (#1882)."
 }

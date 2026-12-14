@@ -124,29 +124,14 @@ type sendError struct {
 var errTitles = map[int]string{400: "Bad Request", 403: "Forbidden", 404: "Not Found", 412: "Precondition Failed", 416: "Range Not Satisfiable", 500: "Internal Server Error"}
 
 func (s *Server) serveStatic(c *Ctx) {
-	// getPathnameForSend: the path under the prefix, query removed, decodeURI'd
-	pathname := c.URL
-	if q := strings.Index(pathname, "?"); q >= 0 {
-		pathname = pathname[:q]
-	}
-	pathname = strings.TrimPrefix(pathname, docsPrefix+"/static")
-	if pathname == "" {
-		pathname = "/"
-	} else if !strings.HasPrefix(pathname, "/") {
-		pathname = "/" + pathname
-	}
-	dec, ok := decodeURI(pathname)
-	if !ok {
-		c.notFound()
-		return
-	}
-	// send(): decode again (the plugin passes encodeURI(pathname)), refuse a NUL byte or a parent-directory component
-	enc := encodeURI(dec)
-	p, ok := decodeURI(enc)
-	if !ok || strings.ContainsRune(p, 0) {
+	// @fastify/static 9.0.0 (the version the Node service pins): the path is "/" + the decoded wildcard; it is passed to send()
+	// as encodeURI(path), which send decodes again, so send sees the decoded path itself.
+	p := "/" + c.Params["*"]
+	if strings.ContainsRune(p, 0) {
 		c.defaultFail(400, "", "Bad Request", nil)
 		return
 	}
+	enc := encodeURI(p)
 	norm := cleanDots("." + "/" + p)
 	if upPath.MatchString(norm) {
 		c.defaultFail(403, "", "Forbidden", nil)

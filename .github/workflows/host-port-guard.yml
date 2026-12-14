@@ -1,0 +1,22 @@
+name: host-port guard (no two services on one host:port)
+
+# #1882: c3-public-go-api and cloud-notes-web both declared oci-apps:8097. Every service's build.json ports / containers.*.port are
+# checked per deploy host; clashes that predate the guard sit in _shared/test/host-port-clashes.allow and can only shrink.
+on:
+  push:
+    branches: [main]
+    paths: ['*/build.json', '_shared/test/host-port-guard.py', '_shared/test/host-port-clashes.allow', '.github/workflows/host-port-guard.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 _shared/test/host-port-guard.py
+      - name: the guard still fails on a planted duplicate
+        run: python3 _shared/test/host-port-guard.py --self-test
