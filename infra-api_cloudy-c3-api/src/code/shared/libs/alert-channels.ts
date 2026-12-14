@@ -1,0 +1,137 @@
+// #2119 the pure core of the per-app / per-site alert channels (tested by src/test-alert-channels.ts, no network):
+//   topicFor()     the unguessable ntfy topic of a channel: <prefix>-<slug>-<20 hex of HMAC-SHA256(key, channel id)>
+//   alertKey()     the server-held key: ALERT_TOPIC_KEY, else HMAC of the API's own OIDC client secret (one-way)
+//   redact()       what a post may carry: no secrets, no personal data
+//   PostGate       per-channel de-duplication and rate limit (same convention as dagu lib/alert-state.sh, #2117:
+//                  a repeat is counted and the count rides on the next post)
+//   nextProbe()    the probe state machine: a post happens ONLY on a change of state (down / recovered)
+//   buildReport()  the one consolidated report for the Health channel
+import { createHmac } from "node:crypto";
+import type { Channel } from "./alert-catalogue.js";
+
+/** Same as alert-catalogue.ts slug() (kept import-free so node runs this file as it is; the tester proves they agree). */
+export function slug(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/g, "") || "x";
+}
+
+export function alertKey(env: Record<string, string | undefined>): Buffer | null {
+  if (env.ALERT_TOPIC_KEY && env.ALERT_TOPIC_KEY.length >= 16) return Buffer.from(env.ALERT_TOPIC_KEY, "utf8");
+  const base = env.AUTHELIA_OIDC_CLIENT_SECRET;
+  if (!base || base.length < 16) return null;
+  return createHmac("sha256", base).update("c3-alert-topics/v1").digest();
+}
+
+/** The channel's ntfy topic: the registry topic for infra, else the keyed one; null when keyed and no key is held. */
+export function topicFor(c: Pick<Channel, "kind" | "name" | "topic" | "topic_key">, key: Buffer | null, prefixes: Record<string, string>): string | null {
+  if (c.topic) return c.topic;
+  if (!key || !c.topic_key) return null;
+  const prefix = prefixes[c.kind] ?? "al-x";
+  const mac = createHmac("sha256", key).update(c.topic_key).digest("hex").slice(0, 20);
+  return `${prefix}-${slug(c.name)}-${mac}`;
+}
+
+// ── redaction ────────────────────────────────────────────────────────────────────────────────────────────────────
+const RULES: Array<[RegExp, string]> = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "<private-key>"],
+  [/\b(authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\r\n]+/gi, "$1: <redacted>"],
+  [/\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 <redacted>"],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "<jwt>"],
+  [/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|tk_[A-Za-z0-9]{16,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})\b/g, "<secret>"],
+  [/\b([A-Za-z0-9_]*(?:pass(?:word|wd)?|secret|token|api[_-]?key|apikey|auth|session|sid|cred(?:ential)?s?|private[_-]?key)[A-Za-z0-9_]*)(["']?\s*[:=]\s*["']?)[^\s"'&,;}]+/gi, "$1$2<redacted>"],
+  [/([?&](?:access_token|token|key|sig|signature|password|code|auth|session)=)[^&\s"']+/gi, "$1<redacted>"],
+  [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "<email>"],
+  [/(?<![\w.])\+?\d[\d\s().-]{8,}\d(?![\w.])/g, (m: string) => (m.replace(/\D/g, "").length >= 9 ? "<phone>" : m)] as unknown as [RegExp, string],
+  [/\b(?!10\.)(?!127\.)(?!192\.168\.)(?!172\.(?:1[6-9]|2\d|3[01])\.)(?:\d{1,3}\.){3}\d{1,3}\b/g, "<ip>"],
+  [/\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b/gi, "<mac>"],
+  [/\b[A-Fa-f0-9]{40,}\b/g, "<hex>"],
+  [/\b[A-Za-z0-9+/]{48,}={0,2}/g, "<blob>"],
+  [/(\/(?:home|Users)\/)[^/\s]+/g, "$1<user>"],
+  [/(content:\/\/[^\s/]+\/)[^\s]+/g, "$1<uri>"],
+];
+
+/** Secrets and personal data out, then capped; idempotent (redact(redact(x)) === redact(x)). */
+export function redact(text: string | undefined | null, max = 2000): string {
+  let s = String(text ?? "");
+  for (const [re, to] of RULES) s = s.replace(re, to as any);
+  s = s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, " ");
+  return s.length > max ? s.slice(0, max - 15) + "\n...(truncated)" : s;
+}
+
+/** A header value (Title, Tags): redacted, one line, ntfy-safe length. */
+export function headerSafe(text: string | undefined | null, max = 120): string {
+  return redact(text, 4000).replace(/[\r\n\t]+/g, " ").replace(/[^\x20-\x7e]/g, "?").slice(0, max).trim();
+}
+
+// ── de-duplication and rate limit ───────────────────────────────────────────────────────────────────────────────
+export interface GateDecision { post: boolean; repeats: number; why: "new" | "dedup" | "rate" }
+export class PostGate {
+  private last = new Map<string, { at: number; repeats: number }>();
+  private window = new Map<string, number[]>();
+  private dedupWindowS: number;
+  private ratePerHour: number;
+  constructor(dedupWindowS = 3600, ratePerHour = 20) { this.dedupWindowS = dedupWindowS; this.ratePerHour = ratePerHour; }
+  /** One decision per candidate post; `fingerprint` = kind + normalised title (numbers folded so counters do not defeat it). */
+  decide(channel: string, fingerprint: string, nowMs: number): GateDecision {
+    const fp = `${channel}\u0000${fingerprint.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").trim()}`;
+    const prev = this.last.get(fp);
+    if (prev && nowMs - prev.at < this.dedupWindowS * 1000) { prev.repeats++; return { post: false, repeats: prev.repeats, why: "dedup" }; }
+    const times = (this.window.get(channel) ?? []).filter((t) => nowMs - t < 3_600_000);
+    if (times.length >= this.ratePerHour) { this.window.set(channel, times); if (prev) prev.repeats++; else this.last.set(fp, { at: 0, repeats: 1 }); return { post: false, repeats: prev?.repeats ?? 1, why: "rate" }; }
+    times.push(nowMs);
+    this.window.set(channel, times);
+    const repeats = prev?.repeats ?? 0;
+    this.last.set(fp, { at: nowMs, repeats: 0 });
+    return { post: true, repeats, why: "new" };
+  }
+}
+
+// ── probe state machine ─────────────────────────────────────────────────────────────────────────────────────────
+export type ProbeState = "up" | "down" | "unknown";
+export interface TargetState { state: ProbeState; since: number; fails: number; oks: number; reason: string | null; last_check: number }
+/** ok: true = good, false = failing, null = could not be judged (unknown: never a post). */
+export function nextProbe(prev: TargetState | undefined, ok: boolean | null, reason: string | null, nowMs: number, cfg: { down_after?: number; up_after?: number } = {}):
+  { next: TargetState; post: "down" | "recovered" | null } {
+  const downAfter = Math.max(1, cfg.down_after ?? 2), upAfter = Math.max(1, cfg.up_after ?? 1);
+  const p: TargetState = prev ?? { state: "unknown", since: nowMs, fails: 0, oks: 0, reason: null, last_check: 0 };
+  if (ok === null) {
+    // Unknown never posts and never resets a down: a target that is down stays down until it is seen good.
+    return { next: { ...p, reason: p.state === "down" ? p.reason : reason, last_check: nowMs, state: p.state === "down" ? "down" : "unknown", since: p.state === "down" || p.state === "unknown" ? p.since : nowMs }, post: null };
+  }
+  if (ok) {
+    const oks = p.oks + 1;
+    if (p.state === "down") {
+      if (oks >= upAfter) return { next: { state: "up", since: nowMs, fails: 0, oks, reason: null, last_check: nowMs }, post: "recovered" };
+      return { next: { ...p, oks, last_check: nowMs }, post: null };
+    }
+    return { next: { state: "up", since: p.state === "up" ? p.since : nowMs, fails: 0, oks, reason: null, last_check: nowMs }, post: null };
+  }
+  const fails = p.fails + 1;
+  if (p.state !== "down" && fails >= downAfter) return { next: { state: "down", since: nowMs, fails, oks: 0, reason, last_check: nowMs }, post: "down" };
+  return { next: { ...p, fails, oks: p.state === "down" ? 0 : p.oks, reason: p.state === "down" ? reason ?? p.reason : p.reason, last_check: nowMs }, post: null };
+}
+
+// ── consolidated report ─────────────────────────────────────────────────────────────────────────────────────────
+export interface ProbeOutcome { id: string; section: string; kind: string; label: string; state: ProbeState; reason: string | null; latency_ms: number | null; http: number | null; tls_days: number | null; release_at: string | null; crashes: number | null }
+export function buildReport(rows: ProbeOutcome[], nowIso: string, tlsWarnDays = 14): { title: string; body: string; priority: number; tags: string } {
+  const by = (s: ProbeState) => rows.filter((r) => r.state === s);
+  const down = by("down"), unknown = by("unknown"), up = by("up");
+  const sec = (name: string) => {
+    const r = rows.filter((x) => x.section === name);
+    return `${name}: ${r.filter((x) => x.state === "up").length} up, ${r.filter((x) => x.state === "down").length} down, ${r.filter((x) => x.state === "unknown").length} unknown`;
+  };
+  const lines = [`Probe report ${nowIso}`, sec("apps"), sec("websites"), ""];
+  if (down.length) lines.push(`DOWN (${down.length}):`, ...down.map((r) => `- ${r.label} [${r.kind}]: ${r.reason ?? "failing"}`), "");
+  const tls = rows.filter((r) => r.tls_days !== null && r.tls_days <= tlsWarnDays).sort((a, b) => (a.tls_days ?? 0) - (b.tls_days ?? 0));
+  if (tls.length) lines.push(`TLS expiring within ${tlsWarnDays} d:`, ...tls.map((r) => `- ${r.label}: ${r.tls_days} d`), "");
+  const slow = rows.filter((r) => r.latency_ms !== null).sort((a, b) => (b.latency_ms ?? 0) - (a.latency_ms ?? 0)).slice(0, 5);
+  if (slow.length) lines.push("Slowest:", ...slow.map((r) => `- ${r.label}: ${r.latency_ms} ms`), "");
+  const crashy = rows.filter((r) => (r.crashes ?? 0) > 0).sort((a, b) => (b.crashes ?? 0) - (a.crashes ?? 0));
+  if (crashy.length) lines.push("Crash reports (window):", ...crashy.map((r) => `- ${r.label}: ${r.crashes}`), "");
+  if (unknown.length) lines.push(`Unknown (${unknown.length}): ${unknown.map((r) => r.label).join(", ")}`);
+  return {
+    title: down.length ? `Health: ${down.length} down, ${up.length} up` : `Health: all ${up.length} judged targets up`,
+    body: redact(lines.join("\n"), 3900),
+    priority: down.length ? 4 : 2,
+    tags: down.length ? "warning" : "white_check_mark",
+  };
+}

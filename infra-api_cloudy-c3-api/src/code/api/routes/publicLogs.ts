@@ -12,7 +12,8 @@ export const MAX_LOG_BYTES = 2 * 1024 * 1024; // 2MB — plenty for a browser co
 // ships against (log/debug/action/probe/crash). Reuses LOGS_DIR for storage
 // and forwards a compact push to ntfy so events surface in real time.
 
-export const EVENT_KINDS = new Set(["log", "debug", "action", "probe", "crash"]);
+// #2119 "alert" (an app's own alert point, libs:core FleetAlerts) and "error" (a server-side error) feed the alert channels too
+export const EVENT_KINDS = new Set(["log", "debug", "action", "probe", "crash", "alert", "error"]);
 
 // ntfy: same rss.diegonmarcos.com server shared/libs/notify.ts already posts
 // to for health alerts, just a per-app topic ("infra-<app>") instead of the

@@ -25,6 +25,7 @@ import { registerAiUsageRoutes } from "./routes/aiUsage.js";
 import { registerFleetDataRoutes } from "./routes/fleetData.js";
 import { registerTreeRoutes } from "./routes/tree.js";
 import { registerMailRoutes } from "./routes/mail.js";
+import { registerAlertChannelsRoutes } from "./routes/alertChannels.js";
 import { loadHierarchy, rewriteTreeUrl, leaves } from "./hierarchy.js";
 import { startPoller } from "../shared/libs/poller.js";
 
@@ -96,6 +97,7 @@ export async function buildApp() {
   await app.register(registerFleetDataRoutes);
   await app.register(registerTreeRoutes);
   await app.register(registerMailRoutes);
+  await app.register(registerAlertChannelsRoutes); // #2119 Obsv > Alerts channels
 
   // Background poller tick (metrics sampler + alert evaluator + SSE health
   // broadcast all hook onto this single tick — see shared/libs/poller.ts).

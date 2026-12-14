@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -240,6 +241,21 @@ func omapGet(v any, k string) (any, bool) {
 	return nil, false
 }
 
+// isAlertTopic is rss-gateway.py is_alert_topic (#2119): a per-app / per-site alert channel's unguessable name, in no
+// config, is served when it matches the declared alert_topic_pattern baked into profiles-config.json; none = fail closed.
+func isAlertTopic(name string, cfg any) bool {
+	pat, ok := omapStr(cfg, "alert_topic_pattern")
+	if !ok || pat == "" {
+		return false
+	}
+	re, err := regexp.Compile(pat)
+	if err != nil {
+		return false
+	}
+	loc := re.FindStringIndex(name)
+	return loc != nil && loc[0] == 0 && loc[1] == len(name)
+}
+
 func omapStr(v any, k string) (string, bool) {
 	x, ok := omapGet(v, k)
 	if !ok {
@@ -371,7 +387,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				all[n] = true
 			}
 		}
-		if !all[channel] {
+		if !all[channel] && !isAlertTopic(channel, cfg) {
 			sendError(w, 404, "Unknown channel: "+channel)
 			return
 		}

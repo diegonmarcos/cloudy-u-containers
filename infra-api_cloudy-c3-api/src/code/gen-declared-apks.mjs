@@ -1,12 +1,40 @@
 // Regenerates api/declared-apks.json (the APK half of the per-app log route's declaration) from the
-// constellation fleet manifest of cloud-u-android: node gen-declared-apks.mjs <constellation-fleet.json>
+// constellation fleet manifest of cloud-u-android: node gen-declared-apks.mjs <constellation-fleet.json> [<cloudy-u-android root>]
 // The container half is read at runtime from the containers manifest (_cloud-data-consolidated.json services).
-import { readFileSync, writeFileSync } from "node:fs";
+// #2119 with the cloudy-u-android root as second argument, every apk also carries what the alert channel catalogue
+// (gen-alert-channels.ts) probes: `dir` (the app's folder, from repo_url), `release_url` (its newest published asset)
+// and `backends` (each id of the app's build.json configs_pages.about.backends resolved through
+// ac_cloud-account/build.json::fleet_endpoints.services to its mesh health URL; an id the declaration does not
+// resolve is kept with url null and a reason, never dropped).
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 const src = process.argv[2];
-if (!src) { console.error("usage: node gen-declared-apks.mjs <constellation-fleet.json>"); process.exit(2); }
+const root = process.argv[3];
+if (!src) { console.error("usage: node gen-declared-apks.mjs <constellation-fleet.json> [<cloudy-u-android root>]"); process.exit(2); }
 const fleet = JSON.parse(readFileSync(src, "utf8"));
+
+const readJson = (p) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return null; } };
+const endpoints = new Map();
+if (root) {
+  for (const s of readJson(join(root, "ac_cloud-account/build.json"))?.fleet_endpoints?.services ?? []) {
+    if (!s?.id) continue;
+    endpoints.set(s.id, s.mesh_dns && s.mesh_port ? `${s.mesh_scheme ?? "http"}://${s.mesh_dns}:${s.mesh_port}${s.health ?? "/"}` : null);
+  }
+}
+const dirOf = (a) => (a.repo_url ?? "").match(/\/tree\/[^/]+\/(.+)$/)?.[1] ?? null;
+
 const apks = (fleet.apps ?? []).filter((a) => a.label && a.package)
-  .map((a) => ({ label: a.label, package: a.package }))
+  .map((a) => {
+    const base = { label: a.label, package: a.package };
+    if (!root) return base;
+    const dir = dirOf(a);
+    const about = dir && existsSync(join(root, dir, "build.json")) ? readJson(join(root, dir, "build.json"))?.configs_pages?.about : null;
+    const backends = (about?.backends ?? []).filter((b) => b?.id).map((b) => {
+      const url = endpoints.get(b.id);
+      return url ? { id: b.id, url } : { id: b.id, url: null, why: endpoints.has(b.id) ? "fleet_endpoints entry has no mesh address" : "not in ac_cloud-account fleet_endpoints" };
+    });
+    return { ...base, dir, release_url: a.release_url ?? null, backends };
+  })
   .sort((x, y) => x.label.localeCompare(y.label));
 writeFileSync(new URL("./api/declared-apks.json", import.meta.url), JSON.stringify({ _generated_from: "aa_cloud-superapp/data/constellation-fleet.json", apks }, null, 2) + "\n");
 console.log(`declared-apks.json: ${apks.length} apks`);

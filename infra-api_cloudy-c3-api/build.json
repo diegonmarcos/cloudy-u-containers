@@ -119,6 +119,11 @@
       "cmd": "node test-tls-expiry.ts",
       "cwd": "src"
     },
+    "alert-channels": {
+      "cmd": "node test-alert-channels.ts",
+      "cwd": "src",
+      "_doc": "#2119 alert channel catalogue (generator drift + the guard: every declared app, Pages site, website and web service has a channel), unguessable topics, probe state machine (posts only on a change of state), redaction, de-dup/rate gate, consolidated report, wiring; 20 planted mutants must all be caught."
+    },
     "endpoint-list": {
       "cmd": "node test-endpoint-list.ts",
       "cwd": "src"

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getConfig } from "../../shared/libs/config.js";
 import { LOGS_DIR, MAX_LOG_BYTES, EVENT_KINDS, withinRateLimit, notifyNtfy } from "./publicLogs.js";
+import { forwardEvent } from "../../shared/libs/alert-engine.js";
 import { resolveName, readEvents, isLogFileName, type AppKind, type DeclaredApk } from "../../shared/libs/app-logs-core.js";
 
 // ── /{apk|containers}/{name}/logs — one declared crash/log route per app ─────────────────────────
@@ -51,6 +52,8 @@ export async function registerAppLogsRoutes(app: FastifyInstance) {
     const envelope = { ts: new Date(now).toISOString(), app: name, route: req.params.kind, kind: body.kind, title: body.title, message: body.message, meta: body.meta, logFile };
     await appendFile(join(dir, "events.jsonl"), `${JSON.stringify(envelope)}\n`, "utf8");
     notifyNtfy(name, body.kind, body.title, body.message);
+    // #2119 crash / alert / error events also go to the app's (or the service's) own alert channel: redacted, de-duplicated, rate-limited
+    forwardEvent(req.params.kind, name, body);
     req.log.info({ app: name, route: req.params.kind, kind: body.kind, logFile }, "app log received");
     return { ok: true, logFile };
   });

@@ -93,3 +93,23 @@ func TestPollErrorYieldsEmptyFeed(t *testing.T) {
 		t.Fatal("HTTP 500 must yield no messages")
 	}
 }
+
+// #2119 a per-app / per-site alert topic (unguessable, in no config) is served when it matches the declared
+// alert_topic_pattern; without the pattern it stays unknown (fail closed), as in rss-gateway.py.
+func TestAlertTopics2119(t *testing.T) {
+	g, _ := newGW(t)
+	if r := get(g, "/feed/c/al-app-cloud-c3-0123456789abcdef0123.atom"); r.Code != 404 {
+		t.Fatalf("no pattern declared must be 404, got %d", r.Code)
+	}
+	prof := filepath.Join(t.TempDir(), "p.json")
+	os.WriteFile(prof, []byte(`{"base":"https://rss.example/feed","profiles":[],"channels":[{"name":"t1"}],"alert_topic_pattern":"^al-(app|web|svc)-[a-z0-9-]{1,30}-[0-9a-f]{20}$"}`), 0o644)
+	g.ProfilesConfig = prof
+	if r := get(g, "/feed/c/al-app-cloud-c3-0123456789abcdef0123.atom"); r.Code != 200 {
+		t.Fatalf("alert topic must be served, got %d", r.Code)
+	}
+	for _, bad := range []string{"al-app-cloud-c3", "xal-app-cloud-c3-0123456789abcdef0123", "al-app-cloud-c3-0123456789abcdef0123x"} {
+		if r := get(g, "/feed/c/"+bad+".atom"); r.Code != 404 {
+			t.Fatalf("%s must be 404, got %d", bad, r.Code)
+		}
+	}
+}

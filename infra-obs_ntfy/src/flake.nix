@@ -39,6 +39,9 @@
       version  = 1;
       base     = "https://${buildJson.domain}/feed";
       profiles = map resolveProfile allProfiles;
+      # #2119 the unguessable per-app / per-site alert topics (keyed in cloudy-c3-api, never listed here): the gateway
+      # serves /feed/c/<topic>.atom for any name matching this declared pattern.
+      alert_topic_pattern = (buildJson.alert_channels or {}).topic_pattern or "";
       channels = map (t: {
         name     = t.name;
         category = t.category;

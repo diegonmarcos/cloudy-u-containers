@@ -68,7 +68,8 @@ await suite(await import(LIB));
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 const poller = src("./code/shared/libs/poller.ts");
 t("the poller feeds every tick's VM probes and alert-rule evaluations into the store, a failed write never fails the tick", () => {
-  assert.match(poller, /safeIncidents\(\[\.\.\.vmObservations\(snap\), \.\.\.alertObs\]\)/);
+  // #2119 the catalogue probes' observations (a down target = one incident) join the VM and alert-rule ones
+  assert.match(poller, /safeIncidents\(\[\.\.\.vmObservations\(snap\), \.\.\.alertObs, \.\.\.probeObs\]\)/);
   assert.match(poller, /kind: "vm-unreachable", target: v\.vm, failing: !v\.reachable/);
   assert.match(poller, /kind: "alert", target: `\$\{rule\.name\} @ \$\{rule\.target\}`, failing: breached/);
   assert.match(poller, /applyIncidentPlan\(reconcile\(getIncidents\(\{ status: "open", limit: 100_000 \}\), obs, now\), now\);\n\s+\} catch/);

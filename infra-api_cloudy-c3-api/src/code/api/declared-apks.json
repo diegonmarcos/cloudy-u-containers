@@ -3,219 +3,603 @@
   "apks": [
     {
       "label": "c3-morpheus",
-      "package": "com.diegonmarcos.morpheus"
+      "package": "com.diegonmarcos.morpheus",
+      "dir": "ac_c3-morpheus",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/C3-Morpheus.apk",
+      "backends": [
+        {
+          "id": "c3-infra-api",
+          "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
+        }
+      ]
     },
     {
       "label": "c3-watchdog",
-      "package": "com.diegonmarcos.watchdog"
+      "package": "com.diegonmarcos.watchdog",
+      "dir": "ac_c3-watchdog",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/C3-Watchdog.apk",
+      "backends": [
+        {
+          "id": "c3-infra-api",
+          "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
+        }
+      ]
     },
     {
       "label": "c3-watchtower",
-      "package": "com.diegonmarcos.watchtower"
+      "package": "com.diegonmarcos.watchtower",
+      "dir": "ac_c3-watchtower",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/C3-WatchTower.apk",
+      "backends": [
+        {
+          "id": "c3-infra-api",
+          "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
+        }
+      ]
+    },
+    {
+      "label": "capital-stack-finterminal",
+      "package": "com.diegonmarcos.capitalfinterm",
+      "dir": "ad_Capital-Stack-FinTerminal",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Capital-Stack-FinTerminal.apk",
+      "backends": [
+        {
+          "id": "capital-stack-finterm-api",
+          "url": "http://capital-stack-finterm-api.mesh.diegonmarcos.com:8340/health"
+        },
+        {
+          "id": "news",
+          "url": "http://news-gdelt.mesh.diegonmarcos.com:3019/health"
+        }
+      ]
+    },
+    {
+      "label": "cg-omniverse",
+      "package": "com.diegonmarcos.cgomniverse",
+      "dir": "ad_CG-Omniverse",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/CG-Omniverse.apk",
+      "backends": []
     },
     {
       "label": "cloud-account",
-      "package": "com.diegonmarcos.cloudaccount"
+      "package": "com.diegonmarcos.cloudaccount",
+      "dir": "ac_cloud-account",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Account.apk",
+      "backends": [
+        {
+          "id": "authelia",
+          "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health"
+        },
+        {
+          "id": "auth-broker",
+          "url": "http://auth-broker.mesh.diegonmarcos.com:4180/oauth2/google/health"
+        },
+        {
+          "id": "tokens-api",
+          "url": "http://tokens-api.mesh.diegonmarcos.com:4184/health"
+        },
+        {
+          "id": "git-proxy-api",
+          "url": "http://git-proxy-api.mesh.diegonmarcos.com:8123/"
+        },
+        {
+          "id": "vault",
+          "url": "http://vaultwarden.mesh.diegonmarcos.com:8880/alive"
+        }
+      ]
     },
     {
       "label": "cloud-browser",
-      "package": "com.diegonmarcos.cloudbrowser"
+      "package": "com.diegonmarcos.cloudbrowser",
+      "dir": "ac_cloud-browser",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Browser.apk",
+      "backends": [
+        {
+          "id": "vault",
+          "url": "http://vaultwarden.mesh.diegonmarcos.com:8880/alive"
+        }
+      ]
     },
     {
       "label": "cloud-c3",
-      "package": "com.diegonmarcos.cloudc3"
+      "package": "com.diegonmarcos.cloudc3",
+      "dir": "ac_cloud-c3",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-C3.apk",
+      "backends": [
+        {
+          "id": "c3-infra-api",
+          "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
+        },
+        {
+          "id": "c3-public-api",
+          "url": "http://c3-public-api.mesh.diegonmarcos.com:8087/health"
+        },
+        {
+          "id": "authelia",
+          "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health"
+        },
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        }
+      ]
     },
     {
       "label": "cloud-c3-webserver",
-      "package": "com.diegonmarcos.cloudwebserver"
+      "package": "com.diegonmarcos.cloudwebserver",
+      "dir": "ac_cloud-c3-webserver",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-C3-WebServer.apk",
+      "backends": []
     },
     {
       "label": "cloud-calc",
-      "package": "com.diegonmarcos.cloudcalc"
+      "package": "com.diegonmarcos.cloudcalc",
+      "dir": "ac_cloud-calc",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Calc.apk",
+      "backends": [
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        }
+      ]
     },
     {
       "label": "cloud-camera",
-      "package": "cld.camera"
+      "package": "cld.camera",
+      "dir": "ac_cloud-camera",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Camera.apk",
+      "backends": []
+    },
+    {
+      "label": "cloud-canvas",
+      "package": "com.diegonmarcos.cloudcanvas",
+      "dir": "ac_cloud-canvas",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Canvas.apk",
+      "backends": []
     },
     {
       "label": "cloud-chat",
-      "package": "com.diegonmarcos.comms.chat"
+      "package": "com.diegonmarcos.comms.chat",
+      "dir": "ac_cloud-chat",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-comms-chat.apk",
+      "backends": []
     },
     {
       "label": "cloud-code",
-      "package": "com.diegonmarcos.code"
+      "package": "com.diegonmarcos.code",
+      "dir": "ac_cloud-code",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Code.apk",
+      "backends": [
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        },
+        {
+          "id": "git-proxy-api",
+          "url": "http://git-proxy-api.mesh.diegonmarcos.com:8123/"
+        }
+      ]
     },
     {
       "label": "cloud-contacts",
-      "package": "com.diegonmarcos.cloudcontacts"
+      "package": "com.diegonmarcos.cloudcontacts",
+      "dir": "ac_cloud-contacts",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Contacts.apk",
+      "backends": []
     },
     {
       "label": "cloud-dialer",
-      "package": "com.diegonmarcos.comms.dialer"
+      "package": "com.diegonmarcos.comms.dialer",
+      "dir": "ac_cloud-dialer",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-comms-dialer.apk",
+      "backends": []
     },
     {
       "label": "cloud-drive",
-      "package": "com.diegonmarcos.clouddrive"
+      "package": "com.diegonmarcos.clouddrive",
+      "dir": "ac_cloud-drive",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Drive.apk",
+      "backends": [
+        {
+          "id": "gitea",
+          "url": "http://gitea.mesh.diegonmarcos.com:3002/api/healthz"
+        },
+        {
+          "id": "git-proxy-api",
+          "url": "http://git-proxy-api.mesh.diegonmarcos.com:8123/"
+        },
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        }
+      ]
     },
     {
       "label": "cloud-gallery",
-      "package": "com.diegonmarcos.mediacenter"
+      "package": "com.diegonmarcos.mediacenter",
+      "dir": "ac_cloud-gallery",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-gallery.apk",
+      "backends": []
     },
     {
       "label": "cloud-keyboard",
-      "package": "com.diegonmarcos.cloudkeyboard"
+      "package": "com.diegonmarcos.cloudkeyboard",
+      "dir": "ac_cloud-keyboard",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Keyboard.apk",
+      "backends": []
+    },
+    {
+      "label": "cloud-kg-store",
+      "package": "com.diegonmarcos.cloudkgstore",
+      "dir": "ac_cloud-kg-store",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-KG-Store.apk",
+      "backends": [
+        {
+          "id": "c3-public-api",
+          "url": "http://c3-public-api.mesh.diegonmarcos.com:8087/health"
+        },
+        {
+          "id": "c3-infra-api",
+          "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
+        },
+        {
+          "id": "embeddings-api",
+          "url": "http://embeddings-api.mesh.diegonmarcos.com:7997/health"
+        },
+        {
+          "id": "cloud-me-api",
+          "url": "http://cloud-me-api.mesh.diegonmarcos.com:8124/me/health"
+        }
+      ]
     },
     {
       "label": "cloud-lib-analytics-sink",
-      "package": "com.diegonmarcos.cloudlib.analyticssink"
+      "package": "com.diegonmarcos.cloudlib.analyticssink",
+      "dir": "ab_cloud-libs-shared/libs/analytics-sink",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Analytics-Sink.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-cal",
-      "package": "com.diegonmarcos.cloudlib.cal"
+      "package": "com.diegonmarcos.cloudlib.cal",
+      "dir": "ab_cloud-libs-shared/libs/cal",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Cal.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-calc",
-      "package": "com.diegonmarcos.cloudlib.calc"
+      "package": "com.diegonmarcos.cloudlib.calc",
+      "dir": "ab_cloud-libs-shared/libs/calc",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Calc.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-decisions-engine",
-      "package": "com.diegonmarcos.cloudlib.decisionsengine"
+      "package": "com.diegonmarcos.cloudlib.decisionsengine",
+      "dir": "ab_cloud-libs-shared/libs/decisions-engine",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Decisions-Engine.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-feed",
-      "package": "com.diegonmarcos.cloudlib.feed"
+      "package": "com.diegonmarcos.cloudlib.feed",
+      "dir": "ab_cloud-libs-shared/libs/feed",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Feed.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-fleetconfig",
-      "package": "com.diegonmarcos.cloudlib.fleetconfig"
+      "package": "com.diegonmarcos.cloudlib.fleetconfig",
+      "dir": "ab_cloud-libs-shared/libs/fleetconfig",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Fleetconfig.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-gh",
-      "package": "com.diegonmarcos.cloudlib.gh"
-    },
-    {
-      "label": "cloud-lib-git-sync-engine",
-      "package": "com.diegonmarcos.cloudlib.gitsyncengine"
+      "package": "com.diegonmarcos.cloudlib.gh",
+      "dir": "ab_cloud-libs-shared/libs/gh",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Gh.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-keyboard-engines",
-      "package": "com.diegonmarcos.cloudkeyboardlibs"
+      "package": "com.diegonmarcos.cloudkeyboardlibs",
+      "dir": "ab_cloud-libs-shared/keyboard-engines",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Keyboard-Libs.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-ml-l-image-mlkit",
-      "package": "com.diegonmarcos.cloudlib.mllimagemlkit"
+      "package": "com.diegonmarcos.cloudlib.mllimagemlkit",
+      "dir": "ab_cloud-libs-shared/libs/ml-l-image-mlkit",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Ml-L-Image-Mlkit.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-ml-l-sound-yamnet",
-      "package": "com.diegonmarcos.cloudlib.mllsoundyamnet"
+      "package": "com.diegonmarcos.cloudlib.mllsoundyamnet",
+      "dir": "ab_cloud-libs-shared/libs/ml-l-sound-yamnet",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Ml-L-Sound-Yamnet.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-mounts-engine",
-      "package": "com.diegonmarcos.cloudlib.mountsengine"
+      "package": "com.diegonmarcos.cloudlib.mountsengine",
+      "dir": "ab_cloud-libs-shared/libs/mounts-engine",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Mounts-Engine.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-net-wg",
-      "package": "com.diegonmarcos.cloudlib.netwg"
+      "package": "com.diegonmarcos.cloudlib.netwg",
+      "dir": "ab_cloud-libs-shared/libs/net-wg",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Net-Wg.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-news",
-      "package": "com.diegonmarcos.cloudlib.news"
+      "package": "com.diegonmarcos.cloudlib.news",
+      "dir": "ab_cloud-libs-shared/libs/news",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-News.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-ops-engine",
-      "package": "com.diegonmarcos.cloudlib.opsengine"
+      "package": "com.diegonmarcos.cloudlib.opsengine",
+      "dir": "ab_cloud-libs-shared/libs/ops-engine",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Ops-Engine.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-rclone-engine",
-      "package": "com.diegonmarcos.cloudlib.rcloneengine"
+      "package": "com.diegonmarcos.cloudlib.rcloneengine",
+      "dir": "ab_cloud-libs-shared/libs/rclone-engine",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Rclone-Engine.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-rootfs-nixdroid",
-      "package": "com.diegonmarcos.cloudlib.rootfsnixdroid"
+      "package": "com.diegonmarcos.cloudlib.rootfsnixdroid",
+      "dir": "ac_cloud-nix-on-droid",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Rootfs-Nixdroid.apk",
+      "backends": []
     },
     {
       "label": "cloud-lib-rootfs-termux",
-      "package": "com.diegonmarcos.cloudlib.rootfstermux"
+      "package": "com.diegonmarcos.cloudlib.rootfstermux",
+      "dir": "ac_cloud-termux",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Lib-Rootfs-Termux.apk",
+      "backends": []
     },
     {
       "label": "cloud-mail",
-      "package": "com.diegonmarcos.comms.mail"
+      "package": "com.diegonmarcos.comms.mail",
+      "dir": "ac_cloud-mail",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-comms-mail.apk",
+      "backends": [
+        {
+          "id": "jmap",
+          "url": "http://stalwart.mesh.diegonmarcos.com:2080/.well-known/jmap"
+        },
+        {
+          "id": "authelia",
+          "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health"
+        }
+      ]
     },
     {
       "label": "cloud-matrix",
-      "package": "com.diegonmarcos.comms.matrix"
+      "package": "com.diegonmarcos.comms.matrix",
+      "dir": "ac_cloud-matrix",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-comms-matrix.apk",
+      "backends": []
     },
     {
       "label": "cloud-me",
-      "package": "com.diegonmarcos.cloudme"
+      "package": "com.diegonmarcos.cloudme",
+      "dir": "ac_cloud-me",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Me.apk",
+      "backends": [
+        {
+          "id": "cloud-me-api",
+          "url": "http://cloud-me-api.mesh.diegonmarcos.com:8124/me/health"
+        }
+      ]
     },
     {
       "label": "cloud-media-center",
-      "package": "com.diegonmarcos.cloudmediacenter"
+      "package": "com.diegonmarcos.cloudmediacenter",
+      "dir": "ac_cloud-media-center",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-media-center.apk",
+      "backends": []
     },
     {
       "label": "cloud-myterminal",
-      "package": "com.diegonmarcos.ide"
+      "package": "com.diegonmarcos.ide",
+      "dir": "ac_cloud-myterminal",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-MyTerminal.apk",
+      "backends": []
     },
     {
       "label": "cloud-nav",
-      "package": "com.diegonmarcos.cloudnav"
+      "package": "com.diegonmarcos.cloudnav",
+      "dir": "ac_cloud-nav",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Nav.apk",
+      "backends": []
     },
     {
       "label": "cloud-news",
-      "package": "com.diegonmarcos.cloudnews"
+      "package": "com.diegonmarcos.cloudnews",
+      "dir": "ac_cloud-news",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-News.apk",
+      "backends": [
+        {
+          "id": "news",
+          "url": "http://news-gdelt.mesh.diegonmarcos.com:3019/health"
+        }
+      ]
     },
     {
       "label": "cloud-notes",
-      "package": "com.diegonmarcos.cloudnotes"
+      "package": "com.diegonmarcos.cloudnotes",
+      "dir": "ac_cloud-notes",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Notes.apk",
+      "backends": [
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        }
+      ]
     },
     {
       "label": "cloud-office",
-      "package": "com.diegonmarcos.cloudoffice"
+      "package": "com.diegonmarcos.cloudoffice",
+      "dir": "ac_cloud-office",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Office.apk",
+      "backends": []
     },
     {
       "label": "cloud-search",
-      "package": "com.diegonmarcos.cloudsearch"
+      "package": "com.diegonmarcos.cloudsearch",
+      "dir": "ac_cloud-search",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Search.apk",
+      "backends": [
+        {
+          "id": "cgc-pub-mcp",
+          "url": "http://cloud-cgc-pub-mcp.mesh.diegonmarcos.com:3105/health"
+        },
+        {
+          "id": "cgc-pvt-mcp",
+          "url": "http://cloud-cgc-pvt-mcp.mesh.diegonmarcos.com:3107/health"
+        }
+      ]
+    },
+    {
+      "label": "cloud-shopping",
+      "package": "com.diegonmarcos.cloudshopping",
+      "dir": "ac_cloud-shopping",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Shopping.apk",
+      "backends": []
     },
     {
       "label": "cloud-store",
-      "package": "com.diegonmarcos.cloudstore"
+      "package": "com.diegonmarcos.cloudstore",
+      "dir": "ac_cloud-store",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Store.apk",
+      "backends": [
+        {
+          "id": "c3-infra-api",
+          "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
+        }
+      ]
     },
     {
       "label": "cloud-superapp",
-      "package": "com.diegonmarcos.superapp"
+      "package": "com.diegonmarcos.superapp",
+      "dir": "aa_cloud-superapp",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-SuperApp.apk",
+      "backends": []
+    },
+    {
+      "label": "cloud-superintel",
+      "package": "com.diegonmarcos.cloudsuperintel",
+      "dir": "ac_cloud-superintel",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-SuperIntel.apk",
+      "backends": [
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        },
+        {
+          "id": "cgc-pub-mcp",
+          "url": "http://cloud-cgc-pub-mcp.mesh.diegonmarcos.com:3105/health"
+        }
+      ]
     },
     {
       "label": "cloud-tasks",
-      "package": "com.diegonmarcos.cloudagenda"
+      "package": "com.diegonmarcos.cloudagenda",
+      "dir": "ac_cloud-tasks",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Tasks.apk",
+      "backends": [
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        }
+      ]
     },
     {
       "label": "cloud-terminal-nix",
-      "package": "cld.termux.nix"
+      "package": "cld.termux.nix",
+      "dir": "ac_cloud-nix-on-droid",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-nixdroid.apk",
+      "backends": []
     },
     {
       "label": "cloud-terminal-termux",
-      "package": "cld.termux"
+      "package": "cld.termux",
+      "dir": "ac_cloud-termux",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-terminal.apk",
+      "backends": []
     },
     {
       "label": "cloud-tools-small-llms",
-      "package": "com.diegonmarcos.cloudtoolssmallllms"
+      "package": "com.diegonmarcos.cloudtoolssmallllms",
+      "dir": "ac_cloud-tools-small-llms",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Tools-Small-LLMs.apk",
+      "backends": [
+        {
+          "id": "ai-gateway",
+          "url": "http://my-ai-api.mesh.diegonmarcos.com:3217/health"
+        }
+      ]
     },
     {
       "label": "cloud-vault",
-      "package": "com.diegonmarcos.cloudvault"
+      "package": "com.diegonmarcos.cloudvault",
+      "dir": "ac_cloud-vault",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Vault.apk",
+      "backends": [
+        {
+          "id": "vault",
+          "url": "http://vaultwarden.mesh.diegonmarcos.com:8880/alive"
+        }
+      ]
     },
     {
       "label": "cloud-wallet",
-      "package": "com.diegonmarcos.cloudwallet"
+      "package": "com.diegonmarcos.cloudwallet",
+      "dir": "ac_cloud-wallet",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Wallet.apk",
+      "backends": []
     },
     {
-      "label": "cloud-writer",
-      "package": "com.diegonmarcos.cloudwriter"
+      "label": "cloud-wiki",
+      "package": "com.diegonmarcos.cloudwiki",
+      "dir": "ac_cloud-wiki",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Wiki.apk",
+      "backends": []
+    },
+    {
+      "label": "hardtech-biomed",
+      "package": "com.diegonmarcos.hardtechbiomed",
+      "dir": "ad_Hardtech-BioMed",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Hardtech-BioMed.apk",
+      "backends": []
+    },
+    {
+      "label": "hardtech-cad",
+      "package": "com.diegonmarcos.hardtechcad",
+      "dir": "ad_Hardtech-CAD",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Hardtech-CAD.apk",
+      "backends": []
     },
     {
       "label": "termux-boot",
-      "package": "cld.termux.nix.boot"
+      "package": "cld.termux.nix.boot",
+      "dir": "a_solutions/ae-tool_termux-boot",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Unix-Termux-Boot.apk",
+      "backends": []
     }
   ]
 }

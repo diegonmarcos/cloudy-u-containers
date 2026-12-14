@@ -43,10 +43,16 @@ import { sendNotification } from "./notify.js";
 import { healthRecordFor, parseFreeMem } from "./health-history.js";
 import { TickRing, timePhase, type TickTiming } from "./tick-phases.js";
 import { reconcile, type Observation } from "./incidents.js";
+import { runAlertProbes, catalogue as alertCatalogue, channelForContainer, postToChannel } from "./alert-engine.js";
 import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
 const ROLLUP_EVERY_N_TICKS = 10; // fold raw samples into rollup every ~10 ticks
+// #2119 the alert channel catalogue probes run every `probe.every_ticks` ticks (declared in infra-obs_ntfy/build.json alert_channels),
+// detached from the tick (a slow target never delays the fleet sample); their incident observations join the next tick.
+const ALERT_PROBE_EVERY_N_TICKS = (() => { try { return Math.max(1, Number((alertCatalogue().config as any).probe?.every_ticks ?? 5)); } catch { return 5; } })();
+let _alertProbeObs: Observation[] = [];
+let _alertProbeRunning = false;
 
 let _timer: ReturnType<typeof setInterval> | null = null;
 let _tickCount = 0;
@@ -172,6 +178,11 @@ function safeServiceEvents(vm: string, cur: ServiceState[]): void {
     }
     const events = diffServiceStates(_knownServices, vm, cur, new Date().toISOString());
     recordServiceEvents(events);
+    // #2119 a container that was OOM-killed, restarted or vanished is a server-side error of its service: its own alert channel hears it
+    for (const e of events) {
+      if (e.kind !== "oom" && e.kind !== "restart" && e.kind !== "gone") continue;
+      void postToChannel(channelForContainer(e.name), { kind: `container-${e.kind}`, title: `container ${e.name} ${e.kind === "oom" ? "OOM-killed" : e.kind === "gone" ? "gone" : "restarted"} on ${vm}`, message: e.detail, priority: e.kind === "restart" ? 3 : 4, tags: "warning" });
+    }
     applyEvents(_knownServices, cur, events);
   } catch (err) {
     process.stderr.write(`[c3-api] service history write failed: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -259,6 +270,8 @@ export async function evaluateAlertRules(): Promise<Observation[]> {
         priority: jev.priority ?? "high",
         tags: ["rotating_light", "alert"],
       });
+      // #2119 the rule's target container: its service's own alert channel hears it too
+      void postToChannel(channelForContainer(rule.target), { kind: "alert-rule", title: `ALERT: ${rule.name}`, message: `${rule.target} ${rule.metric} ${rule.op} ${rule.threshold} (current: ${point.value})`, priority: 4, tags: "rotating_light" });
       pollerEvents.emit("alert", fired);
     } else if (!breached && open) {
       recordAlertResolved(open.id);
@@ -271,6 +284,7 @@ export async function evaluateAlertRules(): Promise<Observation[]> {
         priority: "default",
         tags: ["white_check_mark"],
       });
+      void postToChannel(channelForContainer(rule.target), { kind: "alert-rule-resolved", title: `RESOLVED: ${rule.name}`, message: `${rule.target} ${rule.metric} back within bounds (current: ${point.value})`, priority: 2, tags: "white_check_mark" });
       pollerEvents.emit("alert-resolved", { ...open, status: "resolved" });
     }
   }
@@ -313,7 +327,16 @@ async function runTick(): Promise<void> {
     }
 
     const alertObs = await timePhase(timing, "alerts", () => evaluateAlertRules());
-    await timePhase(timing, "incidents", () => safeIncidents([...vmObservations(snap), ...alertObs]));
+    if (_tickCount % ALERT_PROBE_EVERY_N_TICKS === 1 % ALERT_PROBE_EVERY_N_TICKS && !_alertProbeRunning) {
+      _alertProbeRunning = true;
+      void runAlertProbes()
+        .then((r) => { _alertProbeObs = r.observations; if (r.posts.length) process.stdout.write(`[c3-api] alert probes: ${r.posts.join(", ")}\n`); })
+        .catch((err) => process.stderr.write(`[c3-api] alert probes failed: ${err instanceof Error ? err.message : String(err)}\n`))
+        .finally(() => { _alertProbeRunning = false; });
+    }
+    const probeObs = _alertProbeObs;
+    _alertProbeObs = [];
+    await timePhase(timing, "incidents", () => safeIncidents([...vmObservations(snap), ...alertObs, ...probeObs]));
   } catch (err) {
     timing.error = (err instanceof Error ? err.message : String(err)).slice(0, 200);
     process.stderr.write(`[c3-api] poller tick failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);

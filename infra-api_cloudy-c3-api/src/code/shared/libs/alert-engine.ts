@@ -1,0 +1,316 @@
+// #2119 the alert channel engine (the I/O half; the decisions are alert-channels.ts, tested on fixtures):
+//   - loads the GENERATED catalogue api/alert-channels.json and resolves each channel's ntfy topic with the server-held key;
+//   - postToChannel(): every post goes through redact() and the PostGate (de-duplication + rate limit), then ntfy;
+//   - runAlertProbes(): the catalogue probes on the poller tick (HTTP status, TLS, latency, app backends, the newest
+//     published release, the crash-report rate), the state machine posts down / recovered to the TARGET's own channel on
+//     a change of state only, and one consolidated report goes to the Health channel every report_every_min;
+//   - channelRows() / channelMessages(): what Cloud C3 > Obsv > Alerts reads (GET /alerts/channels).
+// State survives restarts in <PUBLIC_LOGS_DIR>/alert-channels/state.json (the API's own log volume).
+import { readFileSync, writeFileSync, mkdirSync, existsSync, openSync, readSync, fstatSync, closeSync } from "node:fs";
+import { join } from "node:path";
+import http from "node:http";
+import https from "node:https";
+import type { Catalogue, Channel, Probe } from "./alert-catalogue.js";
+import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
+import { realProbes } from "../../api/mailLive.js";
+import { LOGS_DIR } from "../../api/routes/publicLogs.js";
+
+let _cat: Catalogue | null = null;
+export function catalogue(): Catalogue {
+  if (!_cat) _cat = JSON.parse(readFileSync(new URL("../../api/alert-channels.json", import.meta.url), "utf8")) as Catalogue;
+  return _cat;
+}
+const cfg = () => catalogue().config as { topic_prefix: Record<string, string>; health_report_topic: string; probe: Record<string, any>; post: Record<string, any> };
+const KEY = alertKey(process.env);
+export const keyHeld = (): boolean => KEY !== null;
+export const ntfyBase = (): string => (process.env.NTFY_ALERT_BASE ?? catalogue().ntfy_base).replace(/\/+$/, "");
+export const channelTopic = (c: Channel): string | null => topicFor(c, KEY, cfg().topic_prefix ?? {});
+export const channelById = (id: string): Channel | undefined => catalogue().channels.find((c) => c.id === id);
+export function channelForApp(label: string): Channel | undefined { return channelById(`app:${label}`); }
+export function channelForContainer(name: string): Channel | undefined {
+  return catalogue().channels.find((c) => (c.kind === "website" || c.kind === "web-service") && (c.name === name || (c.containers ?? []).includes(name)));
+}
+
+// ── publish ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const gate = new PostGate(Number(cfg().post?.dedup_window_s ?? 3600), Number(cfg().post?.rate_per_hour ?? 20));
+export interface PostIn { kind: string; title: string; message?: string; priority?: number; tags?: string }
+
+async function publish(topic: string, title: string, body: string, priority: number, tags: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${ntfyBase()}/${topic}`, {
+      method: "POST", body,
+      headers: { Title: headerSafe(title), Priority: String(Math.min(5, Math.max(1, priority))), Tags: headerSafe(tags, 60), ...(process.env.NTFY_TOKEN ? { Authorization: `Bearer ${process.env.NTFY_TOKEN}` } : {}) },
+      signal: AbortSignal.timeout(10_000),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+/** One post to a channel: redacted, de-duplicated and rate-limited; returns what happened (never throws). */
+export async function postToChannel(c: Channel | undefined, p: PostIn, nowMs = Date.now()): Promise<{ posted: boolean; why: string }> {
+  if (!c) return { posted: false, why: "no channel" };
+  const topic = channelTopic(c);
+  if (!topic) return { posted: false, why: "no topic key held by this API (ALERT_TOPIC_KEY)" };
+  const d = gate.decide(c.id, `${p.kind} ${p.title}`, nowMs);
+  if (!d.post) return { posted: false, why: d.why };
+  const max = Number(cfg().post?.max_body_chars ?? 2000);
+  const body = redact(p.message || p.title, max) + (d.repeats ? `\n\n(${d.repeats} similar post(s) held back since the last one)` : "");
+  const ok = await publish(topic, `[${c.label}] ${p.title}`.slice(0, 200), body, p.priority ?? 3, p.tags ?? p.kind);
+  return { posted: ok, why: ok ? "posted" : "ntfy publish failed" };
+}
+
+/** The ingest hook (/apk|containers/:name/logs): crash, alert and error events go to the app's or service's channel. */
+export function forwardEvent(route: "apk" | "containers", name: string, ev: { kind?: string; title?: string; message?: string; meta?: Record<string, unknown> }): void {
+  const kind = String(ev.kind ?? "");
+  if (!["crash", "alert", "error"].includes(kind)) return;
+  const c = route === "apk" ? channelForApp(name) : channelForContainer(name);
+  const sev = String(ev.meta?.severity ?? "").toLowerCase();
+  const priority = kind === "crash" ? 4 : sev === "error" || sev === "critical" ? 4 : sev === "info" ? 2 : 3;
+  const version = typeof ev.meta?.version === "string" ? ` (v${ev.meta.version})` : "";
+  void postToChannel(c, { kind, title: `${kind}: ${ev.title ?? kind}${version}`, message: ev.message, priority, tags: kind === "crash" ? "boom" : "warning" });
+}
+
+// ── state ────────────────────────────────────────────────────────────────────────────────────────────────────────
+const STATE_DIR = join(LOGS_DIR, "alert-channels");
+const STATE_FILE = join(STATE_DIR, "state.json");
+interface Persisted { targets: Record<string, TargetState>; outcomes: Record<string, ProbeOutcome>; last_report: number; last_run: number }
+let _state: Persisted | null = null;
+function state(): Persisted {
+  if (!_state) {
+    try { _state = JSON.parse(readFileSync(STATE_FILE, "utf8")) as Persisted; } catch { _state = { targets: {}, outcomes: {}, last_report: 0, last_run: 0 }; }
+  }
+  return _state;
+}
+function saveState(): void {
+  try { mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(STATE_FILE, JSON.stringify(state())); } catch (e) {
+    process.stderr.write(`[c3-api] alert-channels state write failed: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
+}
+
+/** #2119 synthetic test: a forced failure of one target (expires on its own after 30 min). */
+const forced = new Map<string, number>();
+export function forceDown(id: string, on: boolean, nowMs = Date.now()): void { if (on) forced.set(id, nowMs + 30 * 60_000); else forced.delete(id); }
+
+// ── probes ───────────────────────────────────────────────────────────────────────────────────────────────────────
+interface ProbeResult { ok: boolean | null; reason: string | null; latency_ms?: number; http?: number; tls_days?: number; release_at?: string; crashes?: number }
+
+function httpProbe(url: string, timeoutMs: number): Promise<{ status: number; ms: number } | { error: string; code: string }> {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    let u: URL;
+    try { u = new URL(url); } catch { return resolve({ error: "bad url", code: "EURL" }); }
+    const mod = u.protocol === "https:" ? https : http;
+    // Certificate validity is the tls probe's job; a mesh https health port with an internal cert still answers here.
+    const req = mod.request(u, { method: "GET", timeout: timeoutMs, rejectUnauthorized: false, headers: { "User-Agent": "c3-alert-probe/1 (#2119)" } }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode ?? 0, ms: Date.now() - t0 });
+    });
+    req.on("timeout", () => { req.destroy(); resolve({ error: `timeout after ${timeoutMs} ms`, code: "ETIMEDOUT" }); });
+    req.on("error", (e: NodeJS.ErrnoException) => resolve({ error: e.message, code: e.code ?? "ERR" }));
+    req.end();
+  });
+}
+
+const releaseCache = new Map<string, { at: number; assets: Map<string, string> | null; err?: string }>();
+async function releaseAssets(owner: string, repo: string, tag: string, nowMs: number): Promise<{ assets: Map<string, string> | null; err?: string }> {
+  const k = `${owner}/${repo}@${tag}`;
+  const hit = releaseCache.get(k);
+  if (hit && nowMs - hit.at < 15 * 60_000) return hit;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "c3-alert-probe", ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) { const v = { at: nowMs, assets: null, err: `GitHub release ${tag}: HTTP ${r.status}` }; releaseCache.set(k, v); return v; }
+    const j = (await r.json()) as { assets?: Array<{ name: string; updated_at: string }> };
+    const v = { at: nowMs, assets: new Map((j.assets ?? []).map((a) => [a.name, a.updated_at] as [string, string])) };
+    releaseCache.set(k, v);
+    return v;
+  } catch (e) { return { assets: null, err: `GitHub release ${tag}: ${e instanceof Error ? e.message : String(e)}` }; }
+}
+
+/** Crash events of an app in the window, read from the ingest's own events.jsonl (the last 512 KB). */
+function crashCount(app: string, windowH: number, nowMs: number): number {
+  const f = join(LOGS_DIR, "app", "apk", app, "events.jsonl");
+  if (!existsSync(f)) return 0;
+  let fd = -1;
+  try {
+    fd = openSync(f, "r");
+    const size = fstatSync(fd).size, len = Math.min(size, 512 * 1024);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, size - len);
+    const since = nowMs - windowH * 3_600_000;
+    let n = 0;
+    for (const line of buf.toString("utf8").split("\n")) {
+      if (!line.includes('"crash"')) continue;
+      try { const e = JSON.parse(line); if (e.kind === "crash" && Date.parse(e.ts) >= since) n++; } catch { /* a cut first line */ }
+    }
+    return n;
+  } catch { return 0; } finally { if (fd >= 0) closeSync(fd); }
+}
+
+async function runProbe(p: Probe, nowMs: number, http1: Map<string, Promise<any>>): Promise<ProbeResult> {
+  const P = cfg().probe ?? {};
+  const timeout = Number(P.timeout_ms ?? 10_000);
+  if (p.kind === "http" && p.url) {
+    if (!http1.has(p.url)) http1.set(p.url, httpProbe(p.url, timeout));
+    const r = await http1.get(p.url)!;
+    const what = p.via ? `${p.via} ${p.url}` : p.url;
+    if ("status" in r) return r.status < 500 && r.status > 0 ? { ok: true, reason: null, latency_ms: r.ms, http: r.status } : { ok: false, reason: `${what}: HTTP ${r.status}`, latency_ms: r.ms, http: r.status };
+    if (p.via === "derived-mesh-name" && (r.code === "ENOTFOUND" || r.code === "EAI_AGAIN")) return { ok: null, reason: `${what}: no mesh name declared and the derived one does not resolve` };
+    return { ok: false, reason: `${what}: ${r.error}` };
+  }
+  if (p.kind === "tls" && p.host) {
+    try {
+      const c = await realProbes.cert(p.host, 443);
+      const days = Math.floor((Date.parse(c.notAfter) - nowMs) / 86_400_000);
+      return days < 0 ? { ok: false, reason: `TLS ${p.host} expired ${-days} d ago`, tls_days: days } : { ok: true, reason: null, tls_days: days };
+    } catch (e) { return { ok: false, reason: `TLS ${p.host}: ${e instanceof Error ? e.message : String(e)}` }; }
+  }
+  if (p.kind === "release" && p.url) {
+    const m = p.url.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/(.+)$/);
+    if (!m) return { ok: null, reason: `release url not a GitHub release asset: ${p.url}` };
+    const r = await releaseAssets(m[1], m[2], m[3], nowMs);
+    if (!r.assets) return { ok: null, reason: r.err ?? "release not readable" };
+    const at = r.assets.get(decodeURIComponent(m[4]));
+    return at ? { ok: true, reason: null, release_at: at } : { ok: false, reason: `newest release (${m[3]}) has no ${decodeURIComponent(m[4])}` };
+  }
+  if (p.kind === "crash_rate" && p.app) {
+    const n = crashCount(p.app, Number(P.crash_rate_window_h ?? 24), nowMs);
+    const lim = Number(P.crash_rate_down ?? 5);
+    return n >= lim ? { ok: false, reason: `${n} crash reports in ${P.crash_rate_window_h ?? 24} h`, crashes: n } : { ok: true, reason: null, crashes: n };
+  }
+  return { ok: null, reason: `probe ${p.kind} not runnable` };
+}
+
+async function judge(c: Channel, nowMs: number, http1: Map<string, Promise<any>>): Promise<{ ok: boolean | null; reason: string | null; o: ProbeOutcome }> {
+  const rs = await Promise.all(c.probes.map((p) => runProbe(p, nowMs, http1)));
+  const o: ProbeOutcome = { id: c.id, section: c.section, kind: c.kind, label: c.label, state: "unknown", reason: null, latency_ms: null, http: null, tls_days: null, release_at: null, crashes: null };
+  for (const r of rs) {
+    if (r.latency_ms !== undefined && o.latency_ms === null) { o.latency_ms = r.latency_ms; o.http = r.http ?? null; }
+    if (r.tls_days !== undefined) o.tls_days = r.tls_days;
+    if (r.release_at !== undefined) o.release_at = r.release_at;
+    if (r.crashes !== undefined) o.crashes = r.crashes;
+  }
+  const until = forced.get(c.id);
+  if (until && until > nowMs) return { ok: false, reason: "synthetic failure (POST /alerts/channels/:id/synthetic)", o };
+  const bad = rs.filter((r) => r.ok === false);
+  if (bad.length) return { ok: false, reason: bad.map((r) => r.reason).join("; "), o };
+  if (rs.some((r) => r.ok === true)) return { ok: true, reason: null, o };
+  return { ok: null, reason: rs.map((r) => r.reason).filter(Boolean).join("; ") || "no probe declared", o };
+}
+
+async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
+}
+
+let _probing = false;
+/**
+ * One probe run over the catalogue (or one target, for the synthetic test). Returns the incident observations
+ * (#1977: a target that is down is one open incident) and what was posted.
+ */
+export async function runAlertProbes(opts: { only?: string; nowMs?: number; report?: boolean } = {}): Promise<{ observations: Array<{ kind: string; target: string; failing: boolean; severity: "warning"; title: string; detail?: string; source: string }>; posts: string[] }> {
+  if (_probing && !opts.only) return { observations: [], posts: [] };
+  if (!opts.only) _probing = true;
+  const nowMs = opts.nowMs ?? Date.now();
+  const P = cfg().probe ?? {};
+  const st = state();
+  const posts: string[] = [];
+  const observations: Array<{ kind: string; target: string; failing: boolean; severity: "warning"; title: string; detail?: string; source: string }> = [];
+  try {
+    const targets = catalogue().channels.filter((c) => c.probes.length && (!opts.only || c.id === opts.only));
+    const http1 = new Map<string, Promise<any>>();
+    await pool(targets, 16, async (c) => {
+      const j = await judge(c, nowMs, http1);
+      const { next, post } = nextProbe(st.targets[c.id], j.ok, j.reason, nowMs, { down_after: P.down_after, up_after: P.up_after });
+      st.targets[c.id] = next;
+      st.outcomes[c.id] = { ...j.o, state: next.state, reason: next.reason };
+      if (next.state !== "unknown") observations.push({ kind: "alert-target", target: c.id, failing: next.state === "down", severity: "warning", title: `DOWN: ${c.label}`, detail: next.reason ?? undefined, source: "alert-probes" });
+      if (post === "down") {
+        const r = await postToChannel(c, { kind: "down", title: `DOWN: ${c.label}`, message: `${c.label} is down.\n${next.reason ?? ""}\n\nProbes: ${c.probes.map((p) => p.kind + (p.url ? " " + p.url : p.host ? " " + p.host : "")).join(", ")}`, priority: 4, tags: "rotating_light" }, nowMs);
+        posts.push(`${c.id} down: ${r.why}`);
+      } else if (post === "recovered") {
+        const r = await postToChannel(c, { kind: "recovered", title: `RECOVERED: ${c.label}`, message: `${c.label} is back up${j.o.latency_ms !== null ? ` (${j.o.latency_ms} ms)` : ""}.`, priority: 2, tags: "white_check_mark" }, nowMs);
+        posts.push(`${c.id} recovered: ${r.why}`);
+      }
+    });
+    st.last_run = nowMs;
+    const every = Number(P.report_every_min ?? 60) * 60_000;
+    if (!opts.only && (opts.report || nowMs - st.last_report >= every)) {
+      const rep = buildReport(Object.values(st.outcomes).filter((o) => channelById(o.id)), new Date(nowMs).toISOString(), Number(P.tls_warn_days ?? 14));
+      if (await publish(cfg().health_report_topic || "health_targets", rep.title, rep.body, rep.priority, rep.tags)) { st.last_report = nowMs; posts.push("report posted"); }
+    }
+    saveState();
+  } finally { if (!opts.only) _probing = false; }
+  return { observations, posts };
+}
+
+// ── what Cloud C3 reads ──────────────────────────────────────────────────────────────────────────────────────────
+interface NtfyMsg { id: string; time: number; topic: string; title?: string; message?: string; priority?: number; tags?: string[] }
+async function poll(topics: string[], since: string): Promise<NtfyMsg[]> {
+  if (!topics.length) return [];
+  const r = await fetch(`${ntfyBase()}/${topics.join(",")}/json?poll=1&since=${encodeURIComponent(since)}`, { signal: AbortSignal.timeout(20_000) });
+  if (!r.ok) throw new Error(`ntfy HTTP ${r.status}`);
+  const out: NtfyMsg[] = [];
+  for (const line of (await r.text()).split("\n")) {
+    if (!line.trim()) continue;
+    try { const m = JSON.parse(line); if (m.event === "message") out.push(m); } catch { /* skip */ }
+  }
+  return out;
+}
+
+let _stats: { at: number; by: Map<string, NtfyMsg[]>; err: string | null } | null = null;
+async function stats(nowMs: number): Promise<{ by: Map<string, NtfyMsg[]>; err: string | null }> {
+  if (_stats && nowMs - _stats.at < 60_000) return _stats;
+  const topics = catalogue().channels.map(channelTopic).filter((t): t is string => !!t);
+  const by = new Map<string, NtfyMsg[]>();
+  let err: string | null = null;
+  for (let i = 0; i < topics.length; i += 40) {
+    try { for (const m of await poll(topics.slice(i, i + 40), "168h")) (by.get(m.topic) ?? by.set(m.topic, []).get(m.topic)!).push(m); }
+    catch (e) { err = `ntfy read failed: ${e instanceof Error ? e.message : String(e)}`; }
+  }
+  _stats = { at: nowMs, by, err };
+  return _stats;
+}
+
+/** Infra channels have no probe: their status is their newest message (a resolve / low priority = up, priority >= 4 = down). */
+export function infraStatus(msgs: Array<{ time: number; priority?: number; tags?: string[] }>): { status: ProbeState; reason: string | null } {
+  if (!msgs.length) return { status: "unknown", reason: "no post in 7 days" };
+  const last = [...msgs].sort((a, b) => b.time - a.time)[0];
+  const resolved = (last.tags ?? []).some((t) => /white_check_mark|heavy_check_mark|resolved|ok/.test(t));
+  return (last.priority ?? 3) >= 4 && !resolved ? { status: "down", reason: "newest post is priority " + (last.priority ?? 3) } : { status: "up", reason: null };
+}
+
+export async function channelRows(nowMs = Date.now()) {
+  const cat = catalogue();
+  const { by, err } = await stats(nowMs);
+  const st = state();
+  const rows = cat.channels.map((c) => {
+    const topic = channelTopic(c);
+    const msgs = (topic ? by.get(topic) : undefined) ?? [];
+    msgs.sort((a, b) => b.time - a.time);
+    const t = st.targets[c.id];
+    const o = st.outcomes[c.id];
+    const s = c.probes.length ? { status: (t?.state ?? "unknown") as ProbeState, reason: t?.reason ?? (t ? null : "not probed yet") } : infraStatus(msgs);
+    return {
+      id: c.id, section: c.section, kind: c.kind, name: c.name, label: c.label, group: c.group, desc: c.desc, source: c.source,
+      topic, rss: topic ? `${cat.rss_base}/c/${topic}.atom` : null, web: topic ? `${cat.web_base}/${topic}` : null,
+      status: s.status, status_reason: s.reason ?? (topic ? null : "no topic key held by this API"), status_since: t?.since ?? null, last_check: t?.last_check ?? null,
+      latency_ms: o?.latency_ms ?? null, http: o?.http ?? null, tls_days: o?.tls_days ?? null, release_at: o?.release_at ?? null, crashes: o?.crashes ?? null,
+      probes: c.probes.map((p) => `${p.kind}${p.via ? ` (${p.via})` : ""} ${p.url ?? p.host ?? p.app ?? ""}`.trim()),
+      count_7d: msgs.length, last_time: msgs[0]?.time ?? null, last_title: msgs[0] ? headerSafe(msgs[0].title ?? msgs[0].message ?? "", 160) : null, last_priority: msgs[0]?.priority ?? null,
+      times: msgs.slice(0, 200).map((m) => m.time),
+    };
+  });
+  return { generated_at: new Date(nowMs).toISOString(), key_held: keyHeld(), read_error: err, last_probe_run: st.last_run || null, last_report: st.last_report || null, counts: cat.counts, skipped: cat.skipped, rows };
+}
+
+export async function channelMessages(id: string, since = "168h", limit = 200) {
+  const c = channelById(id);
+  if (!c) return null;
+  const topic = channelTopic(c);
+  if (!topic) return { id, topic: null, messages: [], error: "no topic key held by this API" };
+  const msgs = (await poll([topic], since)).sort((a, b) => b.time - a.time).slice(0, Math.max(1, Math.min(1000, limit)));
+  return { id, topic, messages: msgs.map((m) => ({ id: m.id, time: m.time, title: m.title ?? null, message: m.message ?? "", priority: m.priority ?? 3, tags: m.tags ?? [] })) };
+}
