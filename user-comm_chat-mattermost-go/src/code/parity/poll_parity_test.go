@@ -22,6 +22,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"mm-bridge/bridge"
@@ -29,9 +30,10 @@ import (
 )
 
 type relayRec struct {
-	srv  *httptest.Server
-	mu   sync.Mutex
-	reqs []any
+	srv      *httptest.Server
+	mu       sync.Mutex
+	reqs     []any
+	redirect string // when set, answer 308 to this URL (a wrong relay address, #2103)
 }
 
 func newRelayRec() *relayRec {
@@ -42,7 +44,12 @@ func newRelayRec() *relayRec {
 		_ = json.Unmarshal(b, &body)
 		r.mu.Lock()
 		r.reqs = append(r.reqs, map[string]any{"path": q.URL.Path, "auth": q.Header.Get("Authorization"), "body": body})
+		to := r.redirect
 		r.mu.Unlock()
+		if to != "" {
+			http.Redirect(w, q, to, http.StatusPermanentRedirect)
+			return
+		}
 		w.Header().Set("content-type", "application/json")
 		fmt.Fprint(w, `{"ok":true}`)
 	}))
@@ -202,6 +209,29 @@ func TestParityPoll(t *testing.T) {
 	for i, c := range votes {
 		check(100+i, c.path, c.body, c.auth)
 	}
+	// #2103: the relay answers 308 (the port-less hub name did). Neither implementation may follow it: the redirect target
+	// sees no request and no bearer, and both report the 308 the same way.
+	var pySink, goSink atomic.Int32
+	pySinkSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { pySink.Add(1) }))
+	goSinkSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { goSink.Add(1) }))
+	defer pySinkSrv.Close()
+	defer goSinkSrv.Close()
+	pyRelay.mu.Lock()
+	pyRelay.redirect = pySinkSrv.URL + "/moved"
+	pyRelay.mu.Unlock()
+	goRelay.mu.Lock()
+	goRelay.redirect = goSinkSrv.URL + "/moved"
+	goRelay.mu.Unlock()
+	check(300, "/c3/poll/vote", vote("q1", q1Post, 0, "carl"), "")
+	if pySink.Load() != 0 || goSink.Load() != 0 {
+		t.Fatalf("a redirect was followed: python sink %d, go sink %d", pySink.Load(), goSink.Load())
+	}
+	pyRelay.mu.Lock()
+	goRelay.mu.Lock()
+	pyRelay.redirect, goRelay.redirect = "", ""
+	pyRelay.mu.Unlock()
+	goRelay.mu.Unlock()
+
 	pyT, goT := norm(t, pyFake.Transcript[pyMark:]), norm(t, goFake.Transcript[goMark:])
 	if !reflect.DeepEqual(pyT, goT) {
 		t.Fatalf("Mattermost transcripts differ\n python: %s\n go:     %s", js(pyT), js(goT))
@@ -211,8 +241,8 @@ func TestParityPoll(t *testing.T) {
 	if !reflect.DeepEqual(pyRelay.reqs, goRelay.reqs) {
 		t.Fatalf("relay forwards differ\n python: %s\n go:     %s", js(pyRelay.reqs), js(goRelay.reqs))
 	}
-	if len(goRelay.reqs) != 7 {
-		t.Fatalf("expected 7 forwarded votes, got %d: %s", len(goRelay.reqs), js(goRelay.reqs))
+	if len(goRelay.reqs) != 8 {
+		t.Fatalf("expected 8 forwarded votes (7 answered, 1 redirected), got %d: %s", len(goRelay.reqs), js(goRelay.reqs))
 	}
 	last := goRelay.reqs[2].(map[string]any)["body"].(map[string]any)
 	if last["poll_id"] != "q1" || js(last["option_ids"]) != "[2]" || last["from"].(map[string]any)["username"] != "anna" {

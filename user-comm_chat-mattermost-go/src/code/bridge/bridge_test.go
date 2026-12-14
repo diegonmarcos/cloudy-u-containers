@@ -201,3 +201,35 @@ func TestSlashHandlerAndBotReply(t *testing.T) {
 		t.Fatalf("%v", dm)
 	}
 }
+
+// #2103: the poll-vote relay hop never follows a redirect (a redirect is a wrong relay address, and the bearer must not
+// travel on); a 308 is reported as the relay's answer. Other calls keep following redirects, like requests does.
+func TestForwardPollAnswerDoesNotFollowRedirect(t *testing.T) {
+	var sinkHits, relayHits int
+	var sinkAuth string
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		sinkHits++
+		sinkAuth = q.Header.Get("Authorization")
+	}))
+	defer sink.Close()
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		relayHits++
+		http.Redirect(w, q, sink.URL+"/moved", http.StatusPermanentRedirect)
+	}))
+	defer relay.Close()
+	b := testBridge("http://mm.invalid")
+	b.Cfg.RelayURL = relay.URL
+	b.Cfg.PublishToken = "tok-secret"
+	got := b.forwardPollAnswer(obj{"poll_id": "q1", "question": "Q?", "options": []any{"a"}}, "uid", "diego", []any{0})
+	if got != "relay 308" {
+		t.Fatalf("answer %q, want relay 308", got)
+	}
+	if relayHits != 1 || sinkHits != 0 || sinkAuth != "" {
+		t.Fatalf("relay hits %d, redirect target hits %d (auth %q): the redirect was followed", relayHits, sinkHits, sinkAuth)
+	}
+	// Mutation guard: the default path still follows, so the test above is what distinguishes the two.
+	r, err := b.do("POST", relay.URL+"/x", nil, nil, 5*time.Second)
+	if err != nil || r.Status != 200 || sinkHits != 1 {
+		t.Fatalf("do() must keep following redirects: %v %d sink %d", err, r.Status, sinkHits)
+	}
+}

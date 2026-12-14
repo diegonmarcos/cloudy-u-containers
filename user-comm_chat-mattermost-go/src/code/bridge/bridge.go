@@ -170,6 +170,13 @@ type Headers map[string]string
 func auth(token string) Headers { return Headers{"Authorization": "Bearer " + token} }
 
 func (b *Bridge) do(method, url string, h Headers, body any, timeout time.Duration) (Resp, error) {
+	return b.doRedirects(method, url, h, body, timeout, true)
+}
+
+// doRedirects is do() with the redirect policy named: requests' default follows redirects, and a call made with
+// allow_redirects=False (the poll-vote relay hop, #2103) must hand the 3xx back as the answer and never send the request,
+// bearer included, to the Location target.
+func (b *Bridge) doRedirects(method, url string, h Headers, body any, timeout time.Duration, follow bool) (Resp, error) {
 	var rd io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -190,6 +197,9 @@ func (b *Bridge) do(method, url string, h Headers, body any, timeout time.Durati
 	}
 	c := *b.HTTP
 	c.Timeout = timeout
+	if !follow {
+		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return Resp{}, err

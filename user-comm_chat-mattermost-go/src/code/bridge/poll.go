@@ -216,7 +216,8 @@ func (b *Bridge) forwardPollAnswer(poll obj, userID any, user string, optionIDs 
 	body := obj{"poll_id": poll["poll_id"], "telegram_poll_id": poll["telegram_poll_id"], "option_ids": optionIDs,
 		"question": poll["question"], "options": poll["options"], "chat_id": poll["chat_id"], "thread_id": poll["thread_id"],
 		"from": obj{"id": userID, "username": user}}
-	r, err := b.do("POST", b.Cfg.RelayURL+"/cloudchat/poll_answer", Headers{"Authorization": "Bearer " + b.Cfg.PublishToken}, body, 5*time.Second)
+	// #2103: never follow a redirect: a redirect means a wrong relay address, and the bearer must not travel on.
+	r, err := b.doRedirects("POST", b.Cfg.RelayURL+"/cloudchat/poll_answer", Headers{"Authorization": "Bearer " + b.Cfg.PublishToken}, body, 5*time.Second, false)
 	if err != nil {
 		return "relay unreachable"
 	}
