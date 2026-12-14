@@ -1067,11 +1067,19 @@ ${denyBlock}'';
   c3PvtRoutes = lib.attrValues (lib.listToAttrs (map (r: lib.nameValuePair r.container r)
     (lib.filter (r: (r.container or null) != null && !(r.landing_only or false) && !(builtins.elem r.container c3PvtExcluded)) caddyRoutes.routes)));
 
+  # route.strip_authorization on the pvt tier (#2092/#2103): the shared gate has validated the fleet bearer, so a fleet JWT
+  # (Authorization: Bearer eyJ...) is withheld from an upstream with its OWN Authorization scheme. ntfy reads any bearer as one
+  # of its tokens and 401'd every c3-pvt request the gate had passed (Cloud SI's push-wake subscription off the mesh); gitea
+  # has the same need. Only the fleet JWT is removed: an upstream's own credential (ntfy tk_ token, Basic) passes untouched.
+  # Every route without the key renders byte-identical to before.
+  c3PvtStrip = r: if r.strip_authorization or false then
+    "        @c3pvt_fleet_jwt header_regexp Authorization \"^Bearer eyJ\"\n        request_header @c3pvt_fleet_jwt -Authorization\n" else "";
+
   mkC3PvtHandle = r: let
     flush = if lib.hasSuffix "-mcp" r.container then "        flush_interval -1\n" else "";
   in ''
       handle_path /${r.container}/* {
-        reverse_proxy ${r.upstream} {
+${c3PvtStrip r}        reverse_proxy ${r.upstream} {
           header_up X-Real-IP {http.request.remote.host}
 ${flush}        }
       }'';

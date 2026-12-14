@@ -25,7 +25,9 @@
       "auth": "ntfy-3tier",
       "wg_only": true,
       "_feed_auth_comment": "The /feed/* RSS routes (rss-gateway) are served with NO Authelia/bearer \u2014 the whole rss.diegonmarcos.com site is already wg0-gated (wg_only), so on-mesh is the only way in. Cloud Mail (SUPER RSS READER) polls channels.json + per-topic Atom feeds over wg0 without a token. The ntfy app itself (publish/web UI) keeps ntfy-3tier.",
-      "feed_auth": "none"
+      "feed_auth": "none",
+      "strip_authorization": true,
+      "_strip_authorization_doc": "#2092/#2103 push wake: on the c3-pvt tier (c3-pvt.diegonmarcos.com/ntfy/*) the shared edge gate validates the fleet bearer, then the edge withholds that fleet JWT (Authorization: Bearer eyJ...) from ntfy. ntfy reads any bearer as one of its own tokens and answered 401 to every c3-pvt request the gate had passed, so Cloud SI could not hold its wake subscription off the mesh. ntfy's own credentials (tk_ token, Basic) pass untouched; the rss.diegonmarcos.com 3-tier block is unchanged."
     }
   },
   "health": {
