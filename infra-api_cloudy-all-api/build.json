@@ -106,5 +106,11 @@
   },
   "dns_aliases": [
     "c3-services-api.mesh.diegonmarcos.com"
-  ]
+  ],
+  "tests": {
+    "matomo-routes": {
+      "cmd": "node test-matomo-routes.mjs",
+      "cwd": "src"
+    }
+  }
 }

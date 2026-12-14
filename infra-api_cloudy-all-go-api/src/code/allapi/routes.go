@@ -134,7 +134,7 @@ func (s *Server) buildRoutes() []*Route {
 	// matomo.ts
 	for _, m := range []struct{ path, summary, method, q string }{
 		{"/matomo/visits", "Get visit summary", "VisitsSummary.get", matomoQuery},
-		{"/matomo/sites", "List all tracked sites", "SitesManager.getAllSites", ""},
+		{"/matomo/sites", "List all tracked sites", "SitesManager.getSitesWithAtLeastViewAccess", ""},
 		{"/matomo/actions", "Get page view and action stats", "Actions.get", matomoQuery},
 		{"/matomo/referrers", "Get referrer stats", "Referrers.get", matomoQuery},
 		{"/matomo/live", "Get last visits (live)", "Live.getLastVisitsDetails", matomoLive},

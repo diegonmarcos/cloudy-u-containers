@@ -45,7 +45,7 @@ export async function registerMatomoRoutes(app: FastifyInstance) {
       summary: "List all tracked sites",
     },
   }, async () => {
-    return matomoApiCall("SitesManager.getAllSites");
+    return matomoApiCall("SitesManager.getSitesWithAtLeastViewAccess");
   });
 
   app.get<{ Querystring: { idSite?: string; period?: string; date?: string } }>("/matomo/actions", {
