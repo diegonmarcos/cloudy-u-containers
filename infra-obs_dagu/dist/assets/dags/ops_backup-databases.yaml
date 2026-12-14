@@ -441,10 +441,22 @@ steps:
       COLLECT_IP=$(jq -r '.by_vm."oci-apps".wg_ip' "$BACKUP_JSON")
       COLLECT_USER=$(jq -r '.by_vm."oci-apps".user' "$BACKUP_JSON")
 
-      # Copy local oci-apps dumps to collected/
+      # Link local oci-apps dumps into collected/ (#1994): a hard link, not a copy. collected/ is rustic's
+      # input and sits on the same filesystem as databases/, so the old cp kept every local dump twice
+      # (3.6 GB of byte-identical copies on 2026-12-14). Copies an older run left behind are relinked only
+      # when byte-identical (cmp -s): no dump is lost, and the duplicate blocks are freed. A pulled remote
+      # dump of another name is never touched; rsync replaces a file by rename, never through the link.
       ssh $SSH_OPTS "$COLLECT_USER@$COLLECT_IP" bash <<REMOTE
         mkdir -p /var/backups/collected
-        cp /var/backups/databases/*${STAMP}* /var/backups/collected/ 2>/dev/null || true
+        for f in /var/backups/databases/*${STAMP}*; do
+          [ -f "\$f" ] || continue
+          ln -f "\$f" /var/backups/collected/ 2>/dev/null || cp -f "\$f" /var/backups/collected/
+        done
+        for c in /var/backups/collected/*.gz; do
+          d="/var/backups/databases/\$(basename "\$c")"
+          [ -f "\$c" ] && [ -f "\$d" ] && [ ! "\$c" -ef "\$d" ] && cmp -s "\$c" "\$d" && ln -f "\$d" "\$c"
+        done
+        true
       REMOTE
 
       # Pull from each remote VM
