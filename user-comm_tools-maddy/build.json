@@ -211,11 +211,16 @@
     },
     "deliver-shadow-file": {
       "cmd": "bash src/test-deliver-shadow-file.sh",
-      "_doc": "#1883: the DELIVER_ENGINE=shadow wrapper writes its [deliver-shadow] comparison result to /data/deliver-shadow/compare.log and the counters (ok, mismatch, rust_missing) to /data/deliver-shadow/summary, because maddy does not surface imap_filter stderr in docker logs. Runs the real wrapper with stub engines; the file writes can never change the answer or the exit status; six mutants of the wrapper must each turn the suite red."
+      "_doc": "#1883: the DELIVER_ENGINE=shadow wrapper writes its [deliver-shadow] comparison result to /data/deliver-shadow/compare.log and the counters (ok, mismatch, rust_missing) to /data/deliver-shadow/summary,  The suite runs with a flock that behaves like busybox's (no -w): the first live deploy wrote only the empty .lock because the maddy image's flock rejects -w; a seventh mutant puts -w back."
+    },
+    "deliver-shadow-gate": {
+      "cmd": "bash src/test-deliver-shadow-gate.sh",
+      "_doc": "#1883: the 7-day shadow time-box decision (src/deliver-shadow-gate.sh): SWITCH to DELIVER_ENGINE=rust at mismatch=0, rust_missing=0 and at least 500 compared messages; WAIT inside the 7 days; TURN-OFF (DELIVER_ENGINE=shell) on day 7 without the evidence. Every branch plus five mutants of the script that must each turn the suite red."
     },
     "integrity-parity": {
       "cmd": "cargo build --release --manifest-path src/crate/Cargo.toml && bash src/test-integrity-parity.sh src/crate/target/release/maddy-sorter",
       "_doc": "#1883: `maddy-sorter integrity-check` (read-only, rusqlite) must print the same report as the shell `mail-sieve-subset-post-hoc integrity-check` (sqlite3 CLI + sort/comm/awk) on clean, broken and empty databases, and must not modify the database."
     }
-  }
+  },
+  "_doc_shadow_timebox": "#1883 (decision 2026-12-14): DELIVER_ENGINE=shadow is time-boxed to 7 days from the day the recorder is confirmed live (/data/deliver-shadow/summary counting). Read: docker exec maddy cat /data/deliver-shadow/summary | sh src/deliver-shadow-gate.sh - <start date>. SWITCH = set DELIVER_ENGINE=rust (mismatch=0, rust_missing=0, ok >= 500 compared messages); TURN-OFF on day 7 without that evidence = DELIVER_ENGINE=shell until the mismatches are fixed. Rollback after a switch is the same switch; the shell scripts stay in the image. The shadow runs every message twice on the 1 GB mail VM (a suspect in #2067), which is why it is time-boxed."
 }

@@ -9,6 +9,20 @@ WRAP="${1:-$HERE/mail-sieve-subset-delivery-shadow.sh}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; ok(){ echo "  ok   $1"; }; bad(){ echo "  FAIL $1"; fail=1; }
 
+# The maddy image is busybox: its flock has no -w (and its sleep no fractions). Every suite below runs with a flock
+# that behaves like busybox's (refuses -w, locks with -n), so a wrapper that needs util-linux flock goes red.
+REAL_FLOCK="$(command -v flock || true)"
+if [ -n "$REAL_FLOCK" ]; then
+  mkdir -p "$T/bb"
+  cat > "$T/bb/flock" <<S
+#!/bin/sh
+for a in "\$@"; do [ "\$a" = -w ] && { echo "flock: invalid option -- w" >&2; exit 1; }; done
+exec "$REAL_FLOCK" "\$@"
+S
+  chmod +x "$T/bb/flock"
+  PATH="$T/bb:$PATH"
+fi
+
 cat > "$T/ref" <<'S'
 #!/bin/sh
 cat >/dev/null; printf 'INBOX\n'; exit "${REF_RC:-0}"
@@ -68,5 +82,6 @@ mut no-mismatch-record 's/^    record MISMATCH .*$/    :/'
 mut no-missing-record 's/^  record rust_missing .*$/  :/'
 mut ignores-dir-env 's#\${DELIVER_SHADOW_DIR:-/data/deliver-shadow}#/nonexistent/x#'
 mut no-counter-bump 's/ok) OK=\$((OK+1));;/ok) :;;/'
+mut flock-w-only 's/until flock -n 9 2>\/dev\/null; do/until flock -w 5 9 2>\/dev\/null; do/'
 mut write-failure-kills-answer 's/^  return 0$/  return 1/; s/^    record ok \(.*\)$/    record ok \1 || exit 9/'
 exit $real_fail

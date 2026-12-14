@@ -45,14 +45,23 @@ record() {
   ( mkdir -p "$SHADOW_DIR" 2>/dev/null || exit 0
     TS="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)"
     LOCK="$SHADOW_DIR/.lock"
+    # Both branches give up after about 5 s so a killed filter cannot wedge delivery. The maddy image is busybox: its
+    # flock has no -w (the first live deploy of this recorder wrote only the empty lock file because of it) and its
+    # sleep takes whole seconds only, so the lock is polled with the portable `flock -n` and a nap that counts a full
+    # second as ten tenths.
+    n=0
+    nap() { sleep 0.1 2>/dev/null || { sleep 1; n=$((n+9)); }; n=$((n+1)); }
     if command -v flock >/dev/null 2>&1; then
-      exec 9>"$LOCK" && flock -w 5 9 || exit 0
+      exec 9>"$LOCK" || exit 0
+      until flock -n 9 2>/dev/null; do
+        [ "$n" -gt 50 ] && exit 0
+        nap
+      done
     else
-      # no flock: a mkdir lock, given up after about 5 s so a killed filter cannot wedge delivery
-      n=0
+      # no flock: a mkdir lock
       while ! mkdir "$LOCK.d" 2>/dev/null; do
-        n=$((n+1)); [ "$n" -gt 50 ] && { rmdir "$LOCK.d" 2>/dev/null; exit 0; }
-        sleep 0.1 2>/dev/null || sleep 1
+        [ "$n" -gt 50 ] && { rmdir "$LOCK.d" 2>/dev/null; exit 0; }
+        nap
       done
       trap 'rmdir "$LOCK.d" 2>/dev/null' EXIT
     fi
