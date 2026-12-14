@@ -45,6 +45,10 @@
 #                     prune, so objects a live agent just wrote are safe) when loose
 #                     objects exceed GIT_GC_LOOSE_MB or packs exceed GIT_GC_MAX_PACKS.
 #                  Gradle step 8 now also judges caches/<gradle-version>/* entries.
+#
+# Added 2026-12-14 (#1994, oci-apps at 8 GB free):
+#  13. stale idx   each index dir under STALE_INDEX_ROOTS ("root:days") goes WHOLE once nothing
+#                  in it changed for <days> (>= 30); the root and partial stores never.
 # images now keep: every image a container references + the newest
 # IMAGE_KEEP_PREVIOUS unused tagged image per repo (the rollback). Dangling images
 # go after DANGLING_MIN_AGE_HOURS.
@@ -94,6 +98,8 @@ IMAGE_PRUNE_ALL_UNTIL_HOURS="${IMAGE_PRUNE_ALL_UNTIL_HOURS:-336}"
 # #2096 P3: per-volume retention declared in build.json#volume_retention, "volume:relpath:days ..."
 VOLUME_RETENTION="${VOLUME_RETENTION:-}"
 VOLUME_ROOT="${VOLUME_ROOT:-/vol}"
+# #1994: whole-index retention for undeclared host-side indexes, "root:days ..." (see stale_indexes)
+STALE_INDEX_ROOTS="${STALE_INDEX_ROOTS:-}"
 NTFY_URL="${NTFY_URL:-}"
 NTFY_TOPIC="${NTFY_TOPIC:-health_resources}"
 HOST_ROOT="${HOST_ROOT:-/host}"
@@ -104,7 +110,7 @@ export SCHEDULE MODE IMAGE_MIN_AGE_HOURS IMAGE_KEEP_PREVIOUS DANGLING_MIN_AGE_HO
   STAGING_PARENT STAGING_MAX_AGE_HOURS NPM_CACHE_HOMES NPM_CACHE_MAX_MB NPM_CACHE_CONTAINER \
   GIT_GC_ROOTS GIT_GC_LOOSE_MB GIT_GC_MAX_PACKS \
   VOLUME_MIN_AGE_DAYS DISPATCH_CONTAINERS DISPATCH_ROOT REAP_SCRIPT LOG_RETENTION_DAYS ALERT_FREE_GB \
-  NTFY_URL NTFY_TOPIC HOST_ROOT STATE_DIR IMAGE_PRUNE_ALL_UNTIL_HOURS VOLUME_RETENTION VOLUME_ROOT
+  NTFY_URL NTFY_TOPIC HOST_ROOT STATE_DIR IMAGE_PRUNE_ALL_UNTIL_HOURS VOLUME_RETENTION VOLUME_ROOT STALE_INDEX_ROOTS
 
 for v in IMAGE_MIN_AGE_HOURS IMAGE_KEEP_PREVIOUS DANGLING_MIN_AGE_HOURS BUILD_CACHE_MIN_AGE_HOURS VOLUME_MIN_AGE_DAYS LOG_RETENTION_DAYS ALERT_FREE_GB RUNNER_WORK_MIN_AGE_DAYS GRADLE_MAX_AGE_DAYS \
   STAGING_MAX_AGE_HOURS NPM_CACHE_MAX_MB GIT_GC_LOOSE_MB GIT_GC_MAX_PACKS; do
@@ -122,7 +128,7 @@ DRY=1; [ "$MODE" = enforce ] && DRY=0
 free_kb() { df -Pk "$HOST_ROOT" 2>/dev/null | awk 'NR==2{print $4}'; }
 pct_used() { df -Pk "$HOST_ROOT" 2>/dev/null | awk 'NR==2{gsub("%","",$5); print $5}'; }
 
-N_RETAIN=0; N_IMG=0; N_VOL=0; KEPT_SLOTS=""; N_LOGS=0; N_RUNNER=0; N_GRADLE=0; N_CACHE=0
+N_RETAIN=0; N_STALE=0; N_IMG=0; N_VOL=0; KEPT_SLOTS=""; N_LOGS=0; N_RUNNER=0; N_GRADLE=0; N_CACHE=0
 
 # ── 1. images ─────────────────────────────────────────────────────────────
 # Keep: every image a container (any state) references, plus the newest
@@ -446,6 +452,32 @@ retain_volumes() {
   done
 }
 
+# ── 13. stale host-side indexes (#1994) ─────────────────────────────────────
+# STALE_INDEX_ROOTS="root:days ...": each direct subdirectory of a root is ONE index
+# (octocode keeps one LanceDB store per project under ~/.local/share/octocode). An index
+# goes as a whole, never file by file (a partial LanceDB store is corrupt), and only when
+# NOTHING inside it (file or dir) changed for <days> days; the next `octocode index`
+# rebuilds it from the source repo. The root itself and any non-directory are never touched.
+stale_indexes() {
+  local e root days sub kb
+  for e in $STALE_INDEX_ROOTS; do
+    IFS=: read -r root days <<<"$e"
+    case "$root" in /?*) ;; *) log "  SKIP stale-index '$e': the root must be an absolute mount path"; continue;; esac
+    case "$root" in *..*) log "  SKIP stale-index '$e': '..' in the root"; continue;; esac
+    case "$days" in ''|*[!0-9]*) log "  SKIP stale-index '$e': days must be an integer >= 30"; continue;; esac
+    [ "$days" -ge 30 ] || { log "  SKIP stale-index '$e': days must be an integer >= 30"; continue; }
+    [ -d "$root" ] || { log "  SKIP stale-index $root: not mounted"; continue; }
+    for sub in "$root"/*/; do
+      sub=${sub%/}; [ -d "$sub" ] && [ ! -L "$sub" ] || continue
+      [ -z "$(find "$sub" -xdev -mtime -"$days" -print -quit 2>/dev/null)" ] || continue
+      kb=$(du -xsk "$sub" 2>/dev/null | cut -f1)
+      if [ $DRY = 1 ]; then log "  [dry-run] would remove stale index ${sub#"$root"/} ($((kb / 1024)) MB, unchanged >${days}d)"
+      else rm -rf --one-file-system -- "$sub" && log "  removed stale index ${sub#"$root"/} ($((kb / 1024)) MB, unchanged >${days}d)"; fi
+      N_STALE=$((N_STALE + 1))
+    done
+  done
+}
+
 notify() {
   [ -n "$NTFY_URL" ] || return 0
   curl -fsS -m 10 -H "Title: $1" -H "Priority: ${3:-default}" -H "Tags: floppy_disk" \
@@ -479,11 +511,12 @@ run_pass() {
   log "caches: staging >${STAGING_MAX_AGE_HOURS}h, npm >${NPM_CACHE_MAX_MB}MB, git loose >${GIT_GC_LOOSE_MB}MB/packs >${GIT_GC_MAX_PACKS}"; trim_caches
   log "images: every unused image >${IMAGE_PRUNE_ALL_UNTIL_HOURS}h"; prune_images_all_until
   log "volume retention: ${VOLUME_RETENTION:-none declared}"; retain_volumes
+  log "stale host indexes: ${STALE_INDEX_ROOTS:-none declared}"; stale_indexes
   after=$(free_kb)
   local free_gb=$((after / 1048576)) used; used=$(pct_used)
-  log "done — images=$N_IMG volumes=$N_VOL logs=$N_LOGS runner_paths=$N_RUNNER gradle_dirs=$N_GRADLE caches=$N_CACHE retained_files=$N_RETAIN kept_slots='${KEPT_SLOTS# }' free ${free_gb} GB (${used}% used), reclaimed $(((after - before) / 1024)) MB"
+  log "done — images=$N_IMG volumes=$N_VOL logs=$N_LOGS runner_paths=$N_RUNNER gradle_dirs=$N_GRADLE caches=$N_CACHE retained_files=$N_RETAIN stale_indexes=$N_STALE kept_slots='${KEPT_SLOTS# }' free ${free_gb} GB (${used}% used), reclaimed $(((after - before) / 1024)) MB"
   cat >"$STATE_DIR/metrics.json.tmp" <<EOF
-{"ts":"$(date -u +%FT%TZ)","mode":"$MODE","free_gb":$free_gb,"used_pct":${used:-null},"reclaimed_mb":$(((after - before) / 1024)),"images":$N_IMG,"volumes":$N_VOL,"logs":$N_LOGS,"runner_paths":$N_RUNNER,"gradle_dirs":$N_GRADLE,"caches":$N_CACHE,"retained_files":$N_RETAIN,"aggressive":$AGGRESSIVE,"kept_slots":"${KEPT_SLOTS# }","alert_free_gb":$ALERT_FREE_GB}
+{"ts":"$(date -u +%FT%TZ)","mode":"$MODE","free_gb":$free_gb,"used_pct":${used:-null},"reclaimed_mb":$(((after - before) / 1024)),"images":$N_IMG,"volumes":$N_VOL,"logs":$N_LOGS,"runner_paths":$N_RUNNER,"gradle_dirs":$N_GRADLE,"caches":$N_CACHE,"retained_files":$N_RETAIN,"stale_indexes":$N_STALE,"aggressive":$AGGRESSIVE,"kept_slots":"${KEPT_SLOTS# }","alert_free_gb":$ALERT_FREE_GB}
 EOF
   mv "$STATE_DIR/metrics.json.tmp" "$STATE_DIR/metrics.json"
   if [ -n "$after" ] && [ "$free_gb" -lt "$ALERT_FREE_GB" ]; then

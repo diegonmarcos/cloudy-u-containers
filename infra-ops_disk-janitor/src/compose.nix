@@ -81,6 +81,9 @@ in
         HOST_ROOT                 = "/host";
         IMAGE_PRUNE_ALL_UNTIL_HOURS = "\${IMAGE_PRUNE_ALL_UNTIL_HOURS:-${toString (buildJson.image_prune_all_until_hours or 336)}}";
         VOLUME_RETENTION          = retentionEnv;
+        # #1994: octocode's host-side per-project index store (~/.local/share/octocode, 1.6 GB, unchanged since
+        # 2026-06): an index unchanged for 60 days goes whole; `octocode index` rebuilds it.
+        STALE_INDEX_ROOTS         = "\${STALE_INDEX_ROOTS:-/vol/host-octocode:60}";
       };
       volumes = [
         "/var/run/docker.sock:/var/run/docker.sock"
@@ -96,6 +99,7 @@ in
         "/home/ubuntu/.cache:/vol/host-cache"
         "claude-superset-api-home:/vol/claude-superset-api-home"
         "octocode_repos:/vol/octocode_repos"
+        "/home/ubuntu/.local/share/octocode:/vol/host-octocode"
       ] ++ map (v: "${v}:/vol/${v}") retentionVols;
       healthcheck = {
         test     = [ "CMD" "test" "-S" "/var/run/docker.sock" ];

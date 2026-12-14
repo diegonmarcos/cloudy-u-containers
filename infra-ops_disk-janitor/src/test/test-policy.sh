@@ -93,6 +93,31 @@ for e in r:
     assert isinstance(e["max_age_days"], int) and e["max_age_days"] >= 7, e
     assert e.get("class") in ("log", "cache", "index"), e
 PY
+M="$T/mutant"; mkdir -p "$M"
+# #1994 step 13: a stale index goes whole, a fresh one (one recent file) stays, bad entries are refused
+X="$T/idx"; mkdir -p "$X/stale/data/f.lance" "$X/fresh/data" "$X/fresh/old"; echo s > "$X/stale/data/f.lance/x"; echo f > "$X/fresh/data/new"; echo o > "$X/fresh/old/o"; echo r > "$X/rootfile"
+touch -d '90 days ago' "$X/stale/data/f.lance/x" "$X/stale/data/f.lance" "$X/stale/data" "$X/stale" "$X/fresh/old/o" "$X/rootfile"
+runx() { STALE_INDEX_ROOTS="$1" VOLUME_ROOT="$V" VOLUME_RETENTION= STAGING_PARENT="$S" NPM_CACHE_HOMES="$T/nonpm" GIT_GC_ROOTS="$T/nogit" PATH="$T/bin:$PATH" HOST_ROOT=/ STATE_DIR="$T/state" RUN_ONCE=true NTFY_URL= ALERT_FREE_GB=0 \
+  GRADLE_HOME_PATH="$G" LANCE_HOMES="$T/nolance" DISPATCH_CONTAINERS=none:claude MODE="$2" bash "${3:-$HERE/../code/entrypoint.sh}"; }
+OUTX=$(runx "$X:60 rel/dir:60 $X:7 $X:0 $X/../x:60 $T/none:60" dry-run)
+grep -q 'would remove stale index stale (' <<<"$OUTX" || fail "stale index not selected"
+! grep -q 'stale index fresh' <<<"$OUTX" || fail "index with a recent file selected"
+for bad in "rel/dir:60" "$X:7" "$X:0" "$X/../x:60"; do grep -qF "SKIP stale-index '$bad'" <<<"$OUTX" || fail "bad stale-index entry $bad not refused"; done
+grep -q "SKIP stale-index $T/none: not mounted" <<<"$OUTX" || fail "unmounted stale-index root not skipped"
+[ -d "$X/stale" ] || fail "dry-run removed a stale index"
+grep -q '"stale_indexes":1' "$T/state/metrics.json" || fail "metrics lack stale_indexes"
+OUTX2=$(runx "$X:60" enforce)
+grep -q 'removed stale index stale (' <<<"$OUTX2" || fail "enforce: stale index not removed"
+[ ! -e "$X/stale" ] && [ -f "$X/fresh/data/new" ] && [ -f "$X/fresh/old/o" ] && [ -f "$X/rootfile" ] || fail "enforce: wrong files removed (partial index or root touched)"
+# mutant: judging the subdir's own mtime instead of everything inside it must go RED (fresh has an old dir entry)
+mkdir -p "$X/stale" "$M/code2"; echo s > "$X/stale/x"; touch -d '90 days ago' "$X/stale/x" "$X/stale"; touch -d '90 days ago' "$X/fresh"
+sed 's/find "\$sub" -xdev -mtime -"\$days" -print -quit/find "$sub" -maxdepth 0 -mtime -"$days" -print -quit/' "$HERE/../code/entrypoint.sh" > "$M/code2/entrypoint.sh"
+! cmp -s "$M/code2/entrypoint.sh" "$HERE/../code/entrypoint.sh" || fail "stale-index mutation not applied"
+OUTXM=$(runx "$X:60" dry-run "$M/code2/entrypoint.sh")
+grep -q 'would remove stale index fresh' <<<"$OUTXM" || fail "mutant (dir mtime only) not caught"
+OUTX3=$(runx "$X:60" dry-run); ! grep -q 'stale index fresh' <<<"$OUTX3" || fail "fresh index (old dir mtime, recent file) selected"
+grep -q 'STALE_INDEX_ROOTS *= "\\${STALE_INDEX_ROOTS:-/vol/host-octocode:60}"' "$HERE/../compose.nix" || fail "compose.nix does not declare the octocode index root"
+grep -q '"/home/ubuntu/.local/share/octocode:/vol/host-octocode"' "$HERE/../compose.nix" || fail "compose.nix does not mount the octocode index root"
 # #1994 mutation: the pre-fix reference rule must go RED here (the stub refuses repo:<none> like docker does)
 M="$T/mutant"; mkdir -p "$M/code"
 sed 's/{ \[ "\$repo" = "<none>" \] || \[ "\$tag" = "<none>" \]; } \&\& ref="\$id"/[ "$repo" = "<none>" ] \&\& ref="$id"/' "$HERE/../code/entrypoint.sh" > "$M/code/entrypoint.sh"
