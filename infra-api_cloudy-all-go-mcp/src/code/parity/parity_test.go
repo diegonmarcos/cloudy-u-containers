@@ -95,7 +95,8 @@ func startNode(t *testing.T, cat string) string {
 	port := freePort(t)
 	cmd := exec.Command(node, "mcp/index.ts", "--http")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), fmt.Sprintf("MCP_HTTP_PORT=%d", port), "MCP_HTTP_HOST=127.0.0.1", "ROUTER_SERVERS="+cat, "ROUTER_BEARER=", "FLEET_BEARER=")
+	// #2110: the TS router serves the search surface by default; this port implements the legacy one, compared here.
+	cmd.Env = append(os.Environ(), fmt.Sprintf("MCP_HTTP_PORT=%d", port), "MCP_HTTP_HOST=127.0.0.1", "ROUTER_SERVERS="+cat, "ROUTER_BEARER=", "FLEET_BEARER=", "ROUTER_SURFACE=legacy")
 	var logb bytes.Buffer
 	cmd.Stderr, cmd.Stdout = &logb, &logb
 	if err := cmd.Start(); err != nil {
