@@ -170,6 +170,7 @@
       handle @deny_html {
         map {host} {fb_path} {
         alerts-api.mesh.diegonmarcos.com alerts-api/
+        am-api.mesh.diegonmarcos.com am-api/
         auth-broker.mesh.diegonmarcos.com auth-broker/
         auth.diegonmarcos.com authelia/
         authelia.mesh.diegonmarcos.com authelia/
@@ -190,6 +191,7 @@
         cloud-notes-sync.mesh.diegonmarcos.com cloud-notes-sync/
         cloud-notes-web.mesh.diegonmarcos.com cloud-notes-web/
         cloud.alerts-api.mesh.diegonmarcos.com alerts-api/
+        cloud.am-api.mesh.diegonmarcos.com am-api/
         cloud.auth-broker.mesh.diegonmarcos.com auth-broker/
         cloud.authelia.mesh.diegonmarcos.com authelia/
         cloud.c3-infra-mcp.mesh.diegonmarcos.com cloud-infra-mcp/
