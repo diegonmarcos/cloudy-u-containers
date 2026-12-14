@@ -6,14 +6,16 @@
   },
   "description": "Go port of c3bot-relay (Telegram <-> c3 relay: WebSocket /ws, SSE /events, long-poll /poll, POST /send, /claim lease, webhook + getUpdates failover), shadow stage: runs next to the Node container on its own port, own container and own state, with ephemeral secrets and no Telegram access, outside every request path (ticket #1873)",
   "ports": {
-    "app": 3129
+    "app": 3129,
+    "sampler": 3149
   },
   "bind_host": "10.0.0.6",
   "category": "sec",
   "deploy": {
     "host": "oci-apps",
     "remote_path": "/opt/containers/c3bot-relay-go",
-    "compose_flags": "--build"
+    "compose_flags": "--build",
+    "cutover_probe": "docker exec c3bot-relay-go /usr/local/bin/c3bot-relay -parity-probe \"http://${ADDR:-10.0.0.6}:${PORT:-3119}\" && curl -fsS -m 10 \"http://10.0.0.6:3149/summary\" | grep -q '\"cutover_ready\": true'"
   },
   "compose": {
     "custom": true
@@ -58,6 +60,22 @@
         "poll_max_wait_s": 50,
         "allowed_from": "6431508617"
       }
+    },
+    "sampler": {
+      "container_name": "c3bot-relay-parity-sampler",
+      "image": "ghcr.io/diegonmarcos/c3bot-relay-go:latest",
+      "port": 3149,
+      "port_env": "LISTEN",
+      "public": false,
+      "proxy": null,
+      "healthcheck": "/health",
+      "monitoring": null,
+      "volumes": [],
+      "env_file": false,
+      "depends_on": [],
+      "resources": null,
+      "read_only": true,
+      "protocol": "http"
     }
   },
   "resources": {
@@ -97,5 +115,7 @@
     }
   },
   "_doc_shadow": "Shadow stage (#1873). The live Node relay (container c3bot-relay, port 3119, its own vault secrets) is untouched. This container has NO env_file and mounts no secret: the shadow-ephemeral flag (env SHADOW_EPHEMERAL, value one) makes the process generate a random bearer and webhook value at start and ignore any bot credential, so it cannot read or acknowledge the live queue, cannot post to Telegram and cannot claim a lease on the live relay; nothing outside the process can call its API. It logs a periodic `shadow-selfcheck PASS|FAIL` of its own contract. State lives on a tmpfs (/state, uid 65532): the Ship's generated Dockerfile cannot pre-create a writable volume dir for the nonroot user, and the persistence logic is covered by the Go tests and the parity run.",
-  "_doc_addressing": "No mesh name, no Caddy route and no client wiring on purpose during the shadow stage: only the container itself dials its bind address (10.0.0.6:3129, oci-apps WG IP), so it needs no Hickory row and no Caddy fallback-map entry. Switch-over (real secrets, mesh name, route) is a separate step after the shadow has run clean."
+  "_doc_addressing": "No mesh name, no Caddy route and no client wiring on purpose during the shadow stage: only the container itself dials its bind address (10.0.0.6:3129, oci-apps WG IP), so it needs no Hickory row and no Caddy fallback-map entry. Switch-over (real secrets, mesh name, route) is a separate step after the shadow has run clean.",
+  "_doc_parity_clock": "Live parity clock (#1873, started 2026-12-14, runs until cutover_ready=true = 7 clean days): container c3bot-relay-parity-sampler (this binary, -parity-sampler) sends the fixed read-only case table (liveparity.Cases: /health by key shape, the bearer gate on every route, a wrong webhook secret, unknown routes and methods; no credential is ever presented, so nothing on the live Node relay changes) to the Node relay (:3119, the reference) and to this shadow (:3129) every 300 s, re-samples a difference at once (confirmed DIFF restarts the clean clock, TRANSIENT does not), appends one JSON line per case to /data/parity.jsonl (volume c3bot-relay-parity-data) and serves the tally on GET http://10.0.0.6:3149/summary (started_at, clean_since, clean_days, verdicts, cutover_ready). Authenticated behaviour is the CI parity-compare and handover-parity runs on the shipped commit.",
+  "_doc_cutover": "Cutover (not taken; it goes LAST in the Go order: #1878 senders, #1879, #1874, then this relay, because it is the owner channel). Decision 2026-12-14, all gates required: (1) deploy.cutover_probe, declared here as the live parity tester: after the swap it runs the case table against the new container on the app port (docker exec of -parity-probe, exit 0 only when every case holds) and requires the sampler's cutover_ready=true; (2) parity-compare and handover-parity green on the shipped commit; (3) 7 clean days in the sampler log; (4) the fail-closed engine: the displaced Node container is parked and restored on any failure of compose up, step_health or this gate. The cutover change itself (not made yet): stage live, ports.app 3119, cutover.secrets_env_file / state_volume of the Node deploy, cutover.engine_evict_rollback naming the engine commit, Node standby declared and parked for 14 days; ship ONLY the Go service; the Node relay is retired in its own change after the 14 days. test-cutover-declarations.sh (cutover-guard) rejects any of it without the rollback declaration."
 }

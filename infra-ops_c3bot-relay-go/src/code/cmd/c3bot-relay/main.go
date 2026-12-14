@@ -3,6 +3,8 @@
 //
 //	c3bot-relay [-listen HOST:PORT]     serve (default $HTTP_HOST:$PORT)
 //	c3bot-relay -healthcheck URL        exit 0 when URL answers 2xx (distroless has no curl)
+//	c3bot-relay -parity-probe URL       cutover gate (#1873): the read-only live case table against ONE relay, exit 0 when it holds
+//	c3bot-relay -parity-sampler         continuous live parity sampler (#1873): REF_URL (Node) vs CAND_URL (Go), log + /summary
 //
 // SHADOW_EPHEMERAL=1 (shadow stage, ticket #1873): no secret is mounted; the bearer and webhook secret are random
 // per process (nothing can call the API), the bot token is ignored (never talks to Telegram) and the process logs a
@@ -18,11 +20,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"c3bot-relay/liveparity"
 	"c3bot-relay/relay"
 	"c3bot-relay/server"
 	"c3bot-relay/shadow"
@@ -59,9 +63,17 @@ func healthcheck(u string) int {
 func main() {
 	listen := flag.String("listen", "", "listen address (default $HTTP_HOST:$PORT)")
 	hc := flag.String("healthcheck", "", "probe this URL and exit")
+	probe := flag.String("parity-probe", "", "run the live case table against this relay base URL and exit (cutover gate)")
+	samplerMode := flag.Bool("parity-sampler", false, "run the continuous live parity sampler against REF_URL and CAND_URL")
 	flag.Parse()
 	if *hc != "" {
 		os.Exit(healthcheck(*hc))
+	}
+	if *probe != "" {
+		os.Exit(parityProbe(*probe))
+	}
+	if *samplerMode {
+		os.Exit(paritySampler())
 	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
@@ -145,4 +157,58 @@ func firstOf(s []string) string {
 		return s[0]
 	}
 	return ""
+}
+
+// parityProbe is the deploy.cutover_probe body: the read-only case table against one relay.
+func parityProbe(base string) int {
+	n, bad := liveparity.Check(context.Background(), &http.Client{Timeout: 10 * time.Second}, base, env("BASE_PATH", "/c3bot-relay"))
+	for _, b := range bad {
+		fmt.Fprintln(os.Stderr, "FAIL", b)
+	}
+	if len(bad) > 0 {
+		fmt.Fprintf(os.Stderr, "parity-probe: %d of %d cases failed\n", len(bad), n)
+		return 1
+	}
+	fmt.Printf("parity-probe: %d cases hold on %s\n", n, base)
+	return 0
+}
+
+// paritySampler is the continuous side-by-side log: REF_URL (the Node relay) against CAND_URL (this port), one round
+// every SAMPLE_INTERVAL_S seconds (default 300), JSONL log and clock under SAMPLER_DIR (default /data), the tally on
+// LISTEN (/summary, /health).
+func paritySampler() int {
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	interval := 300 * time.Second
+	if v, err := strconv.Atoi(os.Getenv("SAMPLE_INTERVAL_S")); err == nil && v > 0 {
+		interval = time.Duration(v) * time.Second
+	}
+	dir := env("SAMPLER_DIR", "/data")
+	s := liveparity.New(liveparity.Config{
+		RefURL:    env("REF_URL", "http://10.0.0.6:3119"),
+		CandURL:   env("CAND_URL", "http://10.0.0.6:3129"),
+		BasePath:  env("BASE_PATH", "/c3bot-relay"),
+		Interval:  interval,
+		LogPath:   filepath.Join(dir, "parity.jsonl"),
+		StatePath: filepath.Join(dir, "state.json"),
+		Logf:      func(f string, a ...any) { logger.Info(fmt.Sprintf(f, a...)) },
+	})
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	if l := os.Getenv("LISTEN"); l != "" {
+		hs := &http.Server{Addr: l, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Error("summary listener", "err", err)
+			}
+		}()
+		go func() {
+			<-ctx.Done()
+			sc, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = hs.Shutdown(sc)
+		}()
+	}
+	logger.Info("parity sampler", "ref", s.Cfg.RefURL, "cand", s.Cfg.CandURL, "interval", interval.String(), "started_at", s.Summary().StartedAt)
+	s.Run(ctx)
+	return 0
 }
