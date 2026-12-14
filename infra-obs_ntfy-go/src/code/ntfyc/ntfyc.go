@@ -28,6 +28,13 @@ type Publisher interface {
 	Publish(m Message, timeout time.Duration) bool
 }
 
+// Mirrorer is implemented by a Publisher that tells the universal-inbox mirror (the silent second publish to topic
+// "all" the Python sidecars make) apart from a primary publish. The wire behaviour is unchanged; only the dry-run log
+// and record distinguish it, so a side-by-side comparison of publish lines sees exactly one line per event.
+type Mirrorer interface {
+	Mirror(m Message, timeout time.Duration) bool
+}
+
 // HTTP publishes to a ntfy base URL.
 type HTTP struct {
 	Base   string
@@ -59,6 +66,9 @@ func Headers(m Message) http.Header {
 	}
 	return h
 }
+
+// Mirror implements Mirrorer; on the wire a mirror is an ordinary publish.
+func (p *HTTP) Mirror(m Message, timeout time.Duration) bool { return p.Publish(m, timeout) }
 
 // Publish implements Publisher.
 func (p *HTTP) Publish(m Message, timeout time.Duration) bool {
@@ -96,7 +106,9 @@ func (p *HTTP) logf(f string, a ...any) {
 type DryRun struct {
 	mu   sync.Mutex
 	Sent []Message
-	Logf func(string, ...any)
+	// Mirrored holds the silent universal-inbox copies (see Mirrorer); they are not counted in Sent.
+	Mirrored []Message
+	Logf     func(string, ...any)
 }
 
 // Publish implements Publisher; it always "succeeds".
@@ -108,6 +120,27 @@ func (d *DryRun) Publish(m Message, _ time.Duration) bool {
 		d.Logf("shadow dry-run publish topic=%s priority=%s title=%q", m.Topic, m.Priority, trunc(m.Title, 250))
 	}
 	return true
+}
+
+// Mirror implements Mirrorer: the inbox mirror is recorded apart from Sent and logged as a mirror, never as a publish,
+// because the Python sender makes the same second request without logging it.
+func (d *DryRun) Mirror(m Message, _ time.Duration) bool {
+	d.mu.Lock()
+	d.Mirrored = append(d.Mirrored, m)
+	d.mu.Unlock()
+	if d.Logf != nil {
+		d.Logf("shadow dry-run mirror topic=%s (silent inbox copy, not a publish)", m.Topic)
+	}
+	return true
+}
+
+// Mirrors returns a copy of the recorded inbox mirrors.
+func (d *DryRun) Mirrors() []Message {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make([]Message, len(d.Mirrored))
+	copy(out, d.Mirrored)
+	return out
 }
 
 // Messages returns a copy of what was recorded.

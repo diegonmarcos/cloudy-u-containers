@@ -242,6 +242,8 @@ var tagMap = map[string]string{
 // Notification is what would be published for one entry.
 type Notification struct {
 	Topic string
+	// Type is the lowercase event type: the Python log line prints it (Sent [other] -> ...), the title carries it upper-cased.
+	Type  string
 	Title string
 	Body  string
 	Tags  []string
@@ -271,6 +273,7 @@ func BuildNotification(e Entry, icon string) Notification {
 	}
 	return Notification{
 		Topic: topic,
+		Type:  eventType,
 		Title: "[" + strings.ToUpper(eventType) + "] " + runeCut(e.Title, 100),
 		Body:  strings.Join(msg, "\n"),
 		Tags:  []string{tagMap[eventType], icon},
@@ -311,7 +314,14 @@ func LoadSeen(path string) map[string]float64 {
 func (b *Bridge) send(n Notification) bool {
 	ok := b.Pub.Publish(ntfyc.Message{Topic: n.Topic, Title: n.Title, Body: n.Body, Priority: "default", Tags: n.Tags, Click: n.Click}, 10*time.Second)
 	if ok && n.Topic != "all" {
-		_ = b.Pub.Publish(ntfyc.Message{Topic: "all", Title: n.Title, Body: n.Body, Priority: "default", Tags: append(append([]string{}, n.Tags...), n.Topic), Click: n.Click}, 5*time.Second)
+		// Universal inbox copy, as the Python sender makes it (silent, failure ignored). A dry-run publisher records it
+		// as a mirror, not as a second publish.
+		mm := ntfyc.Message{Topic: "all", Title: n.Title, Body: n.Body, Priority: "default", Tags: append(append([]string{}, n.Tags...), n.Topic), Click: n.Click}
+		if mp, isMirror := b.Pub.(ntfyc.Mirrorer); isMirror {
+			_ = mp.Mirror(mm, 5*time.Second)
+		} else {
+			_ = b.Pub.Publish(mm, 5*time.Second)
+		}
 	}
 	return ok
 }
@@ -368,7 +378,8 @@ func (b *Bridge) Cycle() {
 			}
 			n := BuildNotification(e, f.Icon)
 			if b.send(n) {
-				b.logf("Sent [%s] -> %s: %s...", n.Title, n.Topic, runeCut(e.Title, 50))
+				// Same line as the Python bridge ("Sent [other] -> dev_releases: <title[:50]>..."): event type, lowercase.
+				b.logf("Sent [%s] -> %s: %s...", n.Type, n.Topic, runeCut(e.Title, 50))
 				b.Seen[k] = float64(now().UnixNano()) / 1e9
 			}
 		}

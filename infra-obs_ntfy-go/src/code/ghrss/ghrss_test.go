@@ -1,6 +1,9 @@
 package ghrss
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,8 +68,12 @@ func TestCyclePublishesOnceAndMirrorsToAll(t *testing.T) {
 		t.Fatal("send")
 	}
 	msgs := pub.Messages()
-	if len(msgs) != 2 || msgs[0].Topic != TopicCommits || msgs[1].Topic != "all" || strings.Join(msgs[1].Tags, ",") != "arrow_up,octocat,dev_commits" {
-		t.Fatalf("%+v", msgs)
+	if len(msgs) != 1 || msgs[0].Topic != TopicCommits {
+		t.Fatalf("a dry-run records exactly one publish per event: %+v", msgs)
+	}
+	mirrors := pub.Mirrors()
+	if len(mirrors) != 1 || mirrors[0].Topic != "all" || strings.Join(mirrors[0].Tags, ",") != "arrow_up,octocat,dev_commits" {
+		t.Fatalf("the universal-inbox copy is kept as a mirror: %+v", mirrors)
 	}
 	b.Seen["old:x"] = 1
 	b.Seen["new:y"] = 1_800_000_000
@@ -81,5 +88,24 @@ func TestCyclePublishesOnceAndMirrorsToAll(t *testing.T) {
 	raw, _ := os.ReadFile(b.StateFile)
 	if !strings.Contains(string(raw), "new:y") {
 		t.Fatal("state saved")
+	}
+}
+
+// TestCycleLogLineMatchesPython drives a whole cycle: the Python bridge prints "Sent [other] -> dev_releases: <title[:50]>..."
+// (event type lowercase) and the dry-run shows ONE publish line per event, the topic=all copy apart as a mirror.
+func TestCycleLogLineMatchesPython(t *testing.T) {
+	feed := `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>diegonmarcos did something unclassified</title><link href="https://github.com/o/r"/></entry></feed>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, feed) }))
+	defer srv.Close()
+	var lines []string
+	logf := func(f string, a ...any) { lines = append(lines, fmt.Sprintf(f, a...)) }
+	b := &Bridge{Feeds: []Feed{{Name: "f", URL: srv.URL, Icon: "octocat"}}, Pub: &ntfyc.DryRun{Logf: logf}, Logf: logf, Seen: map[string]float64{}}
+	b.Cycle()
+	joined := strings.Join(lines, "\n")
+	if !strings.Contains(joined, "Sent [other] -> dev_releases: diegonmarcos did something unclassified...") || strings.Contains(joined, "[OTHER]") && strings.Contains(joined, "Sent [[OTHER]") {
+		t.Fatalf("log line differs from Python:\n%s", joined)
+	}
+	if strings.Count(joined, "dry-run publish topic=") != 1 || strings.Contains(joined, "dry-run publish topic=all") || !strings.Contains(joined, "dry-run mirror topic=all") {
+		t.Fatalf("one publish line expected, the inbox copy is a mirror:\n%s", joined)
 	}
 }
