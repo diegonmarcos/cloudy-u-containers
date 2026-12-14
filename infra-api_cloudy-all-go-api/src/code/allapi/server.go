@@ -139,19 +139,13 @@ func (c *Ctx) Fail(status int, msg string) {
 	c.JSON(status, obj("error", msg, "statusCode", ojson.Num(status)))
 }
 
-// defaultFail is Fastify's default error handler, which the Swagger UI plugin scope keeps (it was created before the custom
-// handler was set): {statusCode, code?, error: <status text>, message}.
+// defaultFail answers a failure of the static file server: headers of the error (Content-Range of a 416) and the same
+// {error, statusCode} envelope, because the Swagger UI scope runs the application's error handler (checked by the parity harness).
 func (c *Ctx) defaultFail(status int, code, msg string, headers map[string]string) {
 	for k, v := range headers {
 		c.hdr().Set(k, v)
 	}
-	o := obj("statusCode", ojson.Num(status))
-	if code != "" {
-		o.Set("code", code)
-	}
-	o.Set("error", nodeStatusText(status))
-	o.Set("message", msg)
-	c.JSON(status, o)
+	c.Fail(status, msg)
 }
 
 func (c *Ctx) notFound() {

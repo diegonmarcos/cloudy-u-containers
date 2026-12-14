@@ -650,6 +650,16 @@ func TestParity(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(ref, "build.json"), []byte(`{"name":"parity-fixture"}`), 0o644)
 
+	// npm stamps installed files with the install time; the Go binary carries the tarball's own mtime (ModTimeMS). Last-Modified, the ETag
+	// and every conditional answer follow the mtime, so the installed static files get the same stamp and only the logic is compared.
+	stamp := time.UnixMilli(swaggerui.ModTimeMS)
+	staticDir := filepath.Join(nodeCode, "node_modules", "@fastify", "swagger-ui", "static")
+	for _, n := range swaggerui.StaticNames() {
+		if err := os.Chtimes(filepath.Join(staticDir, n), stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	nodeUp := newUpstream(t)
 	goUp := newUpstream(t)
 	var nodePort, goPort int

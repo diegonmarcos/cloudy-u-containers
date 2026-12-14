@@ -525,7 +525,7 @@ func TestStaticFiles(t *testing.T) {
 		t.Errorf("206: %d %v", r.status, r.h)
 	}
 	r = call(s, "GET", "/docs/static/index.css", "", map[string]string{"Range": "bytes=99999-"}, "")
-	if r.status != 416 || r.body != `{"statusCode":416,"error":"Range Not Satisfiable","message":"Range Not Satisfiable"}` {
+	if r.status != 416 || r.body != `{"error":"Range Not Satisfiable","statusCode":416}` {
 		t.Errorf("416: %d %s", r.status, r.body)
 	}
 	if r := call(s, "HEAD", "/docs/static/index.css", "", nil, ""); r.status != 200 || r.body != "" || r.h.Get("Content-Length") != fmt.Sprint(len(data)) {
