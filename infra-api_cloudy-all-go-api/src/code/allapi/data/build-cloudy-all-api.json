@@ -206,7 +206,7 @@
     "c3-public-go-api": {
       "ip": "10.0.0.6",
       "ports": {
-        "app": 8097
+        "app": 8099
       },
       "vm": "oci-apps",
       "healthcheck": "/health",

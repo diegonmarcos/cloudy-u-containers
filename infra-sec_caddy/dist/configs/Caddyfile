@@ -246,6 +246,7 @@
         cloud.mattermost-mcp.mesh.diegonmarcos.com cloud-mattermost-mcp/
         cloud.mattermost.mesh.diegonmarcos.com chat-mattermost/
         cloud.mcp-oauth.mesh.diegonmarcos.com mcp-oauth/
+        cloud.motis-api.mesh.diegonmarcos.com motis-api/
         cloud.my-ai-claude-api.mesh.diegonmarcos.com cloudy-ai-claude-api/
         cloud.ntfy.mesh.diegonmarcos.com ntfy/
         cloud.openclaw.mesh.diegonmarcos.com openclaw/
@@ -313,6 +314,7 @@
         mcp-oauth.mesh.diegonmarcos.com mcp-oauth/
         mesh.diegonmarcos.com wireguard-mesh/
         messenger.diegonmarcos.com matrix-element/
+        motis-api.mesh.diegonmarcos.com motis-api/
         my-ai-claude-api.mesh.diegonmarcos.com cloudy-ai-claude-api/
         notes-sync.diegonmarcos.com cloud-notes-sync/
         notes.diegonmarcos.com cloud-notes-web/
@@ -7219,12 +7221,6 @@ import request_limits
         flush_interval -1
         }
       }
-      handle_path /cloud-mattermost-mcp/* {
-        reverse_proxy 10.0.0.6:3102 {
-          header_up X-Real-IP {http.request.remote.host}
-        flush_interval -1
-        }
-      }
       handle_path /cloud-me-api/* {
         reverse_proxy 10.0.0.4:8124 {
           header_up X-Real-IP {http.request.remote.host}
@@ -7452,6 +7448,61 @@ handle_path /ai/* {
     header_up X-Real-IP {http.request.remote.host}
   }
 }
+      handle_path /c3-infra-mcp/* {
+        reverse_proxy 10.0.0.6:3100 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /cloud-cgc-pvt-mcp/* {
+        reverse_proxy 10.0.0.6:3107 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /cloud-mattermost-mcp/* {
+        reverse_proxy 10.0.0.6:3103 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /cloud-me-cgc-pvt-mcp/* {
+        reverse_proxy 10.0.0.6:3107 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /cloudy-android-mcp/* {
+        rewrite /mcp /mcp-android
+        reverse_proxy 10.0.0.6:3100 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /cloudy-c3-mcp/* {
+        reverse_proxy 10.0.0.6:3100 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /cloudy-cgc-pub-mcp/* {
+        reverse_proxy 10.0.0.6:3105 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /g-personal/* {
+        reverse_proxy 10.0.0.6:3106 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
+      handle_path /g-workspace/* {
+        reverse_proxy 10.0.0.6:3104 {
+          header_up X-Real-IP {http.request.remote.host}
+          flush_interval -1
+        }
+      }
       handle {
         error "Not Found" 404
       }

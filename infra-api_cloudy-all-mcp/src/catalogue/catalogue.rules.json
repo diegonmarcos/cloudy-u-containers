@@ -1,0 +1,1209 @@
+{
+  "_doc": "#2110 THE declarative tool catalogue of the fleet MCP router (cloudy-all-mcp). Hand-authored: names, domains, access (read | write | admin), identity, search keywords, wrappers and the per-method params of the backends that publish none. gen-catalogue.mjs joins it with backends.snapshot.json (fetch-backends.mjs) and sources/*.json into code/mcp/catalogue.json (the router's search index) and TOOLS.md (docs). Never edit those two; edit this file and regenerate. Rules are tried in order, first match wins; a backend tool or method no rule matches fails the generator, so nothing is ever silently dropped. `access`: read = no state change; write = changes fleet/app state; admin = changes credentials, IAM, repos, secrets, or runs an arbitrary command. Guard: src/test/test-mcp-catalogue.mjs.",
+  "readonly_groups": [
+    "obs",
+    "sec",
+    "finops",
+    "health",
+    "health.mail",
+    "gcp.finops",
+    "oci.finops",
+    "aws.finops",
+    "phone.status",
+    "browser",
+    "vault",
+    "docker.logs",
+    "code.pvt.graph",
+    "code.pub.graph"
+  ],
+  "servers": {
+    "_doc": "Backends behind the router. urls: mesh first, then the public c3-pvt path (bearer). Rendered into code/mcp/catalogue.json; catalog.ts reads it (ROUTER_SERVERS still overrides). Every name and alias must have a c3-pvt path (fleet-addressing tiers.pvt routes or mcp_aliases), checked by the guard.",
+    "cloudy-c3-mcp": {
+      "aliases": [
+        "cloud-infra-mcp",
+        "c3-infra-mcp"
+      ],
+      "description": "c3 fleet control plane (container cloud-infra-mcp on oci-apps :3100): CI, GitHub, Cloudflare, cloud CLIs, VMs, Docker, Telegram bot, backlog, phones, headless browser",
+      "identity": "the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token)",
+      "params_mode": "object",
+      "urls": [
+        "http://cloudy-c3-mcp.mesh.diegonmarcos.com:3100/mcp",
+        "https://c3-pvt.diegonmarcos.com/cloudy-c3-mcp/mcp"
+      ]
+    },
+    "cloudy-android-mcp": {
+      "aliases": [
+        "cloud-superapp-mcp"
+      ],
+      "description": "Android constellation endpoint (/mcp-android of cloud-infra-mcp): the same phone tools as phone.*, kept as an alias server",
+      "identity": "the cloud-infra-mcp phone door: the fleet token of the Cloud SuperApp constellation on the owner's phones",
+      "params_mode": "object",
+      "urls": [
+        "http://cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android",
+        "https://c3-pvt.diegonmarcos.com/cloudy-android-mcp/mcp"
+      ]
+    },
+    "cloudy-apps-communication-mcp": {
+      "aliases": [
+        "cloud-mail-mcp",
+        "cloud-mattermost-mcp"
+      ],
+      "description": "Mail (Maddy/Stalwart IMAP/SMTP/JMAP, Resend) and Mattermost",
+      "identity": "the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user",
+      "params_mode": "object",
+      "urls": [
+        "http://cloudy-apps-communication-mcp.mesh.diegonmarcos.com:3103/mcp",
+        "https://c3-pvt.diegonmarcos.com/cloudy-apps-communication-mcp/mcp"
+      ]
+    },
+    "cloudy-apps-drive-mcp": {
+      "aliases": [
+        "cloud-drive-mcp",
+        "cloud-vault-mcp"
+      ],
+      "description": "Drive (repos, files, photos, scrapes, sync, S3, convert) and, on a direct mesh hit only, the cloud_vault personal data tool",
+      "identity": "the storage credentials held by cloudy-apps-drive-mcp (Filebrowser, Gitea/GitHub, PhotoPrism, Syncthing, S3); cloud_vault reads the owner's personal vault and answers only on a direct mesh hit",
+      "params_mode": "object",
+      "urls": [
+        "http://cloudy-apps-drive-mcp.mesh.diegonmarcos.com:3109/mcp",
+        "https://c3-pvt.diegonmarcos.com/cloudy-apps-drive-mcp/mcp"
+      ]
+    },
+    "cloudy-cgc-pub-mcp": {
+      "aliases": [
+        "cloud-cgc-pub-mcp"
+      ],
+      "description": "Public code graph (CGC): knowledge, Octocode search, code graph, kg-store",
+      "identity": "the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call)",
+      "params_mode": "direct",
+      "urls": [
+        "http://cloudy-cgc-pub-mcp.mesh.diegonmarcos.com:3105/mcp",
+        "https://c3-pvt.diegonmarcos.com/cloudy-cgc-pub-mcp/mcp"
+      ]
+    },
+    "cloud-me-cgc-pvt-mcp": {
+      "aliases": [
+        "cloud-cgc-pvt-mcp"
+      ],
+      "description": "Private code graph (cloud-me repos), mesh only",
+      "identity": "the private code-graph service over the cloud-me repos (mesh only)",
+      "params_mode": "direct",
+      "urls": [
+        "http://cloud-me-cgc-pvt-mcp.mesh.diegonmarcos.com:3107/mcp",
+        "https://c3-pvt.diegonmarcos.com/cloud-me-cgc-pvt-mcp/mcp"
+      ]
+    },
+    "google-workspace-mcp": {
+      "aliases": [
+        "g-workspace",
+        "workspace"
+      ],
+      "description": "Google Workspace: Gmail, Drive, Docs, Sheets, Calendar, Slides, Forms, Tasks, Contacts, Chat, Custom Search, Apps Script",
+      "identity": "the owner's Google Workspace account, through google-workspace-mcp's own OAuth grant (the router forwards the call and never sees a token); pass user_google_email = the owner's Workspace address",
+      "params_mode": "json_string",
+      "urls": [
+        "http://g-workspace-mcp.mesh.diegonmarcos.com:3104/mcp",
+        "https://c3-pvt.diegonmarcos.com/google-workspace-mcp/mcp"
+      ]
+    },
+    "google-personal-mcp": {
+      "aliases": [
+        "g-personal"
+      ],
+      "description": "Personal Gmail accounts over IMAP/SMTP",
+      "identity": "the owner's personal Gmail accounts, with the app passwords held by google-personal-mcp",
+      "params_mode": "flat",
+      "urls": [
+        "http://g-personal-mcp.mesh.diegonmarcos.com:3106/mcp",
+        "https://c3-pvt.diegonmarcos.com/google-personal-mcp/mcp"
+      ]
+    },
+    "services": {
+      "aliases": [
+        "cloud-services-mcp"
+      ],
+      "description": "Legacy per-service tools (gitea, ntfy, umami, grist, nocodb, photoprism, ...), served by the old cloud-services-mcp container until re-homed",
+      "identity": "the per-service API credentials held by cloud-services-mcp",
+      "params_mode": "direct",
+      "urls": [
+        "http://c3-services-mcp.mesh.diegonmarcos.com:3101/mcp",
+        "https://c3-pvt.diegonmarcos.com/cloud-services-mcp/mcp"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_gha_(trigger|cancel|rerun_job)$",
+      "name": "github.actions.$1",
+      "access": "write",
+      "keywords": "ci workflow dispatch run github actions"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_gha_(.+)$",
+      "name": "github.actions.$1",
+      "access": "read",
+      "keywords": "ci workflow run logs github actions"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_gha$",
+      "name": "github.actions.list",
+      "access": "read",
+      "keywords": "ci workflows github actions"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_all$",
+      "name": "ci.report",
+      "access": "read",
+      "keywords": "ci workflows report github dagu"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_dagu_trigger$",
+      "name": "dagu.trigger",
+      "access": "write",
+      "keywords": "dagu dag pipeline"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_dagu_(.+)$",
+      "name": "dagu.$1",
+      "access": "read",
+      "keywords": "dagu dag pipeline"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_dagu$",
+      "name": "dagu.list",
+      "access": "read",
+      "keywords": "dagu dag pipeline"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.release_assets$",
+      "name": "github.release.assets",
+      "access": "read",
+      "keywords": "github release assets download apk"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.release_delete_asset$",
+      "name": "github.release.delete_asset",
+      "access": "admin",
+      "keywords": "github release asset delete"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.cf_api_write$",
+      "name": "cloudflare.api.write",
+      "access": "admin",
+      "keywords": "cloudflare api write dns tunnel access"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.cf_tunnel_route_(dns|ip)$",
+      "name": "cloudflare.tunnel.route_$1",
+      "access": "admin",
+      "keywords": "cloudflare tunnel route"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.cf_(cloudflared|wrangler)_write$",
+      "name": "cloudflare.$1.write",
+      "access": "admin",
+      "keywords": "cloudflare cli write"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.build_secrets_status$",
+      "name": "build.secrets_status",
+      "access": "read",
+      "keywords": "build secrets sops status"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.build_(.+)$",
+      "name": "build.$1",
+      "access": "write",
+      "keywords": "build ship deploy service image"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.repo_backlog_(list|get)$",
+      "name": "backlog.$1",
+      "access": "read",
+      "keywords": "backlog ticket task"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.repo_backlog_(add|update)$",
+      "name": "backlog.$1",
+      "access": "write",
+      "keywords": "backlog ticket task"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.repo_(.+)$",
+      "name": "github.repo.$1",
+      "access": "admin",
+      "keywords": "github repository repo"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.secrets_list$",
+      "name": "secrets.list",
+      "access": "read",
+      "keywords": "secrets github actions vault"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.secrets_(set|delete)$",
+      "name": "secrets.$1",
+      "access": "admin",
+      "keywords": "secrets github actions"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.ssh_check$",
+      "name": "fleet.vm.ssh_check",
+      "access": "read",
+      "keywords": "ssh vm reachability"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.ssh_ps$",
+      "name": "fleet.vm.ps",
+      "access": "read",
+      "keywords": "ssh processes vm"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.ssh_exec$",
+      "name": "fleet.vm.ssh_exec",
+      "access": "admin",
+      "keywords": "ssh exec run command shell vm"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.docker_exec$",
+      "name": "docker.exec",
+      "access": "admin",
+      "keywords": "docker exec run command container shell"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.docker_(ps|top|diff|inspect|events|system_df|volume_ls)$",
+      "name": "docker.$1",
+      "access": "read",
+      "keywords": "docker container"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.docker_(.+)$",
+      "name": "docker.$1",
+      "access": "write",
+      "keywords": "docker container compose"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.container_(.+)$",
+      "name": "docker.container.$1",
+      "access": "write",
+      "keywords": "docker container lifecycle"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.caddy_cert_repair$",
+      "name": "fleet.caddy.cert_repair",
+      "access": "write",
+      "keywords": "caddy tls certificate"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.vm_(read_file|read_tree|console)$",
+      "name": "fleet.vm.$1",
+      "access": "read",
+      "keywords": "vm file read"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.vm_write_file$",
+      "name": "fleet.vm.write_file",
+      "access": "admin",
+      "keywords": "vm file write"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.vm_(.+)$",
+      "name": "fleet.vm.$1",
+      "access": "write",
+      "keywords": "vm machine lifecycle"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.service_(.+)$",
+      "name": "fleet.service.$1",
+      "access": "write",
+      "keywords": "systemd service lifecycle"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.mail_post_hoc$",
+      "name": "mail.ops.post_hoc",
+      "access": "write",
+      "keywords": "mail ops"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.front_(.+)$",
+      "name": "front.$1",
+      "access": "write",
+      "keywords": "frontend web build deploy"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.telegram_(chats|topics|chat_info)$",
+      "name": "telegram.$1",
+      "access": "read",
+      "keywords": "telegram bot c3 relay"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.telegram_(.+)$",
+      "name": "telegram.$1",
+      "access": "write",
+      "keywords": "telegram bot c3 relay message"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.vps_gcloud$",
+      "name": "gcp.run_cli",
+      "access": "admin",
+      "keywords": "gcp google cloud gcloud cli iam project billing admin",
+      "identity": "the fleet's live gcloud credential on cloud-infra-mcp (project IAM admin; it restored lost IAM roles on 2026-12-14). Raw args run without a shell",
+      "note": "Moved out of obs (was infra_obs vps_gcloud): it is the working GCP ADMIN path and can change project IAM. Param `command` = a preset (iam, projects, billing, firewall, tf-plan, tf-apply, ...) or raw gcloud args, e.g. \"projects get-iam-policy my-project\". For role changes prefer gcp.iam.grant_role / gcp.iam.revoke_role."
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.vps_oci$",
+      "name": "oci.run_cli",
+      "access": "admin",
+      "keywords": "oci oracle cloud cli",
+      "note": "Moved out of obs (was infra_obs vps_oci). Param `command` = a preset or raw oci args (run without a shell)."
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.vps_hetzner$",
+      "name": "hetzner.run_cli",
+      "access": "admin",
+      "keywords": "hetzner hcloud cli",
+      "note": "Moved out of obs (was infra_obs vps_hetzner). Param `command` = a preset or raw hcloud args (run without a shell)."
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.vps_gh$",
+      "name": "github.run_cli",
+      "access": "admin",
+      "keywords": "github gh cli",
+      "note": "Moved out of obs (was infra_obs vps_gh). Param `command` = a preset or raw gh args (run without a shell)."
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.vps_ghcr$",
+      "name": "github.ghcr.run_cli",
+      "access": "admin",
+      "keywords": "ghcr container registry images tags",
+      "note": "Moved out of obs (was infra_obs vps_ghcr). The `delete` preset removes images."
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.vps_cloudflare$",
+      "name": "cloudflare.api.get",
+      "access": "read",
+      "keywords": "cloudflare api get dns zones",
+      "note": "Moved out of obs (was infra_obs vps_cloudflare). Read-only by code: a raw command is a GET path. Writes: cloudflare.api.write."
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.vps_wrangler$",
+      "name": "cloudflare.wrangler.read",
+      "access": "read",
+      "keywords": "cloudflare wrangler workers",
+      "note": "Moved out of obs (was infra_obs vps_wrangler). Read-only by code; writes: cloudflare.wrangler.write."
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.cf_api$",
+      "name": "cloudflare.api.read",
+      "access": "read",
+      "keywords": "cloudflare api tunnels access gateway"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.cf_cloudflared$",
+      "name": "cloudflare.cloudflared.read",
+      "access": "read",
+      "keywords": "cloudflare cloudflared tunnel"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.phone_(public|mesh|logs)$",
+      "name": "phone.status.$1",
+      "access": "read",
+      "keywords": "phone android status"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.docker_logs$",
+      "name": "docker.logs.read",
+      "access": "read",
+      "keywords": "docker container logs"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.docker_logs_(.+)$",
+      "name": "docker.logs.$1",
+      "access": "read",
+      "keywords": "docker container logs"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.db_(alert_update|prune)$",
+      "name": "obs.admin.$1",
+      "access": "write",
+      "keywords": "observability database alert"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^obs\\.(.+)$",
+      "name": "obs.$1",
+      "access": "read",
+      "keywords": "observability metrics vm"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^sec\\.(.+)$",
+      "name": "sec.$1",
+      "access": "read",
+      "keywords": "security audit scan"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^finops\\.(gcp|oci|aws)_(.+)$",
+      "name": "$1.finops.$2",
+      "access": "read",
+      "keywords": "cost billing instances resources"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^finops\\.(.+)$",
+      "name": "finops.$1",
+      "access": "read",
+      "keywords": "cost billing finops"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^health\\.mail_(.+)$",
+      "name": "health.mail.$1",
+      "access": "read",
+      "keywords": "mail health"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^health\\.mail$",
+      "name": "health.mail.full",
+      "access": "read",
+      "keywords": "mail health"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^health\\.(.+)$",
+      "name": "health.$1",
+      "access": "read",
+      "keywords": "health uptime status"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^notify\\.(.+)$",
+      "name": "notify.$1",
+      "access": "write",
+      "keywords": "notify ntfy push alert"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^plugin\\.plugin_(list|read)$",
+      "name": "plugin.$1",
+      "access": "read",
+      "keywords": "plugin"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^plugin\\.plugin_(write|deploy)$",
+      "name": "plugin.$1",
+      "access": "write",
+      "keywords": "plugin"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^peers\\.apps$",
+      "name": "phone.apps.list",
+      "access": "read",
+      "keywords": "phone android list apps packages installed constellation superapp"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^peers\\.(logcat|crashes|docs|logcat_full|screencap|adb_status)$",
+      "name": "phone.$1",
+      "access": "read",
+      "keywords": "phone android device"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^peers\\.mesh_(health|tools)$",
+      "name": "fleet.mesh.$1",
+      "access": "read",
+      "keywords": "mesh peers phones health"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^peers\\.mesh_call$",
+      "name": "fleet.mesh.call",
+      "access": "write",
+      "keywords": "mesh peer call"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^peers\\.shell$",
+      "name": "phone.shell",
+      "access": "admin",
+      "keywords": "phone android shell adb command"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^peers\\.(.+)$",
+      "name": "phone.$1",
+      "access": "write",
+      "keywords": "phone android device"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^browser\\.(open|close|wait|eval|click|type|scroll|run)$",
+      "name": "browser.session.$1",
+      "access": "write",
+      "keywords": "headless browser web page session"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^browser\\.(.+)$",
+      "name": "browser.$1",
+      "access": "read",
+      "keywords": "headless browser web page fetch"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^mail_(send|reply|forward)$",
+      "name": "mail.$1",
+      "access": "write",
+      "keywords": "email send"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^mail_(flag|move|delete|create_folder|delete_folder)$",
+      "name": "mail.$1",
+      "access": "write",
+      "keywords": "email mailbox"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^mail_admin_(.+)$",
+      "name": "mail.admin.$1",
+      "access": "read",
+      "keywords": "email admin"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^mail_(.+)$",
+      "name": "mail.$1",
+      "access": "read",
+      "keywords": "email inbox imap"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^resend_(send|domain_verify)$",
+      "name": "mail.resend.$1",
+      "access": "write",
+      "keywords": "resend email"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^resend_(.+)$",
+      "name": "mail.resend.$1",
+      "access": "read",
+      "keywords": "resend email"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^debug_(.+)$",
+      "name": "mail.debug.$1",
+      "access": "read",
+      "keywords": "email delivery debug"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mail",
+      "match": "^stalwart_admin_(.+)$",
+      "name": "mail.stalwart.$1",
+      "access": "read",
+      "keywords": "stalwart mail admin"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mattermost",
+      "match": "^(read|channels|channels_grouped|user_search|categories)$",
+      "name": "mattermost.$1",
+      "access": "read",
+      "keywords": "mattermost chat"
+    },
+    {
+      "server": "cloudy-apps-communication-mcp",
+      "tool": "mattermost",
+      "match": "^(.+)$",
+      "name": "mattermost.$1",
+      "access": "write",
+      "keywords": "mattermost chat"
+    },
+    {
+      "server": "cloudy-apps-drive-mcp",
+      "tool": "drive",
+      "match": "^(.+)$",
+      "name": "drive.$1",
+      "access": "by_destructive",
+      "keywords": "drive storage files"
+    },
+    {
+      "server": "cloudy-apps-drive-mcp",
+      "tool": "cloud_vault",
+      "match": "^(.+)$",
+      "name": "vault.$1",
+      "access": "read",
+      "keywords": "vault personal data"
+    },
+    {
+      "server": "cloudy-cgc-pub-mcp",
+      "match": "^knowledge\\.inventory$",
+      "name": "code.pub.knowledge.inventory",
+      "access": "write",
+      "keywords": "code knowledge inventory services api"
+    },
+    {
+      "server": "cloudy-cgc-pub-mcp",
+      "match": "^cgc\\.octocode\\.index$",
+      "name": "code.pub.octocode.index",
+      "access": "write",
+      "keywords": "code index reindex"
+    },
+    {
+      "server": "cloudy-cgc-pub-mcp",
+      "match": "^knowledge\\.(.+)$",
+      "name": "code.pub.knowledge.$1",
+      "access": "read",
+      "keywords": "code knowledge docs spec"
+    },
+    {
+      "server": "cloudy-cgc-pub-mcp",
+      "match": "^cgc\\.(octocode|kgstore)\\.(.+)$",
+      "name": "code.pub.$1.$2",
+      "access": "read",
+      "keywords": "code search graph"
+    },
+    {
+      "server": "cloudy-cgc-pub-mcp",
+      "match": "^cgc\\.codegraph\\.(.+)$",
+      "name": "code.pub.graph.$1",
+      "access": "read",
+      "keywords": "code graph dependencies"
+    },
+    {
+      "server": "cloud-me-cgc-pvt-mcp",
+      "match": "^knowledge\\.inventory$",
+      "name": "code.pvt.knowledge.inventory",
+      "access": "write",
+      "keywords": "private code knowledge inventory"
+    },
+    {
+      "server": "cloud-me-cgc-pvt-mcp",
+      "match": "^cgc\\.octocode\\.index$",
+      "name": "code.pvt.octocode.index",
+      "access": "write",
+      "keywords": "private code index"
+    },
+    {
+      "server": "cloud-me-cgc-pvt-mcp",
+      "match": "^knowledge\\.(.+)$",
+      "name": "code.pvt.knowledge.$1",
+      "access": "read",
+      "keywords": "private code knowledge"
+    },
+    {
+      "server": "cloud-me-cgc-pvt-mcp",
+      "match": "^cgc\\.(octocode|kgstore)\\.(.+)$",
+      "name": "code.pvt.$1.$2",
+      "access": "read",
+      "keywords": "private code search graph"
+    },
+    {
+      "server": "cloud-me-cgc-pvt-mcp",
+      "match": "^cgc\\.codegraph\\.(.+)$",
+      "name": "code.pvt.graph.$1",
+      "access": "read",
+      "keywords": "private code graph"
+    },
+    {
+      "server": "google-personal-mcp",
+      "tool": "google_personal",
+      "match": "^(gmail_send|gmail_label_apply|gmail_message_move)$",
+      "name": "gpersonal.$1",
+      "access": "write",
+      "keywords": "personal gmail google"
+    },
+    {
+      "server": "google-personal-mcp",
+      "tool": "google_personal",
+      "match": "^(.+)$",
+      "name": "gpersonal.$1",
+      "access": "read",
+      "keywords": "personal gmail google"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "workspace_misc",
+      "match": "^(.*(script|deployment|version|trigger|process).*)$",
+      "name": "workspace.apps_script.$1",
+      "access": "by_verb",
+      "keywords": "apps script google workspace"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "workspace_misc",
+      "match": "^(.*form.*|set_publish_settings)$",
+      "name": "workspace.forms.$1",
+      "access": "by_verb",
+      "keywords": "google forms"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "workspace_misc",
+      "match": "^(.*task.*)$",
+      "name": "workspace.tasks.$1",
+      "access": "by_verb",
+      "keywords": "google tasks"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "workspace_misc",
+      "match": "^(.*contact.*)$",
+      "name": "workspace.contacts.$1",
+      "access": "by_verb",
+      "keywords": "google contacts people"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "workspace_misc",
+      "match": "^(.*(presentation|page).*)$",
+      "name": "workspace.slides.$1",
+      "access": "by_verb",
+      "keywords": "google slides presentation"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "workspace_misc",
+      "match": "^(search_custom|get_search_engine_info)$",
+      "name": "workspace.search.$1",
+      "access": "read",
+      "keywords": "google custom search"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "workspace_misc",
+      "match": "^(.*(message|space|reaction|chat).*)$",
+      "name": "workspace.chat.$1",
+      "access": "by_verb",
+      "keywords": "google chat spaces"
+    },
+    {
+      "server": "google-workspace-mcp",
+      "tool": "^workspace_(gmail|docs|sheets|drive|calendar)$",
+      "match": "^(.+)$",
+      "name": "workspace.$tool.$1",
+      "access": "by_verb",
+      "keywords": "google workspace"
+    },
+    {
+      "server": "services",
+      "tool": "^((knowledge|cgc)\\..+|mail|mattermost|google_personal|workspace_.+)$",
+      "name": "raw",
+      "access": "alias",
+      "_doc": "cloud-services-mcp re-proxies the code graph, mail, mattermost, personal Gmail and Workspace tools of the dedicated servers. Catalogued once through those servers; still callable raw as services/<tool>."
+    },
+    {
+      "server": "services",
+      "match": "^(meta|infra|user)\\.(.+)$",
+      "name": "svc.$2",
+      "access": "by_verb",
+      "keywords": "service api"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "tool": "^(c3_.+|infra_help)$",
+      "name": "raw",
+      "access": "alias",
+      "_doc": "c3_<section>/c3_tree/c3_help re-arrange the SAME registry methods as infra_<group> (the Cloud-C3 tree view); infra_help documents them. Catalogued once through infra_<group>; still callable raw as cloudy-c3-mcp/<tool>."
+    },
+    {
+      "server": "cloudy-android-mcp",
+      "tool": "^.*$",
+      "name": "raw",
+      "access": "alias",
+      "_doc": "Every cloudy-android-mcp tool is the cloud-infra-mcp peers group (#1495) plus the infra tools; catalogued once as phone.* / fleet.mesh.*; still callable raw as cloudy-android-mcp/<tool>."
+    }
+  ],
+  "verb_write": "(^|[._])(send|create|update|delete|remove|manage|batch|modify|draft|move|copy|import|share|set|add|run|trigger|restart|start|stop|upload|mkdir|put|post|reply|react|publish|rename|apply|cancel|clear|insert|format|append|write|import|execute|unzip|deploy|row_update|record_create|note_create|note_delete|pad_delete|api_call|grant|revoke|transfer)",
+  "declared": {
+    "cloudy-apps-communication-mcp": {
+      "mail": {
+        "source": "sources/cloudy-apps-communication-mcp.mail.json"
+      },
+      "mattermost": {
+        "methods": {
+          "read": {
+            "description": "Read the latest posts of a Mattermost channel, oldest first, as '[HH:MM] @user: message' lines.",
+            "params": {
+              "channel": {
+                "type": "string",
+                "description": "channel name or id; default the bot's default channel"
+              },
+              "limit": {
+                "type": "number",
+                "description": "number of posts, default 10"
+              }
+            }
+          },
+          "post": {
+            "description": "Post a message to a Mattermost channel as the bot user.",
+            "params": {
+              "message": {
+                "type": "string",
+                "description": "message text (Markdown)",
+                "required": true
+              },
+              "channel": {
+                "type": "string",
+                "description": "channel name or id; default the bot's default channel"
+              }
+            }
+          },
+          "reply": {
+            "description": "Reply in the thread of an existing Mattermost post.",
+            "params": {
+              "post_id": {
+                "type": "string",
+                "description": "id of the post to reply to",
+                "required": true
+              },
+              "message": {
+                "type": "string",
+                "description": "reply text (Markdown)",
+                "required": true
+              }
+            }
+          },
+          "channels": {
+            "description": "List the Mattermost channels the bot user can see.",
+            "params": {}
+          },
+          "channels_grouped": {
+            "description": "List the Mattermost channels grouped by sidebar category.",
+            "params": {}
+          },
+          "react": {
+            "description": "Add an emoji reaction to a Mattermost post.",
+            "params": {
+              "post_id": {
+                "type": "string",
+                "description": "id of the post",
+                "required": true
+              },
+              "emoji_name": {
+                "type": "string",
+                "description": "emoji name without colons, e.g. thumbsup",
+                "required": true
+              }
+            }
+          },
+          "user_search": {
+            "description": "Search Mattermost users by name, username or email.",
+            "params": {
+              "term": {
+                "type": "string",
+                "description": "search term",
+                "required": true
+              }
+            }
+          },
+          "create_group_dm": {
+            "description": "Create (or open) a group direct-message channel between several users.",
+            "params": {
+              "user_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Mattermost user ids (2 to 7)",
+                "required": true
+              }
+            }
+          },
+          "add_to_channel": {
+            "description": "Add a user to a Mattermost channel.",
+            "params": {
+              "channel": {
+                "type": "string",
+                "description": "channel name or id",
+                "required": true
+              },
+              "user_id": {
+                "type": "string",
+                "description": "Mattermost user id",
+                "required": true
+              }
+            }
+          },
+          "categories": {
+            "description": "List the sidebar categories of a Mattermost user.",
+            "params": {
+              "user": {
+                "type": "string",
+                "description": "user id or username; default the bot user"
+              }
+            }
+          }
+        }
+      }
+    },
+    "cloudy-apps-drive-mcp": {
+      "cloud_vault": {
+        "methods": {
+          "comms_email_status": {
+            "description": "Summary of the owner's email accounts and their status as recorded in the vault.",
+            "params": {}
+          },
+          "comms_notes": {
+            "description": "Communication notes stored in the vault.",
+            "params": {}
+          },
+          "comms_whatsapp": {
+            "description": "WhatsApp export metadata stored in the vault.",
+            "params": {}
+          },
+          "finance_cards": {
+            "description": "Payment cards recorded in the vault (masked).",
+            "params": {}
+          },
+          "finance_wifi": {
+            "description": "Wi-Fi networks recorded in the vault.",
+            "params": {}
+          },
+          "health_data": {
+            "description": "Health records index stored in the vault.",
+            "params": {}
+          },
+          "identity_documents": {
+            "description": "Identity documents index stored in the vault.",
+            "params": {}
+          },
+          "identity_notes": {
+            "description": "List the identity notes stored in the vault.",
+            "params": {}
+          },
+          "identity_read_note": {
+            "description": "Read one identity note from the vault.",
+            "params": {
+              "filename": {
+                "type": "string",
+                "description": "note file name from vault.identity_notes",
+                "required": true
+              }
+            }
+          },
+          "media_git_repos": {
+            "description": "Git repositories recorded in the vault.",
+            "params": {}
+          },
+          "media_photos": {
+            "description": "Photo library pointers (PhotoPrism) recorded in the vault.",
+            "params": {}
+          },
+          "vault_2fa_status": {
+            "description": "Which providers have two-factor authentication configured.",
+            "params": {}
+          },
+          "vault_passwords_summary": {
+            "description": "Counts and providers of stored passwords (no secret values).",
+            "params": {}
+          },
+          "vault_providers": {
+            "description": "List the providers that have entries in the vault.",
+            "params": {}
+          },
+          "vault_ssh_keys": {
+            "description": "List the SSH key entries in the vault (public metadata only).",
+            "params": {}
+          },
+          "vault_structure": {
+            "description": "Directory structure of the vault.",
+            "params": {}
+          },
+          "vault_totp_code": {
+            "description": "Current TOTP code for one provider (a live second factor: treat the output as a secret, never log it).",
+            "params": {
+              "service": {
+                "type": "string",
+                "description": "provider name from vault.vault_2fa_status",
+                "required": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "google-personal-mcp": {
+      "google_personal": {
+        "style": "flat_method_lines"
+      }
+    }
+  },
+  "wrappers": [
+    {
+      "name": "gcp.iam.grant_role",
+      "access": "admin",
+      "keywords": "gcp google cloud iam grant add role binding member permission",
+      "description": "Grant one IAM role on a GCP project to one member (gcloud projects add-iam-policy-binding). Wrapper of gcp.run_cli; afterwards record the binding in cloudy-t-infra terraform.json (declarative rule).",
+      "target": {
+        "server": "cloudy-c3-mcp",
+        "tool": "infra_obs",
+        "method": "vps_gcloud"
+      },
+      "params": {
+        "project": {
+          "type": "string",
+          "description": "GCP project id",
+          "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$",
+          "required": true
+        },
+        "member": {
+          "type": "string",
+          "description": "IAM member, e.g. user:NAME@DOMAIN or serviceAccount:SA@PROJECT.iam.gserviceaccount.com",
+          "pattern": "^(user|serviceAccount|group|domain|principal|principalSet):[A-Za-z0-9@._:/%+-]+$",
+          "required": true
+        },
+        "role": {
+          "type": "string",
+          "description": "role id, e.g. roles/editor or projects/P/roles/CUSTOM",
+          "pattern": "^(roles|projects/[a-z0-9-]+/roles|organizations/[0-9]+/roles)/[A-Za-z0-9_.]+$",
+          "required": true
+        }
+      },
+      "template": {
+        "command": "projects add-iam-policy-binding {project} --member={member} --role={role} --condition=None --format=json"
+      }
+    },
+    {
+      "name": "gcp.iam.revoke_role",
+      "access": "admin",
+      "keywords": "gcp google cloud iam revoke remove role binding member permission",
+      "description": "Revoke one IAM role on a GCP project from one member (gcloud projects remove-iam-policy-binding). Wrapper of gcp.run_cli; afterwards update cloudy-t-infra terraform.json.",
+      "target": {
+        "server": "cloudy-c3-mcp",
+        "tool": "infra_obs",
+        "method": "vps_gcloud"
+      },
+      "params": {
+        "project": {
+          "type": "string",
+          "description": "GCP project id",
+          "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$",
+          "required": true
+        },
+        "member": {
+          "type": "string",
+          "description": "IAM member, e.g. user:NAME@DOMAIN or serviceAccount:SA@PROJECT.iam.gserviceaccount.com",
+          "pattern": "^(user|serviceAccount|group|domain|principal|principalSet):[A-Za-z0-9@._:/%+-]+$",
+          "required": true
+        },
+        "role": {
+          "type": "string",
+          "description": "role id, e.g. roles/editor",
+          "pattern": "^(roles|projects/[a-z0-9-]+/roles|organizations/[0-9]+/roles)/[A-Za-z0-9_.]+$",
+          "required": true
+        }
+      },
+      "template": {
+        "command": "projects remove-iam-policy-binding {project} --member={member} --role={role} --condition=None --format=json"
+      }
+    },
+    {
+      "name": "gcp.iam.get_policy",
+      "access": "read",
+      "keywords": "gcp google cloud iam policy roles bindings who has",
+      "description": "Show the IAM policy (all role bindings) of a GCP project (gcloud projects get-iam-policy). Wrapper of gcp.run_cli.",
+      "target": {
+        "server": "cloudy-c3-mcp",
+        "tool": "infra_obs",
+        "method": "vps_gcloud"
+      },
+      "params": {
+        "project": {
+          "type": "string",
+          "description": "GCP project id",
+          "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$",
+          "required": true
+        }
+      },
+      "template": {
+        "command": "projects get-iam-policy {project} --format=json"
+      }
+    },
+    {
+      "name": "gcp.iam.list_service_accounts",
+      "access": "read",
+      "keywords": "gcp google cloud iam service accounts list",
+      "description": "List the service accounts of a GCP project (gcloud iam service-accounts list). Wrapper of gcp.run_cli.",
+      "target": {
+        "server": "cloudy-c3-mcp",
+        "tool": "infra_obs",
+        "method": "vps_gcloud"
+      },
+      "params": {
+        "project": {
+          "type": "string",
+          "description": "GCP project id",
+          "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$",
+          "required": true
+        }
+      },
+      "template": {
+        "command": "iam service-accounts list --project={project} --format=json"
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@
   },
   "description": "Go port of c3-public-api (public API: analytics passthrough, Bearer-gated mail bridge with the delivery ledger, SuperApp config artifact, Profile > Connect with mailed one-time codes), shadow stage: runs next to the Node container on its own port, outside every request path (ticket #1882).",
   "ports": {
-    "app": 8097
+    "app": 8099
   },
   "bind_host": "10.0.0.6",
   "category": "app",
@@ -40,7 +40,7 @@
     "app": {
       "container_name": "c3-public-go-api",
       "image": "ghcr.io/diegonmarcos/c3-public-go-api:latest",
-      "port": 8097,
+      "port": 8099,
       "port_env": "PORT",
       "public": false,
       "proxy": null,
@@ -161,5 +161,5 @@
       "_doc": "Mutation proof: the Go port's rate limit is one lower; the harness must report differing requests."
     }
   },
-  "_doc_shadow": "Shadow stage (#1882). The live Node c3-public-api (container c3-public-api, oci-apps 10.0.0.6:8087) is untouched. No env_file (the vault mapping of OPENOBSERVE_AUTHORIZATION for this service name belongs to the switch-over: the openobserve passthrough carries the caller's Authorization until then) and no baked SuperApp artifact (the Node image gets build-cloud-superapp-<user>.json through a CI-resolved symlink; the Go image needs the service-shipped Dockerfile flavour for that, a switch-over prerequisite): /superapp/config answers 404 for every user until then, as the Node service does for an absent artifact. The profile bundle is mounted read-only from the same host dir the Node service uses. Binds the oci-apps WG IP on port 8097."
+  "_doc_shadow": "Shadow stage (#1882). The live Node c3-public-api (container c3-public-api, oci-apps 10.0.0.6:8087) is untouched. No env_file (the vault mapping of OPENOBSERVE_AUTHORIZATION for this service name belongs to the switch-over: the openobserve passthrough carries the caller's Authorization until then) and no baked SuperApp artifact (the Node image gets build-cloud-superapp-<user>.json through a CI-resolved symlink; the Go image needs the service-shipped Dockerfile flavour for that, a switch-over prerequisite): /superapp/config answers 404 for every user until then, as the Node service does for an absent artifact. The profile bundle is mounted read-only from the same host dir the Node service uses. Binds the oci-apps WG IP on port 8099."
 }

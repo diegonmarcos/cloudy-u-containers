@@ -1,7 +1,7 @@
 # compose.nix — pure attrset describing docker-compose.yml for c3-public-go-api.
 # engine.nix serialises it via lib.generators.toYAML, merging compose-defaults.json.
 #
-# Shadow stage of ticket #1882: the Go port runs beside the Node c3-public-api on the same host (oci-apps), own port (8097), own container name,
+# Shadow stage of ticket #1882: the Go port runs beside the Node c3-public-api on the same host (oci-apps), own port (8099), own container name,
 # outside every request path. The analytics backends, mail targets and limits are the SAME values the Node compose resolves from cloud-data;
 # the shadow takes them from the declarations pinned below (BACKENDS_JSON/MAIL_TARGETS_JSON resolution from the services table is a
 # switch-over step, so the shadow carries the primary mail target and the declared limits only).

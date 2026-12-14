@@ -12,7 +12,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-TS="$ROOT/infra-api_cloudy-all-mcp/src/code/mcp/catalog.ts"
+# #2110: the TypeScript router reads its server urls from the declarative catalogue rules (catalog.ts renders them).
+TS="$ROOT/infra-api_cloudy-all-mcp/src/catalogue/catalogue.rules.json"
 GO="$ROOT/infra-api_cloudy-all-go-mcp/src/code/router/catalog.go"
 HK="$ROOT/infra-net_hickory-dns/build.json"
 IM="$ROOT/infra-api_cloud-infra-mcp/build.json"
@@ -21,6 +22,12 @@ check() { # ts go hickory -> prints problems, returns 1 if any
   python3 -I - "$1" "$2" "$3" "$IM" <<'PY'
 import json, re, sys
 ts, go, hk, im = (open(p).read() for p in sys.argv[1:5])
+# The rules JSON is rendered into the catalog.ts line view: one line per server, mesh urls as mesh("host", port).
+_srv = {k: v for k, v in json.loads(ts)["servers"].items() if k != "_doc"}
+def _view(u):
+    m = re.match(r"http://([a-z0-9-]+)\.mesh\.diegonmarcos\.com:(\d+)/mcp$", u)
+    return f'mesh("{m.group(1)}", {m.group(2)})' if m else u
+ts = "\n".join(f'name: "{n}", urls: [{", ".join(_view(u) for u in v["urls"])}]' for n, v in _srv.items())
 hk = json.loads(hk); im = json.loads(im)
 port = im["ports"]["app"]
 host_ip = "10.0.0.6"
@@ -73,12 +80,12 @@ mut "c3 row removed"         "$HK" 's/"name": "cloudy-c3-mcp"/"name": "cloudy-c3
 mut "android row to the hub" "$HK" '/"name": "cloudy-android-mcp"/{n;n;s/10\.0\.0\.6/10.0.0.1/}'
 mut "ts android back to 3110" "$TS" 's#cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android#cloudy-android-mcp.mesh.diegonmarcos.com:3110/mcp#'
 mut "go android back to 3110" "$GO" 's#cloudy-android-mcp.mesh.diegonmarcos.com:3100/mcp-android#cloudy-android-mcp.mesh.diegonmarcos.com:3110/mcp#'
-mut "ts c3 wrong port"       "$TS" 's/mesh("cloudy-c3-mcp", 3100)/mesh("cloudy-c3-mcp", 3101)/'
+mut "ts c3 wrong port"       "$TS" 's#cloudy-c3-mcp.mesh.diegonmarcos.com:3100/mcp"#cloudy-c3-mcp.mesh.diegonmarcos.com:3101/mcp"#'
 mut "cgc-pub row removed"     "$HK" 's/"name": "cloudy-cgc-pub-mcp"/"name": "cloudy-cgc-pub-mcp-x"/'
 mut "cgc-pvt row to the hub"  "$HK" '/"name": "cloud-me-cgc-pvt-mcp"/{n;n;s/10\.0\.0\.6/10.0.0.1/}'
 mut "workspace row removed"   "$HK" 's/"name": "g-workspace-mcp"/"name": "g-workspace-mcp-x"/'
 mut "personal row to the hub" "$HK" '/"name": "g-personal-mcp"/{n;n;s/10\.0\.0\.6/10.0.0.1/}'
 mut "services row removed"    "$HK" 's/"name": "c3-services-mcp"/"name": "c3-services-mcp-x"/'
 mut "go workspace wrong port" "$GO" 's/mesh("g-workspace-mcp", 3104)/mesh("g-workspace-mcp", 3106)/'
-mut "ts services wrong port"  "$TS" 's/mesh("c3-services-mcp", 3101)/mesh("c3-services-mcp", 3100)/'
+mut "ts services wrong port"  "$TS" 's#c3-services-mcp.mesh.diegonmarcos.com:3101#c3-services-mcp.mesh.diegonmarcos.com:3100#'
 exit $fail

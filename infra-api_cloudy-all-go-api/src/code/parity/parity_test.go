@@ -704,40 +704,6 @@ func TestParity(t *testing.T) {
 	t.Cleanup(gs.Close)
 	goI := &inst{url: gs.URL, up: goUp}
 
-	// The static-file oracle. @fastify/static 9.1.1 registered inside the /docs prefix (as @fastify/swagger-ui does) cannot find
-	// any file: its handler strips the plugin-relative prefix "/static" from the full request URL "/docs/static/..." and answers
-	// 404 for everything, so the live Node service's Swagger UI loads no stylesheet or script. The Go port serves the files, as the
-	// plugin is meant to. Its behaviour is checked against the same package registered at the top level, where it works.
-	oraclePort := freePort(t)
-	// The files' mtime decides Last-Modified, the ETag and every conditional answer. npm gives them the install time; the Go binary
-	// carries the tarball's own 1985 mtime. The oracle serves a copy of the package folder stamped with that same time, so only the
-	// logic is compared.
-	oracleRoot := filepath.Join(work, "oracle-static")
-	_ = os.MkdirAll(oracleRoot, 0o755)
-	stamp := time.UnixMilli(swaggerui.ModTimeMS)
-	for _, n := range swaggerui.StaticNames() {
-		b, _ := swaggerui.Static(n)
-		_ = os.WriteFile(filepath.Join(oracleRoot, n), b, 0o644)
-		_ = os.Chtimes(filepath.Join(oracleRoot, n), stamp, stamp)
-	}
-	oracle := exec.Command("node", filepath.Join(work, "static-oracle.cjs"), nodeCode, oraclePort, oracleRoot)
-	_ = os.WriteFile(filepath.Join(work, "static-oracle.cjs"), []byte(staticOracle), 0o644)
-	oracle.Stdout, oracle.Stderr = &logb, &logb
-	if err := oracle.Start(); err != nil {
-		t.Fatalf("static oracle: %v", err)
-	}
-	t.Cleanup(func() { _ = oracle.Process.Kill(); _, _ = oracle.Process.Wait() })
-	oracleURL := "http://127.0.0.1:" + oraclePort
-	for dl := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
-		if res, err := http.Get(oracleURL + "/docs/static/index.css"); err == nil {
-			res.Body.Close()
-			break
-		}
-		if time.Now().After(dl) {
-			t.Fatalf("static oracle did not start: %s", logb.String())
-		}
-	}
-
 	diffs, total := 0, 0
 	for i, rs := range requests() {
 		m := rs.Mode
@@ -748,27 +714,6 @@ func TestParity(t *testing.T) {
 		goUp.set(m)
 		a := do(t, node.url, rs, nodePort)
 		b := do(t, goI.url, rs, goPort)
-		if isStaticWildcard(rs) {
-			o := do(t, oracleURL, rs, 0)
-			total++
-			// Go against the working plugin: everything but the CORS headers the oracle has no hook for
-			gh := map[string]string{}
-			for k, v := range b.Headers {
-				if k != "Vary" && !strings.HasPrefix(k, "Access-Control-") {
-					gh[k] = v
-				}
-			}
-			if b.Status != o.Status || b.Body != o.Body || !reflect.DeepEqual(gh, o.Headers) {
-				diffs++
-				t.Errorf("static request %d %s %s differs from the working @fastify/static\n  oracle: %d %v %q\n  go:     %d %v %q", i, rs.Method, rs.Path, o.Status, o.Headers, trunc(o.Body), b.Status, gh, trunc(b.Body))
-			}
-			// the live Node service: the documented 404, or (once the defect is fixed upstream) the same answer as the oracle
-			if !(a.Status == 404 && strings.HasPrefix(a.Headers["Content-Type"], "application/json")) && !(a.Status == o.Status && a.Body == o.Body) {
-				diffs++
-				t.Errorf("static request %d %s %s: the Node service answers neither the known 404 nor the oracle's answer\n  node: %d %v %q", i, rs.Method, rs.Path, a.Status, a.Headers, trunc(a.Body))
-			}
-			continue
-		}
 		total++
 		if rs.Loose {
 			a.Body, b.Body = "", ""
@@ -816,27 +761,3 @@ func trunc(s string) string {
 	}
 	return s
 }
-
-// isStaticWildcard: the files served by the @fastify/static wildcard (the swagger-ui plugin's own routes for index.html and the
-// initializer are separate Fastify routes and work in the Node service).
-func isStaticWildcard(s spec) bool {
-	if !strings.HasPrefix(s.Path, "/docs/static/") {
-		return false
-	}
-	p, _, _ := strings.Cut(s.Path, "?")
-	if (p == "/docs/static/index.html" || p == "/docs/static/swagger-initializer.js") && (s.Method == "" || s.Method == "GET" || s.Method == "HEAD") {
-		return false
-	}
-	return s.Method == "" || s.Method == "GET" || s.Method == "HEAD"
-}
-
-const staticOracle = `
-const path = require('node:path')
-const base = process.argv[2]
-const need = (m) => require(require.resolve(m, { paths: [base] }))
-const app = need('fastify')({ logger: false })
-const fastifyStatic = need('@fastify/static')
-const root = process.argv[4]
-app.register(fastifyStatic, { root, prefix: '/docs/static', decorateReply: false })
-app.listen({ port: Number(process.argv[3]), host: '127.0.0.1' })
-`

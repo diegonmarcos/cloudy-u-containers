@@ -1,0 +1,886 @@
+{
+ "_doc": "Transcribed from the zod shapes and server.tool descriptions of infra-api_cloudy-apps-communication-mcp/src/code/mcp/tools/*.ts (#2110). The deployed probe checks the backend method enum still equals this set.",
+ "methods": {
+  "mail_list_folders": {
+   "description": "List all IMAP folders with message counts",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "mail_list_messages": {
+   "description": "List messages in a folder (subject, from, date, flags, uid)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "IMAP folder name",
+      "default": "INBOX"
+     },
+     "limit": {
+      "type": "number",
+      "description": "Number of messages to return",
+      "default": 20
+     },
+     "page": {
+      "type": "number",
+      "description": "Page number (1-based)",
+      "default": 1
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "mail_read": {
+   "description": "Read a full message (body text/html, headers, attachment list)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "IMAP folder name",
+      "default": "INBOX"
+     },
+     "uid": {
+      "type": "number",
+      "description": "Message UID"
+     }
+    },
+    "required": [
+     "uid"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_search": {
+   "description": "Search messages by criteria (from, subject, date, unseen)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "IMAP folder name",
+      "default": "INBOX"
+     },
+     "query": {
+      "type": "string",
+      "description": "Free-text search \u2014 matches subject OR body OR sender"
+     },
+     "from": {
+      "type": "string",
+      "description": "Filter by sender address"
+     },
+     "subject": {
+      "type": "string",
+      "description": "Filter by subject substring"
+     },
+     "since": {
+      "type": "string",
+      "description": "Filter messages since date (YYYY-MM-DD)"
+     },
+     "unseen": {
+      "type": "boolean",
+      "description": "Only unseen messages"
+     },
+     "limit": {
+      "type": "number",
+      "description": "Max results",
+      "default": 20
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "mail_flag": {
+   "description": "Set or unset a flag on a message (Seen, Flagged, Answered)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "IMAP folder name",
+      "default": "INBOX"
+     },
+     "uid": {
+      "type": "number",
+      "description": "Message UID"
+     },
+     "flag": {
+      "type": "string",
+      "enum": [
+       "Seen",
+       "Flagged",
+       "Answered",
+       "Deleted"
+      ],
+      "description": "Flag name"
+     },
+     "set": {
+      "type": "boolean",
+      "description": "true to add, false to remove",
+      "default": true
+     }
+    },
+    "required": [
+     "uid",
+     "flag"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_move": {
+   "description": "Move a message to another folder",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Source folder",
+      "default": "INBOX"
+     },
+     "uid": {
+      "type": "number",
+      "description": "Message UID"
+     },
+     "destination": {
+      "type": "string",
+      "description": "Destination folder name"
+     }
+    },
+    "required": [
+     "uid",
+     "destination"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_delete": {
+   "description": "Delete a message (moves to Trash folder)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Source folder",
+      "default": "INBOX"
+     },
+     "uid": {
+      "type": "number",
+      "description": "Message UID"
+     }
+    },
+    "required": [
+     "uid"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_download_attachment": {
+   "description": "Get attachment content as base64",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "IMAP folder name",
+      "default": "INBOX"
+     },
+     "uid": {
+      "type": "number",
+      "description": "Message UID"
+     },
+     "filename": {
+      "type": "string",
+      "description": "Attachment filename to download"
+     }
+    },
+    "required": [
+     "uid",
+     "filename"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_create_folder": {
+   "description": "Create a new IMAP folder",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "name": {
+      "type": "string",
+      "description": "Folder name to create"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_delete_folder": {
+   "description": "Delete an IMAP folder",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "name": {
+      "type": "string",
+      "description": "Folder name to delete"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_send": {
+   "description": "Send a new email",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "to": {
+      "type": "string",
+      "description": "Recipient address(es), comma-separated"
+     },
+     "subject": {
+      "type": "string",
+      "description": "Email subject"
+     },
+     "body": {
+      "type": "string",
+      "description": "Email body (plain text)"
+     },
+     "cc": {
+      "type": "string",
+      "description": "CC address(es), comma-separated"
+     },
+     "bcc": {
+      "type": "string",
+      "description": "BCC address(es), comma-separated"
+     },
+     "html": {
+      "type": "string",
+      "description": "HTML body (overrides plain text body for HTML part)"
+     },
+     "transport": {
+      "type": "string",
+      "enum": [
+       "smtp",
+       "jmap"
+      ],
+      "description": "Send transport. 'jmap' submits via Stalwart JMAP (HTTP); 'smtp' uses nodemailer (Maddy/Stalwart submission port)",
+      "default": "smtp"
+     }
+    },
+    "required": [
+     "to",
+     "subject",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_reply": {
+   "description": "Reply to a message (quotes original, preserves thread headers)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Folder containing the original message",
+      "default": "INBOX"
+     },
+     "uid": {
+      "type": "number",
+      "description": "UID of the message to reply to"
+     },
+     "body": {
+      "type": "string",
+      "description": "Reply body text"
+     },
+     "replyAll": {
+      "type": "boolean",
+      "description": "Reply to all recipients",
+      "default": false
+     }
+    },
+    "required": [
+     "uid",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_forward": {
+   "description": "Forward a message with its attachments",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "account": {
+      "type": "string",
+      "enum": [
+       "me",
+       "noreply",
+       "admin"
+      ],
+      "description": "Account",
+      "default": "me"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Folder containing the original message",
+      "default": "INBOX"
+     },
+     "uid": {
+      "type": "number",
+      "description": "UID of the message to forward"
+     },
+     "to": {
+      "type": "string",
+      "description": "Forward recipient(s), comma-separated"
+     },
+     "body": {
+      "type": "string",
+      "description": "Optional message to prepend before forwarded content",
+      "default": ""
+     }
+    },
+    "required": [
+     "uid",
+     "to"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_admin_users": {
+   "description": "List mailbox users on a mail server",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "mail_admin_domains": {
+   "description": "List mail domains on a server",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "resend_send": {
+   "description": "Send email via Resend API (uses mails.diegonmarcos.com domain)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "Recipient(s), comma-separated"
+     },
+     "subject": {
+      "type": "string",
+      "description": "Email subject"
+     },
+     "body": {
+      "type": "string",
+      "description": "Plain text body"
+     },
+     "from": {
+      "type": "string",
+      "description": "From address (default: ${DEFAULT_FROM})"
+     },
+     "html": {
+      "type": "string",
+      "description": "HTML body (optional)"
+     },
+     "cc": {
+      "type": "string",
+      "description": "CC address(es)"
+     },
+     "bcc": {
+      "type": "string",
+      "description": "BCC address(es)"
+     },
+     "reply_to": {
+      "type": "string",
+      "description": "Reply-To address"
+     }
+    },
+    "required": [
+     "to",
+     "subject",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "resend_get": {
+   "description": "Get email status/details by Resend email ID",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "email_id": {
+      "type": "string",
+      "description": "Resend email ID"
+     }
+    },
+    "required": [
+     "email_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "resend_list": {
+   "description": "List recent emails sent via Resend",
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "resend_domains": {
+   "description": "List verified sending domains in Resend",
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "resend_domain_verify": {
+   "description": "Trigger domain verification in Resend (checks DNS records)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "domain_id": {
+      "type": "string",
+      "description": "Domain ID from resend_domains"
+     }
+    },
+    "required": [
+     "domain_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "resend_domain_dns": {
+   "description": "Get required DNS records for a Resend domain",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "domain_id": {
+      "type": "string",
+      "description": "Domain ID from resend_domains"
+     }
+    },
+    "required": [
+     "domain_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "resend_api_keys": {
+   "description": "List Resend API keys (names only, not secrets)",
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "debug_outbound": {
+   "description": "Debug outbound mail relay -- traces the full send path with logs",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "minutes": {
+      "type": "number",
+      "description": "How many minutes of logs to check (default 5)",
+      "default": 5
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "debug_inbound": {
+   "description": "Debug inbound mail delivery -- traces the full receive path with logs",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "minutes": {
+      "type": "number",
+      "description": "How many minutes of logs to check (default 10)",
+      "default": 10
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "debug_trace": {
+   "description": "Trace a message across the full mail pipeline \u2014 correlates logs from Cloudflare Worker, Caddy L4, http-to-smtp-proxy-api, mail server, and OCI relay. Use message_id for a specific message or minutes for a time window.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "server": {
+      "type": "string",
+      "enum": [
+       "maddy",
+       "stalwart"
+      ],
+      "description": "Mail server",
+      "default": "maddy"
+     },
+     "message_id": {
+      "type": "string",
+      "description": "Message-ID header value to trace (without angle brackets)"
+     },
+     "sender": {
+      "type": "string",
+      "description": "Sender email to filter by"
+     },
+     "minutes": {
+      "type": "number",
+      "description": "Time window in minutes (default 15)",
+      "default": 15
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "inbound",
+       "outbound",
+       "both"
+      ],
+      "description": "Filter by mail direction",
+      "default": "both"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "stalwart_admin_accounts": {
+   "description": "List or inspect Stalwart accounts via admin API",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Account name to inspect (omit to list all)"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "stalwart_admin_domains": {
+   "description": "List domains configured in Stalwart via admin API",
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  "stalwart_admin_settings": {
+   "description": "Get Stalwart server settings via admin API",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "prefix": {
+      "type": "string",
+      "description": "Registry object type (e.g. 'AllowedIp', 'MtaRoute', 'MtaInboundThrottle', 'Tenant'); omit to list the known types",
+      "default": ""
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  }
+ }
+}

@@ -131,10 +131,6 @@ func (r *Router) Match(method, path string) (rt *Route, params map[string]string
 	}
 	out := map[string]string{}
 	for k, v := range foundParams {
-		if k == "*" {
-			out[k] = v
-			continue
-		}
 		dec, ok := decodeComponent(v)
 		if !ok {
 			return nil, nil, true

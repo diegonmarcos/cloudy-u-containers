@@ -4,7 +4,7 @@
     "group": "Infra Apps",
     "category": "Ops-API-MCP"
   },
-  "description": "Fleet MCP router: list_servers, list_tools(server), call(server, tool, args)",
+  "description": "Fleet MCP router (#2110): the ONE server agents load. tools/list = search_tools, describe_tool, call_tool, list_servers over a generated catalogue (src/catalogue, TOOLS.md); the old list_tools/call stay callable; GET /probe = deployed health of every backend",
   "dns": "cloudy-all-mcp.mesh.diegonmarcos.com",
   "dns_aliases": [],
   "ports": {
@@ -108,6 +108,15 @@
     "catalog-mesh-rows": {
       "cmd": "bash test/test-catalog-mesh-rows.sh",
       "cwd": "src"
+    },
+    "catalogue-guard": {
+      "cmd": "node catalogue/gen-catalogue.mjs --check && node test/test-mcp-catalogue.mjs",
+      "cwd": "src",
+      "_doc": "#2110 the generated catalogue is fresh; every tool has a full schema and an untruncated description with access and identity; no write tool in a read-only group; the router surface is exactly search_tools/describe_tool/call_tool/list_servers under 2048 B; every router server and -mcp alias has a c3-pvt route (vault excepted); the two example searches top-rank. 12 planted mutants must go red."
+    },
+    "router-unit": {
+      "cmd": "node --test mcp/router.test.ts mcp/facade.test.ts",
+      "cwd": "src/code"
     }
   }
 }

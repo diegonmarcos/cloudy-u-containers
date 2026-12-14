@@ -142,6 +142,10 @@
     "sso-oidc": {
       "cmd": "bash test/test-sso-oidc.sh",
       "cwd": "src"
+    },
+    "totp-by-file": {
+      "cmd": "sh test/test-totp-by-file.sh",
+      "cwd": "src"
     }
   },
   "timezone": "Europe/Madrid",
