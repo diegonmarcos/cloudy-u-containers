@@ -143,7 +143,9 @@ prune_images() {
       echo -e "$(date -d "${created%%.*}" +%s 2>/dev/null || echo 0)\t$id\t$repo\t$tag"
     done | sort -rn | {
     while IFS=$'\t' read -r ts id repo tag; do
-      ref="$repo:$tag"; [ "$repo" = "<none>" ] && ref="$id"
+      # #1994: an untagged image keeps its repository (`ghcr.io/x/y  <none>`); "repo:<none>" is not a
+      # reference docker rmi accepts, so every superseded image of a fleet repo was KEPT as "refused".
+      ref="$repo:$tag"; { [ "$repo" = "<none>" ] || [ "$tag" = "<none>" ]; } && ref="$id"
       if grep -qx "$id" <<<"$in_use"; then continue; fi
       if [ "$repo" = "<none>" ] || [ "$tag" = "<none>" ]; then
         limit=$dcutoff

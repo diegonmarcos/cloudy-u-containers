@@ -9,12 +9,13 @@ cat > "$T/bin/docker" <<'STUB'
 case "$1 $2" in
 "ps -aq") [ -z "$3" ] && echo c1;;
 "inspect --format") echo sha256:aaa;;
-"image ls") printf 'sha256:aaa\trepo/a\tlatest\nsha256:bbb\trepo/a\told1\nsha256:ccc\trepo/a\told2\nsha256:ddd\t<none>\t<none>\nsha256:eee\trepo/b\tnew\n';;
-"image inspect") case "$5" in *aaa) echo 2026-10-01T00:00:00.1Z;; *bbb) echo 2026-09-01T00:00:00Z;; *ccc) echo 2026-08-01T00:00:00Z;; *ddd) echo 2026-08-01T00:00:00Z;; *eee) echo 2026-10-03T00:00:00Z;; esac;;
+"image ls") printf 'sha256:aaa\trepo/a\tlatest\nsha256:bbb\trepo/a\told1\nsha256:ccc\trepo/a\told2\nsha256:ddd\t<none>\t<none>\nsha256:eee\trepo/b\tnew\nsha256:fff\trepo/c\t<none>\n';;
+"image inspect") case "$5" in *aaa) echo 2026-10-01T00:00:00.1Z;; *bbb) echo 2026-09-01T00:00:00Z;; *ccc) echo 2026-08-01T00:00:00Z;; *ddd) echo 2026-08-01T00:00:00Z;; *eee) echo 2026-10-03T00:00:00Z;; *fff) echo 2026-08-01T00:00:00Z;; esac;;
 "volume ls") echo $(printf 'f%.0s' {1..64}); echo named_data;;
 "volume inspect") if [ "$3" = "{{json .Labels}}" ]; then echo null; else echo "2026-09-01T00:00:00Z"; fi;;
 "ps --format") echo nothing;;
-"rmi "*|"builder prune") exit 0;;
+"rmi "*) case "$2" in *:\<none\>) echo "Error: invalid reference format" >&2; exit 1;; esac; exit 0;;
+"builder prune") exit 0;;
 "image prune") echo "$*" >> "$PRUNE_LOG"; echo "Total reclaimed space: 0B";;
 "ps -aq"*) ;;
 esac
@@ -40,6 +41,9 @@ echo "$OUT"
 fail() { echo "FAIL: $*"; exit 1; }
 grep -q 'would rmi sha256:ddd' <<<"$OUT"   || fail "old dangling image not selected"
 grep -q 'would rmi repo/a:old2' <<<"$OUT"  || fail "third-newest unused image not selected"
+# #1994: a superseded image of a named repository (`repo/c  <none>`) is removed by ID; "repo/c:<none>" is no reference
+grep -q 'would rmi sha256:fff' <<<"$OUT"   || fail "untagged image of a named repo not selected by ID"
+! grep -q 'repo/c:<none>' <<<"$OUT"        || fail "untagged image addressed as repo:<none> (docker rmi refuses it)"
 ! grep -q 'rmi sha256:aaa\|repo/a:latest' <<<"$OUT" || fail "in-use image selected"
 ! grep -q 'repo/a:old1' <<<"$OUT"          || fail "keep-K image selected"
 ! grep -q 'repo/b:new' <<<"$OUT"           || fail "young image selected"
@@ -58,6 +62,7 @@ grep -q 'would remove staging orphan cgc-db-staging.OLD' <<<"$OUT" || fail "old 
 OUT2=$(MODE=enforce run env AGGRESSIVE=1)
 echo "$OUT2" | grep -q 'aggressive=1'        || fail "aggressive flag not honoured"
 grep -q 'rmi sha256:ddd' <<<"$OUT2"        || fail "aggressive: dangling image not removed"
+grep -q '\] *rmi sha256:fff' <<<"$OUT2" || fail "enforce: untagged image of a named repo not removed"
 ! grep -q 'repo/a:old1\|repo/b:new\|rmi sha256:aaa' <<<"$OUT2" || fail "aggressive: previous/in-use image removed"
 [ ! -e "$G/caches/transforms-4/stale" ]    || fail "enforce: stale gradle entry kept"
 [ -e "$G/caches/transforms-4/fresh/f" ]    || fail "enforce: fresh gradle entry removed"
@@ -88,4 +93,11 @@ for e in r:
     assert isinstance(e["max_age_days"], int) and e["max_age_days"] >= 7, e
     assert e.get("class") in ("log", "cache", "index"), e
 PY
+# #1994 mutation: the pre-fix reference rule must go RED here (the stub refuses repo:<none> like docker does)
+M="$T/mutant"; mkdir -p "$M/code"
+sed 's/{ \[ "\$repo" = "<none>" \] || \[ "\$tag" = "<none>" \]; } \&\& ref="\$id"/[ "$repo" = "<none>" ] \&\& ref="$id"/' "$HERE/../code/entrypoint.sh" > "$M/code/entrypoint.sh"
+! cmp -s "$M/code/entrypoint.sh" "$HERE/../code/entrypoint.sh" || fail "mutation not applied"
+OUTM=$(VOLUME_ROOT="$V" VOLUME_RETENTION= STAGING_PARENT="$S" NPM_CACHE_HOMES="$T/nonpm" GIT_GC_ROOTS="$T/nogit" PATH="$T/bin:$PATH" HOST_ROOT=/ STATE_DIR="$T/state" RUN_ONCE=true NTFY_URL= ALERT_FREE_GB=0 \
+  GRADLE_HOME_PATH="$G" LANCE_HOMES="$T/nolance" DISPATCH_CONTAINERS=none:claude MODE=enforce bash "$M/code/entrypoint.sh")
+grep -q 'KEPT repo/c:<none> — rmi refused' <<<"$OUTM" || fail "mutant (repo:<none> reference) not caught"
 echo "PASS disk-janitor dry-run policy"

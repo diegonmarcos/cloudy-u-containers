@@ -118,6 +118,9 @@
     },
     "health_disk-guard": {
       "cmd": "python3 src/dags/test_health_disk-guard.py"
+    },
+    "ops_backup-databases": {
+      "cmd": "python3 src/dags/test_ops_backup-databases.py"
     }
   }
 }
