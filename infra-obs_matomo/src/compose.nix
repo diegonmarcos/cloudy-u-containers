@@ -78,7 +78,7 @@ in
         MATOMO_DATABASE_USERNAME = "\${MATOMO_DB_USER:-matomo}";
         MATOMO_DATABASE_PASSWORD = "\${MATOMO_DB_PASSWORD:?MATOMO_DB_PASSWORD missing from .secrets}";
         MATOMO_DATABASE_DBNAME   = "\${MATOMO_DB_NAME:-matomo}";
-        MATOMO_API_TOKEN         = "\${MATOMO_API_TOKEN}";
+        MATOMO_READONLY_TOKEN    = "\${MATOMO_READONLY_TOKEN}";
       };
       deploy.resources = {
         # No memory ceiling: build.json declares no limits.memory. A cgroup memory.max

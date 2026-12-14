@@ -13,7 +13,8 @@ const MATOMO_BASE = registry.getBaseUrl("matomo") ?? "http://10.0.0.6:8080";
 
 // #2105 token_auth travels in a POST form body, never in a URL (it lands in access logs) or an argv. An absent
 // MATOMO_API_TOKEN is named in the error instead of the bare upstream 401 the phone showed. The token comes from
-// this service's vault fragment (sops-create in CI); infra-obs_matomo registers the same value at start.
+// this service's vault fragment (sops-create in CI); infra-obs_matomo registers the same value (MATOMO_READONLY_TOKEN) for
+// its view-only user c3-readonly, so every write method is refused by Matomo.
 export async function matomoApiData(method: string, params: Record<string, string> = {}): Promise<unknown> {
   const token = process.env.MATOMO_API_TOKEN ?? "";
   if (!token) return { error: "HTTP 401: no Matomo credential provisioned (MATOMO_API_TOKEN missing from c3-services-mcp secrets)", status: 401 };
