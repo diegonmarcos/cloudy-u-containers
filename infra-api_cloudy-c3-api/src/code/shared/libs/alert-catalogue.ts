@@ -74,6 +74,18 @@ export function meshHealth(b: Record<string, any>): { url: string; via: string }
 }
 export const meshHealthUrl = (b: Record<string, any>): string | null => meshHealth(b)?.url ?? null;
 
+/**
+ * An app's group: what kind of fleet APK it is (never its folder path: a JSON value that IS a shared-lib path counts as a build
+ * input of the Android app that carries the copy, cloudy-u-android 1_cicd cloud_android_lib_closure.py JSON_REF).
+ */
+export function appGroup(dir: string | null | undefined): string {
+  const d = dir ?? "";
+  if (d.startsWith("ab_cloud-libs-shared/")) return "Lib APKs";
+  if (d.startsWith("aa_")) return "SuperApp";
+  if (d.startsWith("ab_")) return "Keyboard and terminal";
+  return "Apps";
+}
+
 /** A slug safe inside an ntfy topic (the 30-char budget of topic_pattern). */
 export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/g, "") || "x";
@@ -97,8 +109,8 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
     if (a.release_url) probes.push({ kind: "release", url: a.release_url });
     probes.push({ kind: "crash_rate", app: a.label });
     push({
-      id: `app:${a.label}`, section: "apps", kind: "app", name: a.label, label: a.label, group: a.dir ?? "apps",
-      desc: `${a.package}${(a.backends ?? []).length ? ` - backends: ${(a.backends ?? []).map((b) => b.id + (b.url ? "" : " (unresolved: " + (b.why ?? "no url") + ")")).join(", ")}` : ""}`,
+      id: `app:${a.label}`, section: "apps", kind: "app", name: a.label, label: a.label, group: appGroup(a.dir),
+      desc: `${a.package} in ${a.dir ?? "?"}${(a.backends ?? []).length ? ` - backends: ${(a.backends ?? []).map((b) => b.id + (b.url ? "" : " (unresolved: " + (b.why ?? "no url") + ")")).join(", ")}` : ""}`,
       source: `cloudy-u-android ${a.dir ?? "?"} (api/declared-apks.json)`, topic_key: `app:${a.label}`, probes,
     });
   }

@@ -96,6 +96,12 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.equal(cat.rss_base, "https://rss.diegonmarcos.com/feed");
     assert.equal(cat.ntfy_base, "http://ntfy.mesh.diegonmarcos.com:8090");
   });
+  c("C8 an app's group is its APK kind, never a folder path (a pure shared-lib path in the Android copy would be a build input of Cloud C3)", () => {
+    assert.equal(cat.channels.find((x) => x.id === "app:cloud-c3")!.group, "Apps");
+    assert.equal(m.appGroup("ab_cloud-libs-shared/lib-apks/x"), "Lib APKs"); assert.equal(m.appGroup("aa_cloud-superapp"), "SuperApp");
+    const lib = m.buildCatalogue({ ...FIX, apks: [{ label: "cloud-lib-x", package: "p", dir: "ab_cloud-libs-shared/libs/x", release_url: null, backends: [] }] } as any);
+    assert.ok(!/"(?:\.\.\/)*ab_cloud-libs-shared\/[^"\s]*"/.test(JSON.stringify(lib)), "a value is a pure shared-lib path");
+  });
   c("C7 the guard: nothing missing on a fresh catalogue; a dropped app, site or web service is named", () => {
     assert.deepEqual(m.missingChannels(cat, FIX as any), []);
     const holed = { ...cat, channels: cat.channels.filter((x) => !["app:cloud-camera", "site:grist", "pages:mymaps", "svc:c3-execd"].includes(x.id)) };
@@ -290,6 +296,7 @@ const MUT: Array<[string, string | RegExp, string, "cat" | "core"]> = [
   [CAT_LIB, "for (const p of pagesSites) {", "for (const p of pagesSites.slice(0, 1)) {", "cat"],
   [CAT_LIB, "if (!port || NON_HTTP_PORTS.has(port)) return null;", "if (!port) return null;", "cat"],
   [CAT_LIB, '} else if (mesh) {', '} else if (mesh && false) {', "cat"],
+  [CAT_LIB, "group: appGroup(a.dir),", "group: a.dir ?? \"apps\",", "cat"],
   [CAT_LIB, 'if (!n || n === "all") continue;', 'if (!n) continue;', "cat"],
   [CAT_LIB, 'if (b.enabled === false) { skipped.push', 'if (false) { skipped.push', "cat"],
   [CAT_LIB, "if (!ids.has(`app:${a.label}`)) miss.push", "if (false) miss.push", "cat"],
