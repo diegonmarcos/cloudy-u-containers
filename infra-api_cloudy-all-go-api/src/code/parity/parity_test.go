@@ -820,7 +820,7 @@ func trunc(s string) string {
 // isStaticWildcard: the files served by the @fastify/static wildcard (the swagger-ui plugin's own routes for index.html and the
 // initializer are separate Fastify routes and work in the Node service).
 func isStaticWildcard(s spec) bool {
-	if s.Other || !strings.HasPrefix(s.Path, "/docs/static/") {
+	if !strings.HasPrefix(s.Path, "/docs/static/") {
 		return false
 	}
 	p, _, _ := strings.Cut(s.Path, "?")

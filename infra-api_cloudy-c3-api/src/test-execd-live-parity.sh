@@ -40,6 +40,11 @@ Host testvm
   StrictHostKeyChecking no
   UserKnownHostsFile /dev/null
 CFG
+# ssh reads its config from the passwd home, not $HOME: a shim puts the throwaway config in front of the real client
+REAL_SSH="$(command -v ssh)"
+mkdir -p "$T/bin"
+printf '#!/bin/sh\nexec "%s" -F "%s/.ssh/config" "$@"\n' "$REAL_SSH" "$T" >"$T/bin/ssh"
+chmod +x "$T/bin/ssh"
 "$SSHD" -f "$T/sshd_config" -D -e 2>"$T/sshd.log" & pids+=($!)
 
 (cd "$execd_src" && CGO_ENABLED=0 go build -o "$T/c3-execd" ./cmd/c3-execd)
@@ -50,6 +55,6 @@ for _ in $(seq 1 50); do
   (exec 3<>"/dev/tcp/127.0.0.1/$EXECD_PORT") 2>/dev/null && (exec 3<>"/dev/tcp/127.0.0.1/$SSH_PORT") 2>/dev/null && break
   sleep 0.2
 done
-if ! HOME="$T" ssh -o BatchMode=yes testvm 'echo ok' >/dev/null 2>"$T/ssh.err"; then echo "throwaway sshd unusable:"; cat "$T/ssh.err" "$T/sshd.log"; exit 1; fi
+if ! PATH="$T/bin:$PATH" ssh -o BatchMode=yes testvm 'echo ok' >/dev/null 2>"$T/ssh.err"; then echo "throwaway sshd unusable:"; cat "$T/ssh.err" "$T/sshd.log"; exit 1; fi
 cd "$here"
-HOME="$T" C3_EXECD_URL="http://127.0.0.1:$EXECD_PORT" C3_EXECD_TOKEN="$TOKEN" node test-execd-live-parity.ts || { echo "--- c3-execd log"; cat "$T/execd.log"; exit 1; }
+PATH="$T/bin:$PATH" HOME="$T" C3_EXECD_URL="http://127.0.0.1:$EXECD_PORT" C3_EXECD_TOKEN="$TOKEN" node test-execd-live-parity.ts || { echo "--- c3-execd log"; cat "$T/execd.log"; exit 1; }

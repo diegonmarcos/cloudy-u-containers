@@ -24,13 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shadow:
-          - infra-ops_c3-execd
-          - infra-api_c3-public-go-api
-          - infra-api_cloud-me-go-api
-          - infra-api_cloudy-drive-git-proxy-go-api
-          - user-news_capital-stack-news-gdelt-go-api
-          - infra-api_cloudy-all-go-api
+        include:
+          # #1875: the sidecar's own tests and the shadow hook in cloudy-c3-api (incl. the live-parity tester with the MATCH/MISMATCH count)
+          - { shadow: infra-ops_c3-execd, dirs: "infra-ops_c3-execd infra-api_cloudy-c3-api" }
+          - { shadow: infra-api_c3-public-go-api, dirs: "infra-api_c3-public-go-api" }
+          - { shadow: infra-api_cloud-me-go-api, dirs: "infra-api_cloud-me-go-api" }
+          - { shadow: infra-api_cloudy-drive-git-proxy-go-api, dirs: "infra-api_cloudy-drive-git-proxy-go-api" }
+          - { shadow: user-news_capital-stack-news-gdelt-go-api, dirs: "user-news_capital-stack-news-gdelt-go-api" }
+          - { shadow: infra-api_cloudy-all-go-api, dirs: "infra-api_cloudy-all-go-api" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +45,7 @@ jobs:
         id: run
         continue-on-error: true
         env:
-          TESTER_ONLY: ${{ matrix.shadow }}
+          TESTER_ONLY: ${{ matrix.dirs }}
         run: bash .github/scripts/run-service-tests.sh
       - name: result
         if: always()
