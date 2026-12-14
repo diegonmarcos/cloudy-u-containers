@@ -64,15 +64,28 @@ export function headerSafe(text: string | undefined | null, max = 120): string {
 
 // ── de-duplication and rate limit ───────────────────────────────────────────────────────────────────────────────
 export interface GateDecision { post: boolean; repeats: number; why: "new" | "dedup" | "rate" }
+/** The gate's identity of a post: channel + kind/title with digits folded (counters do not defeat the de-duplication). */
+export function gateKey(channel: string, fingerprint: string): string {
+  return `${channel}\u0000${fingerprint.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").trim()}`;
+}
 export class PostGate {
   private last = new Map<string, { at: number; repeats: number }>();
   private window = new Map<string, number[]>();
   private dedupWindowS: number;
   private ratePerHour: number;
   constructor(dedupWindowS = 3600, ratePerHour = 20) { this.dedupWindowS = dedupWindowS; this.ratePerHour = ratePerHour; }
+  /** A post the gate let through but ntfy did not take: forget it, so the retry is not held back as a repeat (#2117: a failed publish retries). */
+  forget(channel: string, fingerprint: string, nowMs: number): void {
+    const fp = gateKey(channel, fingerprint);
+    const e = this.last.get(fp);
+    if (e && e.at === nowMs) this.last.delete(fp);
+    const t = this.window.get(channel) ?? [];
+    const i = t.lastIndexOf(nowMs);
+    if (i >= 0) t.splice(i, 1);
+  }
   /** One decision per candidate post; `fingerprint` = kind + normalised title (numbers folded so counters do not defeat it). */
   decide(channel: string, fingerprint: string, nowMs: number): GateDecision {
-    const fp = `${channel}\u0000${fingerprint.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").trim()}`;
+    const fp = gateKey(channel, fingerprint);
     const prev = this.last.get(fp);
     if (prev && nowMs - prev.at < this.dedupWindowS * 1000) { prev.repeats++; return { post: false, repeats: prev.repeats, why: "dedup" }; }
     const times = (this.window.get(channel) ?? []).filter((t) => nowMs - t < 3_600_000);

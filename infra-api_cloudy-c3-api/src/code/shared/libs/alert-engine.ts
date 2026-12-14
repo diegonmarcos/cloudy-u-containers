@@ -82,6 +82,7 @@ export async function postToChannel(c: Channel | undefined, p: PostIn, nowMs = D
   const max = Number(cfg().post?.max_body_chars ?? 2000);
   const body = redact(p.message || p.title, max) + (d.repeats ? `\n\n(${d.repeats} similar post(s) held back since the last one)` : "");
   const ok = await publish(topic, `[${c.label}] ${p.title}`.slice(0, 200), body, p.priority ?? 3, p.tags ?? p.kind);
+  if (!ok) gate.forget(c.id, `${p.kind} ${p.title}`, nowMs);
   return { posted: ok, why: ok ? "posted" : "ntfy publish failed" };
 }
 
@@ -101,7 +102,7 @@ const STATE_DIR = join(LOGS_DIR, "alert-channels");
 // v2 (2026-12-14): the first deploy probed mesh URLs from inside the API container, where they do not answer, and marked 72
 // healthy targets down; a fresh state starts every target unknown, so those false downs never post a "recovered".
 const STATE_FILE = join(STATE_DIR, "state.v2.json");
-interface Persisted { targets: Record<string, TargetState>; outcomes: Record<string, ProbeOutcome>; last_report: number; last_run: number }
+interface Persisted { targets: Record<string, TargetState>; outcomes: Record<string, ProbeOutcome>; last_report: number; last_run: number; pending?: Record<string, { state: string; post: PostIn }> }
 let _state: Persisted | null = null;
 function state(): Persisted {
   if (!_state) {
@@ -277,12 +278,17 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
       st.targets[c.id] = next;
       st.outcomes[c.id] = { ...j.o, state: next.state, reason: next.reason };
       if (next.state !== "unknown") observations.push({ kind: "alert-target", target: c.id, failing: next.state === "down", severity: "warning", title: `DOWN: ${c.label}`, detail: next.reason ?? undefined, source: "alert-probes" });
-      if (post === "down") {
-        const r = await postToChannel(c, { kind: "down", title: `DOWN: ${c.label}`, message: `${c.label} is down.\n${next.reason ?? ""}\n\nProbes: ${c.probes.map((p) => p.kind + (p.url ? " " + p.url : p.host ? " " + p.host : "")).join(", ")}`, priority: 4, tags: "rotating_light" }, nowMs);
-        posts.push(`${c.id} down: ${r.why}`);
-      } else if (post === "recovered") {
-        const r = await postToChannel(c, { kind: "recovered", title: `RECOVERED: ${c.label}`, message: `${c.label} is back up${j.o.latency_ms !== null ? ` (${j.o.latency_ms} ms)` : ""}.`, priority: 2, tags: "white_check_mark" }, nowMs);
-        posts.push(`${c.id} recovered: ${r.why}`);
+      // #2117 convention: a change of state whose post ntfy did not take is retried on the next run while the state holds
+      const pend = (st.pending ??= {});
+      if (pend[c.id] && pend[c.id].state !== next.state) delete pend[c.id];
+      let msg: PostIn | null = null;
+      if (post === "down") msg = { kind: "down", title: `DOWN: ${c.label}`, message: `${c.label} is down.\n${next.reason ?? ""}\n\nProbes: ${c.probes.map((p) => p.kind + (p.url ? " " + p.url : p.host ? " " + p.host : "")).join(", ")}`, priority: 4, tags: "rotating_light" };
+      else if (post === "recovered") msg = { kind: "recovered", title: `RECOVERED: ${c.label}`, message: `${c.label} is back up${j.o.latency_ms !== null ? ` (${j.o.latency_ms} ms)` : ""}.`, priority: 2, tags: "white_check_mark" };
+      else if (pend[c.id]) msg = pend[c.id].post;
+      if (msg) {
+        const r = await postToChannel(c, msg, nowMs);
+        posts.push(`${c.id} ${msg.kind}: ${r.why}`);
+        if (r.why === "ntfy publish failed") pend[c.id] = { state: next.state, post: msg }; else delete pend[c.id];
       }
     });
     st.last_run = nowMs;

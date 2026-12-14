@@ -208,6 +208,12 @@ function coreSuite(m: ChM, cat: CatM, quiet = false): number {
     assert.deepEqual([next.post, next.repeats], [true, 2]);
     assert.equal(g.decide("app:y", "crash NPE at line 42", T0).post, true, "per channel");
   });
+  c("G3 a post ntfy did not take is forgotten by the gate, so the next run's retry goes out", () => {
+    const g = new m.PostGate(3600, 20);
+    assert.equal(g.decide("site:s", "down DOWN: s", T0).post, true);
+    g.forget("site:s", "down DOWN: s", T0);
+    assert.equal(g.decide("site:s", "down DOWN: s", T0 + 300_000).post, true);
+  });
   c("G2 rate limit per channel per hour", () => {
     const g = new m.PostGate(3600, 3);
     const r = [1, 2, 3, 4, 5].map((i) => g.decide("site:s", `distinct ${"abcde"[i - 1]}`, T0 + i).post);
@@ -292,6 +298,7 @@ coreSuite(chM, catM);
     // the probe VM not answering is unknown, never down; the state file is v2 (the false downs of the first deploy never post "recovered")
     assert.match(e, /const meshAll = meshProbes\(mesh,/); assert.match(e, /sshExecAsync\(vm, cmd,/); assert.match(e, /if \(r\.code === "NOPROBE"\) return \{ ok: null/);
     assert.match(e, /state\.v2\.json/);
+    assert.match(e, /if \(!ok\) gate\.forget\(/); assert.match(e, /if \(r\.why === "ntfy publish failed"\) pend\[c\.id\] = \{ state: next\.state, post: msg \}/);
     // the ntfy origin: the WireGuard address of ntfy's declared VM first (the mesh name did not resolve inside the API container)
     assert.match(e, /getConfig\(\)\.vms\?\.\[resolveVmId\(c\.ntfy_vm\)\]\?\.wg_ip/); assert.match(e, /\$\{await chooseBase\(\)\}\/\$\{topic\}/);
   });
@@ -328,6 +335,7 @@ const MUT: Array<[string, string | RegExp, string, "cat" | "core"]> = [
   [CH_LIB, /\[\/\\b\(\?!10\\\.\)[^\n]*\n/, "\n", "core"],
   [CH_LIB, "if (prev && nowMs - prev.at < this.dedupWindowS * 1000)", "if (false)", "core"],
   [CH_LIB, "if (times.length >= this.ratePerHour)", "if (false)", "core"],
+  [CH_LIB, "if (e && e.at === nowMs) this.last.delete(fp);", "", "core"],
   [CH_LIB, ".replace(/\\d+/g, \"#\")", "", "core"],
   [CH_LIB, 'exit === 6 ? "name does not resolve"', 'exit === 999 ? "name does not resolve"', "core"],
   [CH_LIB, "if (down.length) lines.push(`DOWN", "if (false) lines.push(`DOWN", "core"],
