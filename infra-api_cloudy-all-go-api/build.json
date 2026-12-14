@@ -1,0 +1,90 @@
+{
+  "name": "cloudy-all-go-api",
+  "taxonomy": {
+    "group": "Infra Apps",
+    "category": "Ops-API-MCP"
+  },
+  "description": "Go port of cloudy-all-api (the C3 Services gateway: service catalogue and reach/spec/proxy routes over the derived peer map, Matomo, Syncthing, Mailu, ntfy, Ollama and Radicale wrappers, Swagger UI with the generated OpenAPI document), shadow stage: runs next to the Node container on its own port and container, outside every request path (ticket #1882)",
+  "ports": {
+    "app": 8096
+  },
+  "bind_host": "10.0.0.6",
+  "category": "obs",
+  "deploy": {
+    "host": "oci-apps",
+    "remote_path": "/opt/containers/cloudy-all-go-api",
+    "compose_flags": "--build"
+  },
+  "compose": {
+    "custom": true
+  },
+  "docker": {
+    "image": "cloudy-all-go-api",
+    "dockerfile": "Dockerfile",
+    "registry": "ghcr.io/diegonmarcos",
+    "arch": "arm64",
+    "native_build": {
+      "type": "binary",
+      "app_dir": "code",
+      "builder_image": "golang:1.24-bookworm",
+      "cmd": "CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cloudy-all-api ./cmd/cloudy-all-api",
+      "binary": "cloudy-all-api",
+      "base_image": "gcr.io/distroless/static-debian12:nonroot",
+      "_doc": "Same multi-stage template as cloudy-all-go-mcp (#1874): compiled in golang on the arch-matched runner (oci-apps is arm64), shipped as one static binary on distroless static nonroot (CA bundle for the https spec fetches). The Swagger UI distribution and the peer-map snapshot are embedded in the binary (go:embed), so the image needs nothing else."
+    }
+  },
+  "proxy": {
+    "app_hub": false
+  },
+  "containers": {
+    "app": {
+      "container_name": "cloudy-all-go-api",
+      "image": "ghcr.io/diegonmarcos/cloudy-all-go-api:latest",
+      "port": 8096,
+      "port_env": "PORT",
+      "public": false,
+      "proxy": null,
+      "healthcheck": "/health",
+      "monitoring": null,
+      "volumes": [],
+      "env_file": false,
+      "depends_on": [],
+      "resources": null,
+      "read_only": true,
+      "protocol": "http"
+    }
+  },
+  "resources": {
+    "mem_limit": "64M",
+    "mem_reservation": "8M"
+  },
+  "build": {
+    "headers_enforced": true
+  },
+  "api": {
+    "type": "openapi",
+    "spec_path": "/docs/json",
+    "base_path": "/",
+    "endpoint_count": 25,
+    "display_name": "C3 Services API Gateway (Go, shadow)",
+    "description": "Same contract as cloudy-all-api: the service catalogue, reach/spec/proxy routes and the Matomo, Syncthing, Mailu, ntfy, Ollama and Radicale wrappers, with Swagger UI at /docs.",
+    "auth": "none"
+  },
+  "tests": {
+    "unit": {
+      "cmd": "go test -count=1 ./...",
+      "cwd": "src/code"
+    },
+    "parity-compare": {
+      "cmd": "PARITY_REQUIRE=1 go test -count=1 -timeout 9m -tags parity -v -run TestParity ./parity/",
+      "cwd": "src/code",
+      "_doc": "Reference = the Node service (infra-api_cloudy-all-api/src/code/api/index.ts under tsx, npm ci in CI); the Go port; each with its own fake upstream services behind one fixture peer map; the same ordered request list (every route and its validation, coercion and error shapes, CORS, auth from a mesh and a non-mesh address, Fastify 404s, the OpenAPI document as JSON and YAML, the Swagger UI index, initializer and every static file with conditional and range requests, the Radicale XML conversion) must give identical status, headers and raw bodies, and the fakes must have seen identical upstream requests. The Swagger UI files embedded in the Go binary are also compared byte for byte with the installed @fastify/swagger-ui package."
+    },
+    "parity-mutation": {
+      "cmd": "o=$(mktemp); PARITY_MUTATE=1 PARITY_REQUIRE=1 go test -count=1 -timeout 9m -tags parity -run TestParity ./parity/ >\"$o\" 2>&1; grep -q 'requests differ' \"$o\"",
+      "cwd": "src/code",
+      "_doc": "Mutation proof: the Go port's auth refuses the mesh address range 10.0.0.x only when told to; the harness must then report differing requests."
+    }
+  },
+  "_doc_shadow": "Shadow stage (#1882). The live Node cloudy-all-api (container cloudy-all-api, oci-apps 10.0.0.6:8082, behind Caddy /cloudy-all-api) is untouched. This container has no env_file and no secret: the upstream tokens (MATOMO_API_TOKEN, SYNCTHING_API_KEY, MAILU_API_KEY, RADICALE_USER/PASSWORD, <SERVICE>_API_TOKEN) are part of the switch-over, so the token-carrying routes answer exactly as the Node service does with no token set. The peer map is the embedded snapshot of the derived build-cloudy-all-api.json (the pure render of this directory has no derived file; switch-over wires the CI-staged build-<name>.json into the image). Binds the oci-apps WG IP on port 8096; nothing outside the host dials it."
+}

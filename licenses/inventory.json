@@ -19,11 +19,11 @@
    "LicenseRef-NoLicenseGranted": 1
   },
   "dir": {
-   "LicenseRef-NoLicenseGranted": 129,
+   "LicenseRef-NoLicenseGranted": 130,
    "AGPL-3.0-or-later OR LicenseRef-Fincept-Commercial": 1
   },
   "docker": {
-   "LicenseRef-NoLicenseGranted": 74,
+   "LicenseRef-NoLicenseGranted": 75,
    "Apache-2.0": 9,
    "MIT": 6,
    "AGPL-3.0-only": 5,
@@ -85,10 +85,10 @@
    "Unlicense": 1
   },
   "vendored": {
+   "Apache-2.0": 2,
+   "MIT": 2,
    "AGPL-3.0-or-later OR LicenseRef-Fincept-Commercial": 1,
-   "Apache-2.0": 1,
-   "Apache-2.0 AND OFL-1.1": 1,
-   "MIT": 1
+   "Apache-2.0 AND OFL-1.1": 1
   }
  },
  "upstream_modules": {
@@ -2488,6 +2488,14 @@
    "licence": "LicenseRef-NoLicenseGranted",
    "licence_source": "licenses/curated.json::directories"
   },
+  "dir:infra-api_cloudy-all-go-api": {
+   "kind": "dir",
+   "declared_in": [
+    "(tree)"
+   ],
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::directories"
+  },
   "dir:infra-api_cloudy-all-go-mcp": {
    "kind": "dir",
    "declared_in": [
@@ -3556,6 +3564,8 @@
     "infra-api_c3-public-go-api/build.json",
     "infra-api_c3-public-go-api/dist/code/arm64/Dockerfile",
     "infra-api_c3-public-go-api/src/build.json",
+    "infra-api_cloudy-all-go-api/build.json",
+    "infra-api_cloudy-all-go-api/src/build.json",
     "infra-api_cloudy-all-go-mcp/build.json",
     "infra-api_cloudy-all-go-mcp/dist/code/arm64/Dockerfile",
     "infra-api_cloudy-all-go-mcp/src/build.json",
@@ -4086,6 +4096,18 @@
    "licence_source": "licenses/curated.json::docker_licences[ghcr.io/diegonmarcos/]",
    "note": "Image built by this fleet. The licence is that of the packaging (own code); the software inside keeps its upstream licence - see the same service's upstream image / vendored-source entries."
   },
+  "docker:ghcr.io/diegonmarcos/cloudy-all-go-api": {
+   "kind": "docker",
+   "declared_in": [
+    "infra-api_cloudy-all-go-api/build.json",
+    "infra-api_cloudy-all-go-api/src/build.json"
+   ],
+   "version": "ghcr.io/diegonmarcos/cloudy-all-go-api:latest",
+   "scope": "runtime",
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::docker_licences[ghcr.io/diegonmarcos/]",
+   "note": "Image built by this fleet. The licence is that of the packaging (own code); the software inside keeps its upstream licence - see the same service's upstream image / vendored-source entries."
+  },
   "docker:ghcr.io/diegonmarcos/cloudy-all-go-mcp": {
    "kind": "docker",
    "declared_in": [
@@ -4589,6 +4611,8 @@
     "infra-api_c3-public-go-api/src/build.json",
     "infra-api_cloud-me-go-api/build.json",
     "infra-api_cloud-me-go-api/src/build.json",
+    "infra-api_cloudy-all-go-api/build.json",
+    "infra-api_cloudy-all-go-api/src/build.json",
     "infra-api_cloudy-all-go-mcp/build.json",
     "infra-api_cloudy-all-go-mcp/src/build.json",
     "infra-api_cloudy-drive-git-proxy-go-api/build.json",
@@ -5122,6 +5146,7 @@
     "infra-api_cloud-superapp-mcp/src/flake.nix",
     "infra-api_cloud-vault-mcp/src/flake.nix",
     "infra-api_cloudy-all-api/src/flake.nix",
+    "infra-api_cloudy-all-go-api/src/flake.nix",
     "infra-api_cloudy-all-go-mcp/src/flake.nix",
     "infra-api_cloudy-all-mcp/src/flake.nix",
     "infra-api_cloudy-apps-communication-mcp/src/flake.nix",
@@ -7890,6 +7915,25 @@
    "licence": "BSD-3-Clause",
    "licence_source": "pypi.org 0.25.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
+  "vendored:infra-api_cloudy-all-go-api/src/code/swaggerui/licences/fastify-swagger-ui": {
+   "kind": "vendored",
+   "declared_in": [
+    "infra-api_cloudy-all-go-api/src/code/swaggerui/licences/fastify-swagger-ui/LICENSE"
+   ],
+   "licence": "MIT",
+   "licence_source": "licenses/curated.json::directories",
+   "note": "@fastify/swagger-ui 5.2.5: the static index, favicons and logo the package ships beside the bundles, embedded unmodified."
+  },
+  "vendored:infra-api_cloudy-all-go-api/src/code/swaggerui/licences/swagger-ui-dist": {
+   "kind": "vendored",
+   "declared_in": [
+    "infra-api_cloudy-all-go-api/src/code/swaggerui/licences/swagger-ui-dist/LICENSE",
+    "infra-api_cloudy-all-go-api/src/code/swaggerui/licences/swagger-ui-dist/NOTICE"
+   ],
+   "licence": "Apache-2.0",
+   "licence_source": "licenses/curated.json::directories",
+   "note": "swagger-ui-dist 5.31.0 (SmartBear), the Swagger UI bundles @fastify/swagger-ui 5.2.5 serves under /docs/static, embedded unmodified; the bundles carry MIT and BSD-3-Clause libraries and DOMPurify (Apache-2.0 option), listed in swagger-ui-bundle.js.LICENSE.txt. The LICENSE and NOTICE travel with the copy."
   },
   "vendored:infra-obs_cloud-spec/dist/assets/site/fonts": {
    "kind": "vendored",

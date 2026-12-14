@@ -432,6 +432,17 @@
   },
   "infra-api_c3-public-go-api": {
    "licence": "LicenseRef-NoLicenseGranted"
+  },
+  "infra-api_cloudy-all-go-api": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
+  "infra-api_cloudy-all-go-api/src/code/swaggerui/licences/swagger-ui-dist": {
+   "licence": "Apache-2.0",
+   "note": "swagger-ui-dist 5.31.0 (SmartBear), the Swagger UI bundles @fastify/swagger-ui 5.2.5 serves under /docs/static, embedded unmodified; the bundles carry MIT and BSD-3-Clause libraries and DOMPurify (Apache-2.0 option), listed in swagger-ui-bundle.js.LICENSE.txt. The LICENSE and NOTICE travel with the copy."
+  },
+  "infra-api_cloudy-all-go-api/src/code/swaggerui/licences/fastify-swagger-ui": {
+   "licence": "MIT",
+   "note": "@fastify/swagger-ui 5.2.5: the static index, favicons and logo the package ships beside the bundles, embedded unmodified."
   }
  },
  "assets": {
