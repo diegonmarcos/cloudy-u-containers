@@ -49,6 +49,24 @@ export function execdToken(env: Record<string, string | undefined> = process.env
 }
 
 export const shadowStats = { replayed: 0, match: 0, mismatch: 0, error: 0 };
+const shadowStartedAt = new Date().toISOString();
+
+/** Counts since this process started, for /health: the live MATCH/MISMATCH tally of the shadow parity record (#1875).
+ * Counts only, never a command or an alias. `completed` is match + mismatch + error (a replay still in flight is not counted). */
+export function shadowSummary(): { since: string; replayed: number; match: number; mismatch: number; error: number; completed: number } {
+  const { replayed, match, mismatch, error } = shadowStats;
+  return { since: shadowStartedAt, replayed, match, mismatch, error, completed: match + mismatch + error };
+}
+
+/** One running-total line every SUMMARY_EVERY completed replays, so the tally survives in `docker logs` without grepping every line. */
+export const SUMMARY_EVERY = 25;
+export function summaryLine(): string {
+  const s = shadowSummary();
+  return `[execd-shadow] SUMMARY since=${s.since} replayed=${s.replayed} match=${s.match} mismatch=${s.mismatch} error=${s.error}`;
+}
+function maybeSummary(log: (l: string) => void): void {
+  if (shadowSummary().completed % SUMMARY_EVERY === 0) log(summaryLine());
+}
 
 export function shadowLine(alias: string, command: string, diffs: string[]): string {
   return diffs.length === 0
@@ -85,10 +103,12 @@ export function shadowSsh(
       const diffs = shadowDiff(command, legacy, side);
       if (diffs.length === 0) shadowStats.match++; else shadowStats.mismatch++;
       log(shadowLine(alias, command, diffs));
+      maybeSummary(log);
     })
     .catch((e: unknown) => {
       shadowStats.error++;
       log(`[execd-shadow] ERROR ${alias}: ${(e as Error).message}`);
+      maybeSummary(log);
     })
     .finally(() => clearTimeout(timer));
 }

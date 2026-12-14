@@ -8,6 +8,7 @@ import type { VmConfig, ServiceConfig } from "./types.js";
 // Pure match/liveness helpers — extracted so the tester and the runtime share
 // ONE implementation without either loading the other (ticket #476).
 import { isDeployed, runningNames } from "./health-match.js";
+import { shadowSummary } from "./execd-shadow.js";
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -149,8 +150,11 @@ function parseResources(output: string): VmResources {
 /**
  * Simple heartbeat. This MCP server IS the API now (replaces Rust API health.rs).
  */
-export function healthAlive(): { status: string; version: string } {
-  return { status: "ok", version: "3.0.0" };
+export function healthAlive(): { status: string; version: string; execdShadow?: ReturnType<typeof shadowSummary> } {
+  // #1875: with the Go sidecar wired (C3_EXECD_URL) the live shadow tally rides on /health, counts only.
+  return process.env.C3_EXECD_URL
+    ? { status: "ok", version: "3.0.0", execdShadow: shadowSummary() }
+    : { status: "ok", version: "3.0.0" };
 }
 
 /**

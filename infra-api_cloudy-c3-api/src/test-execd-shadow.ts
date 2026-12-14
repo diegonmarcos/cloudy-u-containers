@@ -1,7 +1,7 @@
 // Contract test for the #1875 shadow hook: only read-only commands replay, a divergence is
 // reported, errors never throw, and with no URL nothing is sent. Mutation checks at the end.
 import assert from "node:assert/strict";
-import { execdToken, isShadowSafe, shadowDiff, shadowSsh, shadowStats, type ShadowResult } from "./code/shared/libs/execd-shadow.ts";
+import { SUMMARY_EVERY, execdToken, isShadowSafe, shadowDiff, shadowSsh, shadowStats, shadowSummary, summaryLine, type ShadowResult } from "./code/shared/libs/execd-shadow.ts";
 
 const ok = (stdout = ""): ShadowResult => ({ stdout, stderr: "", exitCode: 0, ok: true, timedOut: false });
 
@@ -43,6 +43,14 @@ delete process.env.C3_EXECD_URL;
 await shadowSsh("oci-apps", "echo ok", 1000, ok("ok\n"), { fetch: fakeFetch(ok("ok\n")) as never, log: (l) => logs.push(l) });
 assert.equal(calls.length, n, "no URL, no replay");
 assert.deepEqual(shadowStats, { replayed: 4, match: 1, mismatch: 1, error: 2 });
+assert.ok(!logs.some((l) => l.includes("SUMMARY")), "no summary line before SUMMARY_EVERY completed replays");
+assert.deepEqual({ ...shadowSummary(), since: "" }, { since: "", replayed: 4, match: 1, mismatch: 1, error: 2, completed: 4 });
+assert.match(shadowSummary().since, /^\d{4}-\d\d-\d\dT/);
+for (let i = 4; i < SUMMARY_EVERY; i++) await shadowSsh("oci-apps", "echo ok", 1000, ok("ok\n"), opts(fakeFetch(ok("ok\n"))));
+assert.equal(logs.filter((l) => l.includes("SUMMARY")).length, 1, "exactly one summary line at the SUMMARY_EVERY-th completed replay");
+assert.equal(logs.at(-1), summaryLine());
+assert.match(logs.at(-1)!, /replayed=25 match=22 mismatch=1 error=2$/);
+assert.ok(!/command|alias|oci-apps/.test(JSON.stringify(shadowSummary())), "the tally carries counts only");
 assert.match(calls[0], /\/v1\/ssh \{"alias":"oci-apps","command":"echo ok","timeout_ms":1000\}/);
 
 assert.equal(execdToken({ C3_EXECD_TOKEN: " t1 " }), "t1");
@@ -50,6 +58,10 @@ assert.equal(execdToken({ C3_EXECD_TOKEN_FILE: "/x" }, () => "filetok\n"), "file
 assert.equal(execdToken({ C3_EXECD_TOKEN_FILE: "/x" }, () => { throw new Error("ENOENT"); }), "");
 assert.equal(execdToken({}), "");
 assert.equal(execdToken({ C3_EXECD_TOKEN: "env", C3_EXECD_TOKEN_FILE: "/x" }, () => "file"), "env", "env wins over file");
+
+// /health carries the tally only when the sidecar is wired (health.ts imports .js paths, so it is checked as source).
+const healthSrc = (await import("node:fs")).readFileSync(new URL("./code/shared/libs/health.ts", import.meta.url), "utf8");
+assert.match(healthSrc, /process\.env\.C3_EXECD_URL\s*\?\s*\{[^}]*execdShadow: shadowSummary\(\)[^}]*\}\s*:\s*\{ status: "ok", version: "3\.0\.0" \}/);
 
 // Mutation proof: a gate that admits mutating commands is caught by the lists above.
 const mutantSafe = (c: string) => /^docker /.test(c);
