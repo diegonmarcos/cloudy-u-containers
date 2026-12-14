@@ -20,6 +20,15 @@
       "bearer": true
     },
     {
+      "slug": "am-api",
+      "dir": "infra-ai_am-api",
+      "description": "Agents Memory API (#2098): the SINGLE WRITER of the fleet's curated agent memory (cloud-me-pvt-my-ai 4___ASSETS___/4.3.Memory) for every remote client, and its read API. Container agents propose (status proposed), cloud sessions write and p",
+      "mesh": "am-api.mesh.diegonmarcos.com",
+      "hosts": [],
+      "signin": false,
+      "bearer": true
+    },
+    {
       "slug": "cloudy-ai-api",
       "dir": "infra-ai_cloudy-ai-api",
       "description": "AI gateway: /ai/{tokens,embeddings,agents,claude,memory} -> separate backend containers (cloudy-ai-*-api); legacy /<old-name>/ paths kept for one release.",

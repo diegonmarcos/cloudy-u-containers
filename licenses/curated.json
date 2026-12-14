@@ -258,6 +258,9 @@
   "infra-ops_c3-execd": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
+  "infra-ai_am-api": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
   "licenses": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
