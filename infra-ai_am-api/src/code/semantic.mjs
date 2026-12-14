@@ -1,0 +1,46 @@
+// semantic.mjs: optional semantic recall (#2098 P7) over the fleet's OWN embeddings service
+// (cloudy-ai-embeddings-api, BAAI/bge-m3, mesh-only; owner decision Q5: no third-party egress). Vectors are cached
+// on the service's data volume keyed by entry id and a hash of the embedded text, so only changed entries are
+// re-embedded. Sealed entries are never embedded (am.semanticText returns null for them).
+import fs from 'node:fs';
+import path from 'node:path';
+import { sha256, semanticText, semanticRank, scan, buildLookup } from './am.mjs';
+
+export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 20000, batch = 16 }) {
+  let vec = {};
+  try { vec = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { vec = {}; }
+  let last = { at: null, embedded: 0, total: 0, error: null };
+  async function embed(texts) {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model, input: texts }), signal: AbortSignal.timeout(timeoutMs) });
+    if (!r.ok) throw new Error(`embeddings http ${r.status}`);
+    const b = await r.json();
+    return (b.data || []).map((d) => d.embedding);
+  }
+  async function refresh() {
+    const entries = scan(schema, repo).filter((e) => schema.semantic.statuses.includes(e.status) && !schema.semantic.exclude_sensitivity.includes(e.sensitivity));
+    const want = new Map();
+    for (const e of entries) { const t = semanticText(schema, e); if (t) want.set(e.id, { t, sha: sha256(t) }); }
+    const todo = [...want.entries()].filter(([id, w]) => !vec[id] || vec[id].sha !== w.sha);
+    let n = 0;
+    try {
+      for (let i = 0; i < todo.length; i += batch) {
+        const part = todo.slice(i, i + batch);
+        const vs = await embed(part.map(([, w]) => w.t));
+        part.forEach(([id, w], k) => { if (vs[k]) { vec[id] = { sha: w.sha, v: vs[k] }; n++; } });
+      }
+      for (const id of Object.keys(vec)) if (!want.has(id)) delete vec[id];
+      fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+      fs.writeFileSync(cacheFile, JSON.stringify(vec));
+      last = { at: new Date().toISOString(), embedded: n, total: Object.keys(vec).length, error: null };
+    } catch (e) { last = { ...last, at: new Date().toISOString(), error: String(e.message || e) }; throw e; }
+    return last;
+  }
+  async function query(q, limit = 10) {
+    if (!Object.keys(vec).length) await refresh();
+    const [qv] = await embed([q]);
+    const lookup = buildLookup(schema, scan(schema, repo)).filter((e) => schema.semantic.statuses.includes(e.status));
+    return semanticRank(lookup, vec, qv, limit);
+  }
+  return { refresh, query, status: () => ({ ...last, cached: Object.keys(vec).length }) };
+}

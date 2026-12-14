@@ -22,11 +22,15 @@ your prompt — read it first and follow it over anything here.
   chown around it, the deploy repairs ownership on every ship.
 - Your memory index (`memory/MEMORY.md`) is injected at session start from the
   shared tree. Entries live beside `memory/` under
-  `memory-entries/<repo>/<child>/<type>_<name>.md` (`<type>` is a file-name prefix, not a directory)
+  `memory-entries/<repo>/<child>/<type>_<slug>.md` (`<type>` is a file-name prefix, not a directory)
   and are read ON DEMAND — never
   bulk-read them. If the injection said UNAVAILABLE or UNREACHABLE you are
   running without recall, and you must say so rather than answering from the
   conversation as though you remembered.
+- You never write memory files or the index yourself (#2098): you PROPOSE an
+  entry with `POST $AM_API_URL/entry` (bearer `$AM_PROPOSE_TOKEN`); it lands as
+  `proposed` and the orchestrator or the owner promotes it. Search with
+  `GET $AM_API_URL/recall?q=<words>`. The index is generated.
 - **origin is GitHub and is where you push.** The `gitea` remote
   (`http://10.0.0.6:3002`) is a pull-only mirror; its push URL is deliberately
   broken. Do not "fix" it.

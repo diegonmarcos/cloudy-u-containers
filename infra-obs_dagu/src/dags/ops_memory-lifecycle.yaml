@@ -1,0 +1,30 @@
+# #2098 P5 Agents Memory lifecycle: once a night am-api (the single writer) runs the sweep declared in
+# memory.schema.json lifecycle: review_after passed -> stale, stale 60 days -> archived, contradictions -> disputed
+# (or superseded by an owner-confirmed entry), duplicates reported; the result is committed and pushed by am-api
+# with a ledger line per change. Nothing is ever deleted. Schedule and URL are the schema's (test_ops_memory-lifecycle.py).
+# The bearer AM_LIFECYCLE_TOKEN comes from this container's own sops fragment; it travels as curl config on stdin.
+schedule: "17 3 * * *"
+env:
+  - AM_API_URL: http://am-api.mesh.diegonmarcos.com:3114
+  - NTFY_URL: http://10.0.0.6:8090
+mail_on:
+  failure: false
+  success: false
+steps:
+  - name: memory-lifecycle-sweep
+    command: |
+      set -u
+      [ -n "${AM_LIFECYCLE_TOKEN:-}" ] || { echo "AM_LIFECYCLE_TOKEN is not set: the memory lifecycle sweep cannot run"; exit 1; }
+      OUT="$(mktemp)"
+      CODE="$(printf 'header = "Authorization: Bearer %s"\n' "$AM_LIFECYCLE_TOKEN" | curl -s -o "$OUT" -w '%{http_code}' --max-time 120 -K - -X POST -H 'Content-Type: application/json' --data '{}' "$AM_API_URL/sweep")"
+      SUMMARY="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=d.get("actions",[]); c={}
+      for x in a: c[x["to"]]=c.get(x["to"],0)+1
+      print("applied=%s %s duplicates=%d commit=%s" % (d.get("applied"), " ".join("%s=%d" % kv for kv in sorted(c.items())), len(d.get("duplicates",[])), ((d.get("commit") or {}).get("sha") or "none")[:12]))' "$OUT" 2>/dev/null || head -c 300 "$OUT")"
+      rm -f "$OUT"
+      echo "memory lifecycle sweep: HTTP $CODE $SUMMARY"
+      if [ "$CODE" != 200 ]; then
+        curl -s -X POST "$NTFY_URL/ops_reports" -H "Title: Memory lifecycle sweep FAILED" -H "Priority: 4" -H "Tags: warning" -d "am-api /sweep answered HTTP $CODE: $SUMMARY" >/dev/null 2>&1
+        exit 1
+      fi
+      case "$SUMMARY" in applied=0\ *) ;; *) curl -s -X POST "$NTFY_URL/ops_reports" -H "Title: Memory lifecycle sweep" -H "Priority: 2" -H "Tags: brain" -d "$SUMMARY" >/dev/null 2>&1 || echo "ntfy unreachable (report not posted)" ;; esac
+      exit 0

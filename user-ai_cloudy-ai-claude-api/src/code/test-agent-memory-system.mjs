@@ -72,8 +72,10 @@ check("L3 both say the agent has NO recall, not merely 'no memory found'",
 
 // ── R: the write rule travels with the read ─────────────────────────────────
 // An agent that can read but not write the store accumulates nothing.
-check("R1 the hook states where a NEW entry goes", /memory-entries|_mem_entries/.test(hook) && /<type>/.test(hook));
-check("R2 the hook states the index gets ONE pointer line", /ONE line/.test(hook));
+check("R1 the hook states how a NEW entry is recorded: proposed through am-api (#2098)",
+  /POST \$\{AM_API_URL/.test(hook) && /AM_PROPOSE_TOKEN/.test(hook) && /proposed/.test(hook) && /<type>|_mem_types/.test(hook));
+check("R2 the hook forbids editing the memory files or the generated index by hand",
+  /never edit the memory files or the index yourself/.test(hook) && /GENERATED/.test(hook));
 check("R3 the hook forbids putting entry content in the index",
   /NEVER put entry content in the index/.test(hook));
 check("R4 recalled entries are flagged as possibly stale",
@@ -86,16 +88,16 @@ check("R4 recalled entries are flagged as possibly stale",
 // write new pointers the same way, or it invents a second convention.
 check("X1 the hook states pointers are relative to the index's directory",
   /relative to the index's own directory/.test(hook)
-  && /\.\.\/\$\{_mem_entries\}\/<repo>\/<child>\/<type>_<name>\.md/.test(hook));
+  && /\.\.\/\$\{_mem_entries\}\/<repo>\/<child>\/<type>_<slug>\.md/.test(hook));
 // #546 moved the entries BY REPO; <home>/memory-entries/ is now a view of one
 // symlink per repo. The by-type form this hook first taught would write a real
 // memory-entries/<type>/ directory, which check-memory-layout.sh M6 fails RED.
 check("X3 the hook teaches NO by-type entries directory (memory-entries/<type>/)",
   !/_mem_entries\}\/<type>\//.test(hook) && !/memory-entries\/<type>\//.test(hook),
   "entries are filed 4___ASSETS___/4.3.Memory/<repo>/<child>/<type>_<name>.md; <type> is a file-name prefix");
-check("X4 the hook says a new repo/child is declared in layout.json AND created",
-  /layout\.json/.test(hook) && /AND created on disk/.test(hook),
-  "the layout guard fails on a repo or child declared on only one side");
+check("X4 the hook says the writer (am-api) declares a new repo/child in layout.json",
+  /am-api declares a new <repo> or <child>/.test(hook) && /layout\.json/.test(hook),
+  "the layout guard fails on a repo or child declared on only one side; the single writer keeps both sides");
 check("X2 the hook forbids any other file or subdirectory beside the index",
   /NEVER put any other file or subdirectory beside the index/.test(hook));
 // Claude Code's NATIVE auto-memory is a second, private store at

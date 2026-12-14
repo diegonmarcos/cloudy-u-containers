@@ -318,10 +318,14 @@ let
     // (if gitTreeWritable
           then {
             GIT_CONFIG_KEY_1   = "credential.helper";
-            GIT_CONFIG_VALUE_1 =
-              "!f() { echo username=x-access-token; echo \"password=$\${GH_FLEET_TOKEN:-$\${GH_TOKEN}}\"; }; f";
+            GIT_CONFIG_VALUE_1 = gitCredentialHelper;
           }
           else {});
+
+  # The credential helper string, bound ONCE: the writable agents above and the non-agent tree writer below
+  # (git_tree_maintenance.writer, #2098) read the same binding, so they cannot drift apart.
+  gitCredentialHelper =
+    "!f() { echo username=x-access-token; echo \"password=$\${GH_FLEET_TOKEN:-$\${GH_TOKEN}}\"; }; f";
 
   # Mounting the tree is only half of it. `docker exec` starts every command
   # at the image's WorkingDir, and an agent that is handed work there starts
@@ -411,11 +415,33 @@ let
   # agent contract (env, credential helper, owner repair) comes with it.
   maintSpec        = buildJson.git_tree_maintenance or null;
   wantsGitTreeMaint = maintSpec != null && !wantsGitTree;
+  # #2098 a NON-agent WRITER of the shared checkout: build.json `git_tree_maintenance.writer = true` (am-api, the
+  # single writer of the agent memory store, commits and pushes cloud-me-pvt-my-ai). It gets the git contract the
+  # writable agents get, from the SAME bindings (safe.directory, gitCredentialHelper reading the container's own
+  # GH_TOKEN, AGENT_GIT_TREE, the agent-memory env), but no toolbelt, no agent working directory and no agent
+  # roster entry: it never runs a model. Its mount must be the canonical one, so the memory paths published by
+  # agent-memory.nix (derived from gitTreeMountPath) are true inside it; anything else is a build error.
+  maintWriter = wantsGitTreeMaint && ((maintSpec.writer or false) == true);
+  _maintWriterGuard =
+    if maintWriter && maintSpec.mount != gitTreeMountPath
+    then throw ("${title}: git_tree_maintenance.writer needs mount = ${gitTreeMountPath} (the canonical tree path the "
+                + "agent-memory paths are derived from), got ${maintSpec.mount}")
+    else null;
+  maintWriterEnv = builtins.seq _maintWriterGuard ({
+    AGENT_GIT_TREE     = maintSpec.mount;
+    GIT_CONFIG_COUNT   = "2";
+    GIT_CONFIG_KEY_0   = "safe.directory";
+    GIT_CONFIG_VALUE_0 = "*";
+    GIT_CONFIG_KEY_1   = "credential.helper";
+    GIT_CONFIG_VALUE_1 = gitCredentialHelper;
+  } // agentMemory.env);
   mergeGitTreeMaintInto = svc:
     if !wantsGitTreeMaint then svc
     else svc // {
       volumes = lib.unique ((svc.volumes or []) ++ [ "${gitTreeKey}:${maintSpec.mount}" ]);
-    };
+    } // (if maintWriter
+          then { environment = let e = svc.environment or {}; in if builtins.isAttrs e then maintWriterEnv // e else e; }
+          else {});
 
   mergeGitTreeInto = svc:
     if !wantsGitTree then svc

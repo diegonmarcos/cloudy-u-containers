@@ -1,0 +1,106 @@
+{
+  "name": "am-api",
+  "taxonomy": {
+    "group": "Cloud Apps",
+    "category": "AGI"
+  },
+  "description": "Agents Memory API (#2098): the SINGLE WRITER of the fleet's curated agent memory (cloud-me-pvt-my-ai 4___ASSETS___/4.3.Memory) for every remote client, and its read API. Container agents propose (status proposed), cloud sessions write and promote, the dagu lifecycle job sweeps, the phone (Cloud Me > Configs > Memory) reads. Every write = entry + ledger line + regenerated index in one commit, pushed with this container's own token; no deploy key and no credential in any agent shell. Optional semantic recall over the fleet's own embeddings service. Rules: _git-repos-master 0_claude-sot/agents-memory/memory.schema.json (byte copy in src/code). Stdlib Node 22, no dependencies.",
+  "dns": "am-api.mesh.diegonmarcos.com",
+  "ports": {
+    "app": 3114
+  },
+  "category": "agi",
+  "git_tree_maintenance": {
+    "_comment": "#2098: am-api is the one committer of the memory repo (cloud-me-pvt-my-ai in the shared checkout). It is NOT an agent (no model, no toolbelt), so it uses the non-agent mount; `writer: true` gives it the git contract from _shared/engine.nix (safe.directory, the credential helper reading its own GH_TOKEN, AGENT_GIT_TREE, the agent-memory env). The mount must be the canonical tree path (engine.nix throws otherwise). Runs as uid 10001, the tree's owner.",
+    "mount": "/home/appuser/git",
+    "writer": true
+  },
+  "docker": {
+    "image": "am-api",
+    "dockerfile": "Dockerfile",
+    "registry": "ghcr.io/diegonmarcos",
+    "platform": "linux/arm64",
+    "arch": "arm64",
+    "native_build": {
+      "type": "image-wrapper",
+      "_cmd_doc": "No npm dependencies (stdlib only). RUN creates uid 10001 (the shared tree's owner, so commits never leave root-owned files the agents cannot touch) and spends the rest on a syntax check of every module, so a parse error fails the BUILD instead of crash-looping the container. git (commit and push) and age (sealed tier) come from apt.",
+      "cmd": "useradd -r -m -u 10001 appuser && mkdir -p /data && chown -R appuser:appuser /data && node --check server.mjs && node --check app.mjs && node --check am.mjs && node --check auth.mjs && node --check jwt.mjs && node --check semantic.mjs",
+      "entrypoint": "node server.mjs",
+      "base_image": "node:22-bookworm-slim",
+      "apt": "git ca-certificates age",
+      "app_dir": "code",
+      "user": "appuser"
+    }
+  },
+  "deploy": {
+    "host": "oci-apps",
+    "remote_path": "/opt/containers/am-api",
+    "compose_flags": "--no-build"
+  },
+  "proxy": {
+    "_doc": "No proxy block: like cloud-me-api, the container gets its c3 route from the derive (c3-am-api, and c3-pvt.diegonmarcos.com/am-api behind the shared edge gate: fleet bearer or Authelia cookie; handle_path strips /am-api, so the service answers at its root). Mesh first: http://am-api.mesh.diegonmarcos.com:3114 (owned Hickory row, wg0 bind). The service verifies the fleet bearer itself too, because a direct mesh dial skips the edge (rules/addressing.md).",
+    "app_hub": false
+  },
+  "containers": {
+    "app": {
+      "container_name": "am-api",
+      "image": "ghcr.io/diegonmarcos/am-api:latest",
+      "port": 3114,
+      "port_env": "PORT",
+      "dns": "am-api.mesh.diegonmarcos.com",
+      "public": false,
+      "healthcheck": "/health",
+      "monitoring": null,
+      "env_file": true,
+      "depends_on": [],
+      "resources": null,
+      "read_only": false,
+      "protocol": "http"
+    }
+  },
+  "resources": {
+    "mem_limit": "192M",
+    "mem_reservation": "32M"
+  },
+  "build": {
+    "headers_enforced": true
+  },
+  "health": {
+    "path": "/health"
+  },
+  "monitoring": {
+    "tls_check": false,
+    "dns_check": true,
+    "endpoint_check": true
+  },
+  "runtime": {
+    "_doc": "Read by server.mjs from the build.json the image-wrapper copies beside it. Same Authelia values as infra-api_cloudy-drive-git-proxy-api, so a token minted for any existing Authelia client is accepted with no new OIDC client.",
+    "authelia": {
+      "jwks_url": "https://auth.diegonmarcos.com/jwks.json",
+      "issuer": "https://auth.diegonmarcos.com",
+      "jwks_cache_ttl_s": 600
+    }
+  },
+  "api": {
+    "type": "custom-rest",
+    "base_path": "/",
+    "endpoint_count": 15,
+    "display_name": "am-api (Agents Memory single writer and read API)",
+    "description": "GET /health /schema /index /entries /entry /recall /ledger /review /health-report; POST /entry /promote /reject /supersede /rollback /sweep. Contract: memory.schema.json api.endpoints.",
+    "auth": "bearer"
+  },
+  "tests": {
+    "unit": {
+      "cmd": "node test/test-am-api.mjs",
+      "cwd": "src/code"
+    },
+    "mutants": {
+      "cmd": "node test/mutants.mjs",
+      "cwd": "src/code"
+    },
+    "sot-copy": {
+      "cmd": "node test/test-am-copy.mjs",
+      "cwd": "src/code"
+    }
+  }
+}

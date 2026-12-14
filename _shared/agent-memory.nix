@@ -43,82 +43,82 @@
 }:
 
 let
+  # #2098 THE declaration is _git-repos-master 0_claude-sot/agents-memory/memory.schema.json; this directory holds a
+  # BYTE COPY of it (memory.schema.json beside this file; infra-ai_am-api/src/code/test/test-am-copy.mjs and the
+  # SoT's test-claude-sot.sh fail on drift). Every path, type and the briefing text below are read from it, never
+  # retyped: the by-type text this module once taught and the by-repo text that replaced it were two retypings.
+  schema = builtins.fromJSON (builtins.readFile ./memory.schema.json);
+  st     = schema.store;
+  home   = builtins.head st.homes;
+
   # Where the store lives INSIDE the shared tree. Relative, and joined to the
   # mount below, so the absolute path cannot drift from the mount: they are one
   # binding apart, which is the property that failed when the path was retyped
   # per container.
-  repoPath = "cloud-me-pvt-my-ai/4___ASSETS___/4.3.Memory/home-diego";
+  repoPath = "${builtins.head st.repo_dir_names}/${st.root}/${home}";
 
   # The index sits in memory/ and the entries beside memory/, which is the
   # ~/.claude/projects/<slug>/ shape every device sees through its symlinks.
   # Pointers are written relative to memory/
-  # (../memory-entries/<repo>/<child>/<type>_<name>.md), so they resolve the same
+  # (../memory-entries/<repo>/<child>/<type>_<slug>.md), so they resolve the same
   # way here and on the devices. The index used to be read from
   # ${repoPath}/MEMORY.md, where every such pointer resolved to a directory that
   # does not exist.
   #
   # BY REPO, NOT BY TYPE (#546 landed 2026-09-24, cloud-me-pvt-my-ai
-  # 1877a7d). This module first taught memory-entries/<type>/<name>.md. #546
-  # moved every entry to 4___ASSETS___/4.3.Memory/<repo>/<child>/<type>_<name>.md, and
-  # <home>/memory-entries/ became a VIEW of one relative symlink per repo, so an
-  # agent following the by-type text would write a real memory-entries/<type>/
-  # directory, which check-memory-layout.sh M6 fails RED. <type> is still one of
-  # `types`, but it is now the FILE-NAME PREFIX and the entry's frontmatter, not
-  # a directory. A new <repo> or <child> is declared in that repo's
-  # 4___ASSETS___/4.2.Config/layout.json "memory" AND created on disk (the guard
-  # fails on either alone); `_repo` is the child for what concerns a whole repo.
+  # 1877a7d; owner decision Q1 on #2098). <home>/memory-entries/ is a VIEW of one
+  # relative symlink per repo, so an agent following by-type text would write a
+  # real memory-entries/<type>/ directory, which check-memory-layout.sh M6 fails
+  # RED. <type> is one of `types`, the FILE-NAME PREFIX and the entry's front
+  # matter, never a directory.
   dir     = "${gitTreeMount}/${repoPath}";
-  index   = "memory/MEMORY.md";
-  entries = "memory-entries";
-  layout  = "4___ASSETS___/4.2.Config/layout.json";
-  pointer = "../${entries}/<repo>/<child>/<type>_<name>.md";
-  types   = [ "feedback" "project" "reference" "user" ];
+  index   = st.index;
+  entries = st.entries_view;
+  layout  = st.layout;
+  pointer = st.pointer;
+  # attrNames is sorted, and so is am.mjs briefing(): the two renderings are compared byte for byte.
+  types   = builtins.attrNames schema.types;
+  apiUrl  = schema.api.mesh_url;
 
   typesStr = builtins.concatStringsSep " " types;
+  typesBar = builtins.concatStringsSep "|" types;
 
-  # The briefing, also declared once. claude has a SessionStart hook and a Read
-  # tool, so it gets the INDEX ITSELF (a-context-inject-memory.sh cats it).
-  # goose and hermes have no session hook and no CLAUDE.md; their only
-  # declarative context surface is a system-prompt string, so they get this
-  # POINTER and read the index with the file/shell tools they do have.
+  # The briefing, rendered from the schema. claude has a SessionStart hook and a Read tool, so it ALSO gets the
+  # INDEX ITSELF (a-context-inject-memory.sh cats it). goose and hermes have no session hook and no CLAUDE.md;
+  # their only declarative context surface is a system-prompt string, so they get this POINTER and read the index
+  # with the file/shell tools they do have.
   #
-  # The pointer, never the index content: the index is ~170 lines of pointers
+  # #2098 container agents never write memory files: they PROPOSE through am-api (decision Q2: proposed only;
+  # decision Q3: one writer, no credential in any agent shell). This text is byte-identical to
+  # `node am.mjs briefing <dir>` (test-agent-memory-one-declaration.mjs B1), so there is ONE text.
+  #
+  # The pointer, never the index content: the index is ~180 lines of pointers
   # and pasting it into every request is the same bulk-load this layout exists
   # to prevent, one layer up.
   briefing = builtins.concatStringsSep "\n" [
     "## MEMORY"
     ""
-    "You have persistent memory across sessions. It is an INDEX plus entries:"
-    ""
+    "You have persistent memory across sessions (Agents Memory framework, #2098): an INDEX plus entries."
     "  ${dir}/${index}"
-    "      the index — one pointer line per entry. READ THIS FIRST, every session."
-    "  ${dir}/${entries}/<repo>/<child>/<type>_<name>.md"
-    "      the entries: <repo> a repo under ~/git, <child> a container / apk /"
-    "      project in it (`_repo` = whole repo), <type> one of: ${typesStr}"
-    "      Index pointers are relative to the index's directory: `${pointer}`"
-    "      means the path above. Read one ONLY when relevant to your task."
+    "      the index, one pointer line per entry. READ THIS FIRST, every session."
+    "  ${dir}/${entries}/<repo>/<child>/<type>_<slug>.md"
+    "      <type> is one of: ${typesStr}; a file-name PREFIX, never a directory."
+    "      Pointers are relative to the index's directory: ${pointer}"
+    "      Read one ONLY when relevant. Search: GET $AM_API_URL/recall?q=<words> (pointers only)."
     ""
-    "NEVER bulk-read the entries directory: ~170 files, more than the whole task."
-    "The index exists so that you do not have to."
+    "NEVER bulk-read the entries: the index exists so that you do not have to."
+    "NEVER put anything else in memory/, above all no subdirectory: Claude Code auto-loads every .md under one"
+    "(measured: session preload ~4.5k -> ~87k tokens)."
     ""
-    "To record something worth keeping:"
-    "  1. Write ${entries}/<repo>/<child>/<type>_<name>.md under the path above."
-    "     <type> is a file-name PREFIX, never a directory (a real"
-    "     ${entries}/<type>/ fails the layout guard). A new <repo> or <child> is"
-    "     first declared in the memory repo's ${layout} \"memory\" AND created."
-    "  2. Add ONE line to ${index}: `- [Title](${pointer}) — the hook`."
-    "  3. NEVER put entry content in the index — it is paid for on every session."
-    "  4. NEVER put anything else in memory/ — above all no subdirectory, and"
-    "     never move the entries into one. Claude Code auto-loads every .md under a"
-    "     subdirectory of the index's directory: that layout took session"
-    "     preload from ~4.5k to ~87k tokens when it was tried."
-    "  5. Update an existing entry for the same fact rather than adding a copy."
+    "To record something worth keeping you PROPOSE it; never edit the memory files or the index yourself:"
+    "  POST $AM_API_URL/entry, Authorization: Bearer $AM_PROPOSE_TOKEN, JSON {\"scope\":\"S1\",\"repo\":\"<repo>\","
+    "  \"child\":\"<child or _repo>\",\"type\":\"<${typesBar}>\",\"slug\":\"<kebab>\",\"description\":\"<one-line hook>\","
+    "  \"body\":\"<markdown>\",\"author\":\"<runtime>/<role>\",\"session\":\"<tag>\",\"ticket\":\"#N\"}"
+    "  It lands as \"proposed\" in the review queue. Same fact again: same slug, never a copy."
+    "  NEVER a secret, a token or a verbatim owner quote in an entry (the writer rejects secret patterns)."
     ""
-    "An entry may be stale. If it names a file, flag or container, VERIFY it still exists"
-    "before acting on it."
-    ""
-    "If the index cannot be read, SAY SO: you are running WITHOUT recall, which is"
-    "not the same as having nothing to remember."
+    "An entry may be stale ([stale] in the index): VERIFY it still exists before acting on a named file, flag or container."
+    "If the index cannot be read, SAY SO: you are running WITHOUT recall, which is not the same as having nothing to remember."
   ];
 
   # Same shape, same reason, as engine.nix's git_tree_mount guard: a stale
@@ -137,7 +137,7 @@ let
 
 in
 {
-  inherit dir index entries pointer types briefing;
+  inherit dir index entries pointer types briefing apiUrl;
 
   # The env block engine.nix splices into every git-tree container. `seq` on the
   # guard, not a bare binding: Nix is lazy, so a throw nothing forces is
@@ -148,6 +148,9 @@ in
     AGENT_MEMORY_ENTRIES  = entries;
     AGENT_MEMORY_TYPES    = typesStr;
     AGENT_MEMORY_BRIEFING = briefing;
+    # #2098 where container agents propose and recall (mesh, the oci-apps wg0 bind); the bearer
+    # AM_PROPOSE_TOKEN comes from each container's own sops fragment, never from here.
+    AM_API_URL            = apiUrl;
   };
 
   # Some runtimes read their system-prompt extension from a name they own and

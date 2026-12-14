@@ -133,6 +133,11 @@
           "value": "10.0.0.6"
         },
         {
+          "name": "am-api",
+          "type": "A",
+          "value": "10.0.0.6"
+        },
+        {
           "name": "c3-public-api",
           "type": "A",
           "value": "10.0.0.6"

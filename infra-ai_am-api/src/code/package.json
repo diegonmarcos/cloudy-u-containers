@@ -1,0 +1,9 @@
+{
+  "name": "am-api",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Agents Memory single writer and read API (#2098); stdlib only, no dependencies",
+  "main": "server.mjs",
+  "scripts": { "start": "node server.mjs", "test": "node test/test-am-api.mjs" }
+}

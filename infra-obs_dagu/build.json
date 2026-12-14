@@ -121,6 +121,9 @@
     },
     "ops_backup-databases": {
       "cmd": "python3 src/dags/test_ops_backup-databases.py"
+    },
+    "ops_memory-lifecycle": {
+      "cmd": "python3 src/dags/test_ops_memory-lifecycle.py"
     }
   }
 }

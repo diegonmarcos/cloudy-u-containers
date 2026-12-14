@@ -130,17 +130,28 @@ check("D3 the briefing FOLLOWS the mount too (mutation)",
   mem("/mnt/elsewhere").briefing.includes("/mnt/elsewhere/cloud-me-pvt-my-ai")
   && !mem("/mnt/elsewhere").briefing.includes("/home/appuser/git/cloud-data"),
   "the text an agent is shown must be derived from the same binding, not pasted");
-check("D4 the entry types are an enumerated list, not free text",
-  Array.isArray(base.types) && base.types.length === 4
-  && ["feedback", "project", "reference", "user"].every((t) => base.types.includes(t)),
+const SCHEMA = JSON.parse(read("_shared/memory.schema.json"));
+check("D4 the entry types are the schema's enumerated list, not free text (#2098)",
+  Array.isArray(base.types) && JSON.stringify(base.types) === JSON.stringify(Object.keys(SCHEMA.types).sort())
+  && ["decision", "feedback", "project", "reference", "user"].every((t) => base.types.includes(t)),
   JSON.stringify(base.types));
+check("D5 agent-memory.nix reads the schema and retypes no store path (#2098)",
+  /builtins\.fromJSON \(builtins\.readFile \.\/memory\.schema\.json\)/.test(read("_shared/agent-memory.nix"))
+  && !/4___ASSETS___/.test(read("_shared/agent-memory.nix").replace(/^\s*#.*$/gm, "")),
+  "a literal path in the module is a second declaration of what the schema says");
+check("D6 the store path follows the schema's store fields",
+  base.dir === `/home/appuser/git/${SCHEMA.store.repo_dir_names[0]}/${SCHEMA.store.root}/${SCHEMA.store.homes[0]}`
+  && base.index === SCHEMA.store.index && base.entries === SCHEMA.store.entries_view && base.pointer === SCHEMA.store.pointer);
+check("D7 _shared/memory.schema.json is the same bytes as am-api's copy",
+  read("_shared/memory.schema.json") === read("infra-ai_am-api/src/code/memory.schema.json"),
+  "test-am-copy.mjs compares both against the SoT in _git-repos-master");
 
 // ── L: the layout that cost 82k tokens/session ──────────────────────────────
 check("L1 entries are a SIBLING of the index, never nested under it",
   !base.entries.includes("/") && !base.entries.startsWith(base.index),
   `entries=${base.entries} — a path under the index's directory is auto-loaded`);
 check("L2 the briefing FORBIDS anything else beside the index",
-  /NEVER put anything else in memory\/ — above all no subdirectory/.test(base.briefing),
+  /NEVER put anything else in memory\/, above all no subdirectory/.test(base.briefing),
   "the agent is the thing that would recreate the blowup");
 check("L3 the briefing carries the MEASUREMENT, not just the rule",
   /4\.5k/.test(base.briefing) && /87k/.test(base.briefing),
@@ -155,9 +166,20 @@ check("L6 absence is LOUD — the agent is told it has no recall",
   "an agent that cannot read the index must not answer from the conversation as though it could");
 check("L7 recalled entries are flagged as possibly stale",
   /VERIFY it still exists/.test(base.briefing));
-check("L8 the write rule travels with the read rule",
-  /Add ONE line/.test(base.briefing) && /NEVER put entry content in the index/.test(base.briefing),
-  "an agent that can read but not write the store accumulates nothing");
+check("L8 the write rule travels with the read rule: PROPOSE through am-api (#2098)",
+  /To record something worth keeping you PROPOSE it/.test(base.briefing) && /POST \$AM_API_URL\/entry/.test(base.briefing)
+  && /\$AM_PROPOSE_TOKEN/.test(base.briefing) && /never edit the memory files or the index yourself/.test(base.briefing),
+  "an agent that can read but not write the store accumulates nothing; one that writes files bypasses the single writer");
+{
+  const env = nixEval(`(import ./_shared/agent-memory.nix { gitTreeMount = "/home/appuser/git"; buildJson = { runtime = {}; }; title = "t"; }).env`);
+  check("L9 every agent is told where am-api is (AM_API_URL from the schema)", env.AM_API_URL === SCHEMA.api.mesh_url, env.AM_API_URL);
+  check("L10 no write credential is published by the module (each container's own sops fragment carries it)",
+    !Object.keys(env).some((k) => /TOKEN|SECRET|KEY/.test(k)), Object.keys(env).join(","));
+  const amOut = execFileSync("node", [join(ROOT, "infra-ai_am-api/src/code/am.mjs"), "briefing", base.dir],
+    { encoding: "utf8", env: { ...process.env, AM_SCHEMA: join(ROOT, "_shared/memory.schema.json") } });
+  check("B1 the briefing is byte-identical to `am briefing` (ONE text, two renderers compared)",
+    amOut === base.briefing + "\n", "am.mjs briefing() and agent-memory.nix must render the same schema the same way");
+}
 
 // ── X: ONE pointer convention (#556 second pass) ────────────────────────────
 // The index used to be read from the store root while every pointer in it was
@@ -173,8 +195,8 @@ check("X1 the index sits in its own directory, not at the store root",
 check("X2 the taught pointer, resolved from the index's directory, lands in the entries",
   posix.normalize(posix.join(posix.dirname(base.index), base.pointer)).startsWith(`${base.entries}/`),
   `${base.pointer} from ${posix.dirname(base.index)}/ -> ${posix.normalize(posix.join(posix.dirname(base.index), base.pointer))}`);
-check("X3 the briefing teaches exactly that pointer for new entries",
-  base.briefing.includes(`[Title](${base.pointer})`));
+check("X3 the briefing teaches exactly that pointer convention",
+  base.briefing.includes(`Pointers are relative to the index's directory: ${base.pointer}`));
 check("X4 the entries are NOT under the index's directory",
   !base.entries.startsWith(`${posix.dirname(base.index)}/`) && base.entries !== posix.dirname(base.index));
 
@@ -183,14 +205,15 @@ check("X4 the entries are NOT under the index's directory",
 // symlinks of <home>/memory-entries/. The first pass taught
 // memory-entries/<type>/<name>.md; an agent following it writes a real
 // memory-entries/<type>/ directory and check-memory-layout.sh M6 goes RED.
-check("Y1 the taught pointer is <repo>/<child>/<type>_<name>.md",
-  base.pointer === "../memory-entries/<repo>/<child>/<type>_<name>.md", base.pointer);
+check("Y1 the taught pointer is <repo>/<child>/<type>_<slug>.md",
+  base.pointer === "../memory-entries/<repo>/<child>/<type>_<slug>.md", base.pointer);
 check("Y2 the briefing teaches NO by-type directory",
   !/<type>\/<name>/.test(base.briefing) && /file-name PREFIX, never a directory/.test(base.briefing),
   "an agent taught memory-entries/<type>/ creates the directory M6 rejects");
-check("Y3 the briefing names where a new repo/child is declared",
-  /4\.2\.Config\/layout\.json/.test(base.briefing) && /AND created/.test(base.briefing),
-  "the guard fails on a repo or child declared on only one side");
+check("Y3 a new repo/child is declared by the single writer, never by an agent (#2098)",
+  !/layout\.json/.test(base.briefing) && /ensureDeclared/.test(read("infra-ai_am-api/src/code/am.mjs"))
+  && /never edit the memory files/.test(base.briefing),
+  "the guard fails on a repo or child declared on only one side; am-api's writeEntry declares both");
 
 // ── R: every agent container is actually reached ─────────────────────────────
 // Derived, not a literal roster: every container declaring agent.git_tree gets
