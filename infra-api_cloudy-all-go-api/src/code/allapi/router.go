@@ -78,7 +78,8 @@ func matchRoute(c *Route, parts []string) (map[string]string, bool) {
 				return nil, false
 			}
 		case 1:
-			if i >= len(parts) || parts[i] == "" {
+			// a parameter matches an empty segment only as the last one (`/radicale/events/` -> collection "")
+			if i >= len(parts) || (parts[i] == "" && i != len(parts)-1) {
 				return nil, false
 			}
 			params[sg.value] = parts[i]

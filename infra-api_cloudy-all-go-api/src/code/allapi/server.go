@@ -149,7 +149,7 @@ func (c *Ctx) defaultFail(status int, code, msg string, headers map[string]strin
 	if code != "" {
 		o.Set("code", code)
 	}
-	o.Set("error", http.StatusText(status))
+	o.Set("error", nodeStatusText(status))
 	o.Set("message", msg)
 	c.JSON(status, o)
 }
@@ -450,4 +450,19 @@ func fastifyCode(status int, msg string) string {
 		return "FST_ERR_CTP_INVALID_JSON_BODY"
 	}
 	return ""
+}
+
+// nodeStatusText is http.STATUS_CODES (Node's table, which Fastify's default error handler names the error with).
+func nodeStatusText(status int) string {
+	switch status {
+	case 413:
+		return "Payload Too Large"
+	case 414:
+		return "URI Too Long"
+	case 416:
+		return "Range Not Satisfiable"
+	case 422:
+		return "Unprocessable Entity"
+	}
+	return http.StatusText(status)
 }

@@ -55,7 +55,7 @@ type xnode struct {
 type xitem struct {
 	key   string
 	text  any
-	tag   []xitem
+	tag   *xnode // the child list is read when the tree is compressed: children are appended after the item exists
 	isTag bool
 	attrs *ojson.Obj
 }
@@ -71,7 +71,7 @@ func (n *xnode) addChild(c *xnode) {
 	if c.tagname == "__proto__" {
 		c.tagname = "#__proto__"
 	}
-	it := xitem{key: c.tagname, tag: c.child, isTag: true}
+	it := xitem{key: c.tagname, tag: c, isTag: true}
 	if c.attrs != nil && len(c.attrs.Keys) > 0 {
 		it.attrs = c.attrs
 	}
@@ -807,7 +807,7 @@ func compressItems(items []xitem) *ojson.Obj {
 			}
 			continue
 		}
-		val := any(compressItems(it.tag))
+		val := any(compressItems(it.tag.child))
 		vo := val.(*ojson.Obj)
 		if it.attrs != nil {
 			for _, k := range it.attrs.Keys {

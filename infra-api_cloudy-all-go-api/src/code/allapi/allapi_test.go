@@ -135,7 +135,7 @@ func TestRouterPrecedence(t *testing.T) {
 		{"GET", "/health", "/health"}, {"GET", "/other", "/:service"}, {"GET", "/matomo/visits", "/matomo/visits"}, {"GET", "/matomo/reach", "/:service/reach"},
 		{"POST", "/ntfy/proxy", "/:service/proxy"}, {"POST", "/ntfy/publish", "/ntfy/publish"}, {"GET", "/ntfy/publish", ""}, {"GET", "/health/", ""}, {"GET", "/", ""},
 		{"GET", "/docs/static/", "/docs/static/*"}, {"GET", "/docs/static/a/b", "/docs/static/*"}, {"GET", "/docs/static", ""}, {"HEAD", "/health", "/health"},
-		{"GET", "/radicale/events/x", "/radicale/events/:collection"}, {"GET", "/radicale/events/", ""}, {"GET", "//health", ""}, {"GET", "/a//reach", ""}, {"DELETE", "/health", ""},
+		{"GET", "/radicale/events/x", "/radicale/events/:collection"}, {"GET", "/radicale/events/", "/radicale/events/:collection"}, {"GET", "//health", ""}, {"GET", "/a//reach", ""}, {"DELETE", "/health", ""},
 	}
 	for _, c := range cases {
 		r, _, bad := rt.Match(c.method, c.path)
@@ -181,7 +181,8 @@ func TestValidation(t *testing.T) {
 	check(`{"topic":"t","message":"m","priority":"x"}`, "body/priority must be number")
 	check(`{"topic":"t","message":"m","priority":"3"}`, "")
 	check(`{"topic":"t","message":"m","tags":{"a":1}}`, "body/tags must be array")
-	check(`{"topic":"t","message":"m","tags":[["x"]]}`, "body/tags/0 must be string")
+	check(`{"topic":"t","message":"m","tags":[["x"]]}`, "")
+	check(`{"topic":"t","message":"m","tags":[["x","y"]]}`, "body/tags/0 must be string")
 	check(`{"topic":5,"message":true}`, "")
 	// coercion results
 	v, _ := ojson.Parse([]byte(`{"topic":5,"message":true,"priority":"3","tags":"solo","title":null}`))
@@ -501,7 +502,7 @@ func TestRoutesAgainstFakeUpstream(t *testing.T) {
 	if r := call(s, "POST", "/ntfy/publish", "", jsonCT, `{"topic":"t","message":"m","priority":9}`); r.status != 400 || r.body != `{"error":"body/priority must be <= 5","statusCode":400}` {
 		t.Errorf("validation: %d %s", r.status, r.body)
 	}
-	if r := call(s, "GET", "/nope?x=1", "", nil, ""); r.status != 404 || r.body != `{"message":"Route GET:/nope?x=1 not found","error":"Not Found","statusCode":404}` {
+	if r := call(s, "GET", "/nope/deeper?x=1", "", nil, ""); r.status != 404 || r.body != `{"message":"Route GET:/nope/deeper?x=1 not found","error":"Not Found","statusCode":404}` {
 		t.Errorf("404: %d %s", r.status, r.body)
 	}
 	_ = up

@@ -65,10 +65,10 @@ func (s *Server) docsRoutes() []*Route {
 	}
 }
 
-// sendEmpty is reply.send() with no payload: content-length 0 (not for HEAD, 204 and 304).
+// sendEmpty is reply.send() with no payload: content-length 0 (not for 204 and 304; a HEAD request gets it too).
 func (c *Ctx) sendEmpty(status int) {
 	h := c.hdr()
-	if status >= 200 && status != 204 && status != 304 && c.R.Method != http.MethodHead {
+	if status >= 200 && status != 204 && status != 304 {
 		h.Set("Content-Length", "0")
 	}
 	c.W.WriteHeader(status)
