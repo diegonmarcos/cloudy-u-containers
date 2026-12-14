@@ -18,6 +18,7 @@ Config: /etc/ntfy/profiles-config.json (baked from build.json by the Nix flake).
 import sys; sys.stdout.reconfigure(line_buffering=True)
 
 import json
+import re
 import time
 import urllib.request
 import urllib.error
@@ -74,6 +75,14 @@ def ntfy_poll(topics: list[str]) -> list[dict]:
     except Exception as e:
         print(f"ntfy poll error ({topic_str}): {e}")
         return []
+
+
+def is_alert_topic(name: str, cfg: dict) -> bool:
+    """#2119 a per-app / per-site alert channel: its unguessable name (keyed in cloudy-c3-api, never listed in any
+    config) matches the declared alert_topic_pattern (build.json alert_channels.topic_pattern, baked into
+    profiles-config.json). Knowing the name is the credential, as for the ntfy topic itself."""
+    pat = cfg.get("alert_topic_pattern") or ""
+    return bool(pat) and re.fullmatch(pat, name) is not None
 
 
 def iso8601(ts: int) -> str:
@@ -175,7 +184,7 @@ class Handler(BaseHTTPRequestHandler):
             # Without the union every generated logs_*/app_*/report feed 404s.
             all_channels = {ch["name"] for ch in cfg.get("channels", [])}
             all_channels |= {ch["topic"] for ch in load_channels().get("channels", [])}
-            if channel not in all_channels:
+            if channel not in all_channels and not is_alert_topic(channel, cfg):
                 self.send_error(404, f"Unknown channel: {channel}")
                 return
             msgs = ntfy_poll([channel])
