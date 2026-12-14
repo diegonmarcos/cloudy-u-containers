@@ -142,9 +142,9 @@ func (c *Ctx) Fail(status int, msg string) {
 // defaultFail answers a failure of the static file server: headers of the error (Content-Range of a 416) and the same
 // {error, statusCode} envelope, because the Swagger UI scope runs the application's error handler (checked by the parity harness).
 func (c *Ctx) defaultFail(status int, code, msg string, headers map[string]string) {
-	for k, v := range headers {
-		c.hdr().Set(k, v)
-	}
+	// the application's error handler replies with its own envelope and does not forward the error's headers (the Node service
+	// answers a 416 without Content-Range), so `headers` is deliberately not sent
+	_ = headers
 	c.Fail(status, msg)
 }
 
