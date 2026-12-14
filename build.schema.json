@@ -115,6 +115,10 @@
           "type": "string",
           "description": "Additional flags passed to 'docker compose up' (e.g. '--build')"
         },
+        "cutover_probe": {
+          "type": "string",
+          "description": "Cutover gate (cloud-ship-container-step-deploy-cutover.sh): a VM-side shell command run with PORT and ADDR exported after a ship displaced another container (a parity tester). It must exit 0 for the new container to keep the port; any other result restores the parked predecessor and the ship is red. Without it the gate falls back to an HTTP GET of the first healthcheck path, then a TCP connect."
+        },
         "sequential_restart": {
           "type": ["string", "boolean"],
           "description": "When true, restart containers one-by-one instead of all at once"
