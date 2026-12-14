@@ -83,6 +83,10 @@ steps:
       DB_COUNT=$(jq ".by_vm.\"$VM\".databases | length" "$BACKUP_JSON")
       [ "$DB_COUNT" = "0" ] || [ "$IP" = "null" ] && echo "No databases for $VM" && exit 0
       echo "[$VM] Dumping $DB_COUNT databases on $USER@$IP"
+      # #2116: sqlite dumps are `touch`ed after gzip. docker cp and gzip both keep the
+      # container file's mtime (the last write of the DB), so a quiet authelia DB produced a
+      # "20261214" dump dated 12-12, ops_backup-check saw no file younger than 24 h, and the
+      # collector's -mtime +3 cleanup aged it out early.
       STAMP=$(date +%Y%m%d)
 
       DUMP_SCRIPT=$(jq -r --arg s "$STAMP" '.by_vm."'"$VM"'".databases[] |
@@ -91,7 +95,7 @@ steps:
         elif .type == "mariadb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then docker exec \(.container) mariadb-dump -u \(.user) \(.db) 2>/dev/null | gzip > \(.container)-\($s).sql.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "sqlite" then
-          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
+          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && touch /var/backups/databases/\(.container)-\($s).sqlite.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "surrealdb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then tar -czf \(.container)-\($s).tar.gz -C \(.data_path) . 2>/dev/null && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "custom" then
@@ -179,7 +183,7 @@ steps:
         elif .type == "mariadb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then docker exec \(.container) mariadb-dump -u \(.user) \(.db) 2>/dev/null | gzip > \(.container)-\($s).sql.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "sqlite" then
-          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
+          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && touch /var/backups/databases/\(.container)-\($s).sqlite.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "surrealdb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then tar -czf \(.container)-\($s).tar.gz -C \(.data_path) . 2>/dev/null && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "custom" then
@@ -269,7 +273,7 @@ steps:
         elif .type == "mariadb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then docker exec \(.container) mariadb-dump -u \(.user) \(.db) 2>/dev/null | gzip > \(.container)-\($s).sql.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "sqlite" then
-          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
+          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && touch /var/backups/databases/\(.container)-\($s).sqlite.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "surrealdb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then tar -czf \(.container)-\($s).tar.gz -C \(.data_path) . 2>/dev/null && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "custom" then
@@ -357,7 +361,7 @@ steps:
         elif .type == "mariadb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then docker exec \(.container) mariadb-dump -u \(.user) \(.db) 2>/dev/null | gzip > \(.container)-\($s).sql.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "sqlite" then
-          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
+          "if docker ps --format {{.Names}} | grep -qx \(.container); then docker cp \(.container):\(.path) /var/backups/databases/\(.container)-\($s).sqlite 2>/dev/null && gzip -f /var/backups/databases/\(.container)-\($s).sqlite && touch /var/backups/databases/\(.container)-\($s).sqlite.gz && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "surrealdb" then
           "if docker ps --format {{.Names}} | grep -qx \(.container); then tar -czf \(.container)-\($s).tar.gz -C \(.data_path) . 2>/dev/null && echo OK_\(.container) || echo FAIL_\(.container); else echo SKIP_\(.container); fi"
         elif .type == "custom" then
@@ -474,7 +478,7 @@ steps:
       ssh $SSH_OPTS "$COLLECT_USER@$COLLECT_IP" "ls -lh /var/backups/collected/*${STAMP}* 2>/dev/null"
 
       # Restic backup to OCI Object Storage
-      ssh $SSH_OPTS "$COLLECT_USER@$COLLECT_IP" bash <<REMOTE
+      UPLOAD_OUT=$(ssh $SSH_OPTS "$COLLECT_USER@$COLLECT_IP" bash <<REMOTE
         export AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID"
         export AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY"
         export RUSTIC_REPO="$RUSTIC_REPO"
@@ -493,6 +497,12 @@ steps:
         find /var/backups/databases -name "*.gz" -mtime +3 -delete 2>/dev/null
         find /var/backups/collected -name "*.gz" -mtime +3 -delete 2>/dev/null
       REMOTE
+      )
+      printf '%s\n' "$UPLOAD_OUT"
+      # #2116: offsite freshness for ops_backup-check (it alerts only when local AND offsite are stale)
+      case "$UPLOAD_OUT" in *"rustic upload OK"*)
+        mkdir -p /var/lib/dagu/data/alert-state && date +%s > /var/lib/dagu/data/alert-state/offsite-db-ok ;;
+      esac
 
   # ── Phase 3: Notify ────────────────────────────────────────────────
   - name: notify

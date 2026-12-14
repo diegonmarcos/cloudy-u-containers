@@ -54,6 +54,10 @@ def run_dag(name, answer):
     env = {k: str(v) for e in doc.get("env", []) for k, v in e.items()}
     data_root = "/var/lib/dagu/data"
     env["JEV_ASK"] = os.path.join(HERE, "lib", "jev-ask.sh")
+    # #2115/#2116: the DAGs source the shared alert-state and auth-journal libs (state under the data root)
+    env["ALERT_LIB"] = os.path.join(HERE, "lib", "alert-state.sh")
+    env["AUTH_LIB"] = os.path.join(HERE, "lib", "auth-journal.sh")
+    env["ALERT_STATE_DIR"] = data_root + "/alert-state"
     out = []
     for step in doc["steps"]:
         with tempfile.TemporaryDirectory() as d:

@@ -34,20 +34,27 @@ GITHUB_FEEDS = [
 
 
 def classify_event(title):
-    """Classify GitHub event by title pattern and return (topic, event_type)."""
+    """Classify GitHub event by title pattern and return (topic, event_type).
+
+    #2117 P4: the public Atom feed titles a push "<user> pushed <repo>" (no "to"), so the old
+    'pushed to' test missed every push and they all reached dev_releases as [OTHER]. Patterns
+    below match the current titles; pull requests are tested before the generic opened/closed.
+    """
     t = title.lower()
-    if 'pushed to' in t or 'committed' in t:
+    if re.search(r'\bpushed\b', t) or 'committed' in t:
         return TOPIC_COMMITS, 'push'
-    if 'created branch' in t or 'deleted branch' in t:
+    if re.search(r'\b(created|deleted) (a )?branch\b', t):
         return TOPIC_COMMITS, 'branch'
-    if 'pull request' in t or 'merged' in t:
+    if 'pull request' in t or re.search(r'\bmerged\b', t):
         return TOPIC_PRS, 'pr'
-    if 'released' in t or 'tagged' in t or 'created tag' in t:
+    if 'released' in t or 'tagged' in t or re.search(r'\b(created|deleted) (a )?tag\b', t):
         return TOPIC_OTHER, 'release'
-    if 'issue' in t or 'opened' in t or 'closed' in t:
+    if 'issue' in t or 'opened' in t or 'closed' in t or 'commented' in t:
         return TOPIC_OTHER, 'issue'
-    if 'forked' in t or 'starred' in t or 'watched' in t:
+    if 'forked' in t or 'starred' in t or 'watched' in t or 'started watching' in t:
         return TOPIC_OTHER, 'social'
+    if 'created a repository' in t or re.search(r'\bmade \S+ public\b', t):
+        return TOPIC_OTHER, 'repo'
     return TOPIC_OTHER, 'other'
 
 
@@ -190,6 +197,7 @@ def main():
                     'release': 'package',
                     'issue': 'exclamation',
                     'social': 'star',
+                    'repo': 'new',
                     'other': 'octocat',
                 }
                 tags = [tag_map.get(event_type, 'octocat'), feed.get('icon', 'octocat')]

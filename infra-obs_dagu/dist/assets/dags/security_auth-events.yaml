@@ -1,7 +1,12 @@
+# security_auth-events (#2115): the Daily Connection Report, counted from the JOURNAL
+# (lib/auth-journal.sh over ssh). It used to grep /var/log/auth.log, absent on the journald VMs,
+# and reported 0 / 0 / 0 for every VM every day. A VM whose journal cannot be read is reported as
+# "COLLECTOR BLIND", never as 0.
 schedule: "0 9 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
   - JEV_ASK: /var/lib/dagu/dags/lib/jev-ask.sh
+  - AUTH_LIB: /var/lib/dagu/dags/lib/auth-journal.sh
 mail_on:
   failure: false
   success: false
@@ -17,15 +22,21 @@ steps:
         temp=${vm_data#*:}
         name=${temp%:*}
         user=${temp#*:}
-        ACCEPTED=$($SSH $user@$ip "grep 'Accepted' /var/log/auth.log 2>/dev/null | grep -c '$TODAY' || echo 0" 2>/dev/null || echo "N/A")
-        FAILED_SSH=$($SSH $user@$ip "grep 'Failed password' /var/log/auth.log 2>/dev/null | grep -c '$TODAY' || echo 0" 2>/dev/null || echo "N/A")
-        SUDO_EVENTS=$($SSH $user@$ip "grep 'sudo:' /var/log/auth.log 2>/dev/null | grep -c '$TODAY' || echo 0" 2>/dev/null || echo "N/A")
+        OUT=$($SSH $user@$ip sh -s -- -24h < "$AUTH_LIB" 2>/dev/null) || OUT="BLIND=ssh to $user@$ip failed"
+        val() { printf '%s\n' "$OUT" | sed -n "s/^$1=//p" | head -1; }
+        BLIND=$(val BLIND)
+        ACCEPTED=$(val ACCEPTED); FAILED_SSH=$(val FAILED); SUDO_EVENTS=$(val SUDO)
+        case "$ACCEPTED$FAILED_SSH$SUDO_EVENTS" in ""|*[!0-9]*) [ -n "$BLIND" ] || BLIND="unparsable collector output";; esac
+        [ -z "$BLIND" ] && [ "$ACCEPTED" = 0 ] && BLIND="0 accepted SSH logins in 24 h although this collector just logged in"
+        if [ -n "$BLIND" ]; then ACCEPTED="COLLECTOR BLIND ($BLIND)"; FAILED_SSH="unknown"; SUDO_EVENTS="unknown"; fi
         ACTIVE_CONN=$($SSH $user@$ip "ss -tun state established 2>/dev/null | tail -n +2 | wc -l" 2>/dev/null || echo "N/A")
         DOCKER_CONN=$($SSH $user@$ip "ss -tlnp 2>/dev/null | grep -c docker || echo 0" 2>/dev/null || echo "N/A")
-        RECENT_LOGINS=$($SSH $user@$ip "grep 'Accepted' /var/log/auth.log 2>/dev/null | grep '$TODAY' | tail -3 | awk '{print \"    \" \$0}'" 2>/dev/null || echo "    (none)")
-        REPORT="${REPORT}$name ($ip):\n  SSH accepted: $ACCEPTED | failed: $FAILED_SSH\n  Sudo events: $SUDO_EVENTS\n  Active TCP: $ACTIVE_CONN | Docker listeners: $DOCKER_CONN\n  Recent logins:\n$RECENT_LOGINS\n\n"
+        RECENT_LOGINS=$(printf '%s\n' "$OUT" | sed -n 's/^RECENT=/    /p')
+        [ -n "$RECENT_LOGINS" ] || RECENT_LOGINS="    (none)"
+        SOURCES=$(val TOP_ACCEPTED)
+        REPORT="${REPORT}$name ($ip):\n  SSH accepted: $ACCEPTED | failed: $FAILED_SSH\n  Sudo events: $SUDO_EVENTS\n  Sources: ${SOURCES:-n/a}\n  Active TCP: $ACTIVE_CONN | Docker listeners: $DOCKER_CONN\n  Recent logins:\n$RECENT_LOGINS\n\n"
       done
-      MSG=$(echo -e "Daily Connection Report ($TODAY):\n\n${REPORT}Inspect:\n  ssh <user>@<ip> 'journalctl -u ssh --since yesterday'\n  ssh <user>@<ip> 'last -20'\n  ssh <user>@<ip> 'ss -tunap'\n\nDagu: https://workflows.diegonmarcos.com")
+      MSG=$(echo -e "Daily Connection Report ($TODAY, journal, last 24 h):\n\n${REPORT}Inspect:\n  ssh <user>@<ip> 'journalctl -u ssh --since yesterday'\n  ssh <user>@<ip> 'last -20'\n  ssh <user>@<ip> 'ss -tunap'\n\nDagu: https://workflows.diegonmarcos.com")
       # #883 S10: Jev may bump the priority above P2 when the day looks anomalous (no opinion = P2, as before)
       PRIO=2
       ADV=$(sh "$JEV_ASK" security_digest report="$(printf '%b' "$REPORT" | head -c 3000)")

@@ -1,37 +1,69 @@
+# security_ssh-audit (#2115): brute-force and root-login analysis from the JOURNAL.
+# Until 2026-12 it grepped /var/log/auth.log, which does not exist on the journald VMs, so it
+# counted 0 on every VM every day and never alerted (blind, not clean). lib/auth-journal.sh runs on
+# each VM over the same ssh key and reads _COMM=sshd / sshd-session / sudo for the last 24 h.
+#   alert (sec_audit, priority 5): failed SSH > FAIL_MAX or any root login, per VM; de-duplicated
+#     by lib/alert-state.sh (re-posted on a higher priority or once a day), resolved when it clears
+#   collector blind (sec_audit, priority 4): journal unreadable, or 0 accepted logins although this
+#     collector itself just logged in; resolved when the collector sees again
+#   daily summary (sec_audit, priority 2): per-VM counts and top source IPs, so the channel shows
+#     the analysis ran and what it saw
 schedule: "0 12 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
+  - AUTH_LIB: /var/lib/dagu/dags/lib/auth-journal.sh
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+  - FAIL_MAX: "10"
+  - VM_LIST: 10.0.0.1:gcp-proxy:diego 10.0.0.3:oci-mail:ubuntu 10.0.0.4:oci-analytics:ubuntu 10.0.0.6:oci-apps:ubuntu
 mail_on:
   failure: false
   success: false
 steps:
   - name: audit-and-notify
     command: |
+      . "$ALERT_LIB"
       SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=5 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
-      TODAY=$(date +"%b %e")
-      ALERTS=""
-      VM_LIST="10.0.0.1:gcp-proxy:diego 10.0.0.3:oci-mail:ubuntu 10.0.0.4:oci-analytics:ubuntu 10.0.0.6:oci-apps:ubuntu"
+      SUMMARY=""; ALERTED=0
       for vm_data in $VM_LIST; do
-        ip=${vm_data%%:*}
-        temp=${vm_data#*:}
-        name=${temp%:*}
-        user=${temp#*:}
-        FAIL_COUNT=$($SSH $user@$ip "grep 'Failed password' /var/log/auth.log 2>/dev/null | grep -c '$TODAY' || echo 0" 2>/dev/null || echo 0)
-        ROOT_LOGIN=$($SSH $user@$ip "grep 'root.*session opened' /var/log/auth.log 2>/dev/null | grep -c '$TODAY' || echo 0" 2>/dev/null || echo 0)
-        TOP_IPS=$($SSH $user@$ip "grep 'Failed password' /var/log/auth.log 2>/dev/null | grep '$TODAY' | grep -oP 'from \K[0-9.]+' | sort | uniq -c | sort -rn | head -3 | awk '{print \"    \" \$2 \" (\" \$1 \" attempts)\"}'" 2>/dev/null || echo "")
-        if [ "$FAIL_COUNT" -gt 10 ] 2>/dev/null || [ "$ROOT_LOGIN" -gt 0 ] 2>/dev/null; then
-          ALERTS="${ALERTS}  $name ($ip):\n    Failed SSH: $FAIL_COUNT\n    Root logins: $ROOT_LOGIN\n"
-          if [ -n "$TOP_IPS" ]; then
-            ALERTS="${ALERTS}    Top attacker IPs:\n$TOP_IPS\n"
-          fi
+        ip=${vm_data%%:*}; temp=${vm_data#*:}; name=${temp%:*}; user=${temp#*:}
+        OUT=$($SSH $user@$ip sh -s -- -24h < "$AUTH_LIB" 2>/dev/null) || OUT="BLIND=ssh to $user@$ip failed"
+        val() { printf '%s\n' "$OUT" | sed -n "s/^$1=//p" | head -1; }
+        BLIND=$(val BLIND); ACC=$(val ACCEPTED); FAIL=$(val FAILED); ROOT=$(val ROOT)
+        case "$ACC$FAIL$ROOT" in ""|*[!0-9]*) [ -n "$BLIND" ] || BLIND="unparsable collector output";; esac
+        [ -z "$BLIND" ] && [ "$ACC" = 0 ] && BLIND="0 accepted SSH logins in 24 h although this collector just logged in"
+        if [ -n "$BLIND" ]; then
+          SUMMARY="${SUMMARY}  $name ($ip): COLLECTOR BLIND: $BLIND\n"
+          alert_fire "auth-blind-$name" sec_audit 4 "Auth collector blind: $name" "$name ($ip): $BLIND. Counts from this VM are unknown, not zero.
+
+      Check: ssh $user@$ip 'journalctl -q -n 3 _COMM=sshd _COMM=sshd-session'" "lock,warning"
+          ALERTED=1
+          continue
+        fi
+        alert_clear "auth-blind-$name" sec_audit "Auth collector sees again: $name" "$name ($ip): journal readable, $ACC accepted SSH logins in 24 h."
+        TOP=$(val TOP_FAILED)
+        SUMMARY="${SUMMARY}  $name ($ip): accepted $ACC | failed $FAIL | root logins $ROOT | sudo $(val SUDO) (failures $(val SUDO_FAIL))\n    sources: $(val TOP_ACCEPTED)${TOP:+\n    failed from: $TOP}\n"
+        if [ "$FAIL" -gt "$FAIL_MAX" ] || [ "$ROOT" -gt 0 ]; then
+          alert_fire "auth-suspicious-$name" sec_audit 5 "Security Audit Alert: $name" "Suspicious auth activity in the last 24 h:
+        $name ($ip):
+          Failed SSH: $FAIL (threshold $FAIL_MAX)
+          Root logins: $ROOT
+          Top attacker IPs: ${TOP:-none}
+
+      Action:
+        ssh $user@$ip 'journalctl --since -24h _COMM=sshd _COMM=sshd-session | grep -E \"Failed|Invalid\" | tail -20'
+        ssh $user@$ip 'last -20'
+
+      Dagu: https://workflows.diegonmarcos.com" "lock,rotating_light"
+          ALERTED=1
+        else
+          alert_clear "auth-suspicious-$name" sec_audit "Security audit clear: $name" "$name ($ip): failed SSH $FAIL (threshold $FAIL_MAX), root logins $ROOT in the last 24 h."
         fi
       done
-      if [ -n "$ALERTS" ]; then
-        MSG=$(echo -e "Suspicious auth activity:\n${ALERTS}\nAction:\n  ssh <user>@<ip> 'grep \"Failed password\" /var/log/auth.log | tail -20'\n  ssh <user>@<ip> 'last -20'\n  ssh <user>@<ip> 'fail2ban-client status sshd'\n\nDagu: https://workflows.diegonmarcos.com")
-        curl -s -X POST "$NTFY_URL/sec_audit" \
-          -H "Title: Security Audit Alert" \
-          -H "Priority: 5" \
-          -H "Tags: lock,rotating_light" \
-          -d "$MSG"
-        exit 1
-      fi
+      MSG=$(printf "Auth log analysis, last 24 h (journal):\n%b\nThresholds: failed SSH > %s or any root login alerts at priority 5.\nDagu: https://workflows.diegonmarcos.com" "$SUMMARY" "$FAIL_MAX")
+      printf '%s\n' "$MSG"
+      curl -s -X POST "$NTFY_URL/sec_audit" \
+        -H "Title: Auth log analysis" \
+        -H "Priority: 2" \
+        -H "Tags: lock,mag" \
+        -d "$MSG"
+      [ "$ALERTED" = 0 ]

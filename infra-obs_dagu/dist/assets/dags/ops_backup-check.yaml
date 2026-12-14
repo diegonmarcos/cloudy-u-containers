@@ -1,7 +1,18 @@
+# ops_backup-check (#2116): are the local DB dumps fresh on every VM that has dumpable DBs?
+#   fresh     = a dump named with today's UTC stamp, or a dump file younger than 24 h
+#   evidence  = the 5 newest dumps, newest first, with size and age in hours (it listed the
+#               oldest July files unsorted, which read as "nothing since July")
+#   offsite   = the age of the last successful rustic upload (stamp written by ops_backup-databases)
+#   alert     = local stale AND offsite stale -> priority 4; local stale but offsite fresh ->
+#               priority 2 notice (the offsite copy exists, the local dump is still a defect)
+#   dedup     = one open alert (lib/alert-state.sh): re-posted on a higher priority or once a day
+#   resolve   = one "Backups fresh again" when every VM is fresh
 schedule: "0 11 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
   - JEV_ASK: /var/lib/dagu/dags/lib/jev-ask.sh
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+  - OFFSITE_MAX_HOURS: "26"
   - BACKUP_TARGETS: /var/lib/dagu/data/cloud-data/_cloud-data-consolidated.json
 mail_on:
   failure: false
@@ -53,8 +64,13 @@ steps:
           [ -f "$p" ] && BACKUP_TARGETS="$p" && break
         done
       fi
+      . "$ALERT_LIB"
       SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=5 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
-      ALERTS=""
+      ALERTS=""; STALE_VMS=""; FRESH_VMS=""
+      OFFSITE_AGE=""
+      [ -f "$ALERT_STATE_DIR/offsite-db-ok" ] && OFFSITE_AGE=$(( ($(date +%s) - $(cat "$ALERT_STATE_DIR/offsite-db-ok")) / 3600 ))
+      if [ -n "$OFFSITE_AGE" ] && [ "$OFFSITE_AGE" -le "$OFFSITE_MAX_HOURS" ]; then OFFSITE="fresh (last rustic upload ${OFFSITE_AGE} h ago)"; OFFSITE_OK=1
+      else OFFSITE="stale or unknown (last rustic upload: ${OFFSITE_AGE:+$OFFSITE_AGE h ago}${OFFSITE_AGE:-never recorded})"; OFFSITE_OK=0; fi
       # Data-driven VM list (wg_ip:alias:user:db_count) — fully derived, no hardcoded fallback.
       VM_LIST=$(jq -r '.by_vm | to_entries[] | "\(.value.wg_ip):\(.key):\(.value.user):\(.value.db_count // 0)"' "$BACKUP_TARGETS" 2>/dev/null)
       for vm_data in $VM_LIST; do
@@ -63,27 +79,30 @@ steps:
         user=${rest%%:*}; dbcount=${rest#*:}
         # Skip VMs with no dumpable databases — they are never expected to have dumps.
         [ "${dbcount:-0}" -eq 0 ] 2>/dev/null && continue
-        # Match any dump extension (.sql.gz, .sqlite.gz, .dump.gz) in the dump/collect dirs.
-        RECENT=$($SSH $user@$ip "find /var/backups/databases /var/backups/collected -name '*.gz' 2>/dev/null | head -5 | while read f; do stat --format='%n (%s bytes, %y)' \"\$f\" 2>/dev/null; done | head -5" 2>/dev/null) || true
-        COUNT=$($SSH $user@$ip "find /var/backups/databases /var/backups/collected -name '*.gz' -mtime -1 2>/dev/null | wc -l" 2>/dev/null || echo 0)
+        # Newest first (ls -t), with size and age; any dump extension (.sql.gz, .sqlite.gz, .dump.gz).
+        RECENT=$($SSH $user@$ip 'now=$(date +%s); ls -1t /var/backups/databases/*.gz /var/backups/collected/*.gz 2>/dev/null | head -5 | while read f; do echo "$f ($(stat -c %s "$f") bytes, $(( (now - $(stat -c %Y "$f")) / 3600 )) h old)"; done' 2>/dev/null) || true
+        COUNT=$($SSH $user@$ip 'T=$(date -u +%Y%m%d); { find /var/backups/databases /var/backups/collected -name "*.gz" -mtime -1 2>/dev/null; ls -1 /var/backups/databases/*-$T.* /var/backups/collected/*-$T.* 2>/dev/null; } | sort -u | wc -l' 2>/dev/null || echo 0)
         if [ "$COUNT" -eq 0 ] 2>/dev/null; then
-          ALERTS="${ALERTS}  $name ($ip): NO backups in last 24h\n"
+          ALERTS="${ALERTS}  $name ($ip): NO backups in last 24h (no dump stamped today, none younger than 24 h)\n"
+          STALE_VMS="$STALE_VMS $name"
           if [ -n "$RECENT" ]; then
-            ALERTS="${ALERTS}    Latest files:\n"
+            ALERTS="${ALERTS}    Latest files (newest first):\n"
             FMT=$(printf '%s\n' "$RECENT" | while IFS= read -r f; do [ -n "$f" ] && printf '      %s\\n' "$f"; done)
             ALERTS="${ALERTS}${FMT}"
           fi
+        else
+          FRESH_VMS="$FRESH_VMS $name"
         fi
       done
-      if [ -n "$ALERTS" ]; then
-        MSG=$(echo -e "Backup freshness issues:\n${ALERTS}\nAction:\n  ssh <user>@<ip> 'ls -lt /var/backups/ | head -10'\n  Check backup cron: ssh <user>@<ip> 'crontab -l'\n\nDagu: https://workflows.diegonmarcos.com")
+      if [ -z "$ALERTS" ]; then
+        echo "All VMs with databases have a dump from the last 24 h:$FRESH_VMS. Offsite: $OFFSITE"
+        alert_clear backup-freshness ops_backups "Backups fresh again" "Every VM with databases has a local DB dump from the last 24 h:$FRESH_VMS. Offsite: $OFFSITE."
+      else
+        if [ "$OFFSITE_OK" = 1 ]; then PRIO=2; else PRIO=4; fi
+        MSG=$(echo -e "Backup freshness issues:\n${ALERTS}\nOffsite (OCI S3, rustic): $OFFSITE\n\nAction:\n  ssh <user>@<ip> 'ls -lt /var/backups/databases | head -10'\n  Dagu: ops_backup-databases (03:00 daily) dumps every VM\n\nDagu: https://workflows.diegonmarcos.com")
         # #883 S11: Jev may add one advisory line (backups themselves stay deterministic; no opinion = no line)
         ADV=$(JEV_TRACK=backup sh "$JEV_ASK" ops_report kind=backup report="$(printf '%s' "$MSG" | head -c 3000)")
         [ -n "$ADV" ] && MSG="$MSG$(printf '\n\n')$ADV"
-        curl -s -X POST "$NTFY_URL/ops_backups" \
-          -H "Title: Backup Alert" \
-          -H "Priority: 4" \
-          -H "Tags: floppy_disk,warning" \
-          -d "$MSG"
+        alert_fire backup-freshness ops_backups "$PRIO" "Backup Alert:$STALE_VMS" "$MSG" "floppy_disk,warning"
         exit 1
       fi

@@ -11,12 +11,17 @@
 #                 SHIP_MIN_FREE_GB=5; the janitor alerts at 12; warn at 15 so there
 #                 is room to act before a ship is refused)
 # An unreachable VM is reported as UNREACHABLE and counts as an alert (never silent).
+# #2117 P2/P3: one alert per VM through lib/alert-state.sh. It posts when the VM enters the alert
+# (priority 4, or 5 at CRIT_PCT), again only when it climbs to CRIT or as a daily reminder, and one
+# "Disk guard OK" when the VM is back below the thresholds. It used to re-post the same text every
+# 30 minutes (335 posts in 7 days, 2026-12-07..14) and never said when a disk recovered.
 # Thresholds are plain env so they are reviewed in source; the guard test
 # test_health_disk-guard.py proves each one red by mutation.
 schedule: "*/30 * * * *"
 env:
   - SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
   - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
   - VM_LIST: 10.0.0.6:oci-apps:ubuntu 10.0.0.3:oci-mail:ubuntu 10.0.0.4:oci-analytics:ubuntu 10.0.0.1:gcp-proxy:diego
   - WARN_PCT: "85"
   - CRIT_PCT: "92"
@@ -27,6 +32,7 @@ mail_on:
 steps:
   - name: check-disk
     command: |
+      . "$ALERT_LIB"
       ALERTS=""
       PRIO=4
       for entry in $VM_LIST; do
@@ -40,22 +46,29 @@ steps:
           ""|*[!0-9]*)
             echo "$NAME: UNREACHABLE (df not measured)"
             ALERTS="${ALERTS}${NAME}: UNREACHABLE (df not measured)\n"
+            alert_fire "disk-guard-unreachable-$NAME" health_resources 4 "Disk guard: $NAME unreachable" \
+              "$(printf "Disk guard:\n%s: UNREACHABLE (df not measured)\n\nDagu: https://workflows.diegonmarcos.com" "$NAME")" "warning,floppy_disk"
             continue ;;
         esac
+        alert_clear "disk-guard-unreachable-$NAME" health_resources "Disk guard: $NAME reachable" "$NAME: df measured again (${PCT}% used, ${FREE} GB free)."
         echo "$NAME: ${PCT}% used, ${FREE} GB free"
-        if [ "$PCT" -ge "$CRIT_PCT" ]; then PRIO=5; fi
+        VMPRIO=4
+        if [ "$PCT" -ge "$CRIT_PCT" ]; then PRIO=5; VMPRIO=5; fi
         if [ "$PCT" -ge "$WARN_PCT" ] || [ "$FREE" -lt "$MIN_FREE_GB" ]; then
-          ALERTS="${ALERTS}${NAME}: ${PCT}% used, ${FREE} GB free (warn>=${WARN_PCT}% or <${MIN_FREE_GB} GB; ship floor 5 GB)\n"
+          VMMSG="${NAME}: ${PCT}% used, ${FREE} GB free (warn>=${WARN_PCT}% or <${MIN_FREE_GB} GB; ship floor 5 GB)\n"
+          ALERTS="${ALERTS}${VMMSG}"
           # Where the space is, so the alert is actionable. Read-only.
           DF=$($SSH "$USER@$IP" "docker system df 2>/dev/null | head -5" 2>/dev/null || true)
-          [ -n "$DF" ] && ALERTS="${ALERTS}${DF}\n"
+          [ -n "$DF" ] && VMMSG="${VMMSG}${DF}\n"
+          alert_fire "disk-guard-$NAME" health_resources "$VMPRIO" "Disk guard: $NAME" \
+            "$(printf "Disk guard:\n%b\nDagu: https://workflows.diegonmarcos.com" "$VMMSG")" "warning,floppy_disk"
+        else
+          alert_clear "disk-guard-$NAME" health_resources "Disk guard OK: $NAME" "$NAME: ${PCT}% used, ${FREE} GB free (below ${WARN_PCT}% and above ${MIN_FREE_GB} GB)."
         fi
       done
       if [ -n "$ALERTS" ]; then
-        printf "Disk guard:\n%b\nDagu: https://workflows.diegonmarcos.com" "$ALERTS" | \
-          curl -sf -X POST "$NTFY_URL/health_resources" \
-            -H "Title: Disk guard" -H "Priority: $PRIO" -H "Tags: warning,floppy_disk" -d @- || true
         printf "%b" "$ALERTS"
+        echo "highest priority this run: $PRIO"
         exit 1
       fi
       echo "All VMs below ${WARN_PCT}% and above ${MIN_FREE_GB} GB free"

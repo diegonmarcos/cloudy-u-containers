@@ -1,6 +1,21 @@
-schedule: "0 8 * * *"
+# health_dns-resolution (#2114): every declared dns_check name resolves where it is MEANT to resolve.
+#   public names -> answered by at least one of PUBLIC_RESOLVERS (1.1.1.1, 8.8.8.8), one retry after
+#                   RETRY_SECONDS, so a single resolver hiccup is not an outage
+#   mesh names   -> answered by the fleet resolver MESH_RESOLVER (10.0.0.1). Mesh names live in the mesh
+#                   namespace and are deliberately absent from public DNS: mesh.diegonmarcos.com has no
+#                   public record by design, and checking it at 1.1.1.1 paged priority 5 every day
+#                   (7 of 7 days, 2026-12-07..13) for a non-fault.
+#   mesh scope   =  services.<svc>.monitoring.dns_scope == "mesh" in the consolidated data, or a mesh
+#                   name pattern (mesh.<zone>, *.mesh.<zone>, c3-*.app) as a guard for undeclared ones
+# Alerting via lib/alert-state.sh: priority 4 on the first failing run, 5 when the next run still fails,
+# re-posted only on escalation or as a daily reminder, and one "DNS resolution OK" when it clears.
+schedule: "15 * * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+  - PUBLIC_RESOLVERS: 1.1.1.1 8.8.8.8
+  - MESH_RESOLVER: 10.0.0.1
+  - RETRY_SECONDS: "30"
   - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
   - MON_TARGETS: /var/lib/dagu/data/cloud-data/_cloud-data-consolidated.json
 mail_on:
@@ -23,7 +38,10 @@ steps:
         jq '{
           dns_checks: [.services | to_entries[]
             | select(.value.monitoring.dns_check == true and .value.domain)
-            | {service: .key, domain: (.value.domain | split("/")[0])}]
+            | (.value.domain | split("/")[0]) as $d
+            | {service: .key, domain: $d,
+               scope: (if (.value.monitoring.dns_scope // "") == "mesh"
+                          or ($d | test("^mesh\\.|\\.mesh\\.|^c3-.*\\.app$")) then "mesh" else "public" end)}]
         }' "$CONS" > "$MON_TARGETS"
       else
         for p in /var/lib/dagu/data/cloud-data/cloud-data-monitoring-targets.json \
@@ -32,20 +50,47 @@ steps:
           [ -f "$p" ] && MON_TARGETS="$p" && break
         done
       fi
-      FAILED=""
-      DOMAINS=$(if [ -f "$MON_TARGETS" ]; then jq -r '.dns_checks[].domain' "$MON_TARGETS"; else echo -e "diegonmarcos.com\nauth.diegonmarcos.com\nvault.diegonmarcos.com\napi.diegonmarcos.com\nanalytics.diegonmarcos.com\nmail.diegonmarcos.com"; fi)
-      for domain in $DOMAINS; do
-        RESULT=$(dig +short "$domain" @1.1.1.1 2>&1)
-        if [ -z "$RESULT" ]; then
-          FAILED="${FAILED}  - $domain -> NO RECORDS (Cloudflare 1.1.1.1)\n"
-        fi
-      done
+      . "$ALERT_LIB"
+      resolves() {  # resolves <name> <resolver...>: 0 when any resolver answers
+        _n="$1"; shift
+        for _r in "$@"; do
+          [ -n "$(dig +short +time=3 +tries=2 "$_n" @"$_r" 2>/dev/null | grep -v '^;')" ] && return 0
+        done
+        return 1
+      }
+      FAILED=""; NPUB=0; NMESH=0
+      if [ -f "$MON_TARGETS" ]; then
+        LIST=$(jq -r '.dns_checks[] | "\(.scope // "public") \(.domain)"' "$MON_TARGETS" | sort -u)
+      else
+        LIST=$(printf 'public %s\n' diegonmarcos.com auth.diegonmarcos.com vault.diegonmarcos.com api.diegonmarcos.com analytics.diegonmarcos.com mail.diegonmarcos.com)
+      fi
+      check_all() {
+        _out=""
+        while read -r scope domain; do
+          [ -n "$domain" ] || continue
+          if [ "$scope" = mesh ]; then
+            resolves "$domain" $MESH_RESOLVER || _out="${_out}  - $domain -> NO RECORDS at the mesh resolver $MESH_RESOLVER (mesh name)\n"
+          else
+            resolves "$domain" $PUBLIC_RESOLVERS || _out="${_out}  - $domain -> NO RECORDS at $PUBLIC_RESOLVERS (public name)\n"
+          fi
+        done <<EOF
+      $LIST
+      EOF
+        printf '%s' "$_out"
+      }
+      NPUB=$(printf '%s\n' "$LIST" | grep -c '^public ' || true)
+      NMESH=$(printf '%s\n' "$LIST" | grep -c '^mesh ' || true)
+      FAILED=$(check_all)
       if [ -n "$FAILED" ]; then
-        MSG=$(echo -e "DNS resolution failures:\n${FAILED}\nAction:\n  dig <domain> @1.1.1.1\n  dig <domain> @8.8.8.8\n  Check Cloudflare DNS dashboard\n\nDagu: https://workflows.diegonmarcos.com")
-        curl -s -X POST "$NTFY_URL/health_dns" \
-          -H "Title: DNS Resolution FAILED" \
-          -H "Priority: 5" \
-          -H "Tags: rotating_light" \
-          -d "$MSG"
+        sleep "$RETRY_SECONDS"
+        FAILED=$(check_all)
+      fi
+      if [ -n "$FAILED" ]; then
+        PRIO=4; alert_open dns-resolution && PRIO=5
+        MSG=$(printf "DNS resolution failures (failed twice, %ss apart):\n%b\nAction:\n  public: dig <domain> @1.1.1.1 ; dig <domain> @8.8.8.8 ; Cloudflare DNS dashboard\n  mesh:   dig <domain> @%s ; hickory-dns on gcp-proxy\n\nDagu: https://workflows.diegonmarcos.com" "$RETRY_SECONDS" "$FAILED" "$MESH_RESOLVER")
+        printf '%s\n' "$MSG"
+        alert_fire dns-resolution health_dns "$PRIO" "DNS Resolution FAILED" "$MSG" "rotating_light"
         exit 1
       fi
+      echo "DNS OK: $NPUB public names at $PUBLIC_RESOLVERS, $NMESH mesh names at $MESH_RESOLVER"
+      alert_clear dns-resolution health_dns "DNS resolution OK" "All $NPUB public names answer at $PUBLIC_RESOLVERS and all $NMESH mesh names at $MESH_RESOLVER."
