@@ -281,6 +281,8 @@ coreSuite(chM, catM);
     assert.match(e, /const d = gate\.decide\(/); assert.match(e, /const body = redact\(/);
     assert.match(e, /if \(post === "down"\)/); assert.match(e, /else if \(post === "recovered"\)/);
     assert.ok(!/publish\(topic, [^)]*p\.message[^)]*\)/.test(e), "never publishes an unredacted message");
+    // the ntfy origin: the WireGuard address of ntfy's declared VM first (the mesh name did not resolve inside the API container)
+    assert.match(e, /getConfig\(\)\.vms\?\.\[resolveVmId\(c\.ntfy_vm\)\]\?\.wg_ip/); assert.match(e, /\$\{await chooseBase\(\)\}\/\$\{topic\}/);
   });
 }
 

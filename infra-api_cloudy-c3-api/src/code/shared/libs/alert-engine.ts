@@ -14,6 +14,7 @@ import type { Catalogue, Channel, Probe } from "./alert-catalogue.js";
 import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
 import { realProbes } from "../../api/mailLive.js";
 import { LOGS_DIR } from "../../api/routes/publicLogs.js";
+import { getConfig, resolveVmId } from "./config.js";
 
 let _cat: Catalogue | null = null;
 export function catalogue(): Catalogue {
@@ -23,7 +24,31 @@ export function catalogue(): Catalogue {
 const cfg = () => catalogue().config as { topic_prefix: Record<string, string>; health_report_topic: string; probe: Record<string, any>; post: Record<string, any> };
 const KEY = alertKey(process.env);
 export const keyHeld = (): boolean => KEY !== null;
-export const ntfyBase = (): string => (process.env.NTFY_ALERT_BASE ?? catalogue().ntfy_base).replace(/\/+$/, "");
+/**
+ * The ntfy origin: NTFY_ALERT_BASE when set, else the first that answers /v1/health of: the WireGuard address of ntfy's declared
+ * VM (deploy.host -> config vms[].wg_ip, the origin Cloud C3 reads too) and the declared mesh name. Re-chosen every 10 minutes.
+ */
+let _base: { at: number; url: string; tried: string[] } | null = null;
+export function ntfyCandidates(): string[] {
+  const c = catalogue();
+  const out: string[] = [];
+  if (process.env.NTFY_ALERT_BASE) out.push(process.env.NTFY_ALERT_BASE);
+  try { const ip = getConfig().vms?.[resolveVmId(c.ntfy_vm)]?.wg_ip; if (ip) out.push(`http://${ip}:${c.ntfy_port}`); } catch { /* no VM declared */ }
+  out.push(c.ntfy_base);
+  return [...new Set(out.map((u) => u.replace(/\/+$/, "")))];
+}
+async function chooseBase(nowMs = Date.now()): Promise<string> {
+  if (_base && nowMs - _base.at < 600_000) return _base.url;
+  const tried: string[] = [];
+  for (const u of ntfyCandidates()) {
+    try { const r = await fetch(`${u}/v1/health`, { signal: AbortSignal.timeout(5_000) }); tried.push(`${u} ${r.status}`); if (r.ok) { _base = { at: nowMs, url: u, tried }; return u; } }
+    catch (e) { tried.push(`${u} ${e instanceof Error ? (e.cause as any)?.code ?? e.message : String(e)}`); }
+  }
+  _base = { at: nowMs, url: ntfyCandidates()[0], tried };
+  return _base.url;
+}
+export const ntfyBaseInfo = () => _base;
+export const ntfyBase = (): string => (_base?.url ?? ntfyCandidates()[0]);
 export const channelTopic = (c: Channel): string | null => topicFor(c, KEY, cfg().topic_prefix ?? {});
 export const channelById = (id: string): Channel | undefined => catalogue().channels.find((c) => c.id === id);
 export function channelForApp(label: string): Channel | undefined { return channelById(`app:${label}`); }
@@ -37,7 +62,7 @@ export interface PostIn { kind: string; title: string; message?: string; priorit
 
 async function publish(topic: string, title: string, body: string, priority: number, tags: string): Promise<boolean> {
   try {
-    const r = await fetch(`${ntfyBase()}/${topic}`, {
+    const r = await fetch(`${await chooseBase()}/${topic}`, {
       method: "POST", body,
       headers: { Title: headerSafe(title), Priority: String(Math.min(5, Math.max(1, priority))), Tags: headerSafe(tags, 60), ...(process.env.NTFY_TOKEN ? { Authorization: `Bearer ${process.env.NTFY_TOKEN}` } : {}) },
       signal: AbortSignal.timeout(10_000),
@@ -250,7 +275,7 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
 interface NtfyMsg { id: string; time: number; topic: string; title?: string; message?: string; priority?: number; tags?: string[] }
 async function poll(topics: string[], since: string): Promise<NtfyMsg[]> {
   if (!topics.length) return [];
-  const r = await fetch(`${ntfyBase()}/${topics.join(",")}/json?poll=1&since=${encodeURIComponent(since)}`, { signal: AbortSignal.timeout(20_000) });
+  const r = await fetch(`${await chooseBase()}/${topics.join(",")}/json?poll=1&since=${encodeURIComponent(since)}`, { signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error(`ntfy HTTP ${r.status}`);
   const out: NtfyMsg[] = [];
   for (const line of (await r.text()).split("\n")) {
@@ -303,7 +328,7 @@ export async function channelRows(nowMs = Date.now()) {
       times: msgs.slice(0, 200).map((m) => m.time),
     };
   });
-  return { generated_at: new Date(nowMs).toISOString(), key_held: keyHeld(), read_error: err, last_probe_run: st.last_run || null, last_report: st.last_report || null, counts: cat.counts, skipped: cat.skipped, rows };
+  return { generated_at: new Date(nowMs).toISOString(), key_held: keyHeld(), read_error: err, ntfy: ntfyBaseInfo()?.tried ?? null, last_probe_run: st.last_run || null, last_report: st.last_report || null, counts: cat.counts, skipped: cat.skipped, rows };
 }
 
 export async function channelMessages(id: string, since = "168h", limit = 200) {

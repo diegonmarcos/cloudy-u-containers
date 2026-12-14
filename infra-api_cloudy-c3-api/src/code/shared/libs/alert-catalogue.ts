@@ -29,6 +29,8 @@ export interface Catalogue {
   _doc: string;
   version: 1;
   ntfy_base: string;
+  ntfy_vm: string;
+  ntfy_port: number;
   rss_base: string;
   web_base: string;
   config: Record<string, unknown>;
@@ -168,6 +170,8 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
     _doc: "GENERATED - DO NOT EDIT. #2119 alert channel catalogue, emitted by infra-api_cloudy-c3-api/src/code/gen-alert-channels.ts from the fleet declarations (api/declared-apks.json, every */build.json, infra-obs_ntfy/build.json topics + alert_channels). Regenerate: node gen-alert-channels.ts; test-alert-channels.ts fails on drift and on any declared app or site without a channel.",
     version: 1,
     ntfy_base: ntfyBase,
+    ntfy_vm: str(inp.ntfy.deploy?.host) ?? "",
+    ntfy_port: int(ntfyApp.port) ?? 8090,
     rss_base: `https://${str(inp.ntfy.proxy?.primary?.domain) ?? "rss.diegonmarcos.com"}/feed`,
     web_base: `https://${str(inp.ntfy.proxy?.primary?.domain) ?? "rss.diegonmarcos.com"}`,
     config: {
