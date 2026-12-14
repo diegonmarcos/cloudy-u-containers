@@ -19,7 +19,7 @@
    "LicenseRef-NoLicenseGranted": 1
   },
   "dir": {
-   "LicenseRef-NoLicenseGranted": 128,
+   "LicenseRef-NoLicenseGranted": 129,
    "AGPL-3.0-or-later OR LicenseRef-Fincept-Commercial": 1
   },
   "docker": {
@@ -33,6 +33,7 @@
    "BSD-3-Clause": 2,
    "GPL-2.0-only": 2,
    "GPL-3.0-only AND MIT": 2,
+   "MIT AND LicenseRef-OS-Distribution": 2,
    "MIT OR Apache-2.0": 2,
    "(MIT OR Apache-2.0) AND LicenseRef-OS-Distribution": 1,
    "AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial": 1,
@@ -43,7 +44,6 @@
    "BSD-3-Clause OR (LicenseRef-RSALv2 OR SSPL-1.0 OR AGPL-3.0-only)": 1,
    "BUSL-1.1": 1,
    "LGPL-2.1-only": 1,
-   "MIT AND LicenseRef-OS-Distribution": 1,
    "MPL-2.0": 1,
    "PSF-2.0 AND LicenseRef-OS-Distribution": 1,
    "PostgreSQL": 1,
@@ -1009,6 +1009,7 @@
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-network-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-url-health-report/Cargo.toml",
+    "infra-obs_reports/src/src/cloud-xray/Cargo.toml",
     "infra-obs_reports/src/src/reports-common/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/Cargo.toml",
@@ -1189,6 +1190,7 @@
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-network-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-url-health-report/Cargo.toml",
+    "infra-obs_reports/src/src/cloud-xray/Cargo.toml",
     "infra-obs_reports/src/src/reports-common/Cargo.toml",
     "user-comm_tools-stalwart/src/crate/Cargo.toml",
     "user-fin_capital-stack-finterm-api/src/code/Cargo.toml"
@@ -1371,6 +1373,7 @@
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-network-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-url-health-report/Cargo.toml",
+    "infra-obs_reports/src/src/cloud-xray/Cargo.toml",
     "infra-obs_reports/src/src/reports-common/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-proxy/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/crates/headroom-proxy/Cargo.toml",
@@ -1873,6 +1876,7 @@
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-network-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-url-health-report/Cargo.toml",
+    "infra-obs_reports/src/src/cloud-xray/Cargo.toml",
     "infra-obs_reports/src/src/reports-common/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/Cargo.toml",
@@ -2017,6 +2021,7 @@
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-network-report/Cargo.toml",
     "infra-obs_reports/src/src/cloud-url-health-report/Cargo.toml",
+    "infra-obs_reports/src/src/cloud-xray/Cargo.toml",
     "infra-obs_reports/src/src/reports-common/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/Cargo.toml",
@@ -2556,6 +2561,14 @@
    "licence_source": "licenses/curated.json::directories"
   },
   "dir:infra-api_google-workspace-mcp": {
+   "kind": "dir",
+   "declared_in": [
+    "(tree)"
+   ],
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::directories"
+  },
+  "dir:infra-api_motis-api": {
    "kind": "dir",
    "declared_in": [
     "(tree)"
@@ -3294,6 +3307,7 @@
     "infra-ops_agents-tmp-reaper/src/build.json",
     "infra-ops_agents-tmp-reaper/src/code/Dockerfile",
     "infra-ops_disk-janitor/build.json",
+    "infra-ops_disk-janitor/dist/code/arm64/Dockerfile",
     "infra-ops_disk-janitor/src/build.json",
     "infra-ops_disk-janitor/src/code/Dockerfile",
     "user-ai_db-agent/build.json",
@@ -4253,7 +4267,8 @@
   "docker:ghcr.io/diegonmarcos/hermes-agent": {
    "kind": "docker",
    "declared_in": [
-    "user-ai_hermes-agent/build.json"
+    "user-ai_hermes-agent/build.json",
+    "user-ai_hermes-agent/src/build.json"
    ],
    "version": "ghcr.io/diegonmarcos/hermes-agent:latest",
    "scope": "base",
@@ -4488,6 +4503,18 @@
    "scope": "runtime",
    "licence": "BSD-3-Clause",
    "licence_source": "licenses/curated.json::docker_licences[ghcr.io/erebe/wstunnel]"
+  },
+  "docker:ghcr.io/motis-project/motis": {
+   "kind": "docker",
+   "declared_in": [
+    "infra-api_motis-api/build.json",
+    "infra-api_motis-api/src/build.json"
+   ],
+   "version": "ghcr.io/motis-project/motis:2.11.4@sha256:594eff881d4319549387563a28dffb2ac48650df5422325a44a6c2f69f79e9b9",
+   "scope": "base",
+   "licence": "MIT AND LicenseRef-OS-Distribution",
+   "licence_source": "licenses/curated.json::docker_licences[ghcr.io/motis-project/motis]",
+   "note": "Official MOTIS image (MIT, https://github.com/motis-project/motis) on an Alpine rootfs; each package keeps its own licence."
   },
   "docker:ghcr.io/openclaw/openclaw": {
    "kind": "docker",
@@ -4882,7 +4909,7 @@
     "infra-sec_introspect-proxy/src/build.json",
     "infra-sec_introspect-proxy/src/code/Dockerfile",
     "infra-sec_mcp-oauth/build.json",
-    "infra-sec_mcp-oauth/dist/code/amd64/Dockerfile",
+    "infra-sec_mcp-oauth/dist/code/arm64/Dockerfile",
     "infra-sec_mcp-oauth/src/Dockerfile.native",
     "infra-sec_mcp-oauth/src/build.json",
     "user-ai_cloudy-ai-agents-api/build.json",
@@ -4931,7 +4958,7 @@
    "kind": "docker",
    "declared_in": [
     "infra-db_redis/build.json",
-    "infra-db_redis/dist/code/amd64/Dockerfile",
+    "infra-db_redis/dist/code/arm64/Dockerfile",
     "infra-db_redis/src/build.json",
     "infra-sec_authelia/build.json",
     "infra-sec_authelia/src/build.json",
@@ -5105,6 +5132,7 @@
     "infra-api_cloudy-mail-http-to-smtp-api/src/flake.nix",
     "infra-api_google-personal-mcp/src/flake.nix",
     "infra-api_google-workspace-mcp/src/flake.nix",
+    "infra-api_motis-api/src/flake.nix",
     "infra-bld_cloud-builder-x/src/flake.nix",
     "infra-bld_gha-runner/src/flake.nix",
     "infra-dat_backup-borg/src/flake.nix",

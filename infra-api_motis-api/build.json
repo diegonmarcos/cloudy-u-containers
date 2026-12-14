@@ -1,0 +1,107 @@
+{
+  "name": "motis-api",
+  "taxonomy": {
+    "group": "Cloud Apps",
+    "category": "Data Apps"
+  },
+  "description": "#2107 the fleet's own MOTIS 2 timetable service (official image, MIT) on open-licence GTFS / GTFS-RT feeds only: the SuperApp Mobility board's departures (/api/v6/stoptimes). Mesh motis-api.mesh.diegonmarcos.com:8093, public c3-pvt.diegonmarcos.com/motis-api behind the shared gate (fleet bearer). Held until oci-apps has the disk (#1994).",
+  "dns": "motis-api.mesh.diegonmarcos.com",
+  "ports": {
+    "app": 8093
+  },
+  "category": "data",
+  "build": {
+    "include_cloud_data": "true",
+    "headers_enforced": true,
+    "ship_hold": "#2107 disk gate: oci-apps must keep at least 15 GB free after the MOTIS data before this ships. Last figures (#2096, 2026-12-13/14): 5 GB free at the scoped floor, 8.1 GB after the journald cleanup, so the gate is NOT met. #1994 is freeing disk (reclaim to at most 80 GB used, then the 150 to 100 GB boot-volume move). Remove this hold once oci-apps shows 15 GB or more free; the next Ship then deploys it with the normal declarative path. Until then the SuperApp's transit cards show their stop and No timetable data for this area."
+  },
+  "deploy": {
+    "host": "oci-apps",
+    "remote_path": "/opt/containers/motis-api"
+  },
+  "health": {
+    "path": "/api/v1/health"
+  },
+  "monitoring": {
+    "tls_check": false,
+    "dns_check": true,
+    "endpoint_check": true
+  },
+  "docker": {
+    "registry": "ghcr.io/diegonmarcos",
+    "image": "motis-api",
+    "arch": "arm64",
+    "labels": {
+      "org.opencontainers.image.source": "https://github.com/diegonmarcos/cloudy-u-containers/tree/main/infra-api_motis-api",
+      "org.opencontainers.image.licenses": "MIT",
+      "io.diegonmarcos.upstream.source": "https://github.com/motis-project/motis"
+    }
+  },
+  "upstream_image": "ghcr.io/motis-project/motis:2.11.4@sha256:594eff881d4319549387563a28dffb2ac48650df5422325a44a6c2f69f79e9b9",
+  "api": {
+    "type": "custom-rest",
+    "base_path": "/api",
+    "display_name": "MOTIS timetable API",
+    "description": "MOTIS 2 REST API (OpenAPI: https://github.com/motis-project/motis/blob/v2.11.4/openapi.yaml); the SuperApp uses GET /api/v6/stoptimes. Health GET /api/v1/health.",
+    "auth": "bearer"
+  },
+  "runtime": {
+    "wg_bind": "10.0.0.6",
+    "threads": 2,
+    "num_days": 365,
+    "rt_update_s": 60,
+    "attribution": "https://mobilitydatabase.org/feeds/gtfs/mdb-3490",
+    "_doc_feeds": "#2107 only feeds whose own licence allows reuse (open GTFS); each entry names its licence and source. Region list decided 2026-12-14: Sri Lanka, plus the owner's frequent regions declared in the repos (none is declared anywhere in cloudy-u-containers, cloudy-u-android or cloud-me-pvt-configs as of 2026-12-14, so the list is Sri Lanka only). Sri Lanka: the ONLY open GTFS is Lanka Metro Transit (Colombo District buses, Mobility Database mdb-3490, CC BY 4.0, plus its GTFS-RT trip updates); NO open GTFS exists for Sri Lanka Railways, the SLTB / private intercity buses, or the south coast (Weligama, Galle, Matara), so those cards keep their stop and No timetable data for this area. Flights: no GTFS for SriLankan Airlines or the airports. To add a region, append a feed here with its licence (an open one only; never a keyed or paid feed).",
+    "gtfs_feeds": [
+      {
+        "tag": "lk-lmt",
+        "region": "Sri Lanka (Colombo District)",
+        "name": "Lanka Metro Transit (LMT Metrobus)",
+        "url": "https://files.mobilitydatabase.org/mdb-3490/latest.zip",
+        "producer_url": "https://api.transit.seyone.dev/api/v1/gtfs/download?agency=LMT",
+        "license": "CC-BY-4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "mdb_id": "mdb-3490",
+        "size_bytes_2026_12_14": 989816,
+        "rt": [
+          "https://api.transit.seyone.dev/api/v1/realtime/trip-updates"
+        ]
+      }
+    ],
+    "disk_gate": {
+      "host": "oci-apps",
+      "min_free_gb": 15,
+      "ticket": "#1994",
+      "dataset_estimate": "about 1 MB of GTFS and a few tens of MB of MOTIS data for the current feed list; the image is about 60 MB",
+      "_doc": "build.ship_hold stays while oci-apps has less than min_free_gb free."
+    }
+  },
+  "containers": {
+    "app": {
+      "container_name": "motis-api",
+      "image": "ghcr.io/motis-project/motis:2.11.4@sha256:594eff881d4319549387563a28dffb2ac48650df5422325a44a6c2f69f79e9b9",
+      "port": 8093,
+      "port_env": null,
+      "dns": "motis-api.mesh.diegonmarcos.com",
+      "public": false,
+      "healthcheck": "/api/v1/health",
+      "monitoring": null,
+      "volumes": [
+        "motis_data:/data"
+      ],
+      "env_file": false,
+      "depends_on": [],
+      "resources": {
+        "mem_reservation": "64m",
+        "mem_limit": "512m"
+      },
+      "read_only": false,
+      "protocol": "http"
+    }
+  },
+  "tests": {
+    "declaration": {
+      "cmd": "node test/test-motis-api-2107.mjs"
+    }
+  }
+}

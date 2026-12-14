@@ -74,6 +74,9 @@
   "infra-api_c3-public-api": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
+  "infra-api_motis-api": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
   "infra-api_cloudy-all-api": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
@@ -515,6 +518,10 @@
   },
   "authelia/authelia": {
    "licence": "Apache-2.0"
+  },
+  "ghcr.io/motis-project/motis": {
+   "licence": "MIT AND LicenseRef-OS-Distribution",
+   "note": "Official MOTIS image (MIT, https://github.com/motis-project/motis) on an Alpine rootfs; each package keeps its own licence."
   },
   "binwiederhier/ntfy": {
    "licence": "Apache-2.0 OR GPL-2.0-only",
