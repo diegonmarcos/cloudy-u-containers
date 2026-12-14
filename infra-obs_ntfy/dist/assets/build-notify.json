@@ -40,6 +40,7 @@
     "health_dns",
     "health_resources",
     "health_containers",
+    "health_targets",
     "logs_journal",
     "ops_backups",
     "ops_reports",
