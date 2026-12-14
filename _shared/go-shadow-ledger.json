@@ -1,0 +1,79 @@
+{
+ "_doc": "Daily record of the CI parity of every Go shadow (written by .github/workflows/go-shadow-parity-daily.yml through .github/scripts/go-shadow-ledger.py; see its header for the rules). A live service switches over only after window_days consecutive clean days; cutover 'never' means the owner ruled the switch out. shadow_since is when the shadow first ran on the fleet.",
+ "window_days": 7,
+ "shadows": {
+  "infra-ops_c3-execd": {
+   "ticket": "#1875",
+   "shadow_since": "2026-11-25",
+   "note": "c3-execd sidecar live on oci-apps 2026-11-25; the cloudy-c3-api shadow hook (replays read-only ssh calls, logs MATCH/MISMATCH, tally on /health) redeployed 2026-12-14 (Ship 49204057850) and again with the tally.",
+   "cutover": "after 7 clean days and a MISMATCH count of 0 on cloudy-c3-api /health.execdShadow",
+   "days": {},
+   "clean_since": null,
+   "clean_days": 0,
+   "eligible": false,
+   "eligible_on": null
+  },
+  "user-comm_chat-mattermost-go": {
+   "ticket": "#1880",
+   "shadow_since": "2026-11-25",
+   "note": "credential-free shadow (mattermost-bots-go); parity is mm-bridge-go-tests (ntfy-bridge.py as reference).",
+   "cutover": "never",
+   "days": {},
+   "clean_since": null,
+   "clean_days": 0,
+   "eligible": false,
+   "eligible_on": null
+  },
+  "infra-api_c3-public-go-api": {
+   "ticket": "#1882",
+   "shadow_since": "2026-11-25",
+   "cutover": "after 7 clean days (route switch)",
+   "days": {},
+   "clean_since": null,
+   "clean_days": 0,
+   "eligible": false,
+   "eligible_on": null
+  },
+  "infra-api_cloud-me-go-api": {
+   "ticket": "#1882",
+   "shadow_since": "2026-11-25",
+   "cutover": "after 7 clean days (route switch)",
+   "days": {},
+   "clean_since": null,
+   "clean_days": 0,
+   "eligible": false,
+   "eligible_on": null
+  },
+  "infra-api_cloudy-drive-git-proxy-go-api": {
+   "ticket": "#1882",
+   "shadow_since": "2026-11-25",
+   "cutover": "after 7 clean days (route switch)",
+   "days": {},
+   "clean_since": null,
+   "clean_days": 0,
+   "eligible": false,
+   "eligible_on": null
+  },
+  "user-news_capital-stack-news-gdelt-go-api": {
+   "ticket": "#1882",
+   "shadow_since": "2026-11-25",
+   "cutover": "after 7 clean days (route switch)",
+   "days": {},
+   "clean_since": null,
+   "clean_days": 0,
+   "eligible": false,
+   "eligible_on": null
+  },
+  "infra-api_cloudy-all-go-api": {
+   "ticket": "#1882",
+   "shadow_since": "2026-12-14",
+   "note": "new in this ledger: first push 2026-12-14; shadow_since moves to the day of its first healthy deploy.",
+   "cutover": "after 7 clean days (route switch)",
+   "days": {},
+   "clean_since": null,
+   "clean_days": 0,
+   "eligible": false,
+   "eligible_on": null
+  }
+ }
+}

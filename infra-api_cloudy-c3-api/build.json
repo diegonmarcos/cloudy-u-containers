@@ -4,7 +4,7 @@
     "group": "Infra Apps",
     "category": "Ops-API-MCP"
   },
-  "description": "C3 REST API \u2014 Cloud Control Center Fastify API",
+  "description": "C3 REST API — Cloud Control Center Fastify API",
   "dns": "cloudy-c3-api.mesh.diegonmarcos.com",
   "ports": {
     "app": 8081
@@ -122,6 +122,11 @@
     "endpoint-list": {
       "cmd": "node test-endpoint-list.ts",
       "cwd": "src"
+    },
+    "execd-live-parity": {
+      "cmd": "bash test-execd-live-parity.sh",
+      "cwd": "src",
+      "_doc": "#1875: the real c3-execd binary and the real shadow hook over one throwaway sshd: every replayable read-only command runs the legacy ssh way and through the sidecar, the hook prints its MATCH/MISMATCH lines, the run ends with the count and fails on any MISMATCH or ERROR (and proves a differing answer is a MISMATCH)."
     }
   },
   "monitoring": {

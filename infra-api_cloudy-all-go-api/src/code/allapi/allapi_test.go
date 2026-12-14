@@ -125,7 +125,7 @@ func TestPeerMapCandidates(t *testing.T) {
 func TestRouterPrecedence(t *testing.T) {
 	h := func(*Ctx) {}
 	rt := NewRouter([]*Route{
-		{Method: "GET", Path: "/health", Handler: h}, {Method: "GET", Path: "/:service", Handler: h}, {Method: "GET", Path: "/:service/reach", Handler: h},
+		{Method: "GET", Path: "/", Handler: h}, {Method: "GET", Path: "/health", Handler: h}, {Method: "GET", Path: "/:service", Handler: h}, {Method: "GET", Path: "/:service/reach", Handler: h},
 		{Method: "GET", Path: "/matomo/visits", Handler: h}, {Method: "POST", Path: "/:service/proxy", Handler: h}, {Method: "POST", Path: "/ntfy/publish", Handler: h},
 		{Method: "GET", Path: "/docs/static/*", Handler: h}, {Method: "GET", Path: "/radicale/events/:collection", Handler: h},
 	})
@@ -133,7 +133,7 @@ func TestRouterPrecedence(t *testing.T) {
 		method, path, want string
 	}{
 		{"GET", "/health", "/health"}, {"GET", "/other", "/:service"}, {"GET", "/matomo/visits", "/matomo/visits"}, {"GET", "/matomo/reach", "/:service/reach"},
-		{"POST", "/ntfy/proxy", "/:service/proxy"}, {"POST", "/ntfy/publish", "/ntfy/publish"}, {"GET", "/ntfy/publish", ""}, {"GET", "/health/", ""}, {"GET", "/", ""},
+		{"POST", "/ntfy/proxy", "/:service/proxy"}, {"POST", "/ntfy/publish", "/ntfy/publish"}, {"GET", "/ntfy/publish", ""}, {"GET", "/health/", ""}, {"GET", "/", "/"},
 		{"GET", "/docs/static/", "/docs/static/*"}, {"GET", "/docs/static/a/b", "/docs/static/*"}, {"GET", "/docs/static", ""}, {"HEAD", "/health", "/health"},
 		{"GET", "/radicale/events/x", "/radicale/events/:collection"}, {"GET", "/radicale/events/", "/radicale/events/:collection"}, {"GET", "//health", ""}, {"GET", "/a//reach", ""}, {"DELETE", "/health", ""},
 	}

@@ -1,0 +1,119 @@
+name: Go shadows parity (daily record, 7-day clock ledger)
+
+# #1875 / #1880 / #1882. A Go port runs as a shadow beside its live service and switches over only after 7 clean days of recorded
+# parity. This workflow is the record: once a day it runs the parity testers of every Go shadow (the Node/Python reference
+# against the Go port, same requests, same fakes), and folds the outcome into _shared/go-shadow-ledger.json through
+# .github/scripts/go-shadow-ledger.py (clean streak, the day the 7-day window ends, eligibility). Mattermost (#1880) is recorded
+# too and is never switched over. A GITHUB_TOKEN push does not start other workflows, so the ledger commit does not trigger Ship.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: go-shadow-parity-daily
+  cancel-in-progress: false
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shadow:
+          - infra-ops_c3-execd
+          - infra-api_c3-public-go-api
+          - infra-api_cloud-me-go-api
+          - infra-api_cloudy-drive-git-proxy-go-api
+          - user-news_capital-stack-news-gdelt-go-api
+          - infra-api_cloudy-all-go-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: testers of this shadow
+        id: run
+        continue-on-error: true
+        env:
+          TESTER_ONLY: ${{ matrix.shadow }}
+        run: bash .github/scripts/run-service-tests.sh
+      - name: result
+        if: always()
+        run: |
+          mkdir -p results
+          r=pass; [ "${{ steps.run.outcome }}" = "success" ] || r=fail
+          printf '{"shadow":"%s","result":"%s"}\n' "${{ matrix.shadow }}" "$r" > "results/${{ matrix.shadow }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.shadow }}
+          path: results/${{ matrix.shadow }}.json
+
+  mattermost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: user-comm_chat-mattermost-go/src/code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: python reference dependencies
+        run: pip install --quiet -r ../../../user-comm_chat-mattermost/src/code/requirements-bridge.txt
+      - name: unit and parity tests (ntfy-bridge.py as reference)
+        id: run
+        continue-on-error: true
+        run: go test -count=1 ./... && PARITY_REQUIRE=1 go test -count=1 -tags parity -v -run TestParity ./parity/
+      - name: result
+        if: always()
+        working-directory: .
+        run: |
+          mkdir -p results
+          r=pass; [ "${{ steps.run.outcome }}" = "success" ] || r=fail
+          printf '{"shadow":"user-comm_chat-mattermost-go","result":"%s"}\n' "$r" > results/user-comm_chat-mattermost-go.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-user-comm_chat-mattermost-go
+          path: results/user-comm_chat-mattermost-go.json
+
+  ledger:
+    needs: [parity, mattermost]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
+          merge-multiple: true
+      - name: fold today's results into the ledger and push it
+        run: |
+          set -e
+          python3 .github/scripts/go-shadow-ledger.py update _shared/go-shadow-ledger.json results "$(date -u +%F)" "${{ github.run_id }}"
+          python3 .github/scripts/go-shadow-ledger.py check _shared/go-shadow-ledger.json
+          git config user.name "go-shadow-ledger"
+          git config user.email "go-shadow-ledger@users.noreply.github.com"
+          git add _shared/go-shadow-ledger.json
+          git diff --cached --quiet && exit 0
+          git commit -m "go shadows: parity record $(date -u +%F) (run ${{ github.run_id }}) [skip ci]"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep $((i * 7)); done
+          exit 1

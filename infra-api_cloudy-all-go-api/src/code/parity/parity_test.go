@@ -323,9 +323,13 @@ func do(t *testing.T, base string, s spec, port int) rec {
 	} else {
 		r.Body = norm(string(b))
 	}
+	orig := r.Body
 	r.Body = afterMs.ReplaceAllString(r.Body, "after N ms")
 	// the Node image's curl (7.88.1) says "Couldn't connect to server", newer curl "Could not connect to server"
 	r.Body = strings.ReplaceAll(r.Body, "Could not connect to server", "Couldn't connect to server")
+	if r.Body != orig && r.Headers["Content-Length"] != "" {
+		r.Headers["Content-Length"] = fmt.Sprint(len(r.Body))
+	}
 	return r
 }
 
@@ -705,7 +709,18 @@ func TestParity(t *testing.T) {
 	// 404 for everything, so the live Node service's Swagger UI loads no stylesheet or script. The Go port serves the files, as the
 	// plugin is meant to. Its behaviour is checked against the same package registered at the top level, where it works.
 	oraclePort := freePort(t)
-	oracle := exec.Command("node", filepath.Join(work, "static-oracle.cjs"), nodeCode, oraclePort)
+	// The files' mtime decides Last-Modified, the ETag and every conditional answer. npm gives them the install time; the Go binary
+	// carries the tarball's own 1985 mtime. The oracle serves a copy of the package folder stamped with that same time, so only the
+	// logic is compared.
+	oracleRoot := filepath.Join(work, "oracle-static")
+	_ = os.MkdirAll(oracleRoot, 0o755)
+	stamp := time.UnixMilli(swaggerui.ModTimeMS)
+	for _, n := range swaggerui.StaticNames() {
+		b, _ := swaggerui.Static(n)
+		_ = os.WriteFile(filepath.Join(oracleRoot, n), b, 0o644)
+		_ = os.Chtimes(filepath.Join(oracleRoot, n), stamp, stamp)
+	}
+	oracle := exec.Command("node", filepath.Join(work, "static-oracle.cjs"), nodeCode, oraclePort, oracleRoot)
 	_ = os.WriteFile(filepath.Join(work, "static-oracle.cjs"), []byte(staticOracle), 0o644)
 	oracle.Stdout, oracle.Stderr = &logb, &logb
 	if err := oracle.Start(); err != nil {
@@ -821,7 +836,7 @@ const base = process.argv[2]
 const need = (m) => require(require.resolve(m, { paths: [base] }))
 const app = need('fastify')({ logger: false })
 const fastifyStatic = need('@fastify/static')
-const root = path.join(path.dirname(require.resolve('@fastify/swagger-ui/package.json', { paths: [base] })), 'static')
+const root = process.argv[4]
 app.register(fastifyStatic, { root, prefix: '/docs/static', decorateReply: false })
 app.listen({ port: Number(process.argv[3]), host: '127.0.0.1' })
 `
