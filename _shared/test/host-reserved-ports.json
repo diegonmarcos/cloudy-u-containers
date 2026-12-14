@@ -1,0 +1,6 @@
+{
+  "_doc": "Host-level listeners that are not containers and therefore have no build.json claim (#1882, 2026-12-14: c3-public-go-api was moved to :8099 and crashed with 'address already in use' because the oci-apps home-manager busybox httpd for cloud-spec holds every address of :8099). host-port-guard.py treats each entry as a claim without a bind address. Declared in cloudy-t-infra b_infra; add an entry when a nixhm-sudo-<vm> config gains a host listener.",
+  "oci-apps": {
+    "8099": "cloud-spec busybox httpd (home-manager, b_infra/nixhm-sudo-oci-apps/src/oci-apps.nix sites.cloud-spec, binds every address)"
+  }
+}

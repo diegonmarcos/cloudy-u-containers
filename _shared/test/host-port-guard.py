@@ -44,6 +44,14 @@ def claims(root):
                 ports.add(c["port"])
         for p in ports:
             out.setdefault((host, p), []).append((svc, bind))
+    # host-level listeners (home-manager httpd, ...) are claims without a bind address (#1882, 2026-12-14)
+    res = os.path.join(root, "_shared", "test", "host-reserved-ports.json")
+    if os.path.exists(res):
+        for host, m in json.load(open(res)).items():
+            if host.startswith("_") or not isinstance(m, dict):
+                continue
+            for p, why in m.items():
+                out.setdefault((host, int(p)), []).append(("host:" + why.split(" (")[0].replace(" ", "-"), None))
     return out
 
 
@@ -98,6 +106,8 @@ def self_test(root):
             shutil.copy(f, os.path.join(d, "build.json"))
         os.makedirs(os.path.join(tmp, "_shared", "test"))
         shutil.copy(os.path.join(root, "_shared", "test", "host-port-clashes.allow"), os.path.join(tmp, "_shared", "test"))
+        if os.path.exists(os.path.join(root, "_shared", "test", "host-reserved-ports.json")):
+            shutil.copy(os.path.join(root, "_shared", "test", "host-reserved-ports.json"), os.path.join(tmp, "_shared", "test"))
         if check(tmp) != 0:
             print("self-test: the clean copy must pass")
             return 1
@@ -113,6 +123,17 @@ def self_test(root):
             print("self-test: a planted duplicate host:port was NOT caught")
             return 1
         print("self-test: planted duplicate caught")
+        # mutant 2: a container claims a port a host-level listener holds (the 2026-12-14 :8099 crash)
+        os.remove(os.path.join(tmp, "zz_planted", "build.json"))
+        res = json.load(open(os.path.join(tmp, "_shared", "test", "host-reserved-ports.json")))
+        host, m = next((h, m) for h, m in res.items() if isinstance(m, dict))
+        victim["ports"] = {"app": int(next(iter(m)))}
+        victim["deploy"] = dict(victim.get("deploy") or {}, host=host)
+        json.dump(victim, open(os.path.join(tmp, "zz_planted", "build.json"), "w"))
+        if check(tmp) == 0:
+            print("self-test: a container on a host-level listener's port was NOT caught")
+            return 1
+        print("self-test: host-level listener clash caught")
         return 0
     finally:
         shutil.rmtree(tmp)

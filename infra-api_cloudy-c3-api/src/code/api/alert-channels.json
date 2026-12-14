@@ -1710,7 +1710,7 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://c3-public-go-api.mesh.diegonmarcos.com:8099/health",
+          "url": "http://c3-public-go-api.mesh.diegonmarcos.com:8100/health",
           "via": "derived-mesh-name"
         }
       ]
