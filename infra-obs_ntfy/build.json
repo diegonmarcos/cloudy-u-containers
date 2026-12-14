@@ -128,6 +128,13 @@
       "desc": "Docker container health"
     },
     {
+      "name": "logs_journal",
+      "category": "health",
+      "title": "Journal (low priority)",
+      "path": "Cloud-Infra/Health/Logs",
+      "desc": "Sub-threshold journal warnings and systemd unit-file lint from journal-ntfy (priority 2, de-duplicated); health_resources keeps threshold events (#2111)"
+    },
+    {
       "name": "ops_backups",
       "category": "ops",
       "title": "Backups",
@@ -391,5 +398,10 @@
     "base_paths": [],
     "_doc": "API rebrand #1450: the old names stay served for one release (DNS alias, Caddy path rewrite from _rebrand-1450/caddy-legacy-redirects.caddy, old image tag). Remove after the alias release."
   },
-  "dns_aliases": []
+  "dns_aliases": [],
+  "tests": {
+    "github-rss-classify": {
+      "cmd": "python3 src/code/test_github_rss_classify.py"
+    }
+  }
 }

@@ -558,6 +558,11 @@
           "type": "boolean",
           "description": "Enable DNS resolution monitoring"
         },
+        "dns_scope": {
+          "type": "string",
+          "enum": ["public", "mesh"],
+          "description": "#2114: where the domain is checked. public (default) = 1.1.1.1 and 8.8.8.8; mesh = the fleet resolver 10.0.0.1 only (mesh names have no public record by design)"
+        },
         "endpoint_check": {
           "type": "boolean",
           "description": "Enable HTTP endpoint availability monitoring"
