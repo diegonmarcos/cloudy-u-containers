@@ -143,7 +143,7 @@ func envFor(port int, tg *fakeTG) []string {
 		"C3BOT_WEBHOOK_SECRET="+secret, "C3BOT_A_BOT_TOKEN="+botTok, "C3BOT_ALLOWED_FROM=42", "TELEGRAM_API_BASE="+tg.srv.URL,
 		"C3BOT_WEBHOOK_URL=http://127.0.0.1:"+fmt.Sprint(port)+prefix+"/telegram/webhook", "CHECK_INTERVAL_S=1", "HEALTH_WINDOW_S=600",
 		"BUFFER_SIZE=500", "MAX_CLIENTS=32", "POLL_MAX_WAIT_S=50", "RELAY_STATE_FILE=", "NODE_ENV=",
-		"C3BOT_RELAY_READ_TOKEN="+readTk, "C3BOT_FEED_TOKEN="+feedTk, "C3BOT_FEED_GROUP_CHAT=", "FCM_SERVICE_ACCOUNT_JSON=", "C3_CHAT_PUBLISH_URL=", "C3_PUBLISH_TOKEN=",
+		"C3BOT_RELAY_READ_TOKEN="+readTk, "C3BOT_FEED_TOKEN="+feedTk, "C3BOT_FEED_GROUP_CHAT=", "FCM_SERVICE_ACCOUNT_JSON=", "C3BOT_NTFY_URL=", "C3_CHAT_PUBLISH_URL=", "C3_PUBLISH_TOKEN=",
 		"READ_RATE_PER_MIN=240", "READ_MAX_WAITERS=16")
 }
 
@@ -177,7 +177,7 @@ func startGo(t *testing.T) *impl {
 	fo := relay.NewFailover(600*time.Second, true, nil)
 	srv := server.New(server.Config{Base: prefix, Token: token, MaxClients: 32, PollMaxWaitS: 50, DefaultChat: "42", WebhookSecret: secret,
 		WebhookURL: fmt.Sprintf("http://127.0.0.1:%d%s/telegram/webhook", port, prefix), ReadToken: readTk, FeedToken: feedTk,
-		FCM: server.NewFCM(func(string) string { return "" })}, rl, bot, fo, relay.NewLease(900))
+		FCM: server.NewFCM(func(string) string { return "" }), Wake: server.NewWake(func() []string { return nil })}, rl, bot, fo, relay.NewLease(900))
 	hs := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", port), Handler: srv.Handler()}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { _ = hs.ListenAndServe() }()
@@ -203,7 +203,7 @@ func startGo(t *testing.T) *impl {
 
 var genIDInText = regexp.MustCompile(`(send|owner)-[0-9a-z]+-[0-9a-z]{6}`)
 
-var volatile = map[string]bool{"ts": true, "lastSaveAt": true, "since": true, "lastWebhookAt": true, "at": true, "expiresAt": true, "retryInS": true}
+var volatile = map[string]bool{"edited_at": true, "deleted_at": true, "ts": true, "lastSaveAt": true, "since": true, "lastWebhookAt": true, "at": true, "expiresAt": true, "retryInS": true}
 
 // genID matches the ids the relay makes for itself (send-<ms36>-<rand6>, owner-<ms36>-<rand6>).
 var genID = regexp.MustCompile(`^(send|owner)-[0-9a-z]+-[0-9a-z]{6}$`)

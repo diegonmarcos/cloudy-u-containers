@@ -69,10 +69,12 @@ func main() {
 	token, whSecret, botToken := os.Getenv("C3BOT_RELAY_TOKEN"), os.Getenv("C3BOT_WEBHOOK_SECRET"), os.Getenv("C3BOT_A_BOT_TOKEN")
 	readToken, feedToken := os.Getenv("C3BOT_RELAY_READ_TOKEN"), os.Getenv("C3BOT_FEED_TOKEN")
 	var fcm *server.FCM
+	var wake *server.Wake
 	if shadowMode {
 		token, whSecret, botToken = server.NewEphemeralSecret(), server.NewEphemeralSecret(), ""
 		readToken, feedToken = "", ""                          // nothing outside the process can read the shadow's feed
 		fcm = server.NewFCM(func(string) string { return "" }) // and the shadow never sends a wake
+		wake = server.NewWake(func() []string { return nil })  // neither the FCM one nor the ntfy one (#2092/#2103)
 	}
 	// Fail loudly: a missing bearer must stop the container (health and Ship go red), never serve open.
 	if token == "" {
@@ -97,7 +99,7 @@ func main() {
 		PollMaxWaitS: envNum("POLL_MAX_WAIT_S", 50), DefaultChat: firstOf(allowed), WebhookSecret: whSecret, WebhookURL: whURL,
 		ChatPublishURL: os.Getenv("C3_CHAT_PUBLISH_URL"), ChatPublishToken: os.Getenv("C3_PUBLISH_TOKEN"),
 		ReadToken: readToken, ReadRatePerMin: int(envNum("READ_RATE_PER_MIN", 240)), ReadMaxWaiters: int(envNum("READ_MAX_WAITERS", 16)),
-		FeedToken: feedToken, FeedGroupChat: os.Getenv("C3BOT_FEED_GROUP_CHAT"), StateFile: os.Getenv("RELAY_STATE_FILE"), FCM: fcm},
+		FeedToken: feedToken, FeedGroupChat: os.Getenv("C3BOT_FEED_GROUP_CHAT"), StateFile: os.Getenv("RELAY_STATE_FILE"), FCM: fcm, Wake: wake},
 		rl, bot, fo, relay.NewLease(envNum("LEASE_TTL_S", 900)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)

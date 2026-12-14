@@ -11,6 +11,11 @@ package server
 //        poll?: {poll_id, telegram_poll_id, question, options[], multiple, chosen[]}, file?: {name, size, mime, caption}}.
 // Ids are idempotent (`id` = the publisher's publish_id): a retry of the same message is a no-op. A changed item (a poll vote,
 // a reaction) takes a new seq, so a reader holding a cursor sees it again and replaces the old one by id.
+// #2103 P6: an edit keeps every earlier text in `versions` [{rev, ts, text}] and stamps edited_at; a delete is a TOMBSTONE
+// (deleted, deleted_at, deleted_by; the last text moves into versions, nothing is hard-deleted, the file bytes stay for the
+// sessions' audit trail). Only the author edits or deletes: the owner (feed token) its own items (from "me"), the relay token
+// the c3-bot's items; polls are never edited. Reactions are multi-reactor: `reactors` [{emoji, by: [reactor...]}] in
+// first-reaction order, and `reactions` stays the list of emoji names with at least one reactor (what older readers show).
 
 import (
 	"encoding/json"
@@ -31,6 +36,26 @@ import (
 
 // MaxFile is the attachment cap (5 MiB), the same for the publisher and the owner upload.
 const MaxFile = 5 * 1024 * 1024
+
+// #2103 P6 caps: earlier texts kept per item, distinct emoji per item (the old cap of the names list), reactors per emoji.
+const (
+	MaxVersions = 50
+	MaxEmojis   = 24
+	MaxReactors = 64
+)
+
+// Reactor is one emoji and who reacted with it (#2103 P6), in first-reaction order.
+type Reactor struct {
+	Emoji string   `json:"emoji"`
+	By    []string `json:"by"`
+}
+
+// Version is one earlier text of an edited or deleted item (#2103 P6).
+type Version struct {
+	Rev  int    `json:"rev"`
+	TS   any    `json:"ts"`
+	Text string `json:"text"`
+}
 
 // Topic is one C3 forum topic: thread id -> key and label. Thread nil = Summary (general).
 type Topic struct {
@@ -94,6 +119,13 @@ type Item struct {
 	ReplyTo           string    `json:"reply_to,omitempty"`
 	Reactions         *[]any    `json:"reactions,omitempty"`
 	TelegramMessageID any       `json:"telegram_message_id,omitempty"`
+	// #2103 P6
+	Reactors  *[]Reactor `json:"reactors,omitempty"`
+	Versions  *[]Version `json:"versions,omitempty"`
+	EditedAt  any        `json:"edited_at,omitempty"`
+	Deleted   bool       `json:"deleted,omitempty"`
+	DeletedAt any        `json:"deleted_at,omitempty"`
+	DeletedBy string     `json:"deleted_by,omitempty"`
 }
 
 func (it *Item) clone() Item {
@@ -114,6 +146,17 @@ func (it *Item) clone() Item {
 	if it.Reactions != nil {
 		r := append([]any{}, *it.Reactions...)
 		c.Reactions = &r
+	}
+	if it.Reactors != nil {
+		r := make([]Reactor, len(*it.Reactors))
+		for i, x := range *it.Reactors {
+			r[i] = Reactor{x.Emoji, append([]string{}, x.By...)}
+		}
+		c.Reactors = &r
+	}
+	if it.Versions != nil {
+		v := append([]Version{}, *it.Versions...)
+		c.Versions = &v
 	}
 	return c
 }
@@ -562,83 +605,215 @@ func (f *Feed) ApplyAnswer(pollID string, telegramPollID any, optionIDs any) (*I
 	return &out, nil
 }
 
-// jsUndef is the JS value undefined inside a reaction set: a /feed/react body without "emoji" stores undefined (String() of it
-// is "undefined", so it passes the name check), and JSON.stringify renders it as null, like an explicit null.
+// jsUndef is the JS value undefined (a body key that is absent), where the Node relay tells it apart from null.
 type jsUndef struct{}
 
 func (jsUndef) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
 
-// reactionName is String(emoji) for the name check.
-func reactionName(emoji any) string {
-	if _, ok := emoji.(jsUndef); ok {
-		return "undefined"
-	}
-	return jsString(emoji)
-}
+var reactorRe = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,64}$`)
 
-// sameReaction is Set membership (SameValueZero): strings, booleans and numbers by value, null and undefined each by
-// themselves; an array or object is only ever the same as itself, and a fresh body value never is.
-func sameReaction(a, b any) bool {
-	switch x := a.(type) {
-	case nil:
-		return b == nil
-	case jsUndef:
-		_, ok := b.(jsUndef)
-		return ok
-	case string:
-		y, ok := b.(string)
-		return ok && x == y
-	case bool:
-		y, ok := b.(bool)
-		return ok && x == y
-	case json.Number, float64, int, int64:
-		switch b.(type) {
-		case json.Number, float64, int, int64:
-			return jsNumber(a) == jsNumber(b)
+// reactorsOf is the item's reactors; an item stored before #2103 P6 holds names only, and the owner was its only reactor.
+func reactorsOf(it *Item) []Reactor {
+	out := []Reactor{}
+	if it.Reactors != nil {
+		for _, x := range *it.Reactors {
+			out = append(out, Reactor{x.Emoji, append([]string{}, x.By...)})
+		}
+		return out
+	}
+	if it.Reactions != nil {
+		for _, n := range *it.Reactions {
+			if s, ok := n.(string); ok && emojiRe.MatchString(s) {
+				out = append(out, Reactor{s, []string{"me"}})
+			}
 		}
 	}
-	return false
+	return out
 }
 
-// React sets or clears the owner's reaction (an emoji name, e.g. thumbsup) on an item; the only reactor of the feed is the
-// owner, so it is a set of names. emoji is the body value as the relay received it (a string, or whatever the body held).
-// nil for an unknown item or a bad name.
-func (f *Feed) React(id string, emoji any, on bool) *Item {
+// React is #2103 P6: a reaction by one reactor (the owner is "me"; the relay token names its reactor, default c3-bot).
+// emoji and by are the body values as received; anything but a valid name string is refused (nil). A tombstone is 409.
+func (f *Feed) React(id string, emoji any, on bool, by any) (*Item, error) {
 	var e emission
 	f.mu.Lock()
 	it := f.byID[id]
-	if it == nil || !emojiRe.MatchString(reactionName(emoji)) {
+	em, emOK := emoji.(string)
+	who, byOK := by.(string)
+	if it == nil || !emOK || !emojiRe.MatchString(em) || !byOK || !reactorRe.MatchString(who) {
 		f.mu.Unlock()
-		return nil
+		return nil, nil
 	}
-	var set []any
-	if it.Reactions != nil {
-		set = append(set, *it.Reactions...)
+	if it.Deleted {
+		f.mu.Unlock()
+		return nil, &httpErr{409, "the item is deleted"}
 	}
-	has := -1
-	for i, r := range set {
-		if sameReaction(r, emoji) {
-			has = i
+	rs := reactorsOf(it)
+	idx := -1
+	for i := range rs {
+		if rs[i].Emoji == em {
+			idx = i
+			break
 		}
 	}
-	if on && has < 0 {
-		set = append(set, emoji)
+	if on {
+		if idx < 0 && len(rs) < MaxEmojis {
+			rs = append(rs, Reactor{em, []string{}})
+			idx = len(rs) - 1
+		}
+		if idx >= 0 && len(rs[idx].By) < MaxReactors {
+			has := false
+			for _, b := range rs[idx].By {
+				if b == who {
+					has = true
+				}
+			}
+			if !has {
+				rs[idx].By = append(rs[idx].By, who)
+			}
+		}
+	} else if idx >= 0 {
+		kept := []string{}
+		for _, b := range rs[idx].By {
+			if b != who {
+				kept = append(kept, b)
+			}
+		}
+		rs[idx].By = kept
 	}
-	if !on && has >= 0 {
-		set = append(set[:has], set[has+1:]...)
+	live := []Reactor{}
+	names := []any{}
+	for _, r := range rs {
+		if len(r.By) > 0 {
+			live = append(live, r)
+			names = append(names, r.Emoji)
+		}
 	}
-	if len(set) > 24 {
-		set = set[:24]
-	}
-	if set == nil {
-		set = []any{}
-	}
-	it.Reactions = &set
+	it.Reactors = &live
+	it.Reactions = &names
 	f.touchLocked(it, &e)
 	out := it.clone()
 	f.mu.Unlock()
 	e.fire()
-	return &out
+	return &out, nil
+}
+
+// authorOf is #2103 P6: the owner (actor "owner") changes only its own items, the relay (actor "relay") only the c3-bot's.
+func authorOf(it *Item, actor string) error {
+	mine := it.From == "me"
+	if (actor == "owner") != mine {
+		return &httpErr{403, "only the author may edit or delete this item"}
+	}
+	return nil
+}
+
+func (it *Item) pushVersion() {
+	ts := it.EditedAt
+	if ts == nil {
+		ts = it.TS
+	}
+	v := []Version{}
+	if it.Versions != nil {
+		v = append(v, *it.Versions...)
+	}
+	v = append(v, Version{it.Rev, ts, it.Text})
+	if len(v) > MaxVersions {
+		v = v[len(v)-MaxVersions:]
+	}
+	it.Versions = &v
+}
+
+func (it *Item) setCaption(t string) {
+	n := map[string]any{}
+	if m, ok := it.File.(map[string]any); ok {
+		for k, v := range m {
+			n[k] = v
+		}
+	}
+	n["caption"] = t
+	it.File = n
+}
+
+// Edit is #2103 P6: the earlier text goes into versions; the same text again is no change. A file item's caption is its text.
+func (f *Feed) Edit(id string, text any, actor string) (Item, bool, error) {
+	var e emission
+	f.mu.Lock()
+	it := f.byID[id]
+	fail := func(err error) (Item, bool, error) { f.mu.Unlock(); return Item{}, false, err }
+	if it == nil {
+		return fail(&httpErr{404, "no such item"})
+	}
+	if err := authorOf(it, actor); err != nil {
+		return fail(err)
+	}
+	if it.Deleted {
+		return fail(&httpErr{409, "the item is deleted"})
+	}
+	if it.Poll != nil {
+		return fail(&httpErr{409, "a poll cannot be edited"})
+	}
+	t := ""
+	if s, ok := text.(string); ok {
+		t = strings.TrimSpace(s)
+	}
+	if t == "" && !jsTruthy(it.File) {
+		return fail(&httpErr{400, "text required"})
+	}
+	if t == it.Text {
+		out := it.clone()
+		f.mu.Unlock()
+		return out, false, nil
+	}
+	it.pushVersion()
+	it.Text = t
+	if jsTruthy(it.File) {
+		it.setCaption(t)
+	}
+	it.EditedAt = time.Now().UnixMilli()
+	f.touchLocked(it, &e)
+	out := it.clone()
+	f.mu.Unlock()
+	e.fire()
+	return out, true, nil
+}
+
+// Remove is #2103 P6: a tombstone. The item is flagged, its text moves into versions, the file bytes and the poll stay.
+// A second delete is no change.
+func (f *Feed) Remove(id string, actor string) (Item, bool, error) {
+	var e emission
+	f.mu.Lock()
+	it := f.byID[id]
+	if it == nil {
+		f.mu.Unlock()
+		return Item{}, false, &httpErr{404, "no such item"}
+	}
+	if err := authorOf(it, actor); err != nil {
+		f.mu.Unlock()
+		return Item{}, false, err
+	}
+	if it.Deleted {
+		out := it.clone()
+		f.mu.Unlock()
+		return out, false, nil
+	}
+	it.pushVersion()
+	it.Text = ""
+	if jsTruthy(it.File) {
+		it.setCaption("")
+	}
+	it.Deleted = true
+	it.DeletedAt = time.Now().UnixMilli()
+	if actor == "owner" {
+		it.DeletedBy = "me"
+	} else if jsTruthy(it.From) {
+		it.DeletedBy = jsString(it.From)
+	} else {
+		it.DeletedBy = "c3-bot"
+	}
+	f.touchLocked(it, &e)
+	out := it.clone()
+	f.mu.Unlock()
+	e.fire()
+	return out, true, nil
 }
 
 func (f *Feed) touchLocked(it *Item, e *emission) {
@@ -713,6 +888,9 @@ func (f *Feed) Search(q string, limit int) []Item {
 	defer f.mu.Unlock()
 	for k := len(f.items) - 1; k >= 0 && len(out) < limit; k-- {
 		it := f.items[k]
+		if it.Deleted {
+			continue // #2103 P6: a tombstone is never a hit
+		}
 		parts := []string{it.Text}
 		if it.Poll != nil {
 			parts = append(parts, it.Poll.Question)

@@ -177,6 +177,9 @@ func (s *Server) feedAnswer(b map[string]any) (map[string]any, error) {
 	if !ok || it.Poll == nil {
 		return nil, &httpErr{404, "no such feed poll"}
 	}
+	if it.Deleted {
+		return nil, &httpErr{409, "the item is deleted"}
+	}
 	upd, err := s.Feed.ApplyAnswer(it.Poll.PollID, nil, b["option_ids"])
 	if err != nil {
 		return nil, err
@@ -305,8 +308,60 @@ func (s *Server) feedSendFile(q url.Values, bytes []byte) (map[string]any, error
 
 func topicsJSON() []Topic { return Topics }
 
+// actorOf is #2103 P6: the feed token acts as the owner, the relay token as the c3-bot.
+func actorOf(scope string) string {
+	if scope == "feed" {
+		return "owner"
+	}
+	return "relay"
+}
+
+// feedEdit is #2103 P6. An owner change also reaches the sessions as one event (feed.edit, source cloud-si) with the item id;
+// a change by the c3-bot wakes the devices like a new item.
+func (s *Server) feedEdit(b map[string]any, scope string) (map[string]any, error) {
+	actor := actorOf(scope)
+	id := jsKeyStringOrEmpty(b, "id")
+	prev := ""
+	if old, ok := s.Feed.Get(id); ok {
+		prev = old.Text
+	}
+	it, changed, err := s.Feed.Edit(id, b["text"], actor)
+	if err != nil {
+		return nil, err
+	}
+	var event any
+	if changed && actor == "owner" {
+		event = s.Relay.Publish("feed.edit", map[string]any{"source": "cloud-si", "id": it.ID, "feed_seq": it.Seq, "chat_id": it.ChatID, "thread_id": it.ThreadID, "text": it.Text, "previous": prev}).Seq()
+	}
+	if changed && actor == "relay" {
+		go s.Wake.Fire(it)
+	}
+	versions := 0
+	if it.Versions != nil {
+		versions = len(*it.Versions)
+	}
+	return map[string]any{"seq": it.Seq, "id": it.ID, "rev": it.Rev, "changed": changed, "edited_at": it.EditedAt, "versions": versions, "event": event}, nil
+}
+
+// feedDelete is #2103 P6: a tombstone; an owner delete reaches the sessions as feed.delete (source cloud-si).
+func (s *Server) feedDelete(b map[string]any, scope string) (map[string]any, error) {
+	actor := actorOf(scope)
+	it, changed, err := s.Feed.Remove(jsKeyStringOrEmpty(b, "id"), actor)
+	if err != nil {
+		return nil, err
+	}
+	var event any
+	if changed && actor == "owner" {
+		event = s.Relay.Publish("feed.delete", map[string]any{"source": "cloud-si", "id": it.ID, "feed_seq": it.Seq, "chat_id": it.ChatID, "thread_id": it.ThreadID}).Seq()
+	}
+	if changed && actor == "relay" {
+		go s.Wake.Fire(it)
+	}
+	return map[string]any{"seq": it.Seq, "id": it.ID, "rev": it.Rev, "changed": changed, "deleted": true, "deleted_at": it.DeletedAt, "event": event}, nil
+}
+
 // feedRoute serves the /feed routes and reports whether it handled the request. Scope was checked by the caller.
-func (s *Server) feedRoute(w http.ResponseWriter, r *http.Request, path string) (bool, error) {
+func (s *Server) feedRoute(w http.ResponseWriter, r *http.Request, path, scope string) (bool, error) {
 	m := r.Method
 	switch {
 	case m == "GET" && path == "/feed" && r.URL.Query().Has("before"):
@@ -377,11 +432,11 @@ func (s *Server) feedRoute(w http.ResponseWriter, r *http.Request, path string) 
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "head": s.Feed.Cursor(), "cursor": cursor, "items": items, "topics": topicsJSON()})
 	case m == "GET" && path == "/feed/status":
-		// Feed and FCM state (relay token only). Kept off /health so that shape stays identical to the Node relay's (parity).
+		// Feed, FCM (dormant) and ntfy wake state (relay token only; the wake topics are never shown). Kept off /health so that shape stays identical to the Node relay's (parity).
 		sent, failed, last := s.FCM.Stats()
 		writeJSON(w, 200, map[string]any{"ok": true, "feedTokenConfigured": s.Cfg.FeedToken != "",
 			"feed": map[string]any{"cursor": s.Feed.Cursor(), "items": s.Feed.Len(), "persist": s.Feed.Persist()},
-			"fcm":  map[string]any{"state": s.FCM.State(), "sent": sent, "failed": failed, "lastError": last}})
+			"fcm":  map[string]any{"state": s.FCM.State(), "sent": sent, "failed": failed, "lastError": last}, "wake": s.Wake.Status()})
 	case m == "GET" && strings.HasPrefix(path, "/feed/file/"):
 		id, err := url.PathUnescape(path[len("/feed/file/"):])
 		if err != nil {
@@ -394,6 +449,10 @@ func (s *Server) feedRoute(w http.ResponseWriter, r *http.Request, path string) 
 		}
 		if bytes == nil {
 			writeJSON(w, 404, map[string]any{"ok": false, "error": "no such file"})
+			return true, nil
+		}
+		if it.Deleted && scope == "feed" { // #2103 P6: the bytes stay for the sessions only
+			writeJSON(w, 410, map[string]any{"ok": false, "error": "deleted"})
 			return true, nil
 		}
 		f := it.FileMap()
@@ -431,16 +490,51 @@ func (s *Server) feedRoute(w http.ResponseWriter, r *http.Request, path string) 
 		if v, has := b["emoji"]; has {
 			emoji = v
 		}
-		it := s.Feed.React(jsKeyString(b, "id"), emoji, on)
+		// #2103 P6: multi-reactor. The feed token is always the owner ("me"); the relay token names its reactor in `by`.
+		var by any = "me"
+		if scope != "feed" {
+			by = "c3-bot"
+			if v := b["by"]; v != nil {
+				by = v
+			}
+		}
+		it, err := s.Feed.React(jsKeyString(b, "id"), emoji, on, by)
+		if err != nil {
+			return true, err
+		}
 		if it == nil {
-			writeJSON(w, 404, map[string]any{"ok": false, "error": "no such item or bad emoji name"})
+			writeJSON(w, 404, map[string]any{"ok": false, "error": "no such item, bad emoji name or bad reactor"})
 			return true, nil
 		}
 		reactions := []any{}
 		if it.Reactions != nil {
 			reactions = *it.Reactions
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "seq": it.Seq, "reactions": reactions})
+		reactors := []Reactor{}
+		if it.Reactors != nil {
+			reactors = *it.Reactors
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "seq": it.Seq, "reactions": reactions, "reactors": reactors})
+	case m == "POST" && path == "/feed/edit":
+		b, err := bodyObj(r, "id")
+		if err != nil {
+			return true, err
+		}
+		res, err := s.feedEdit(b, scope)
+		if err != nil {
+			return true, err
+		}
+		writeJSON(w, 200, ok(res))
+	case m == "POST" && path == "/feed/delete":
+		b, err := bodyObj(r, "id")
+		if err != nil {
+			return true, err
+		}
+		res, err := s.feedDelete(b, scope)
+		if err != nil {
+			return true, err
+		}
+		writeJSON(w, 200, ok(res))
 	case m == "POST" && path == "/feed/send/file":
 		bytes, err := readRaw(r, MaxFile)
 		if err != nil {

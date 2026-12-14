@@ -55,7 +55,11 @@ type Config struct {
 	FeedMax       int // 2000
 	FeedMaxFiles  int // 100
 	// FCM sends the wake for a new feed item (nil = built from the process environment: off without FCM_SERVICE_ACCOUNT_JSON).
+	// DORMANT and kept disabled on purpose (decision 2026-12-14, #2092/#2103): no Firebase project; the push wake is Wake.
 	FCM *FCM
+	// Wake is the push wake over the fleet's own ntfy (#2092/#2103; nil = built from the process environment: off without
+	// C3BOT_NTFY_URL and at least one C3BOT_WAKE_TOPIC_<DEVICE>).
+	Wake *Wake
 	// LogFn receives one JSON line per access-log record (nil = stdout).
 	LogFn func(line string)
 }
@@ -69,6 +73,7 @@ type Server struct {
 	Lease    *relay.Lease
 	Feed     *Feed
 	FCM      *FCM
+	Wake     *Wake
 
 	readMu      sync.Mutex
 	readWin     int64 // start of the fixed one-minute window (ms)
@@ -106,9 +111,16 @@ func New(cfg Config, r *relay.Relay, bot *relay.Telegram, f *relay.Failover, l *
 	if s.FCM == nil {
 		s.FCM = NewFCM(nil) // #2092 P3: a data-message wake per new feed item; off without FCM_SERVICE_ACCOUNT_JSON
 	}
+	s.Wake = cfg.Wake
+	if s.Wake == nil {
+		s.Wake = NewWake(nil) // a content-free wake to each device topic for every new item the owner did not write
+	}
 	s.Feed.Subscribe(func(it Item) {
 		if it.Rev == 1 {
 			go s.FCM.Fire(it)
+			if it.From != "me" {
+				go s.Wake.Fire(it)
+			}
 		}
 	})
 	// A vote (Telegram poll_answer, or a Cloud Chat one) updates the feed poll; the Cloud SI vote is applied by /feed/answer itself.
@@ -343,7 +355,8 @@ var readRoutes = map[string]bool{"GET /poll": true, "GET /events": true, "POST /
 // feedRoutes is what the feed token may call (#2092): read the feed and its files, vote on a feed poll, write as the owner.
 // Never /send, /ws, /feed/publish.
 var feedRoutes = map[string]bool{"GET /feed": true, "POST /feed/answer": true, "POST /feed/send": true, "POST /feed/send/file": true, "POST /feed/react": true,
-	"GET /feed/search": true, "GET /feed/read": true, "POST /feed/read": true} // #2103 P8 search, P4 read marks
+	"GET /feed/search": true, "GET /feed/read": true, "POST /feed/read": true, // #2103 P8 search, P4 read marks
+	"POST /feed/edit": true, "POST /feed/delete": true} // #2103 P6 edit (versions kept) and delete (tombstone), own items only
 
 var feedFileRe = regexp.MustCompile(`^/feed/file/[A-Za-z0-9_.:-]{1,80}$`)
 var nonceRe = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
@@ -529,7 +542,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) (err error) {
 			s.accessLog(r, path, scope, st, nil)
 		}()
 	}
-	if handled, ferr := s.feedRoute(w, r, path); handled {
+	if handled, ferr := s.feedRoute(w, r, path, scope); handled {
 		return ferr
 	}
 	switch {

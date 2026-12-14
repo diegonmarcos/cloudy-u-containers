@@ -45,6 +45,8 @@ in
         READ_MAX_WAITERS = toString app.limits.read_max_waiters;
         # #2082 chat mirror: the bridge's /c3/publish (mesh). C3_PUBLISH_TOKEN arrives through .secrets, never through this block.
         C3_CHAT_PUBLISH_URL = app.chat_publish_url;
+        # #2092/#2103 push wake over the fleet's own ntfy (no Firebase). The device topics (C3BOT_WAKE_TOPIC_<DEVICE>) arrive through .secrets only.
+        C3BOT_NTFY_URL = app.ntfy_url;
       };
       deploy.resources = {
         limits = {

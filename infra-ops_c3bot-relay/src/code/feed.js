@@ -7,6 +7,11 @@
 //        poll?: {poll_id, telegram_poll_id, question, options[], multiple, chosen[]}, file?: {name, size, mime, caption}}.
 // Ids are idempotent (`id` = the publisher's publish_id): a retry of the same message is a no-op. A changed item (a poll vote)
 // takes a new seq, so a reader holding a cursor sees it again and replaces the old one by id.
+// #2103 P6: an edit keeps every earlier text in `versions` [{rev, ts, text}] and stamps edited_at; a delete is a TOMBSTONE (deleted,
+// deleted_at, deleted_by; the last text moves into versions, nothing is hard-deleted, the file bytes stay for the sessions' audit
+// trail). Only the author edits or deletes: the owner (feed token) its own items (from 'me'), the relay token the c3-bot's items;
+// polls are never edited. Reactions are multi-reactor: `reactors` [{emoji, by: [reactor...]}] in first-reaction order, and
+// `reactions` stays the list of emoji names with at least one reactor (what older readers show).
 import { readFileSync, writeFileSync, renameSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -20,6 +25,12 @@ export const TOPICS = [
   { key: 'done', label: 'Done', thread: 7 },
 ];
 export const MAX_FILE = 5 * 1024 * 1024;
+export const MAX_VERSIONS = 50;      // #2103 P6: earlier texts kept per item
+export const MAX_EMOJIS = 24;        // distinct emoji per item (the old cap of the names list)
+export const MAX_REACTORS = 64;      // reactors per emoji
+export const EMOJI_RE = /^[a-z0-9_+-]{1,32}$/;
+export const REACTOR_RE = /^[A-Za-z0-9_.:@-]{1,64}$/;
+const httpErr = (status, message) => Object.assign(new Error(message), { status });
 
 export function topicOf(thread_id) {
   if (thread_id == null || Number(thread_id) === 1) return TOPICS[0];
@@ -118,15 +129,62 @@ export class Feed {
     this.touch(it);
     return it;
   }
-  // The owner's reaction on an item (an emoji name, e.g. thumbsup); the only reactor of the feed is the owner, so it is a set of names.
-  react(id, emoji, on) {
+  // #2103 P6: a reaction by one reactor (the owner is 'me'; the relay token names its reactor, default c3-bot) on an item.
+  // emoji must be a name string (e.g. thumbsup); null for an unknown item, a bad name or a bad reactor. A deleted item refuses (409).
+  reactorsOf(it) {
+    if (Array.isArray(it.reactors)) return it.reactors.map((r) => ({ emoji: r.emoji, by: [...r.by] }));
+    // An item stored before #2103 P6 holds names only: the owner was the only reactor.
+    return (it.reactions || []).filter((n) => typeof n === 'string' && EMOJI_RE.test(n)).map((n) => ({ emoji: n, by: ['me'] }));
+  }
+  react(id, emoji, on, by = 'me') {
     const it = this.byId.get(String(id));
-    if (!it || !/^[a-z0-9_+-]{1,32}$/.test(String(emoji))) return null;
-    const set = new Set(it.reactions || []);
-    if (on) set.add(emoji); else set.delete(emoji);
-    it.reactions = [...set].slice(0, 24);
+    if (!it || typeof emoji !== 'string' || !EMOJI_RE.test(emoji) || typeof by !== 'string' || !REACTOR_RE.test(by)) return null;
+    if (it.deleted) throw httpErr(409, 'the item is deleted');
+    const rs = this.reactorsOf(it);
+    let r = rs.find((x) => x.emoji === emoji);
+    if (on) {
+      if (!r && rs.length < MAX_EMOJIS) { r = { emoji, by: [] }; rs.push(r); }
+      if (r && !r.by.includes(by) && r.by.length < MAX_REACTORS) r.by.push(by);
+    } else if (r) r.by = r.by.filter((x) => x !== by);
+    it.reactors = rs.filter((x) => x.by.length);
+    it.reactions = it.reactors.map((x) => x.emoji);
     this.touch(it);
     return it;
+  }
+  // #2103 P6: who may change an item: the owner (actor 'owner') only its own items, the relay (actor 'relay') only the c3-bot's.
+  authorOf(it, actor) {
+    const own = actor === 'owner' ? it.from === 'me' : it.from !== 'me';
+    if (!own) throw httpErr(403, 'only the author may edit or delete this item');
+  }
+  // An edit keeps the earlier text in versions; same text = no change. A file item's caption is its text.
+  edit(id, text, actor) {
+    const it = this.byId.get(String(id ?? ''));
+    if (!it) throw httpErr(404, 'no such item');
+    this.authorOf(it, actor);
+    if (it.deleted) throw httpErr(409, 'the item is deleted');
+    if (it.poll) throw httpErr(409, 'a poll cannot be edited');
+    const t = typeof text === 'string' ? text.trim() : '';
+    if (!t && !it.file) throw httpErr(400, 'text required');
+    if (t === it.text) return { item: it, changed: false };
+    it.versions = [...(it.versions || []), { rev: it.rev, ts: it.edited_at ?? it.ts, text: it.text }].slice(-MAX_VERSIONS);
+    it.text = t;
+    if (it.file) it.file = { ...it.file, caption: t };
+    it.edited_at = Date.now();
+    this.touch(it);
+    return { item: it, changed: true };
+  }
+  // A delete is a tombstone: flagged, the text moved into versions, everything else (file bytes, poll) kept. Twice = no change.
+  remove(id, actor) {
+    const it = this.byId.get(String(id ?? ''));
+    if (!it) throw httpErr(404, 'no such item');
+    this.authorOf(it, actor);
+    if (it.deleted) return { item: it, changed: false };
+    it.versions = [...(it.versions || []), { rev: it.rev, ts: it.edited_at ?? it.ts, text: it.text }].slice(-MAX_VERSIONS);
+    it.text = '';
+    if (it.file) it.file = { ...it.file, caption: '' };
+    it.deleted = true; it.deleted_at = Date.now(); it.deleted_by = actor === 'owner' ? 'me' : String(it.from || 'c3-bot');
+    this.touch(it);
+    return { item: it, changed: true };
   }
   touch(it) {
     this.items.splice(this.items.indexOf(it), 1);
@@ -148,7 +206,7 @@ export class Feed {
     if (!needle) return [];
     const hay = (i) => [i.text, i.poll?.question, ...(i.poll?.options || []), i.file?.name, i.from].filter((x) => typeof x === 'string').join('\n').toLowerCase();
     const out = [];
-    for (let k = this.items.length - 1; k >= 0 && out.length < limit; k--) if (hay(this.items[k]).includes(needle)) out.push(this.items[k]);
+    for (let k = this.items.length - 1; k >= 0 && out.length < limit; k--) if (!this.items[k].deleted && hay(this.items[k]).includes(needle)) out.push(this.items[k]);   // #2103 P6: a tombstone is never a hit
     return out;
   }
   // #2103 P4: one read mark per chat: the DM, or the group's topic thread (General = thread 1 = null), keyed like the items.

@@ -204,34 +204,41 @@ func TestTheFeedSurvivesARestartItemsCursorPollChoice(t *testing.T) {
 	eqs(t, n.Seq, a.Cursor()+1, "next seq continues")
 }
 
-func TestAReactionWithoutAnEmojiIsUndefinedInTheSetAndRendersAsNull(t *testing.T) {
+// react is the owner's reaction (reactor "me"); a refusal is nil.
+func react(f *Feed, id string, emoji any, on bool) *Item {
+	it, err := f.React(id, emoji, on, "me")
+	if err != nil {
+		return nil
+	}
+	return it
+}
+
+// #2103 P6: the emoji must be a name string. A body without one (undefined), a number or null is refused, as in the Node
+// relay; the string "undefined" is an ordinary valid name.
+func TestAReactionWithoutAnEmojiNameStringIsRefused(t *testing.T) {
 	f := mkFeed(FeedOptions{})
 	_, _, _ = f.Add(map[string]any{"id": "u1", "kind": "text", "text": "react"})
-	a := f.React("u1", jsUndef{}, true)
+	for _, e := range []any{jsUndef{}, nil, json.Number("7"), true} {
+		if react(f, "u1", e, true) != nil {
+			t.Fatalf("emoji %#v accepted", e)
+		}
+	}
+	a := react(f, "u1", "undefined", true)
 	b, _ := json.Marshal(*a.Reactions)
-	eqs(t, string(b), "[null]", "undefined renders as null, like JSON.stringify")
-	a = f.React("u1", "undefined", true)
-	b, _ = json.Marshal(*a.Reactions)
-	eqs(t, string(b), `[null,"undefined"]`, "the string undefined is another member than the value undefined")
-	a = f.React("u1", jsUndef{}, true)
-	b, _ = json.Marshal(*a.Reactions)
-	eqs(t, string(b), `[null,"undefined"]`, "the value undefined is added once")
-	a = f.React("u1", jsUndef{}, false)
-	b, _ = json.Marshal(*a.Reactions)
-	eqs(t, string(b), `["undefined"]`, "and taken back")
+	eqs(t, string(b), `["undefined"]`, "the string undefined is a name")
 }
 
 func TestAReactionIsASetOfNamesTakenBackAndMovesTheItemToTheHead(t *testing.T) {
 	f := mkFeed(FeedOptions{})
 	_, _, _ = f.Add(map[string]any{"id": "r1", "kind": "text", "text": "react"})
 	_, _, _ = f.Add(map[string]any{"id": "r2", "kind": "text", "text": "later"})
-	a := f.React("r1", "thumbsup", true)
+	a := react(f, "r1", "thumbsup", true)
 	eqs(t, *a.Reactions, []string{"thumbsup"}, "added")
 	eqs(t, ids(f.Since(0, 100)), []string{"r2", "r1"}, "moved to the head")
-	eqs(t, *f.React("r1", "tada", true).Reactions, []string{"thumbsup", "tada"}, "two")
-	eqs(t, *f.React("r1", "thumbsup", false).Reactions, []string{"tada"}, "taken back")
-	eqs(t, *f.React("r1", "tada", false).Reactions, []string{}, "empty set stays an array")
-	if f.React("r1", "No Way!", true) != nil || f.React("nope", "tada", true) != nil {
+	eqs(t, *react(f, "r1", "tada", true).Reactions, []string{"thumbsup", "tada"}, "two")
+	eqs(t, *react(f, "r1", "thumbsup", false).Reactions, []string{"tada"}, "taken back")
+	eqs(t, *react(f, "r1", "tada", false).Reactions, []string{}, "empty set stays an array")
+	if react(f, "r1", "No Way!", true) != nil || react(f, "nope", "tada", true) != nil {
 		t.Fatal("bad emoji or unknown id accepted")
 	}
 }

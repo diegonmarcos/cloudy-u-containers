@@ -17,6 +17,7 @@ import { Lease } from './lease.js';
 import { createMirror } from './chatmirror.js';
 import { Feed, TOPICS, MAX_FILE } from './feed.js';
 import { createFcm } from './fcm.js';
+import { createWake } from './wake.js';
 import { dirname, join } from 'node:path';
 
 const env = process.env;
@@ -55,8 +56,13 @@ export const feed = new Feed({
   statePath: env.RELAY_STATE_FILE ? join(dirname(env.RELAY_STATE_FILE), 'feed.json') : '',
   groupChat: env.C3BOT_FEED_GROUP_CHAT || '', dmChat: DEFAULT_CHAT || '',
 });
-export const fcm = createFcm();   // #2092 P3: data-message wake per new feed item; off without FCM_SERVICE_ACCOUNT_JSON
-feed.subscribe((item) => { if (item.rev === 1) void fcm.fire(item); });
+// #2092 P3: Google FCM data-message wake. DORMANT and kept disabled on purpose (decision 2026-12-14, #2092/#2103): the fleet has no
+// Firebase project and takes no Google push dependency; the push wake is ntfy below. fcm.js stays in place, off without
+// FCM_SERVICE_ACCOUNT_JSON (which is not in the vault), reported as fcm.state "unconfigured" by /feed/status.
+export const fcm = createFcm();
+// #2092/#2103 push wake over the fleet's own ntfy: a content-free wake to each device topic for every new item the owner did not write.
+export const wake = createWake();
+feed.subscribe((item) => { if (item.rev === 1) { void fcm.fire(item); if (item.from !== 'me') void wake.fire(item); } });
 // A vote (Telegram poll_answer, or a Cloud Chat one) updates the feed poll; the Cloud SI vote is applied by /feed/answer itself.
 relay.subscribe((ev) => {
   if ((ev.type === 'telegram.poll_answer' || ev.type === 'cloudchat.poll_answer') && ev.source !== 'cloud-si') feed.applyAnswer({ poll_id: ev.poll_id, telegram_poll_id: ev.telegram_poll_id, option_ids: ev.option_ids });
@@ -79,7 +85,8 @@ export const scopeOf = (req, url) => {
 const READ_ROUTES = new Set(['GET /poll', 'GET /events', 'POST /claim', 'POST /release', 'GET /claim']);
 // #2092: what the feed token may call: read the feed and its files, vote on a feed poll, write as the owner. Never /send, /ws, /feed/publish.
 const FEED_ROUTES = new Set(['GET /feed', 'POST /feed/answer', 'POST /feed/send', 'POST /feed/send/file', 'POST /feed/react',
-  'GET /feed/search', 'GET /feed/read', 'POST /feed/read']);   // #2103 P8 search, P4 read marks
+  'GET /feed/search', 'GET /feed/read', 'POST /feed/read',   // #2103 P8 search, P4 read marks
+  'POST /feed/edit', 'POST /feed/delete']);                   // #2103 P6 edit (versions kept) and delete (tombstone), own items only
 const isFeedFile = (m, p) => m === 'GET' && /^\/feed\/file\/[A-Za-z0-9_.:-]{1,80}$/.test(p);
 // Fixed one-minute window for the whole read scope (one token, shared by every cloud session).
 const readRate = { start: 0, n: 0 };
@@ -122,6 +129,7 @@ const readRaw = (req, max) => new Promise((ok, no) => {
 async function feedAnswer(b) {
   const it = feed.byId.get(String(b.poll_id ?? ''));
   if (!it?.poll) throw Object.assign(new Error('no such feed poll'), { status: 404 });
+  if (it.deleted) throw Object.assign(new Error('the item is deleted'), { status: 409 });
   const upd = feed.applyAnswer({ poll_id: it.poll.poll_id, option_ids: b.option_ids });
   const ev = relay.ingestCloudChatAnswer({
     poll_id: it.poll.poll_id, telegram_poll_id: it.poll.telegram_poll_id, chat_id: it.chat_id, thread_id: it.thread_id, message_id: it.telegram_message_id ?? null,
@@ -176,6 +184,28 @@ async function feedSendFile(q, bytes) {
   const f = r.item.file;
   const text = `[attachment ${f.name}, ${f.mime}, ${f.size} bytes, feed file ${id}]${caption ? ` ${caption}` : ''}`;
   return { seq: r.item.seq, id, event: ownerEvent(r.item, text, target).seq };
+}
+
+// #2103 P6: edit and delete. The feed token acts as the owner (its own items only), the relay token as the c3-bot (the bot's items
+// only). An owner change also reaches the sessions as one event (feed.edit / feed.delete, source cloud-si) with the item id, so the
+// session that got the original message knows; routers act on telegram.message only, so it is never taken as a new owner message.
+// A change by the c3-bot wakes the devices like a new item.
+function feedEdit(b, scope) {
+  const actor = scope === 'feed' ? 'owner' : 'relay';
+  const prev = feed.byId.get(String(b.id ?? ''))?.text;
+  const { item, changed } = feed.edit(b.id, b.text, actor);
+  let event = null;
+  if (changed && actor === 'owner') event = relay.publish('feed.edit', { source: 'cloud-si', id: item.id, feed_seq: item.seq, chat_id: item.chat_id, thread_id: item.thread_id, text: item.text, previous: prev ?? '' }).seq;
+  if (changed && actor === 'relay') void wake.fire(item);
+  return { seq: item.seq, id: item.id, rev: item.rev, changed, edited_at: item.edited_at ?? null, versions: (item.versions || []).length, event };
+}
+function feedDelete(b, scope) {
+  const actor = scope === 'feed' ? 'owner' : 'relay';
+  const { item, changed } = feed.remove(b.id, actor);
+  let event = null;
+  if (changed && actor === 'owner') event = relay.publish('feed.delete', { source: 'cloud-si', id: item.id, feed_seq: item.seq, chat_id: item.chat_id, thread_id: item.thread_id }).seq;
+  if (changed && actor === 'relay') void wake.fire(item);
+  return { seq: item.seq, id: item.id, rev: item.rev, changed, deleted: true, deleted_at: item.deleted_at, event };
 }
 
 async function cloudAnswer(req, res) {
@@ -328,21 +358,25 @@ export const server = http.createServer(async (req, res) => {
       if (items === null) return;
       return json(res, 200, { ok: true, head: feed.cursor, cursor: items.length ? items[items.length - 1].seq : Math.max(after, 0), items, topics: TOPICS });
     }
-    // Feed and FCM state (relay token only). Kept off /health so that shape stays identical to the Go port's (parity).
-    if (req.method === 'GET' && path === '/feed/status') return json(res, 200, { ok: true, feedTokenConfigured: !!FEED_TOKEN, feed: { cursor: feed.cursor, items: feed.items.length, persist: feed.persist }, fcm: { state: fcm.state, sent: fcm.stats.sent, failed: fcm.stats.failed, lastError: fcm.stats.lastError } });
+    // Feed, FCM (dormant) and ntfy wake state (relay token only; the wake topics are never shown). Kept off /health so that shape stays identical to the Go port's (parity).
+    if (req.method === 'GET' && path === '/feed/status') return json(res, 200, { ok: true, feedTokenConfigured: !!FEED_TOKEN, feed: { cursor: feed.cursor, items: feed.items.length, persist: feed.persist }, fcm: { state: fcm.state, sent: fcm.stats.sent, failed: fcm.stats.failed, lastError: fcm.stats.lastError }, wake: wake.status() });
     if (req.method === 'GET' && path.startsWith('/feed/file/')) {
       const id = decodeURIComponent(path.slice('/feed/file/'.length));
       const it = feed.byId.get(id); const bytes = it?.file ? feed.readFile(id) : null;
       if (!bytes) return json(res, 404, { ok: false, error: 'no such file' });
+      if (it.deleted && scope === 'feed') return json(res, 410, { ok: false, error: 'deleted' });   // #2103 P6: the bytes stay for the sessions only
       res.writeHead(200, { 'content-type': it.file.mime || 'application/octet-stream', 'content-length': bytes.length, 'content-disposition': `attachment; filename="${it.file.name}"`, 'x-content-type-options': 'nosniff' });
       return res.end(bytes);
     }
     if (req.method === 'POST' && path === '/feed/answer') return json(res, 200, { ok: true, ...(await feedAnswer(await readBody(req))) });
     if (req.method === 'POST' && path === '/feed/react') {
       const b = await readBody(req);
-      const it = feed.react(b.id, b.emoji, b.on !== false);
-      return it ? json(res, 200, { ok: true, seq: it.seq, reactions: it.reactions }) : json(res, 404, { ok: false, error: 'no such item or bad emoji name' });
+      // #2103 P6: multi-reactor. The feed token is always the owner ('me'); the relay token names its reactor in `by` (default c3-bot).
+      const it = feed.react(b.id, b.emoji, b.on !== false, scope === 'feed' ? 'me' : (b.by ?? 'c3-bot'));
+      return it ? json(res, 200, { ok: true, seq: it.seq, reactions: it.reactions, reactors: it.reactors }) : json(res, 404, { ok: false, error: 'no such item, bad emoji name or bad reactor' });
     }
+    if (req.method === 'POST' && path === '/feed/edit') return json(res, 200, { ok: true, ...feedEdit(await readBody(req), scope) });
+    if (req.method === 'POST' && path === '/feed/delete') return json(res, 200, { ok: true, ...feedDelete(await readBody(req), scope) });
     if (req.method === 'POST' && path === '/feed/send/file') return json(res, 200, { ok: true, ...(await feedSendFile(url.searchParams, await readRaw(req, MAX_FILE))) });
     if (req.method === 'POST' && path === '/feed/send') return json(res, 200, { ok: true, ...(await feedSend(await readBody(req))) });
     if (req.method === 'POST' && path === '/feed/publish') {
