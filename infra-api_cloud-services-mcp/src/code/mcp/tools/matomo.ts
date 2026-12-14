@@ -52,7 +52,7 @@ export function registerMatomoTools(server: McpServer) {
     "List all tracked sites in Matomo",
     {},
     async () => ({
-      content: [{ type: "text" as const, text: await matomoApiCall("SitesManager.getAllSites") }],
+      content: [{ type: "text" as const, text: await matomoApiCall("SitesManager.getSitesWithAtLeastViewAccess") }],
     })
   );
 

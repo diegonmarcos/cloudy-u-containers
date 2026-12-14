@@ -335,7 +335,7 @@ export function registerMetaTools(server: McpServer) {
       case "visits":
         return { content: [{ type: "text" as const, text: await matomoApiCall("VisitsSummary.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
       case "sites":
-        return { content: [{ type: "text" as const, text: await matomoApiCall("SitesManager.getAllSites") }] };
+        return { content: [{ type: "text" as const, text: await matomoApiCall("SitesManager.getSitesWithAtLeastViewAccess") }] };
       case "actions":
         return { content: [{ type: "text" as const, text: await matomoApiCall("Actions.get", { idSite: p.idSite ?? "1", period: p.period ?? "day", date: p.date ?? "today" }) }] };
       case "referrers":
