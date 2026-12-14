@@ -108,11 +108,27 @@ export function feedAnswer(b: unknown): Upstream | null {
   return { method: "POST", path: "/feed/answer", body: { poll_id: o.poll_id, option_ids: ids }, timeoutMs: 10_000 };
 }
 
-/** POST /feed/react {id, emoji, on}: an emoji NAME only. */
+/** POST /feed/react {id, emoji, on}: an emoji NAME only. #2103 P6: reactions are multi-reactor on the relay, and this route always
+ *  reacts as the owner (the feed token is "me"): a `by` from the caller is never forwarded. */
 export function feedReact(b: unknown): Upstream | null {
   const o = (b ?? {}) as { id?: unknown; emoji?: unknown; on?: unknown };
   if (typeof o.id !== "string" || !ID.test(o.id) || typeof o.emoji !== "string" || !/^[a-z0-9_+-]{1,32}$/.test(o.emoji)) return null;
   return { method: "POST", path: "/feed/react", body: { id: o.id, emoji: o.emoji, on: o.on !== false }, timeoutMs: 10_000 };
+}
+
+/** #2103 P6 POST /feed/edit {id, text}: the owner edits its OWN item (the relay checks the author and keeps the earlier text in
+ *  versions). An empty text is forwarded only so a file item can drop its caption; the relay refuses an empty text item. */
+export function feedEdit(b: unknown): Upstream | null {
+  const o = (b ?? {}) as { id?: unknown; text?: unknown };
+  if (typeof o.id !== "string" || !ID.test(o.id) || typeof o.text !== "string" || o.text.length > 8000) return null;
+  return { method: "POST", path: "/feed/edit", body: { id: o.id, text: o.text }, timeoutMs: 10_000 };
+}
+
+/** #2103 P6 POST /feed/delete {id}: the owner deletes its OWN item; the relay keeps a tombstone (nothing is hard-deleted). */
+export function feedDelete(b: unknown): Upstream | null {
+  const o = (b ?? {}) as { id?: unknown };
+  if (typeof o.id !== "string" || !ID.test(o.id)) return null;
+  return { method: "POST", path: "/feed/delete", body: { id: o.id }, timeoutMs: 10_000 };
 }
 
 /** POST /feed/send {text, chat_id, thread_id, topic, reply_to, id}: the owner writes; nothing else is forwarded. */

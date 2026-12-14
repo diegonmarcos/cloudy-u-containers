@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { feedAnswer, feedCfg, feedFile, feedMarkRead, feedRead, feedReadMarks, feedReact, feedSearch, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
+import { feedAnswer, feedCfg, feedDelete, feedEdit, feedFile, feedMarkRead, feedRead, feedReadMarks, feedReact, feedSearch, feedSend, feedSendFile, feedWho, MAX_FILE_BYTES, RELAY_DEFAULT, relayBaseProblem, upstreamInit, WAIT_MAX_S } from "./code/shared/c3bot-feed.ts";
 
 let failed = 0;
 const t = (name: string, fn: () => void) => {
@@ -91,7 +91,7 @@ t("C1d #2103 P4 read marks: GET lists them; POST forwards a numeric chat, a nume
   const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
   for (const r of [/app\.get\("\/c3bot\/feed\/search", .*feedSearch\(/, /app\.get\("\/c3bot\/feed\/read", .*feedReadMarks\(\)/, /app\.post\("\/c3bot\/feed\/read", .*feedMarkRead\(req\.body\)/])
     assert.match(src, r);
-  assert.equal((src.match(/gate\(req, reply\) \? forward/g) ?? []).length, 9, "every feed route is behind the fleet-bearer gate");
+  assert.equal((src.match(/gate\(req, reply\) \? forward/g) ?? []).length, 11, "every feed route is behind the fleet-bearer gate (9 + #2103 P6 edit and delete)");
 });
 t("C2 file ids are plain ids: a path or traversal is refused", () => {
   assert.equal(feedFile("f1")!.path, "/feed/file/f1");
@@ -113,6 +113,24 @@ t("C4 send forwards text, a numeric chat, a thread, reply_to and id only", () =>
 t("C5 react forwards an emoji NAME and nothing else", () => {
   assert.deepEqual(feedReact({ id: "r1", emoji: "thumbsup", on: false, x: 1 })!.body, { id: "r1", emoji: "thumbsup", on: false });
   assert.equal(feedReact({ id: "r1", emoji: "\u{1F44D}" }), null); assert.equal(feedReact({ id: "../r", emoji: "tada" }), null); assert.equal(feedReact({}), null);
+});
+
+t("C5b #2103 P6 edit forwards id and text only, delete forwards the id only; react never forwards a reactor (the route is always the owner)", () => {
+  assert.deepEqual(feedEdit({ id: "own1", text: "fixed", from: "c3-bot", versions: [] })!.body, { id: "own1", text: "fixed" });
+  assert.deepEqual(feedEdit({ id: "of1", text: "" })!.body, { id: "of1", text: "" }, "an empty text reaches the relay (a file drops its caption)");
+  assert.equal(feedEdit({ id: "../x", text: "a" }), null); assert.equal(feedEdit({ id: "own1" }), null); assert.equal(feedEdit({ id: "own1", text: "x".repeat(8001) }), null);
+  assert.equal(feedEdit(null), null);
+  assert.deepEqual(feedDelete({ id: "own1", deleted_by: "c3-bot", hard: true })!.body, { id: "own1" });
+  assert.equal(feedDelete({ id: "a b" }), null); assert.equal(feedDelete({}), null);
+  assert.deepEqual(Object.keys(feedReact({ id: "r1", emoji: "tada", by: "c3:abc123" })!.body as object).sort(), ["emoji", "id", "on"], "no by is forwarded");
+  for (const [u, path] of [[feedEdit({ id: "own1", text: "x" })!, "/feed/edit"], [feedDelete({ id: "own1" })!, "/feed/delete"]] as const) {
+    assert.equal(u.method, "POST"); assert.equal(u.path, path);
+    const { init } = upstreamInit({ base: "http://relay.example:3119", token: "FEEDTOK" }, u);
+    assert.equal((init.headers as Record<string, string>).authorization, "Bearer FEEDTOK"); assert.equal(init.redirect, "error");
+  }
+  const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
+  assert.match(src, /app\.post\("\/c3bot\/feed\/edit", async \(req, reply\) => gate\(req, reply\) \? forward\(req, reply, feedEdit\(req\.body\)\)/);
+  assert.match(src, /app\.post\("\/c3bot\/feed\/delete", async \(req, reply\) => gate\(req, reply\) \? forward\(req, reply, feedDelete\(req\.body\)\)/);
 });
 
 t("C6 send/file forwards the checked query keys and the bytes untouched; empty, oversize and non-bytes are refused", () => {
