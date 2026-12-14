@@ -110,6 +110,15 @@ export function nextProbe(prev: TargetState | undefined, ok: boolean | null, rea
   return { next: { ...p, fails, oks: p.state === "down" ? 0 : p.oks, reason: p.state === "down" ? reason ?? p.reason : p.reason, last_check: nowMs }, post: null };
 }
 
+/** curl's exit codes that mean "the name does not resolve" (6) vs. every other failure. */
+export function parseCurlLine(line: string): { url: string; r: { status: number; ms: number } | { error: string; code: string } } | null {
+  const m = line.trim().match(/^(\S+) (\d{3}) ([\d.]+) (\d+)$/);
+  if (!m) return null;
+  const status = Number(m[2]), ms = Math.round(Number(m[3]) * 1000), exit = Number(m[4]);
+  if (status > 0) return { url: m[1], r: { status, ms } };
+  return { url: m[1], r: { error: exit === 6 ? "name does not resolve" : exit === 28 ? "timeout" : exit === 7 ? "connection refused" : `curl exit ${exit}`, code: exit === 6 ? "ENOTFOUND" : `CURL${exit}` } };
+}
+
 // ── consolidated report ─────────────────────────────────────────────────────────────────────────────────────────
 export interface ProbeOutcome { id: string; section: string; kind: string; label: string; state: ProbeState; reason: string | null; latency_ms: number | null; http: number | null; tls_days: number | null; release_at: string | null; crashes: number | null }
 export function buildReport(rows: ProbeOutcome[], nowIso: string, tlsWarnDays = 14): { title: string; body: string; priority: number; tags: string } {

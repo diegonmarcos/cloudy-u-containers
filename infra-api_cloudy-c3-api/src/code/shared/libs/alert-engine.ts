@@ -11,10 +11,11 @@ import { join } from "node:path";
 import http from "node:http";
 import https from "node:https";
 import type { Catalogue, Channel, Probe } from "./alert-catalogue.js";
-import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
+import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, parseCurlLine, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
 import { realProbes } from "../../api/mailLive.js";
 import { LOGS_DIR } from "../../api/routes/publicLogs.js";
 import { getConfig, resolveVmId } from "./config.js";
+import { sshExecAsync } from "./async-ssh.js";
 
 let _cat: Catalogue | null = null;
 export function catalogue(): Catalogue {
@@ -97,7 +98,9 @@ export function forwardEvent(route: "apk" | "containers", name: string, ev: { ki
 
 // ── state ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const STATE_DIR = join(LOGS_DIR, "alert-channels");
-const STATE_FILE = join(STATE_DIR, "state.json");
+// v2 (2026-12-14): the first deploy probed mesh URLs from inside the API container, where they do not answer, and marked 72
+// healthy targets down; a fresh state starts every target unknown, so those false downs never post a "recovered".
+const STATE_FILE = join(STATE_DIR, "state.v2.json");
 interface Persisted { targets: Record<string, TargetState>; outcomes: Record<string, ProbeOutcome>; last_report: number; last_run: number }
 let _state: Persisted | null = null;
 function state(): Persisted {
@@ -131,7 +134,7 @@ function httpProbe(url: string, timeoutMs: number): Promise<{ status: number; ms
       resolve({ status: res.statusCode ?? 0, ms: Date.now() - t0 });
     });
     req.on("timeout", () => { req.destroy(); resolve({ error: `timeout after ${timeoutMs} ms`, code: "ETIMEDOUT" }); });
-    req.on("error", (e: NodeJS.ErrnoException) => resolve({ error: e.message, code: e.code ?? "ERR" }));
+    req.on("error", (e: NodeJS.ErrnoException) => resolve({ error: e.message || e.code || (e as any).errors?.map((x: any) => x.code).join(",") || e.name, code: e.code ?? "ERR" }));
     req.end();
   });
 }
@@ -174,6 +177,22 @@ function crashCount(app: string, windowH: number, nowMs: number): number {
   } catch { return 0; } finally { if (fd >= 0) closeSync(fd); }
 }
 
+export const isMeshUrl = (u: string): boolean => { try { return new URL(u).hostname.includes(".mesh."); } catch { return false; } };
+
+/** Every mesh URL of this run in ONE ssh call on the declared probe VM (curl in parallel), as the existing health engine probes. */
+async function meshProbes(urls: string[], timeoutMs: number): Promise<Map<string, { status: number; ms: number } | { error: string; code: string }>> {
+  const out = new Map<string, { status: number; ms: number } | { error: string; code: string }>();
+  if (!urls.length) return out;
+  const vm = String(cfg().probe?.via_vm ?? catalogue().ntfy_vm);
+  const sec = Math.max(2, Math.round(timeoutMs / 1000));
+  const list = urls.map((u) => u.replace(/'/g, "")).join("\n");
+  const cmd = `printf '%s\\n' '${list}' | xargs -P 16 -I{} sh -c 'curl -sk -o /dev/null -m ${sec} -w "{} %{http_code} %{time_total} %{exitcode}\\n" "{}" || true'`;
+  const res = await sshExecAsync(vm, cmd, (sec + 5) * Math.ceil(urls.length / 16) * 1000 + 30_000);
+  for (const line of (res.stdout ?? "").split("\n")) { const p = parseCurlLine(line); if (p) out.set(p.url, p.r); }
+  for (const u of urls) if (!out.has(u)) out.set(u, { error: `no answer from the probe VM ${vm} (${res.ok ? "curl printed nothing" : (res.stderr ?? "ssh failed").toString().trim().slice(0, 80)})`, code: "NOPROBE" });
+  return out;
+}
+
 async function runProbe(p: Probe, nowMs: number, http1: Map<string, Promise<any>>): Promise<ProbeResult> {
   const P = cfg().probe ?? {};
   const timeout = Number(P.timeout_ms ?? 10_000);
@@ -183,7 +202,9 @@ async function runProbe(p: Probe, nowMs: number, http1: Map<string, Promise<any>
     const what = p.via ? `${p.via} ${p.url}` : p.url;
     if ("status" in r) return r.status < 500 && r.status > 0 ? { ok: true, reason: null, latency_ms: r.ms, http: r.status } : { ok: false, reason: `${what}: HTTP ${r.status}`, latency_ms: r.ms, http: r.status };
     if (p.via === "derived-mesh-name" && (r.code === "ENOTFOUND" || r.code === "EAI_AGAIN")) return { ok: null, reason: `${what}: no mesh name declared and the derived one does not resolve` };
-    return { ok: false, reason: `${what}: ${r.error}` };
+    // the probe VM itself not answering says nothing about the target
+    if (r.code === "NOPROBE") return { ok: null, reason: `${what}: ${r.error}` };
+    return { ok: false, reason: `${what}: ${r.error || r.code}` };
   }
   if (p.kind === "tls" && p.host) {
     try {
@@ -246,6 +267,10 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
   try {
     const targets = catalogue().channels.filter((c) => c.probes.length && (!opts.only || c.id === opts.only));
     const http1 = new Map<string, Promise<any>>();
+    // mesh URLs: one batched curl over ssh on the probe VM; public URLs: straight from the API
+    const mesh = [...new Set(targets.flatMap((c) => c.probes.filter((p) => p.kind === "http" && p.url && isMeshUrl(p.url)).map((p) => p.url!)))];
+    const meshAll = meshProbes(mesh, Number(P.timeout_ms ?? 10_000));
+    for (const u of mesh) http1.set(u, meshAll.then((m) => m.get(u)!));
     await pool(targets, 16, async (c) => {
       const j = await judge(c, nowMs, http1);
       const { next, post } = nextProbe(st.targets[c.id], j.ok, j.reason, nowMs, { down_after: P.down_after, up_after: P.up_after });
@@ -285,14 +310,16 @@ async function poll(topics: string[], since: string): Promise<NtfyMsg[]> {
   return out;
 }
 
+/** Topics per poll: below ntfy's default visitor-subscription-limit (30), which answered 429 to a 40-topic poll in production. */
+const POLL_BATCH = 25;
 let _stats: { at: number; by: Map<string, NtfyMsg[]>; err: string | null } | null = null;
 async function stats(nowMs: number): Promise<{ by: Map<string, NtfyMsg[]>; err: string | null }> {
   if (_stats && nowMs - _stats.at < 60_000) return _stats;
   const topics = catalogue().channels.map(channelTopic).filter((t): t is string => !!t);
   const by = new Map<string, NtfyMsg[]>();
   let err: string | null = null;
-  for (let i = 0; i < topics.length; i += 40) {
-    try { for (const m of await poll(topics.slice(i, i + 40), "168h")) (by.get(m.topic) ?? by.set(m.topic, []).get(m.topic)!).push(m); }
+  for (let i = 0; i < topics.length; i += POLL_BATCH) {
+    try { for (const m of await poll(topics.slice(i, i + POLL_BATCH), "168h")) (by.get(m.topic) ?? by.set(m.topic, []).get(m.topic)!).push(m); }
     catch (e) { err = `ntfy read failed: ${e instanceof Error ? e.message : String(e)}`; }
   }
   _stats = { at: nowMs, by, err };

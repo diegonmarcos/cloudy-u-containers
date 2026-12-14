@@ -215,6 +215,13 @@ function coreSuite(m: ChM, cat: CatM, quiet = false): number {
     assert.equal(g.decide("site:s", "distinct f", T0 + 3_600_010).post, true);
   });
 
+  c("M1 the batched curl line of the probe VM: an HTTP answer, a name that does not resolve (exit 6), refused (7), timeout (28)", () => {
+    assert.deepEqual(m.parseCurlLine("http://a.mesh.x:80/health 200 0.042 0"), { url: "http://a.mesh.x:80/health", r: { status: 200, ms: 42 } });
+    assert.deepEqual(m.parseCurlLine("http://b.mesh.x:80/ 000 0.001 6"), { url: "http://b.mesh.x:80/", r: { error: "name does not resolve", code: "ENOTFOUND" } });
+    assert.equal((m.parseCurlLine("http://c/ 000 0.0 7")!.r as any).error, "connection refused");
+    assert.equal((m.parseCurlLine("http://c/ 000 10.0 28")!.r as any).error, "timeout");
+    assert.equal(m.parseCurlLine("garbage"), null);
+  });
   c("P1 consolidated report: per-section counts, every down target with its reason, TLS, slowest, crash rates, unknowns", () => {
     const row = (id: string, section: string, state: any, extra: any = {}) => ({ id, section, kind: "website", label: id, state, reason: null, latency_ms: null, http: null, tls_days: null, release_at: null, crashes: null, ...extra });
     const rep = m.buildReport([row("a", "websites", "up", { latency_ms: 900, tls_days: 5 }), row("b", "websites", "down", { reason: "HTTP 502" }), row("c", "apps", "up", { crashes: 3 }), row("d", "apps", "unknown")], "2026-12-14T10:00:00Z");
@@ -281,6 +288,10 @@ coreSuite(chM, catM);
     assert.match(e, /const d = gate\.decide\(/); assert.match(e, /const body = redact\(/);
     assert.match(e, /if \(post === "down"\)/); assert.match(e, /else if \(post === "recovered"\)/);
     assert.ok(!/publish\(topic, [^)]*p\.message[^)]*\)/.test(e), "never publishes an unredacted message");
+    // #2119 mesh URLs are probed with curl over ssh on the declared probe VM (the API container cannot reach the mesh names);
+    // the probe VM not answering is unknown, never down; the state file is v2 (the false downs of the first deploy never post "recovered")
+    assert.match(e, /const meshAll = meshProbes\(mesh,/); assert.match(e, /sshExecAsync\(vm, cmd,/); assert.match(e, /if \(r\.code === "NOPROBE"\) return \{ ok: null/);
+    assert.match(e, /state\.v2\.json/);
     // the ntfy origin: the WireGuard address of ntfy's declared VM first (the mesh name did not resolve inside the API container)
     assert.match(e, /getConfig\(\)\.vms\?\.\[resolveVmId\(c\.ntfy_vm\)\]\?\.wg_ip/); assert.match(e, /\$\{await chooseBase\(\)\}\/\$\{topic\}/);
   });
@@ -318,6 +329,7 @@ const MUT: Array<[string, string | RegExp, string, "cat" | "core"]> = [
   [CH_LIB, "if (prev && nowMs - prev.at < this.dedupWindowS * 1000)", "if (false)", "core"],
   [CH_LIB, "if (times.length >= this.ratePerHour)", "if (false)", "core"],
   [CH_LIB, ".replace(/\\d+/g, \"#\")", "", "core"],
+  [CH_LIB, 'exit === 6 ? "name does not resolve"', 'exit === 999 ? "name does not resolve"', "core"],
   [CH_LIB, "if (down.length) lines.push(`DOWN", "if (false) lines.push(`DOWN", "core"],
 ];
 let caught = 0, i = 0;
