@@ -216,7 +216,8 @@ def backup_data(offsite_age_h):
 
 
 BSSH = {"ssh": """#!/bin/sh
-case "$*" in
+in=$(cat)
+case "$* $in" in
   *"ls -1t"*) printf '%s\\n' "/var/backups/databases/authelia-20261213.sqlite.gz (519449 bytes, 31 h old)" "/var/backups/databases/authelia-20260712.sqlite.gz (448000 bytes, 3700 h old)" ;;
   *"wc -l"*) echo "$STUB_COUNT" ;;
 esac

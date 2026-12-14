@@ -80,8 +80,17 @@ steps:
         # Skip VMs with no dumpable databases — they are never expected to have dumps.
         [ "${dbcount:-0}" -eq 0 ] 2>/dev/null && continue
         # Newest first (ls -t), with size and age; any dump extension (.sql.gz, .sqlite.gz, .dump.gz).
-        RECENT=$($SSH $user@$ip 'now=$(date +%s); ls -1t /var/backups/databases/*.gz /var/backups/collected/*.gz 2>/dev/null | head -5 | while read f; do echo "$f ($(stat -c %s "$f") bytes, $(( (now - $(stat -c %Y "$f")) / 3600 )) h old)"; done' 2>/dev/null) || true
-        COUNT=$($SSH $user@$ip 'T=$(date -u +%Y%m%d); { find /var/backups/databases /var/backups/collected -name "*.gz" -mtime -1 2>/dev/null; ls -1 /var/backups/databases/*-$T.* /var/backups/collected/*-$T.* 2>/dev/null; } | sort -u | wc -l' 2>/dev/null || echo 0)
+        # Remote snippets go to `sh -s` on stdin: the login shell on the VMs is fish, which
+        # rejects POSIX grouping and turned the count into 0 (a false "no backups").
+        RECENT=$($SSH $user@$ip sh -s 2>/dev/null <<'REMOTE'
+      now=$(date +%s); ls -1t /var/backups/databases/*.gz /var/backups/collected/*.gz 2>/dev/null | head -5 | while read f; do echo "$f ($(stat -c %s "$f") bytes, $(( (now - $(stat -c %Y "$f")) / 3600 )) h old)"; done
+      REMOTE
+        ) || true
+        COUNT=$($SSH $user@$ip sh -s 2>/dev/null <<'REMOTE'
+      T=$(date -u +%Y%m%d); { find /var/backups/databases /var/backups/collected -name "*.gz" -mtime -1 2>/dev/null; ls -1 /var/backups/databases/*-$T.* /var/backups/collected/*-$T.* 2>/dev/null; } | sort -u | wc -l
+      REMOTE
+        ) || COUNT=0
+        COUNT=$(printf '%s' "$COUNT" | tr -dc 0-9); COUNT=${COUNT:-0}
         if [ "$COUNT" -eq 0 ] 2>/dev/null; then
           ALERTS="${ALERTS}  $name ($ip): NO backups in last 24h (no dump stamped today, none younger than 24 h)\n"
           STALE_VMS="$STALE_VMS $name"

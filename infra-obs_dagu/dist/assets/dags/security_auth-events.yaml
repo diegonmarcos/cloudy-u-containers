@@ -30,7 +30,7 @@ steps:
         [ -z "$BLIND" ] && [ "$ACCEPTED" = 0 ] && BLIND="0 accepted SSH logins in 24 h although this collector just logged in"
         if [ -n "$BLIND" ]; then ACCEPTED="COLLECTOR BLIND ($BLIND)"; FAILED_SSH="unknown"; SUDO_EVENTS="unknown"; fi
         ACTIVE_CONN=$($SSH $user@$ip "ss -tun state established 2>/dev/null | tail -n +2 | wc -l" 2>/dev/null || echo "N/A")
-        DOCKER_CONN=$($SSH $user@$ip "ss -tlnp 2>/dev/null | grep -c docker || echo 0" 2>/dev/null || echo "N/A")
+        DOCKER_CONN=$($SSH $user@$ip "ss -tlnp 2>/dev/null | grep -c docker; true" 2>/dev/null || echo "N/A")
         RECENT_LOGINS=$(printf '%s\n' "$OUT" | sed -n 's/^RECENT=/    /p')
         [ -n "$RECENT_LOGINS" ] || RECENT_LOGINS="    (none)"
         SOURCES=$(val TOP_ACCEPTED)
