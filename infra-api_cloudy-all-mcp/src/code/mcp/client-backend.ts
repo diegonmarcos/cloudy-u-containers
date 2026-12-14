@@ -6,6 +6,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { Backend, ServerEntry, ToolInfo } from "./router.ts";
 
 const TIMEOUT_MS = parseInt(process.env.ROUTER_TIMEOUT_MS || "30000", 10);
+// #2110: a tool call may legitimately take longer than a connect or a tools/list (cloud-infra-mcp answers
+// "phone unreachable" after ~53 s of gateway + ssh tries). 55 s returns the backend's own answer while
+// staying inside an MCP client's 60 s.
+const CALL_TIMEOUT_MS = parseInt(process.env.ROUTER_CALL_TIMEOUT_MS || "55000", 10);
 
 function bearer(): string | undefined {
   return process.env.ROUTER_BEARER || process.env.FLEET_BEARER || undefined;
@@ -46,6 +50,6 @@ export const clientBackend: Backend = {
     });
   },
   async callTool(entry, tool, args) {
-    return withClient(entry, (c) => c.callTool({ name: tool, arguments: args }, undefined, { timeout: TIMEOUT_MS }));
+    return withClient(entry, (c) => c.callTool({ name: tool, arguments: args }, undefined, { timeout: CALL_TIMEOUT_MS }));
   },
 };

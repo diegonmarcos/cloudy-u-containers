@@ -10,6 +10,8 @@ import { SURFACE, SURFACE_NAMES, SURFACE_BUDGET_BYTES, surfaceBytes } from "./su
 export interface UrlResult { url: string; ok: boolean; init?: number; tools?: number; names?: string[]; error?: string; ms: number }
 export interface ProbeReport {
   at: string;
+  /** the router's own public-fallback bearer passes the c3-pvt gate (null = not configured) */
+  router_bearer_ok?: boolean | null;
   surface: { names: string[]; bytes: number; budget: number };
   servers: Record<string, { urls: UrlResult[] }>;
   snapshot_missing: Record<string, string[]>;
@@ -61,7 +63,10 @@ export async function probeAll(cat: Catalogue, snapshot: Record<string, string[]
     const miss = [...live].filter((n) => !(snapshot[name] ?? []).includes(n));
     if (miss.length) snapshot_missing[name] = miss;
   }
-  return { at: new Date().toISOString(), surface: { names: SURFACE.map((t) => t.name), bytes: surfaceBytes(), budget: SURFACE_BUDGET_BYTES }, servers, snapshot_missing };
+  const own = process.env.ROUTER_BEARER || process.env.FLEET_BEARER;
+  const first = Object.values(cat.servers).flatMap((s) => s.urls).find((u) => u.startsWith("https://"));
+  const router_bearer_ok = !own || !first ? null : own === bearer ? Object.values(servers).some((s) => s.urls.some((u) => u.url.startsWith("https://") && u.ok)) : (await probeUrl(f, first, own)).ok;
+  return { at: new Date().toISOString(), router_bearer_ok, surface: { names: SURFACE.map((t) => t.name), bytes: surfaceBytes(), budget: SURFACE_BUDGET_BYTES }, servers, snapshot_missing };
 }
 
 /**

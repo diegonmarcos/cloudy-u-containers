@@ -34,10 +34,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (url.pathname === "/health") { res.writeHead(200); res.end("ok"); return; }
   // #2110 deployed probe: initialize + tools/list on every declared backend url, router surface, snapshot drift.
   if (url.pathname === "/probe" && req.method === "GET") {
-    const report = await probeAll(facade.cat, facade.cat.snapshot_tools);
+    // Public c3-pvt paths are probed with the CALLER's bearer (the path a real client takes; the request already
+    // passed the same gate), the router's own ROUTER_BEARER is reported separately (router_bearer_ok).
+    const caller = /^Bearer\s+(\S+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
+    const report = await probeAll(facade.cat, facade.cat.snapshot_tools, fetch, caller || process.env.ROUTER_BEARER || process.env.FLEET_BEARER);
     const problems = verdict(report);
     res.writeHead(problems.length ? 503 : 200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: !problems.length, problems, report }));
+    const warnings = report.router_bearer_ok === false ? ["the router's own ROUTER_BEARER is refused by the c3-pvt gate: its public fallback is down (mesh routes unaffected); rotate it in the vault"] : [];
+    res.end(JSON.stringify({ ok: !problems.length, problems, warnings, report }));
     return;
   }
   if (url.pathname !== "/mcp") { res.writeHead(404); res.end(JSON.stringify({ error: "Not Found" })); return; }
