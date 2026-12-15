@@ -10,6 +10,10 @@
     "app": 3114
   },
   "category": "agi",
+  "agent": {
+    "_comment": "#2098: am-api is category agi but NOT an agent (no model, no toolbelt): it opts out of the agent shared-tree contract (git_tree false). It reaches the shared checkout as the non-agent writer through git_tree_maintenance below.",
+    "git_tree": false
+  },
   "git_tree_maintenance": {
     "_comment": "#2098: am-api is the one committer of the memory repo (cloud-me-pvt-my-ai in the shared checkout). It is NOT an agent (no model, no toolbelt), so it uses the non-agent mount; `writer: true` gives it the git contract from _shared/engine.nix (safe.directory, the credential helper reading its own GH_TOKEN, AGENT_GIT_TREE, the agent-memory env). The mount must be the canonical tree path (engine.nix throws otherwise). Runs as uid 10001, the tree's owner.",
     "mount": "/home/appuser/git",
