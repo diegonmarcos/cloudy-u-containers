@@ -6,7 +6,7 @@
 # ║ Source:  a_solutions/infra-sec_introspect-proxy-go/src/flake.nix
 # ║ Rebuild: a_solutions/infra-sec_introspect-proxy-go/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
-# Type A — own code, arch=amd64
+# Type A — own code, arch=arm64
 FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY introspect-proxy /usr/local/bin/introspect-proxy
