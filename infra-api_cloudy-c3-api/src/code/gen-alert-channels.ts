@@ -19,7 +19,10 @@ export function readInputs() {
   }
   const apks = JSON.parse(readFileSync(new URL("./api/declared-apks.json", import.meta.url), "utf8")).apks;
   const ntfy = JSON.parse(readFileSync(new URL("infra-obs_ntfy/build.json", ROOT), "utf8"));
-  return { services, apks, ntfy };
+  // the mesh names that have their own DNS row (every other <name>.mesh falls to the zone wildcard, the hub)
+  const hk = JSON.parse(readFileSync(new URL("infra-net_hickory-dns/build.json", ROOT), "utf8"));
+  const owned = (hk.dns?.records?.["mesh.diegonmarcos.com"] ?? []).map((r: { name: string }) => `${r.name}.mesh.diegonmarcos.com`);
+  return { services, apks, ntfy, owned };
 }
 
 export function render(): string {

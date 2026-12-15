@@ -102,6 +102,19 @@ function catalogueSuite(m: CatM, quiet = false): number {
     const lib = m.buildCatalogue({ ...FIX, apks: [{ label: "cloud-lib-x", package: "p", dir: "ab_cloud-libs-shared/libs/x", release_url: null, backends: [] }] } as any);
     assert.ok(!/"(?:\.\.\/)*ab_cloud-libs-shared\/[^"\s]*"/.test(JSON.stringify(lib)), "a value is a pure shared-lib path");
   });
+  c("C9 a mesh name with no owned DNS row is probed at its VM (falls to the hub wildcard otherwise); an owned row is dialled by name; ship_hold is never probed", () => {
+    const sv = (dir: string, b: any) => ({ dir, build: b });
+    const inp = { ...FIX, owned: ["grist.mesh.diegonmarcos.com"], services: [
+      sv("a", { name: "grist", dns: "grist.mesh.diegonmarcos.com", ports: { app: 3011 }, deploy: { host: "oci-apps" }, containers: { app: { container_name: "grist", port: 3011 } } }),
+      sv("b", { name: "foo-go", deploy: { host: "oci-apps" }, containers: { app: { container_name: "foo-go", port: 4190 + 1, healthcheck: "/health" } } }),
+      sv("c", { name: "held-api", deploy: { host: "oci-apps" }, build: { ship_hold: "disk gate" }, containers: { app: { container_name: "held-api", port: 8093 } } }),
+    ] };
+    const k = m.buildCatalogue(inp as any);
+    const pr = (id: string) => k.channels.find((x) => x.id === id)!.probes[0];
+    assert.deepEqual(pr("svc:grist"), { kind: "http", url: "http://grist.mesh.diegonmarcos.com:3011/", via: "mesh-health" });
+    assert.deepEqual(pr("svc:foo-go"), { kind: "http", url: "http://foo-go.mesh.diegonmarcos.com:4191/health", via: "derived-mesh-name", owned: false, vm: "oci-apps" });
+    assert.deepEqual(pr("svc:held-api"), { kind: "http", url: "http://held-api.mesh.diegonmarcos.com:8093/", via: "derived-mesh-name", held: true, owned: false, vm: "oci-apps" });
+  });
   c("C7 the guard: nothing missing on a fresh catalogue; a dropped app, site or web service is named", () => {
     assert.deepEqual(m.missingChannels(cat, FIX as any), []);
     const holed = { ...cat, channels: cat.channels.filter((x) => !["app:cloud-camera", "site:grist", "pages:mymaps", "svc:c3-execd"].includes(x.id)) };
@@ -288,6 +301,11 @@ coreSuite(chM, catM);
   ok("W3 the app/container log ingest forwards crash, alert and error to the channel; alert and error are accepted kinds", () => {
     assert.match(src("./code/api/routes/appLogs.ts"), /forwardEvent\(req\.params\.kind, name, body\)/);
     assert.match(src("./code/api/routes/publicLogs.ts"), /EVENT_KINDS = new Set\(\[[^\]]*"alert", "error"\]\)/);
+  });
+  ok("W5 a held probe is never dialled (unknown) and an un-owned mesh name is dialled at its VM's wg0 address", () => {
+    const e = src("./code/shared/libs/alert-engine.ts");
+    assert.match(e, /p\.kind === "http" && p\.url && p\.held\) return \{ ok: null/); assert.match(e, /!p\.held && isMeshUrl\(p\.url\)/);
+    assert.match(e, /p\.owned === false && p\.vm/); assert.match(e, /u\.hostname = ip/);
   });
   ok("W4 every post goes through redact() and the gate; probes post only on a state change", () => {
     const e = src("./code/shared/libs/alert-engine.ts");

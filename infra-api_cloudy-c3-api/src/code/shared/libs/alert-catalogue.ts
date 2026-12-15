@@ -9,7 +9,9 @@
 
 export type Section = "apps" | "websites" | "infra";
 export type ChannelKind = "app" | "website" | "pages" | "web-service" | "infra";
-export interface Probe { kind: "http" | "tls" | "release" | "crash_rate"; url?: string; host?: string; app?: string; via?: string }
+// owned:false = the mesh name has no owned DNS row, so it falls to the zone wildcard (the hub) and is probed at the wg0 address
+// of `vm` (deploy.host) instead; held:true = the service is on build.ship_hold on purpose, so it is never probed (unknown, with the reason).
+export interface Probe { kind: "http" | "tls" | "release" | "crash_rate"; url?: string; host?: string; app?: string; via?: string; owned?: false; vm?: string; held?: true }
 export interface Channel {
   id: string;
   section: Section;
@@ -93,7 +95,30 @@ export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/g, "") || "x";
 }
 
-export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; ntfy: Record<string, any> }): Catalogue {
+/** `host:port` of every mesh URL of a service (declared or derived name, its app port) -> where it is deployed and whether it is held. */
+function annotateMeshProbes(channels: Channel[], services: ServiceDecl[], owned: Set<string>): void {
+  const where = new Map<string, { vm: string | null; held: boolean }>();
+  for (const { build: b } of services) {
+    const m = meshHealth(b);
+    if (!m) continue;
+    const u = new URL(m.url);
+    const key = `${u.hostname}:${u.port}`;
+    const cur = where.get(key);
+    const held = b.build?.ship_hold != null && b.build.ship_hold !== false;
+    if (!cur || (cur.held && !held)) where.set(key, { vm: str(b.deploy?.host), held });
+  }
+  for (const c of channels) for (const p of c.probes) {
+    if (p.kind !== "http" || !p.url) continue;
+    let u: URL;
+    try { u = new URL(p.url); } catch { continue; }
+    if (!u.hostname.endsWith(".mesh.diegonmarcos.com")) continue;
+    const w = where.get(`${u.hostname}:${u.port}`);
+    if (w?.held) p.held = true;
+    if (!owned.has(u.hostname) && w?.vm && u.protocol === "http:") { p.owned = false; p.vm = w.vm; }
+  }
+}
+
+export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; ntfy: Record<string, any>; owned?: string[] }): Catalogue {
   const cfg = (inp.ntfy.alert_channels ?? {}) as Record<string, any>;
   const channels: Channel[] = [];
   const skipped: Skipped[] = [];
@@ -149,6 +174,9 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
       skipped.push({ id: `svc:${name}`, source: src, why: "no public domain and no HTTP port (not a website or web service)" });
     }
   }
+
+  // 2b) Mesh probes know where their target really runs (#2119): a name without an owned DNS row answers the hub, a held service is not shipped.
+  if (inp.owned) annotateMeshProbes(channels, inp.services, new Set(inp.owned.map((n) => n.toLowerCase())));
 
   // 3) Infra — the ntfy registry topics (minus the "all" pseudo-topic) plus the declared extras.
   const infra = [...(inp.ntfy.topics ?? []), ...(cfg.infra_extra ?? [])] as Array<Record<string, any>>;

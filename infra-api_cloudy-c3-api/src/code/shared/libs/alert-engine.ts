@@ -194,12 +194,26 @@ async function meshProbes(urls: string[], timeoutMs: number): Promise<Map<string
   return out;
 }
 
+/** The URL a probe really dials: a mesh name with no owned DNS row answers the hub (wildcard), so its service is probed at its VM's wg0 address. */
+export function effectiveUrl(p: Probe): string {
+  if (p.kind !== "http" || !p.url) return "";
+  if (p.owned === false && p.vm) {
+    try {
+      const ip = getConfig().vms?.[resolveVmId(p.vm)]?.wg_ip;
+      if (ip) { const u = new URL(p.url); u.hostname = ip; return u.toString(); }
+    } catch { /* VM not declared: dial the name */ }
+  }
+  return p.url;
+}
+
 async function runProbe(p: Probe, nowMs: number, http1: Map<string, Promise<any>>): Promise<ProbeResult> {
   const P = cfg().probe ?? {};
   const timeout = Number(P.timeout_ms ?? 10_000);
+  if (p.kind === "http" && p.url && p.held) return { ok: null, reason: `${p.via ? p.via + " " : ""}${p.url}: held on purpose (build.ship_hold), not probed` };
   if (p.kind === "http" && p.url) {
-    if (!http1.has(p.url)) http1.set(p.url, httpProbe(p.url, timeout));
-    const r = await http1.get(p.url)!;
+    const dial = effectiveUrl(p);
+    if (!http1.has(dial)) http1.set(dial, httpProbe(dial, timeout));
+    const r = await http1.get(dial)!;
     const what = p.via ? `${p.via} ${p.url}` : p.url;
     if ("status" in r) return r.status < 500 && r.status > 0 ? { ok: true, reason: null, latency_ms: r.ms, http: r.status } : { ok: false, reason: `${what}: HTTP ${r.status}`, latency_ms: r.ms, http: r.status };
     if (p.via === "derived-mesh-name" && (r.code === "ENOTFOUND" || r.code === "EAI_AGAIN")) return { ok: null, reason: `${what}: no mesh name declared and the derived one does not resolve` };
@@ -269,7 +283,7 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
     const targets = catalogue().channels.filter((c) => c.probes.length && (!opts.only || c.id === opts.only));
     const http1 = new Map<string, Promise<any>>();
     // mesh URLs: one batched curl over ssh on the probe VM; public URLs: straight from the API
-    const mesh = [...new Set(targets.flatMap((c) => c.probes.filter((p) => p.kind === "http" && p.url && isMeshUrl(p.url)).map((p) => p.url!)))];
+    const mesh = [...new Set(targets.flatMap((c) => c.probes.filter((p) => p.kind === "http" && p.url && !p.held && isMeshUrl(p.url)).map((p) => effectiveUrl(p))))];
     const meshAll = meshProbes(mesh, Number(P.timeout_ms ?? 10_000));
     for (const u of mesh) http1.set(u, meshAll.then((m) => m.get(u)!));
     await pool(targets, 16, async (c) => {
