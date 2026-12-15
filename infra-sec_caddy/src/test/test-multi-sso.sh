@@ -108,7 +108,7 @@ for k in ("hub", "edge"):
             assert blk, f"{k}: no per-host handle for {fq}"
             assert f"header_up Host {fq}\n" in blk.group(0) and f"tls_server_name {fq}\n" in blk.group(0), f"{k}: {fq} handle does not pin Host and SNI to itself"
         # collapse the three per-host handles (exactly one multi-SSO hop) back into the single OFF handle; the rest must equal OFF
-        offh = re.search(r"handle  \{\n  reverse_proxy https://10\.1\.0\.2:443 \{.*?\n\}\n", off, flags=re.S)
+        offh = re.search(r"handle  \{\n  reverse_proxy https://10\.1\.0\.\d+:443 \{.*?\n\}\n", off, flags=re.S)  # #2124: the hub's wg-public address is derived (10.1.0.4 on oci-apps)
         assert offh, f"{k}: OFF handle not found"
         t, n_hop = re.subn(r"(?:@sni_\w+ host [^\n]+\nhandle @sni_\w+ \{\n.*?\n\}\n){3}", lambda m: offh.group(0), t, count=1, flags=re.S)
         assert n_hop == 1, f"{k}: expected exactly one multi-SSO hub hop (three per-host handles), found {n_hop}"
