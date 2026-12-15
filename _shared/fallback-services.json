@@ -203,7 +203,7 @@
     {
       "slug": "cloudy-all-go-mcp",
       "dir": "infra-api_cloudy-all-go-mcp",
-      "description": "Go port of cloudy-all-mcp (fleet MCP router: list_servers, list_tools, call over stateless Streamable HTTP, mesh-first with public bearer fallback, 60 s tool cache), shadow stage: runs next to the TypeScript container on its own port and co",
+      "description": "Go port of cloudy-all-mcp 2.0.0 (fleet MCP router: search-only surface search_tools, describe_tool, call_tool, list_servers over the embedded generated catalogue, hidden legacy list_tools/call, GET /probe, over stateless Streamable HTTP, me",
       "mesh": null,
       "hosts": [],
       "signin": false,
