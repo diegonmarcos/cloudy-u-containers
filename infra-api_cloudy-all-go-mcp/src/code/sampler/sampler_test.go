@@ -48,7 +48,7 @@ func fake(sdk string, toolText func(server string, n int64) string) *httptest.Se
 		case "tools/call":
 			name, _ := req.Params["name"].(string)
 			args, _ := req.Params["arguments"].(map[string]any)
-			txt := `[{"name":"a"},{"name":"b"}]`
+			txt := `{"servers":[{"name":"a"},{"name":"b"}]}`
 			if name == "list_tools" {
 				n := atomic.AddInt64(&calls, 1)
 				txt = toolText(fmt.Sprint(args["server"]), n)
@@ -82,7 +82,7 @@ func TestSdkNoiseIsNotADifference(t *testing.T) {
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	s := newS(t, a.URL, b.URL, &now)
 	recs := s.Round(context.Background())
-	if v := verdicts(recs); v[Match] != 5 || len(recs) != 5 { // initialize, tools/list, list_servers, 2 x list_tools
+	if v := verdicts(recs); v[Match] != 11 || len(recs) != 11 { // initialize, tools/list, list_servers, 6 search-surface steps, 2 x list_tools
 		t.Fatalf("%v %+v", v, recs)
 	}
 }
@@ -162,7 +162,7 @@ func TestBothDownIsNoEvidence(t *testing.T) {
 	s := newS(t, "http://127.0.0.1:1", "http://127.0.0.1:1", &now)
 	recs := s.Round(context.Background())
 	sm := s.Summary()
-	if verdicts(recs)[BothDown] != 3 || sm.Compared != 0 || sm.CutoverReady {
+	if verdicts(recs)[BothDown] != 9 || sm.Compared != 0 || sm.CutoverReady {
 		t.Fatalf("%v %+v", verdicts(recs), sm)
 	}
 }
@@ -196,7 +196,7 @@ func TestSummaryEndpointAndLogLines(t *testing.T) {
 	s := New(Config{RefURL: a.URL, CandURL: b.URL, LogPath: filepath.Join(dir, "parity.jsonl"), Now: func() time.Time { return now }})
 	s.Write(s.Round(context.Background()))
 	raw, _ := os.ReadFile(filepath.Join(dir, "parity.jsonl"))
-	if n := strings.Count(string(raw), "\n"); n != 5 || !strings.Contains(string(raw), `"verdict":"MATCH"`) {
+	if n := strings.Count(string(raw), "\n"); n != 11 || !strings.Contains(string(raw), `"verdict":"MATCH"`) {
 		t.Fatalf("%d lines: %s", n, raw)
 	}
 	h := httptest.NewServer(s.Handler())

@@ -17,18 +17,24 @@ import (
 // pooled sessions to go stale.
 type ClientBackend struct {
 	Timeout time.Duration
+	// CallTimeout bounds a tools/call (#2110): a phone-unreachable answer takes ~53 s, still inside a client's 60 s.
+	CallTimeout time.Duration
 	// Bearer returns the public-route bearer ("" = none); read per call like the TS router.
 	Bearer func() string
 }
 
-// NewClientBackend reads ROUTER_TIMEOUT_MS (default 30000), ROUTER_BEARER / FLEET_BEARER.
+// NewClientBackend reads ROUTER_TIMEOUT_MS (default 30000), ROUTER_CALL_TIMEOUT_MS (default 55000), ROUTER_BEARER / FLEET_BEARER.
 func NewClientBackend() *ClientBackend {
-	ms := 30000
+	ms, calls := 30000, 55000
 	if v, err := strconv.Atoi(os.Getenv("ROUTER_TIMEOUT_MS")); err == nil && v > 0 {
 		ms = v
 	}
+	if v, err := strconv.Atoi(os.Getenv("ROUTER_CALL_TIMEOUT_MS")); err == nil && v > 0 {
+		calls = v
+	}
 	return &ClientBackend{
-		Timeout: time.Duration(ms) * time.Millisecond,
+		Timeout:     time.Duration(ms) * time.Millisecond,
+		CallTimeout: time.Duration(calls) * time.Millisecond,
 		Bearer: func() string {
 			if b := os.Getenv("ROUTER_BEARER"); b != "" {
 				return b
@@ -46,7 +52,7 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r2)
 }
 
-func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, fn func(context.Context, *mcp.ClientSession) error) error {
+func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, timeout time.Duration, fn func(context.Context, *mcp.ClientSession) error) error {
 	var errs []string
 	for _, url := range e.URLs {
 		isPublic := strings.HasPrefix(url, "https://")
@@ -60,7 +66,7 @@ func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, fn func(
 			hc.Transport = bearerTransport{token: tok}
 		}
 		err := func() error {
-			cctx, cancel := context.WithTimeout(ctx, c.Timeout)
+			cctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			client := mcp.NewClient(&mcp.Implementation{Name: Self, Version: "1.0.0"}, nil)
 			cs, err := client.Connect(cctx, &mcp.StreamableClientTransport{Endpoint: url, HTTPClient: hc, MaxRetries: -1, DisableStandaloneSSE: true}, nil)
@@ -84,7 +90,7 @@ func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, fn func(
 // ListTools pages through the child's tools/list.
 func (c *ClientBackend) ListTools(ctx context.Context, e ServerEntry) ([]ToolInfo, error) {
 	out := []ToolInfo{}
-	err := c.withSession(ctx, e, func(ctx context.Context, cs *mcp.ClientSession) error {
+	err := c.withSession(ctx, e, c.Timeout, func(ctx context.Context, cs *mcp.ClientSession) error {
 		out = out[:0]
 		cursor := ""
 		for {
@@ -107,7 +113,7 @@ func (c *ClientBackend) ListTools(ctx context.Context, e ServerEntry) ([]ToolInf
 // CallTool forwards one tools/call and returns the child's *mcp.CallToolResult untouched.
 func (c *ClientBackend) CallTool(ctx context.Context, e ServerEntry, tool string, args map[string]any) (any, error) {
 	var res *mcp.CallToolResult
-	err := c.withSession(ctx, e, func(ctx context.Context, cs *mcp.ClientSession) error {
+	err := c.withSession(ctx, e, c.callTimeout(), func(ctx context.Context, cs *mcp.ClientSession) error {
 		r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
 		res = r
 		return err
@@ -116,4 +122,11 @@ func (c *ClientBackend) CallTool(ctx context.Context, e ServerEntry, tool string
 		return nil, err
 	}
 	return res, nil
+}
+
+func (c *ClientBackend) callTimeout() time.Duration {
+	if c.CallTimeout > 0 {
+		return c.CallTimeout
+	}
+	return c.Timeout
 }

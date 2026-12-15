@@ -16,6 +16,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const read = (f) => JSON.parse(readFileSync(join(here, f), "utf8"));
 export const OUT_JSON = join(here, "../code/mcp/catalogue.json");
 export const OUT_MD = join(here, "../../TOOLS.md");
+// #2110/#1874: the Go shadow (cloudy-all-go-mcp) embeds the same catalogue byte for byte (go:embed cannot reach outside its module).
+export const OUT_GO = join(here, "../../../infra-api_cloudy-all-go-mcp/src/code/router/catalogue.json");
 
 const ACCESS_TEXT = {
   read: "READ-ONLY (changes nothing)",
@@ -228,11 +230,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const json = JSON.stringify(catalogue, null, 1) + "\n";
   const md = renderMd(catalogue);
   if (process.argv.includes("--check")) {
-    const drift = [[OUT_JSON, json], [OUT_MD, md]].filter(([f, s]) => !existsSync(f) || readFileSync(f, "utf8") !== s).map(([f]) => f);
+    const drift = [[OUT_JSON, json], [OUT_MD, md], [OUT_GO, json]].filter(([f, s]) => !existsSync(f) || readFileSync(f, "utf8") !== s).map(([f]) => f);
     if (drift.length) { console.error(`gen-catalogue --check: stale ${drift.join(", ")}; run node src/catalogue/gen-catalogue.mjs`); process.exit(1); }
     console.log(`gen-catalogue --check: ok (${catalogue.tools.length} tools)`);
   } else {
-    writeFileSync(OUT_JSON, json); writeFileSync(OUT_MD, md);
+    writeFileSync(OUT_JSON, json); writeFileSync(OUT_MD, md); writeFileSync(OUT_GO, json);
     console.log(`wrote ${catalogue.tools.length} tools, ${Object.keys(catalogue.groups).length} groups, ${catalogue.aliased_raw_tools.length} aliased raw tools`);
   }
 }

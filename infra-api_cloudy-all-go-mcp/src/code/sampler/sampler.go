@@ -1,5 +1,6 @@
 // Package sampler is the continuous live parity sampler of ticket #1874: every interval it replays initialize,
-// tools/list, list_servers and list_tools (once per listed server) against the live TypeScript router (the reference)
+// tools/list, list_servers, the search surface (search_tools overview and fixed queries, describe_tool, call_tool errors)
+// and the hidden legacy list_tools (once per listed server) against the live TypeScript router (the reference)
 // and the Go router (the candidate), normalises what the two MCP SDKs legitimately add on their own, and appends one
 // JSON line per comparison to a log. No log, no switch: the cutover gate reads clean_days from /summary.
 //
@@ -302,12 +303,19 @@ func (s *Sampler) Compare(ctx context.Context, st Step) Record {
 
 // ---------------------------------------------------------------- rounds
 
-// Steps returns the fixed steps; list_tools steps are added per server by Round.
+// fixedSteps returns the fixed steps; list_tools steps are added per server by Round.
 func fixedSteps() []Step {
 	return []Step{
 		{Name: "initialize", Body: rpc(1, "initialize", map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "parity-sampler", "version": "1"}})},
 		{Name: "tools/list", Body: rpc(2, "tools/list", map[string]any{})},
 		{Name: "list_servers", Body: rpc(3, "tools/call", map[string]any{"name": "list_servers", "arguments": map[string]any{}})},
+		// #2110 2.0.0 contract: the search surface, answered from the catalogue alone (no backend involved).
+		{Name: "search_tools-overview", Body: rpc(4, "tools/call", map[string]any{"name": "search_tools", "arguments": map[string]any{"query": "all"}})},
+		{Name: "search_tools-gcp-iam", Body: rpc(5, "tools/call", map[string]any{"name": "search_tools", "arguments": map[string]any{"query": "grant a GCP IAM role"}})},
+		{Name: "search_tools-phone-apps", Body: rpc(6, "tools/call", map[string]any{"name": "search_tools", "arguments": map[string]any{"query": "list phone apps", "limit": 10}})},
+		{Name: "describe_tool-gcp-iam", Body: rpc(7, "tools/call", map[string]any{"name": "describe_tool", "arguments": map[string]any{"name": "gcp.iam.grant_role"}})},
+		{Name: "describe_tool-unknown", Body: rpc(8, "tools/call", map[string]any{"name": "describe_tool", "arguments": map[string]any{"name": "no.such.tool"}})},
+		{Name: "call_tool-unknown", Body: rpc(9, "tools/call", map[string]any{"name": "call_tool", "arguments": map[string]any{"name": "no.such.tool"}})},
 	}
 }
 
@@ -325,14 +333,17 @@ func (s *Sampler) serverNames(ctx context.Context) []string {
 	}
 	cm, _ := cs[0].(map[string]any)
 	txt, _ := cm["text"].(string)
-	var list []struct {
-		Name string `json:"name"`
+	// 2.0.0: {servers:[{name,...}], ...}; 1.0.0: [{name,...}]
+	var wrapped struct {
+		Servers []struct {
+			Name string `json:"name"`
+		} `json:"servers"`
 	}
-	if json.Unmarshal([]byte(txt), &list) != nil {
+	if json.Unmarshal([]byte(txt), &wrapped) != nil {
 		return nil
 	}
 	var out []string
-	for _, x := range list {
+	for _, x := range wrapped.Servers {
 		out = append(out, x.Name)
 	}
 	sort.Strings(out)
@@ -343,7 +354,7 @@ func (s *Sampler) serverNames(ctx context.Context) []string {
 func (s *Sampler) Round(ctx context.Context) []Record {
 	steps := fixedSteps()
 	for i, n := range s.serverNames(ctx) {
-		steps = append(steps, Step{Name: "list_tools", Server: n, Body: rpc(10+i, "tools/call", map[string]any{"name": "list_tools", "arguments": map[string]any{"server": n}})})
+		steps = append(steps, Step{Name: "list_tools", Server: n, Body: rpc(20+i, "tools/call", map[string]any{"name": "list_tools", "arguments": map[string]any{"server": n}})})
 	}
 	var recs []Record
 	for _, st := range steps {

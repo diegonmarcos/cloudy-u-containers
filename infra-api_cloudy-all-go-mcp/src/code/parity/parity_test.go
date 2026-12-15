@@ -11,6 +11,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -95,8 +97,8 @@ func startNode(t *testing.T, cat string) string {
 	port := freePort(t)
 	cmd := exec.Command(node, "mcp/index.ts", "--http")
 	cmd.Dir = dir
-	// #2110: the TS router serves the search surface by default; this port implements the legacy one, compared here.
-	cmd.Env = append(os.Environ(), fmt.Sprintf("MCP_HTTP_PORT=%d", port), "MCP_HTTP_HOST=127.0.0.1", "ROUTER_SERVERS="+cat, "ROUTER_BEARER=", "FLEET_BEARER=", "ROUTER_SURFACE=legacy")
+	// #2110: both routers serve the 2.0.0 search surface (search_tools, describe_tool, call_tool, list_servers; list_tools and call stay hidden).
+	cmd.Env = append(os.Environ(), fmt.Sprintf("MCP_HTTP_PORT=%d", port), "MCP_HTTP_HOST=127.0.0.1", "ROUTER_SERVERS="+cat, "ROUTER_BEARER=", "FLEET_BEARER=")
 	var logb bytes.Buffer
 	cmd.Stderr, cmd.Stdout = &logb, &logb
 	if err := cmd.Start(); err != nil {
@@ -136,7 +138,12 @@ func startGo(t *testing.T, cat string) string {
 		be = mutant{be}
 		r, _ = router.New(entries, be, router.Options{SelfName: router.Self})
 	}
-	ts := httptest.NewServer(server.Handler(server.New(r)))
+	cc, err := router.LoadCatalogue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := router.NewFacade(cc, r)
+	ts := httptest.NewServer(server.Handler(server.New(r, f), f))
 	t.Cleanup(ts.Close)
 	return ts.URL
 }
@@ -197,8 +204,8 @@ func post(base, body string) string {
 //     adds result.cacheScope/ttlMs and lists them sorted: tools are compared sorted by name without those fields;
 //   - tool results: `_meta` and `resultType` come from the (Go SDK) child at the newest protocol version and are
 //     dropped by the TS client;
-//   - the text of a list_tools result embeds the child's inputSchema, whose key order the Go side cannot keep
-//     (JSON maps): that text is compared as canonical JSON;
+//   - every tool-result text that is JSON (list_tools, search_tools, describe_tool, list_servers) is compared as
+//     canonical JSON: the Go side cannot keep object key order (JSON maps), the contract is the content;
 //   - a JSON-RPC -32601 reply to an unknown method (TS: HTTP 200, Go: HTTP 400 text).
 func sdkNeutral(v any) any {
 	m, ok := v.(map[string]any)
@@ -232,7 +239,7 @@ func sdkNeutral(v any) any {
 			if !ok {
 				continue
 			}
-			if txt, ok := cm["text"].(string); ok && strings.Contains(txt, `"inputSchema"`) {
+			if txt, ok := cm["text"].(string); ok && (strings.HasPrefix(txt, "{") || strings.HasPrefix(txt, "[")) {
 				var inner any
 				if json.Unmarshal([]byte(txt), &inner) == nil {
 					cm["text"] = canon(inner)
@@ -334,10 +341,54 @@ func steps() []step {
 			return normalise(post(b, rpc(3, "tools/call", map[string]any{"name": "list_servers"})))
 		}},
 	}
+	// 2.0.0 search surface
+	id := 100
+	q := func(query any, limit any) string {
+		id++
+		a := map[string]any{"query": query}
+		if limit != nil {
+			a["limit"] = limit
+		}
+		return tool(id, "search_tools", a)
+	}
+	d := func(name any) string { id++; return tool(id, "describe_tool", map[string]any{"name": name}) }
+	k := func(name any, args any) string {
+		id++
+		return tool(id, "call_tool", map[string]any{"name": name, "args": args})
+	}
+	ss = append(ss,
+		step{"search-no-args", func(b string) string { return normalise(post(b, tool(90, "search_tools", map[string]any{}))) }},
+		step{"describe-no-args", func(b string) string { return normalise(post(b, tool(91, "describe_tool", map[string]any{}))) }},
+		step{"call_tool-no-args", func(b string) string { return normalise(post(b, tool(92, "call_tool", map[string]any{}))) }},
+		step{"call_tool-args-absent", func(b string) string {
+			return normalise(post(b, tool(93, "call_tool", map[string]any{"name": "child-mcp/echo_twice"})))
+		}},
+	)
 	for _, c := range []struct {
 		name string
 		body string
 	}{
+		{"search-overview", q("all", nil)}, {"search-star", q("*", nil)}, {"search-number-query", q(5, nil)},
+		{"search-gcp-iam", q("grant a GCP IAM role", nil)}, {"search-phone-apps", q("list phone apps", 10)},
+		{"search-limit-string", q("docker", "7")}, {"search-limit-zero", q("docker", 0)}, {"search-limit-huge", q("docker", 100)},
+		{"search-limit-fraction", q("docker", 2.7)}, {"search-limit-bool", q("docker", true)}, {"search-limit-junk", q("docker", "abc")},
+		{"search-stopwords-only", q("the of a", nil)}, {"search-synonym", q("restart container", nil)}, {"search-exact-name", q("gcp.run_cli", nil)},
+		{"search-exact-name-upper", q("  GCP.Run_CLI ", nil)}, {"search-no-match", q("zzzqqq", nil)}, {"search-unicode", q("grünt iam", nil)},
+		{"search-mail", q("send an email", nil)}, {"search-logs", q("show logs", 10)}, {"search-cloudflare-dns", q("cloudflare dns record", 10)},
+		{"describe-gcp-iam", d("gcp.iam.grant_role")}, {"describe-gcp-run-cli", d("gcp.run_cli")}, {"describe-upper", d(" GCP.IAM.GRANT_ROLE ")},
+		{"describe-legacy-dotted", d("obs.debug.vps_gcloud")}, {"describe-legacy-hash", d("cloudy-c3-mcp/infra_obs#vps_gcloud")},
+		{"describe-legacy-alias", d("cloud-infra-mcp/infra_obs#vps_gcloud")}, {"describe-raw", d("child-mcp/echo")},
+		{"describe-unknown", d("no.such.tool")}, {"describe-blank", d("  ")}, {"describe-number", d(5)}, {"describe-hash-unknown", d("x/y#z")},
+		{"call_tool-raw-echo", k("child-mcp/echo", map[string]any{"msg": "héllo <&> \"q\""})}, {"call_tool-raw-alias", k("kid/echo", map[string]any{"msg": "x"})},
+		{"call_tool-raw-boom", k("child-mcp/boom", nil)}, {"call_tool-raw-unknown-tool", k("child-mcp/zzz", map[string]any{})},
+		{"call_tool-raw-unknown-server", k("nope/echo", map[string]any{})}, {"call_tool-raw-down", k("down-mcp/echo", map[string]any{})},
+		{"call_tool-catalogued-no-server", k("obs.metrics", map[string]any{})}, {"call_tool-unknown", k("no.such.tool", map[string]any{})},
+		{"call_tool-wrapper-injection", k("gcp.iam.grant_role", map[string]any{"project": "my-proj-1", "member": "user:a@b.com --impersonate-service-account=x", "role": "roles/editor"})},
+		{"call_tool-wrapper-missing", k("gcp.iam.grant_role", map[string]any{"project": "my-proj-1"})},
+		{"call_tool-wrapper-unknown-param", k("gcp.iam.grant_role", map[string]any{"project": "p", "member": "user:a@b.com", "role": "roles/editor", "extra": "x"})},
+		{"call_tool-wrapper-nonstring", k("gcp.iam.grant_role", map[string]any{"project": 5, "member": "user:a@b.com", "role": "roles/editor"})},
+		{"call_tool-args-array", k("child-mcp/echo", []any{1})}, {"call_tool-args-string", k("child-mcp/echo", "x")},
+		{"call_tool-args-null", k("child-mcp/echo", nil)},
 		{"list_tools-child", tool(10, "list_tools", map[string]any{"server": "child-mcp"})},
 		{"list_tools-alias", tool(11, "list_tools", map[string]any{"server": "KID"})},
 		{"list_tools-padded", tool(12, "list_tools", map[string]any{"server": "  child-mcp "})},
@@ -367,6 +418,22 @@ func steps() []step {
 		c := c
 		ss = append(ss, step{c.name, func(b string) string { return normalise(post(b, c.body)) }})
 	}
+	// every catalogue tool name, and the first words of its summary, as a query: ranking and tie-breaks must agree
+	ss = append(ss, step{"search-sweep", func(b string) string {
+		cc, _ := router.LoadCatalogue()
+		var out []string
+		for i, tl := range cc.Tools {
+			sum := strings.Fields(tl.Summary)
+			if len(sum) > 4 {
+				sum = sum[:4]
+			}
+			for j, qq := range []string{tl.Name, strings.Join(sum, " ")} {
+				out = append(out, normalise(post(b, tool(1000+i*2+j, "search_tools", map[string]any{"query": qq, "limit": 10}))))
+			}
+		}
+		sweepDump[b] = out
+		return sum256(strings.Join(out, "\n")) + fmt.Sprintf(" (%d queries)", len(out))
+	}})
 	ss = append(ss,
 		step{"GET-mcp", func(b string) string { return noSessionStream(get(b, "/mcp", "GET")) }},
 		step{"DELETE-mcp", func(b string) string { return noSessionStream(get(b, "/mcp", "DELETE")) }},
@@ -383,6 +450,15 @@ func TestParity(t *testing.T) {
 	for _, s := range steps() {
 		want, got := s.do(node), s.do(goURL)
 		names = append(names, s.name)
+		if want != got && s.name == "search-sweep" {
+			a, b := sweepDump[node], sweepDump[goURL]
+			for i := range a {
+				if i < len(b) && a[i] != b[i] {
+					want, got = fmt.Sprintf("query #%d: %s", i, a[i]), fmt.Sprintf("query #%d: %s", i, b[i])
+					break
+				}
+			}
+		}
 		if want != got {
 			bad = append(bad, fmt.Sprintf("--- %s\n  ts: %s\n  go: %s", s.name, want, got))
 		}
@@ -394,6 +470,11 @@ func TestParity(t *testing.T) {
 	}
 	t.Logf("parity: %d steps identical", len(names))
 }
+
+// sweepDump keeps every answer of the search sweep per base url, to name the first differing query on a failure.
+var sweepDump = map[string][]string{}
+
+func sum256(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:8]) }
 
 func truncate(s string, n int) string {
 	if len(s) > n {

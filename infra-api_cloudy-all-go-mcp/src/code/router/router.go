@@ -250,3 +250,14 @@ func JSON(v any) string {
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
+
+// JSONCompact renders v like JSON.stringify(v): no indent, no HTML escaping, trailing newline.
+func JSONCompact(v any) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return "null"
+	}
+	return b.String()
+}

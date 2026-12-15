@@ -1,4 +1,5 @@
-// cloudy-all-mcp: fleet MCP router (list_servers, list_tools, call). Go port of the TypeScript router.
+// cloudy-all-mcp: fleet MCP router 2.0.0 (search_tools, describe_tool, call_tool, list_servers over the generated
+// catalogue; the old list_tools / call stay callable, unlisted). Go port of the TypeScript router.
 //
 //	cloudy-all-mcp --http                 stateless Streamable HTTP on MCP_HTTP_PORT|PORT (default 3112)
 //	cloudy-all-mcp                        stdio
@@ -73,7 +74,12 @@ func main() {
 	if err != nil {
 		logger.Fatalf("Fatal: %v", err)
 	}
-	srv := server.New(r)
+	cc, err := router.LoadCatalogue()
+	if err != nil {
+		logger.Fatalf("Fatal: %v", err)
+	}
+	f := router.NewFacade(cc, r)
+	srv := server.New(r, f)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	if !*httpMode {
@@ -84,7 +90,7 @@ func main() {
 	}
 	port := firstNonEmpty(env("MCP_HTTP_PORT"), env("PORT"), "3112")
 	addr := net.JoinHostPort(firstNonEmpty(env("MCP_HTTP_HOST"), "0.0.0.0"), port)
-	hs := &http.Server{Addr: addr, Handler: server.Handler(srv), ReadHeaderTimeout: 10 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: server.Handler(srv, f), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sc, cancel := context.WithTimeout(context.Background(), 5*time.Second)

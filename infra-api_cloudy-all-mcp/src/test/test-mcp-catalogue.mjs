@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // test-mcp-catalogue.mjs — static guard of the fleet MCP router (#2110). Node >= 22.18, no dependencies.
 // Fails when:
-//   A  code/mcp/catalogue.json or TOOLS.md is stale against catalogue.rules.json + the snapshot
+//   A  code/mcp/catalogue.json or TOOLS.md is stale against catalogue.rules.json + the snapshot, or the Go shadow's
+//      embedded copy (infra-api_cloudy-all-go-mcp router/catalogue.json) differs from it (#1874)
 //   B  a tool lacks a full description (purpose, access, identity, params) or input schema, or its
 //      description is truncated (ends on a stopword / an ellipsis / an unbalanced bracket)
 //   C  a write or admin tool sits in a read-only group
@@ -13,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generate, renderMd, OUT_JSON, OUT_MD } from "../catalogue/gen-catalogue.mjs";
+import { generate, renderMd, OUT_JSON, OUT_MD, OUT_GO } from "../catalogue/gen-catalogue.mjs";
 import { SURFACE, SURFACE_NAMES, SURFACE_BUDGET_BYTES, surfaceBytes } from "../code/mcp/surface.ts";
 import { SearchIndex } from "../code/mcp/search.ts";
 
@@ -34,10 +35,11 @@ function c3pvtPaths(caddy) {
   return new Set([...site.matchAll(/handle_path \/([a-z0-9_-]+)\/\*/g)].map((m) => m[1]));
 }
 
-export function check({ fresh, cat, md, surface, routerSrc, httpSrc, caddy }) {
+export function check({ fresh, cat, goCatText, md, surface, routerSrc, httpSrc, caddy }) {
   const bad = [];
   // A
   if (JSON.stringify(fresh.catalogue) !== JSON.stringify(cat)) bad.push("A catalogue.json is stale: run node src/catalogue/gen-catalogue.mjs");
+  if (goCatText !== JSON.stringify(cat, null, 1) + "\n") bad.push("A the Go shadow's embedded catalogue.json differs from code/mcp/catalogue.json: run node src/catalogue/gen-catalogue.mjs");
   if (renderMd(fresh.catalogue) !== md) bad.push("A TOOLS.md is stale: run node src/catalogue/gen-catalogue.mjs");
   // B
   for (const t of cat.tools) {
@@ -90,6 +92,7 @@ const real = {
   fresh: generate(),
   cat: JSON.parse(readFileSync(OUT_JSON, "utf8")),
   md: readFileSync(OUT_MD, "utf8"),
+  goCatText: readFileSync(OUT_GO, "utf8"),
   surface: SURFACE,
   routerSrc: readFileSync(join(here, "../code/mcp/tools/router-tools.ts"), "utf8"),
   httpSrc: readFileSync(join(here, "../code/mcp/http.ts"), "utf8"),
@@ -104,6 +107,7 @@ const clone = () => ({ ...real, cat: structuredClone(real.cat), surface: structu
 const pick = (c, pred) => c.cat.tools.find(pred);
 const mutants = [
   ["A stale catalogue (one access flipped)", (c) => { pick(c, (t) => t.name === "obs.metrics").access = "write"; c.fresh = generate(); }, "A"],
+  ["A Go shadow catalogue copy stale", (c) => { c.goCatText = c.goCatText.replace('"access": "read"', '"access": "write"'); }, "A"],
   ["B description emptied", (c) => { pick(c, (t) => t.name === "gcp.run_cli").description = ""; }, "B"],
   ["B description truncated mid-sentence", (c) => { const t = pick(c, (t) => t.name === "browser.readable"); t.description = "Headless browser: the Access: READ-ONLY. Runs as: x. Backend: y. Params: none."; }, "B"],
   ["B params hidden behind help", (c) => { pick(c, (t) => t.name === "docker.ps").description += " params: see infra_help."; }, "B"],
