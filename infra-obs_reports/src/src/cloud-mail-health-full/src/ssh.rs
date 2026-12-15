@@ -587,6 +587,12 @@ pub async fn ssh_batch_apps() -> Result<RemoteDataApps, String> {
         r#"const tls=require('tls');const s=tls.connect(443,'smtps.diegonmarcos.com',{servername:'smtps.diegonmarcos.com',timeout:5000},()=>{let phase=0,buf='';s.on('data',d=>{buf+=d.toString();if(phase===0&&buf.includes('220')){s.write('EHLO health-check\r\n');phase=1;buf=''}if(phase===1&&buf.includes('250')){const hasAuth=buf.includes('AUTH');console.log(hasAuth?'SMTP_AUTH_OK: '+buf.split('\n').filter(l=>l.includes('AUTH'))[0]:'SMTP_NO_AUTH');s.write('QUIT\r\n');s.end()}})});s.on('error',e=>console.log('ERR:'+e.message));setTimeout(()=>{console.log('TIMEOUT');process.exit(1)},6000);"#,
     );
 
+    // #2027: read-only registry probe, run in the successor container (cloud-mail-mcp no longer exists on oci-apps).
+    let ban_registry = format!(
+        r#"docker exec cloudy-apps-communication-mcp node -e '{}' 2>&1 | head -c 20000"#,
+        crate::blockcheck::NODE_PROBE.replace('\'', r#"'\''"#)
+    );
+
     let script = format!(
         r#"echo "===mailMcpStatus==="
 docker ps --filter name=cloud-mail-mcp --format '{{{{.Status}}}}' 2>/dev/null || echo "NOT FOUND"
@@ -601,8 +607,10 @@ echo "===imapWg==="
 echo "===imapLogin==="
 {}
 echo "===smtpAuth==="
+{}
+echo "===stalwartBanRegistry==="
 {}"#,
-        dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js
+        dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js, ban_registry
     );
 
     eprintln!("[mail-health] SSH batch oci-apps: connecting...");
@@ -622,6 +630,7 @@ echo "===smtpAuth==="
         imap_wg: parse_section(&output, "imapWg"),
         imap_login: parse_section(&output, "imapLogin"),
         smtp_auth: parse_section(&output, "smtpAuth"),
+        stalwart_ban_registry: parse_section(&output, "stalwartBanRegistry"),
     })
 }
 

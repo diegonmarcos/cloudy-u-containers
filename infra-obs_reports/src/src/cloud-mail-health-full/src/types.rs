@@ -74,6 +74,8 @@ pub struct RemoteDataApps {
     pub imap_wg: String,
     pub imap_login: String,
     pub smtp_auth: String,
+    /// #2027: JSON of the Stalwart AllowedIp/BlockedIp registry (or `ERR:...`), read-only.
+    pub stalwart_ban_registry: String,
 }
 
 /// Cached SSH batch data from gcp-proxy

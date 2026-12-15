@@ -974,6 +974,11 @@ pub fn container_health(
         severity: if mcp_ok { Severity::Info } else { Severity::Warning },
     });
 
+    // #2027: a BlockedIp inside an allowed CIDR took mail down on 2026-12-02; Critical when it recurs.
+    checks.push(crate::blockcheck::evaluate(
+        apps_data.as_ref().map(|d| d.stalwart_ban_registry.as_str()),
+    ));
+
     checks
 }
 

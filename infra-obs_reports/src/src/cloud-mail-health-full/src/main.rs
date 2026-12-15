@@ -11,6 +11,7 @@
 //!
 //! Usage: cargo run --release (from cloud-mail-full-report/)
 
+mod blockcheck;
 mod checks;
 mod constants;
 mod output;
