@@ -821,6 +821,19 @@ ${plainOut}${sniMuxBlock}
     let
       hasWkd = route.wkd or false;
       routeDomains = lib.splitString ", " route.domain;
+      # #2124: a registered apex (two labels) is outside every wildcard this Caddy holds, so it needs its
+      # own certificate. The global acme_dns block's resolvers do not reach the DNS-01 propagation check:
+      # on oci-apps the host resolver is Hickory (10.0.0.1), authoritative for the split-horizon zone, whose
+      # NS target resolves to this Caddy host, so every apex issuance failed ("querying authoritative
+      # nameservers ... 10.0.0.6:53 connection refused") and the mesh apex answered a TLS internal_error.
+      # Same per-site DNS-01 block as the *.mesh and catch-all wildcards (explicit public resolvers).
+      apexTls = if lib.any (d: lib.length (lib.splitString "." d) == 2) routeDomains then ''
+      tls {
+        dns cloudflare {env.CF_API_TOKEN}
+        resolvers 1.1.1.1 8.8.8.8
+        propagation_delay 30s
+        propagation_timeout 5m
+      }'' else "";
       matchingWellKnown = builtins.filter (wk: builtins.elem wk.target_domain routeDomains) wellKnownRoutes;
       wellKnownBlocks = lib.concatMapStringsSep "\n" mkWellKnownBlock matchingWellKnown;
 
@@ -843,6 +856,7 @@ ${plainOut}${sniMuxBlock}
     ${route.domain} {
   ${publicBindLine}
   ${sec}
+  ${apexTls}
   ${ea.gate route.domain}
   ${wkdBlock}
       ${handleErrors}
