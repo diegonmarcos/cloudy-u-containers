@@ -425,7 +425,7 @@ ${fbMapLines}
     "}"
     "route @front_edge_pp {"
     "  proxy {"
-    "    upstream 127.0.0.1:8443"
+    "    upstream 127.0.0.1:${httpsPort}"
     "  }"
     "}"
   ];
@@ -465,7 +465,7 @@ ${lib.concatMapStringsSep "\n" mkSniInnerRoute sniRoutes}
               # of 127.0.0.1 — which had every request, including genuine
               # WG clients, answered "Forbidden" (vault regression).
               proxy_protocol v2
-              upstream 127.0.0.1:8443
+              upstream 127.0.0.1:${httpsPort}
             }
           }'';
     in ''
@@ -1648,6 +1648,10 @@ ${handleErrors}
   } dbTpl;
 
   global = caddyRoutes.global or {};
+  # #2124: the internal L7 port behind the layer4 :443 mux, declared (caddy_config.global.https_port). 8443 on
+  # gcp-proxy; 8444 on oci-apps, where code-server holds 8443 (the first oci-apps deploy died "bind: address
+  # already in use", Ship 49652990601).
+  httpsPort = toString (global.https_port or 8443);
   odt    = caddyRoutes.on_demand_tls or {};
 
   # ── Globals block (assembled from 00-globals.caddy.tpl) ──
@@ -1656,6 +1660,7 @@ ${handleErrors}
     "@ADMIN_BIND@"  = global.admin_bind;
     "@ORDER@"       = global.order;
     "@AUTO_HTTPS@"  = global.auto_https;
+    "@HTTPS_PORT@"  = httpsPort;
     "@ODT_ASK_URL@" = odt.ask_url;
     "@L4_SECTION@"  = mkL4Section;
     # #1897: client_ip (rate-limit keys, access log) comes from X-Forwarded-For ONLY when the

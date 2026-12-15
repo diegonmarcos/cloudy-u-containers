@@ -108,7 +108,8 @@ def check_hub(t):
     m = block(b443, b443.index("@front_edge_pp {"))
     assert norm(m) == f"@front_edge_pp {{ remote_ip {F} proxy_protocol }}", f"H2: PROXY matcher must be remote_ip {F} AND proxy_protocol: {m!r}"
     r = norm(block(b443, b443.index("route @front_edge_pp {")))
-    want = "route @front_edge_pp { proxy { upstream 127.0.0.1:8443 } }"
+    hp = re.search(r"(?m)^\s*https_port\s+(\d+)\s*$", t).group(1)  # #2124: the hub's declared internal port (8444 on oci-apps)
+    want = f"route @front_edge_pp {{ proxy {{ upstream 127.0.0.1:{hp} }} }}"
     assert r == want, f"H2: PROXY route is {r!r}, want {want!r} (the front edge's header piped as is)"
     assert not re.findall(r"proxy_protocol \{", l4), "H2: a layer4 proxy_protocol handler (the incident form)"
     lw = norm(block(t, t.index("listener_wrappers {")))
@@ -209,7 +210,8 @@ def block(t, i):
         if d == 0: return t[i:j + 1]
 l4 = block(hub, hub.index("layer4 {")); b = block(l4, l4.index(":443 {"))
 pp = block(b, b.index("@front_edge_pp {")) + "\n" + block(b, b.index("route @front_edge_pp {"))
-pp = pp.replace(F, "127.0.0.2/32").replace("127.0.0.1:8443", f"127.0.0.1:{ph}")
+_hp = re.search(r"(?m)^\s*https_port\s+(\d+)\s*$", hub).group(1)  # #2124: declared, not the 8443 literal
+pp = pp.replace(F, "127.0.0.2/32").replace(f"127.0.0.1:{_hp}", f"127.0.0.1:{ph}")
 tp = "\n".join(re.findall(r"(?m)^\s*(?:trusted_proxies|client_ip_headers)\b.*$|^\s*trusted_proxies_strict$", hub)).replace(F, "@TRUSTED@")
 rl = block(hub, hub.index("(rate_limiting) {"))
 rl = re.sub(r"(zone global \{\n\s*key\s+\S+\n\s*events )\d+", r"\g<1>5", rl)
