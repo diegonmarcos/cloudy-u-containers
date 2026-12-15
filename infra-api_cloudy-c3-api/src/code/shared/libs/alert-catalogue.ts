@@ -68,15 +68,20 @@ export function meshHealth(b: Record<string, any>): { url: string; via: string }
   if (proto && NON_HTTP_PROTOCOLS.has(proto)) return null;
   const port = int(app.port) ?? int(b.ports?.app) ?? int(b.port);
   if (!port || NON_HTTP_PORTS.has(port)) return null;
-  // Loopback-only by declaration (bind_host 127.0.0.1, no mesh name, no route): not reachable on the mesh, so no mesh probe (c3-execd).
-  if (b.bind_host === "127.0.0.1" && !str(app.dns) && !str(b.dns)) return null;
   const path = healthPathOf(app.healthcheck) ?? healthPathOf(b.health) ?? "/";
   const declared = str(app.dns) ?? str(b.dns);
   const cn = str(app.container_name) ?? str(b.name);
+  // Loopback-only by declaration (bind_host 127.0.0.1, no mesh name, no route; c3-execd): no mesh name answers, so the probe is a
+  // host-local curl of 127.0.0.1 on its deploy VM over ssh (via "loopback", vm set by loopbackProbe); never dropped.
+  if (b.bind_host === "127.0.0.1" && !declared) return { url: `http://127.0.0.1:${port}${path}`, via: "loopback" };
   const dns = declared ?? (cn ? `${cn}.mesh.diegonmarcos.com` : null);
   if (!dns) return null;
   const scheme = proto === "https" ? "https" : "http";
   return { url: `${scheme}://${dns}:${port}${path}`, via: declared ? "mesh-health" : "derived-mesh-name" };
+}
+/** The http probe of a mesh health: a loopback one carries the VM whose host-local curl answers it. */
+function meshProbe(b: Record<string, any>, m: { url: string; via: string }): Probe {
+  return m.via === "loopback" ? { kind: "http", url: m.url, via: m.via, vm: str(b.deploy?.host) ?? undefined } : { kind: "http", url: m.url, via: m.via };
 }
 export const meshHealthUrl = (b: Record<string, any>): string | null => meshHealth(b)?.url ?? null;
 
@@ -168,10 +173,10 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
       .map((c: any) => str(c?.container_name)).filter((x): x is string => !!x)])].sort();
     if (doms.length) {
       const probes: Probe[] = [{ kind: "http", url: `https://${doms[0]}/`, via: b.proxy.primary.wg_only === false ? "public" : "wg_only" }, { kind: "tls", host: doms[0] }];
-      if (mesh) probes.push({ kind: "http", url: mesh.url, via: mesh.via });
+      if (mesh) probes.push(meshProbe(b, mesh));
       push({ id: `site:${name}`, section: "websites", kind: "website", name, label: doms.join(", "), group, desc, source: `${src} proxy.primary.domain`, topic_key: `site:${name}`, containers, probes });
     } else if (mesh) {
-      push({ id: `svc:${name}`, section: "websites", kind: "web-service", name, label: name, group, desc, source: `${src} containers.app`, topic_key: `svc:${name}`, containers, probes: [{ kind: "http", url: mesh.url, via: mesh.via }] });
+      push({ id: `svc:${name}`, section: "websites", kind: "web-service", name, label: name, group, desc, source: `${src} containers.app`, topic_key: `svc:${name}`, containers, probes: [meshProbe(b, mesh)] });
     } else if (!pagesSites.length) {
       skipped.push({ id: `svc:${name}`, source: src, why: "no public domain and no HTTP port (not a website or web service)" });
     }

@@ -206,10 +206,27 @@ export function effectiveUrl(p: Probe): string {
   return p.url;
 }
 
+/** A loopback-only service (via "loopback"): ONE curl of 127.0.0.1 on its own VM over ssh; the VM not answering is unknown, never down. */
+async function loopbackProbe(vm: string | undefined, url: string, timeoutMs: number): Promise<{ status: number; ms: number } | { error: string; code: string }> {
+  const host = vm ?? String(cfg().probe?.via_vm ?? catalogue().ntfy_vm);
+  const sec = Math.max(2, Math.round(timeoutMs / 1000));
+  const res = await sshExecAsync(host, `curl -sk -o /dev/null -m ${sec} -w "${url.replace(/["'$`\\]/g, "")} %{http_code} %{time_total} %{exitcode}\n" "${url.replace(/["'$`\\]/g, "")}" || true`, (sec + 5) * 1000 + 15_000);
+  for (const line of (res.stdout ?? "").split("\n")) { const p = parseCurlLine(line); if (p) return p.r; }
+  return { error: `no answer from ${host} (${res.ok ? "curl printed nothing" : (res.stderr ?? "ssh failed").toString().trim().slice(0, 80)})`, code: "NOPROBE" };
+}
+
 async function runProbe(p: Probe, nowMs: number, http1: Map<string, Promise<any>>): Promise<ProbeResult> {
   const P = cfg().probe ?? {};
   const timeout = Number(P.timeout_ms ?? 10_000);
   if (p.kind === "http" && p.url && p.held) return { ok: null, reason: `${p.via ? p.via + " " : ""}${p.url}: held on purpose (build.ship_hold), not probed` };
+  if (p.kind === "http" && p.url && p.via === "loopback") {
+    const k = `loopback|${p.vm ?? ""}|${p.url}`;
+    if (!http1.has(k)) http1.set(k, loopbackProbe(p.vm, p.url, timeout));
+    const r = await http1.get(k)!;
+    const what = `${p.via} ${p.url}`;
+    if ("status" in r) return r.status < 500 && r.status > 0 ? { ok: true, reason: null, latency_ms: r.ms, http: r.status } : { ok: false, reason: `${what}: HTTP ${r.status}`, latency_ms: r.ms, http: r.status };
+    return r.code === "NOPROBE" ? { ok: null, reason: `${what}: ${r.error}` } : { ok: false, reason: `${what}: ${r.error || r.code}` };
+  }
   if (p.kind === "http" && p.url) {
     const dial = effectiveUrl(p);
     if (!http1.has(dial)) http1.set(dial, httpProbe(dial, timeout));

@@ -35,12 +35,12 @@
   },
   "counts": {
     "apps": 61,
-    "websites": 95,
+    "websites": 96,
     "infra": 30,
-    "total": 186,
+    "total": 187,
     "by_kind": {
       "app": 61,
-      "web-service": 65,
+      "web-service": 66,
       "website": 25,
       "pages": 5,
       "infra": 30
@@ -195,7 +195,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "backend:authelia",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         },
         {
           "kind": "http",
@@ -283,7 +283,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "backend:authelia",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         },
         {
           "kind": "http",
@@ -984,7 +984,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "backend:authelia",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         },
         {
           "kind": "release",
@@ -2313,7 +2313,7 @@
           "url": "http://wireguard-mesh-ws-tunnel.mesh.diegonmarcos.com:8080/",
           "via": "derived-mesh-name",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-analytics"
         }
       ]
     },
@@ -2457,9 +2457,7 @@
         {
           "kind": "http",
           "url": "http://ntfy.mesh.diegonmarcos.com:8090/",
-          "via": "mesh-health",
-          "owned": false,
-          "vm": "oci-apps"
+          "via": "mesh-health"
         }
       ]
     },
@@ -2540,6 +2538,28 @@
       ]
     },
     {
+      "id": "svc:c3-execd",
+      "section": "websites",
+      "kind": "web-service",
+      "name": "c3-execd",
+      "label": "c3-execd",
+      "group": "Infra Apps",
+      "desc": "Go sidecar for cloud-infra-mcp / cloudy-c3-api / superapp-mcp: loopback exec with timeouts, pooled native SSH (x/crypto/ssh), policy-gated Docker unix-socket client and an audit log. Shadow stage: runs beside the Node helpers (shared/libs/e",
+      "source": "cloudy-u-containers infra-ops_c3-execd/build.json containers.app",
+      "topic_key": "svc:c3-execd",
+      "containers": [
+        "c3-execd"
+      ],
+      "probes": [
+        {
+          "kind": "http",
+          "url": "http://127.0.0.1:4187/health",
+          "via": "loopback",
+          "vm": "oci-apps"
+        }
+      ]
+    },
+    {
       "id": "svc:c3bot-relay",
       "section": "websites",
       "kind": "web-service",
@@ -2614,7 +2634,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "mesh-health",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -2753,10 +2773,10 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://introspect-proxy.mesh.diegonmarcos.com:4182/health",
+          "url": "http://introspect-proxy.mesh.diegonmarcos.com:4192/health",
           "via": "mesh-health",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -2779,7 +2799,7 @@
           "url": "http://introspect-proxy-go.mesh.diegonmarcos.com:4186/health",
           "via": "derived-mesh-name",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -2824,7 +2844,7 @@
           "via": "derived-mesh-name",
           "held": true,
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -4381,11 +4401,6 @@
     {
       "id": "svc:agents-tmp-reaper",
       "source": "cloudy-u-containers infra-ops_agents-tmp-reaper/build.json",
-      "why": "no public domain and no HTTP port (not a website or web service)"
-    },
-    {
-      "id": "svc:c3-execd",
-      "source": "cloudy-u-containers infra-ops_c3-execd/build.json",
       "why": "no public domain and no HTTP port (not a website or web service)"
     },
     {
