@@ -58,6 +58,7 @@ fn fleet() -> Fleet {
             svc("noport", "oci-apps", None, &["caddy"], None),
             SvcObs { enabled: false, ..svc("off", "oci-apps", Some(1), &["off-ctr"], None) },
         ],
+        certs: vec![],
     }
 }
 
@@ -361,4 +362,93 @@ fn missing_key_never_handshaked_and_no_disks() {
     assert_eq!(st(&b, "res.disk:oci-apps"), Status::NotServed);
     assert!(check(&b, "res.disk:oci-apps").details.contains("gave no filesystem"));
     assert!(!b.checks.iter().any(|c| c.id.starts_with("res.disk:oci-apps:")));
+}
+
+// ── #1978 certificate layer ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+fn cobs(host: &str, days: Option<i64>, err: &str) -> CertObs {
+    CertObs { host: host.into(), days_left: days, not_after: days.map(|d| 1_800_000_000 + d * 86400), error: err.into(), ms: Some(40) }
+}
+
+fn target(host: &str, tls: &str) -> reports_common::caddy::CaddyTarget {
+    reports_common::caddy::CaddyTarget {
+        host: host.into(), path: None, upstream: String::new(), kind: "reverse_proxy".into(), tls: tls.into(), zone: "com".into(),
+        service: None, category: "c".into(), auth: None, url: format!("https://{}/", host),
+    }
+}
+
+#[test]
+fn cert_hosts_come_from_the_declared_public_routes_only() {
+    let t = vec![
+        target("B.Example.com", "public"), target("a.example.com", "public"), target("a.example.com", "public"),
+        target("*.example.com", "public"), target("localhost", "public"), target("int.example.com", "internal"),
+        target("off.example.com", "none"), target("", "public"), target("on.example.com", "on_demand"),
+    ];
+    assert_eq!(cert_hosts(&t), vec!["a.example.com".to_string(), "b.example.com".to_string()]);
+    assert!(cert_hosts(&[]).is_empty());
+}
+
+#[test]
+fn cert_thresholds_at_every_edge() {
+    assert_eq!(cert_reading(&cobs("h", Some(60), "")).0, Status::Ok);
+    assert_eq!(cert_reading(&cobs("h", Some(14), "")).0, Status::Ok);
+    assert_eq!(cert_reading(&cobs("h", Some(13), "")).0, Status::Warn);
+    assert_eq!(cert_reading(&cobs("h", Some(0), "")).0, Status::Warn);
+    assert_eq!(cert_reading(&cobs("h", Some(-1), "")).0, Status::Down);
+    assert!(cert_reading(&cobs("h", Some(-1), "")).1.contains("1 day ago"));
+    assert!(cert_reading(&cobs("h", Some(-9), "")).1.contains("9 days ago"));
+    assert!(cert_reading(&cobs("h", Some(1), "")).1.contains("1 day"));
+}
+
+#[test]
+fn a_session_without_not_after_never_passes() {
+    assert_eq!(cert_reading(&cobs("h", None, "")).0, Status::Warn);
+    assert_eq!(cert_reading(&cobs("h", None, "http: 503")).0, Status::Warn);
+    assert_eq!(cert_reading(&cobs("h", None, "tls: certificate expired")).0, Status::Down);
+    assert_eq!(cert_reading(&cobs("h", None, "tls: certificate not valid for this name")).0, Status::Warn);
+    assert_eq!(cert_reading(&cobs("h", None, "tls: handshake reset")).0, Status::Down);
+    assert_eq!(cert_reading(&cobs("h", None, "tcp: refused")).0, Status::Down);
+}
+
+#[test]
+fn the_certs_layer_has_one_check_per_hostname_and_lights_the_layer() {
+    let mut f = fleet();
+    f.certs = vec![cobs("b.example.com", Some(80), ""), cobs("a.example.com", Some(5), "")];
+    let b = build(&f, "t");
+    let ids: Vec<&str> = b.checks.iter().filter(|c| c.layer == "certs").map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, vec!["certs.tls:a.example.com", "certs.tls:b.example.com"], "sorted, one per host");
+    assert_eq!(st(&b, "certs.tls:a.example.com"), Status::Warn);
+    assert_eq!(st(&b, "certs.tls:b.example.com"), Status::Ok);
+    assert_eq!(check(&b, "certs.tls:a.example.com").entity_id, "a.example.com");
+    let r = layers_report(&b, &Run::default());
+    let secs = r.json.arr("sections");
+    assert_eq!(secs.iter().find(|s| s.str("id") == "certs").unwrap().str("status"), "amber");
+    f.certs = vec![cobs("a.example.com", Some(-3), "")];
+    let b = build(&f, "t");
+    assert_eq!(st(&b, "certs.tls:a.example.com"), Status::Down);
+    assert!(b.roots.contains(&"certs.tls:a.example.com".to_string()), "an expired certificate is a root, nothing explains it");
+    let secs = layers_report(&b, &Run::default()).json.arr("sections");
+    assert_eq!(secs.iter().find(|s| s.str("id") == "certs").unwrap().str("status"), "red");
+}
+
+#[test]
+fn without_certs_the_layer_is_empty_and_nothing_else_changes() {
+    let b = build(&fleet(), "t");
+    assert!(b.checks.iter().all(|c| c.layer != "certs"));
+    let secs = layers_report(&b, &Run::default()).json.arr("sections");
+    assert_eq!(secs.iter().find(|s| s.str("id") == "certs").unwrap().str("status"), "grey");
+    assert_eq!(layers().last().unwrap().id, "certs");
+    assert_eq!(layers().len(), 7);
+}
+
+#[test]
+fn cert_checks_stay_out_of_vm_and_service_reports() {
+    let mut f = fleet();
+    f.certs = vec![cobs("a.example.com", Some(-3), "")];
+    let b = build(&f, "t");
+    let apps = f.vms.iter().find(|v| v.id == "oci-apps").unwrap();
+    let r = vm_report(apps, &f, &b, &Run::default(), None);
+    assert!(r.json.arr("checks").iter().all(|c| c.str("layer") != "certs"));
+    let full = full_report(&f, &b, &Run::default(), None);
+    assert!(full.json.arr("checks").iter().any(|c| c.str("id") == "certs.tls:a.example.com"));
 }

@@ -7,7 +7,7 @@
 //!   vm      -> cloud_xray_vm_<id> (the hub is collected too: the VM's mesh readings need it)
 //!   service -> cloud_xray_service_<name>
 
-use cloud_xray::engine::{self, Fleet, Out, Run, SvcObs, Tcp, VmObs};
+use cloud_xray::engine::{self, CertObs, Fleet, Out, Run, SvcObs, Tcp, VmObs};
 use cloud_xray::parse;
 use health_core::model::Status;
 use health_core::prober;
@@ -53,6 +53,21 @@ async fn collect_svc(mut s: SvcObs, wg_ip: Option<String>) -> SvcObs {
         s.tcp = Some(tcp(format!("{}:{}", ip, port)).await);
     }
     s
+}
+
+/// The https probe of one public hostname; the TLS phase of health-core's prober gives the notAfter and the days left.
+async fn cert(host: String) -> CertObs {
+    let h = host.clone();
+    match tokio::task::spawn_blocking(move || prober::probe(&format!("https://{}/", h), Duration::from_secs(8))).await {
+        Ok(p) => CertObs {
+            host,
+            days_left: p.tls.as_ref().and_then(|t| t.days_left),
+            not_after: p.tls.as_ref().and_then(|t| t.not_after),
+            error: p.error,
+            ms: p.phases.tls,
+        },
+        Err(e) => CertObs { host, days_left: None, not_after: None, error: format!("tls: probe task: {}", e), ms: None },
+    }
 }
 
 fn write(out: &Out) -> anyhow::Result<()> {
@@ -117,7 +132,14 @@ async fn main() -> anyhow::Result<()> {
         collect_svc(s, ip)
     })).await;
 
-    let fleet = Fleet { vms, services: svcs };
+    // certificates: full runs only, the hostnames come from the declared public routes (never a hand-written list)
+    let certs = if kind == "full" {
+        let hosts = engine::cert_hosts(&reports_common::caddy::load_public_targets());
+        futures::future::join_all(hosts.into_iter().map(cert)).await
+    } else {
+        Vec::new()
+    };
+    let fleet = Fleet { vms, services: svcs, certs };
     let finished = chrono::Utc::now().to_rfc3339();
     let run = Run {
         id: std::env::var("GITHUB_RUN_ID").unwrap_or_else(|_| format!("local-{}", chrono::Utc::now().timestamp())),

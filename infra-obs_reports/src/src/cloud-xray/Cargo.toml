@@ -16,7 +16,7 @@ path = "src/main.rs"
 [dependencies]
 # health-core is the shared check core of Cloud C3 (cloudy-u-android libs/health-core-rs, std only). Pinned by rev: a change to the core
 # reaches the fleet engines only through a deliberate bump of this line (and the schema the contract test reads comes from the same rev).
-health-core = { git = "https://github.com/diegonmarcos/cloudy-u-android", rev = "668afd80642bb59ff5c8b63a5ef638c7406384bf" }
+health-core = { git = "https://github.com/diegonmarcos/cloudy-u-android", rev = "abfcb5d41a07ee53a86608c7b570336a44e72f4e" }
 reports-common = { path = "../reports-common" }
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"

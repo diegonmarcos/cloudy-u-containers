@@ -81,7 +81,7 @@ jobs:
           cargo mutants --no-shuffle -p cloud-xray --jobs 2 --timeout 120 \
             -f cloud-xray/src/parse.rs -f cloud-xray/src/engine.rs \
             --re 'parse\.rs' \
-            --re 'engine\.rs.*\b(mem_status|disk_status|load_status|handshake_status|container_status|blocked|push|build|closure|findings|subset|diff_section|disk_key)\b'
+            --re 'engine\.rs.*\b(mem_status|disk_status|load_status|handshake_status|container_status|blocked|push|build|closure|findings|subset|diff_section|disk_key|cert_hosts|cert_reading)\b'
           rc=$?
           set -e
           echo "--- caught: $(wc -l < mutants.out/caught.txt 2>/dev/null || echo 0)  missed: $(wc -l < mutants.out/missed.txt 2>/dev/null || echo 0)  timeout: $(wc -l < mutants.out/timeout.txt 2>/dev/null || echo 0)  unviable: $(wc -l < mutants.out/unviable.txt 2>/dev/null || echo 0)"
