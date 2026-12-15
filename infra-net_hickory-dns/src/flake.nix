@@ -97,7 +97,11 @@
           let m = builtins.match "10\\.0\\.0\\.([0-9]+)" a; in
           if m == null then throw "hickory #2070: A-only owned row ${a} is not a 10.0.0.N mesh address; declare its AAAA explicitly"
           else "fd0c:1d00::${builtins.head m}";
-        aOnly = lib.filter (r: r.type == "A" && r.value != caddy_wg_ip && !(hasAAAA r.name)) zoneRecords;
+        # #2124: no exclusion of rows on the Caddy IP. It used to skip rows pointing at the hub itself (their
+        # AAAA came from the wildcard); with Caddy moved to oci-apps it silently dropped the explicit AAAA of
+        # every owned row on 10.0.0.6 (22 rows, caught by the zone parity check). Every owned A-only row gets
+        # its own AAAA, the same ULA the wildcard would give when the row is on the Caddy host.
+        aOnly = lib.filter (r: r.type == "A" && !(hasAAAA r.name)) zoneRecords;
         autoAAAA = lib.optionals (caddy_wg_ipv6 != null)
           (map (r: { name = r.name; type = "AAAA"; value = ulaOf r.value; }) aOnly);
         recordBlock = lib.concatMapStrings (r:
