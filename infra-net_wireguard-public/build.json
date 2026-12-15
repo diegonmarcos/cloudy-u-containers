@@ -9,20 +9,21 @@
   "_doc": "Engine contract: cloud-data-config-consolidated.ts reads .wireguard_public from THIS build.json (preferred) before falling back to config.json::native.wireguard_public during the migration window. Final state after migration is to remove the config.json copy entirely.",
 
   "wireguard_public": {
-    "_doc": "Public-trust WG mesh. VM members: oci-analytics (hub — the only fully-public VM), gcp-proxy, oci-mail, oci-apps. Compromise blast radius bounded — wg-public peers reach only public-facing services, not internal wg0 services. Operator policy (2026-05-23): wg0 is the private admin mesh; wg-public is open-enrollment.",
+    "_doc": "Public-trust WG mesh. VM members: oci-analytics (hub — the only fully-public VM), gcp-proxy (standby since #2124), oci-mail, oci-apps. Compromise blast radius bounded — wg-public peers reach only public-facing services, not internal wg0 services. Operator policy (2026-05-23): wg0 is the private admin mesh; wg-public is open-enrollment.",
 
     "subnet": "10.1.0.0/24",
     "subnet_v6": "fd0c:1d01::/64",
     "port": 51821,
     "port_fallback": 443,
     "port_fallback_proto": "udp",
-    "_port_fallback_doc": "Hotel-WiFi/airport-network resistance: hub also accepts handshake on udp/443 (PREROUTING REDIRECT → udp/51821). Same mechanism wg0 uses. The two meshes' fallbacks coexist because their hubs are on different VMs (wg0 hub gcp-proxy 35.226.147.64 / wg-public hub oci-analytics 129.151.228.66) — each REDIRECT is local to its own host.",
+    "_port_fallback_doc": "Hotel-WiFi/airport-network resistance: hub also accepts handshake on udp/443 (PREROUTING REDIRECT → udp/51821). Same mechanism wg0 uses. The two meshes' fallbacks coexist because their hubs are on different VMs (wg0 hub gcp-proxy 35.226.147.64 / wg-public hub oci-analytics 129.151.228.66) — each REDIRECT is local to its own host. #2124: both hubs now sit on oci-analytics, where only one udp/443 REDIRECT can exist; vm-pilot firewall.nix emits the wg0 one unless this wg-public fallback reaches the consolidated data (it does not today: wireguard_public.port_fallback is not passed through), so udp/443 lands on wg0 there, as it did on gcp-proxy.",
     "hub": "oci-E2-f_1",
     "_colocated_hubs_doc": "#2124 (2026-12-15): the wg0 hub moved onto this same VM (oci-analytics) when gcp-proxy was lost. A phone (termux, samsung-a37) is ONE X25519 identity with both meshes' addresses; with both hubs on one host its profile carries a single peer, this hub, whose AllowedIPs also cover the wg0 mesh (10.0.0.0/24, fd0c:1d00::/64). The hub accepts the phone's wg0 source addresses through extra_allowed_ips (v4 and, since #2124, v6) and routes replies to them back over wg-public (wg-quick and vm-pilot wireguard.nix add those /32 and /128 routes), so mesh traffic to and from the phone never splits across two tunnels. The wg0 client rows (config.json native.wireguard.clients) stay declared on the wg0 hub.",
 
     "peers": [
       { "name": "oci-analytics", "wg_ip": "10.1.0.1", "wg_ipv6": "fd0c:1d01::1", "role": "hub" },
-      { "name": "gcp-proxy",     "wg_ip": "10.1.0.2", "wg_ipv6": "fd0c:1d01::2", "role": "spoke" },
+      { "name": "gcp-proxy",     "wg_ip": "10.1.0.2", "wg_ipv6": "fd0c:1d01::2", "role": "standby",
+        "_standby_doc": "#2124 (2026-12-15): gcp-proxy is out of path since its GCP project was suspended; its roles moved to oci-analytics (wg0 hub 10.0.0.1, hickory) and oci-apps (hub Caddy, Authelia). Kept declared, addresses reserved; vm-pilot wireguard.nix leaves a standby VM out of the hub peers and manages no interface on it. Set back to spoke only if the VM is brought back into the mesh." },
       { "name": "oci-mail",      "wg_ip": "10.1.0.3", "wg_ipv6": "fd0c:1d01::3", "role": "spoke" },
       { "name": "oci-apps",      "wg_ip": "10.1.0.4", "wg_ipv6": "fd0c:1d01::4", "role": "spoke" }
     ],
