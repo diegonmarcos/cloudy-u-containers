@@ -5251,6 +5251,12 @@ reverse_proxy https://10.0.0.6:2443 {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
+tls {
+  dns cloudflare {env.CF_API_TOKEN}
+  resolvers 1.1.1.1 8.8.8.8
+  propagation_delay 30s
+  propagation_timeout 5m
+}
 
     # WKD — PGP public key discovery (no auth — must be public per spec)
     handle_path /.well-known/openpgpkey/* {
@@ -5291,6 +5297,7 @@ reverse_proxy https://diegonmarcos.github.io {
 import security
 import request_limits
 
+
     rewrite * /linktree{uri}
 reverse_proxy https://diegonmarcos.github.io {
   header_up Host diegonmarcos.github.io
@@ -5305,6 +5312,7 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
+
 
     rewrite * /nexus{uri}
 reverse_proxy https://diegonmarcos.github.io {
@@ -5321,6 +5329,7 @@ reverse_proxy https://diegonmarcos.github.io {
 import security
 import request_limits
 
+
     rewrite * /suite{uri}
 reverse_proxy https://diegonmarcos.github.io {
   header_up Host diegonmarcos.github.io
@@ -5335,6 +5344,7 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
+
 
     rewrite * /mymaps{uri}
 reverse_proxy https://diegonmarcos.github.io {
