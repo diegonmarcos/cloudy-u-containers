@@ -228,7 +228,8 @@ try {
   const harness = `{\n  admin off\n  auto_https off\n  order respond before handle\n  order error before handle\n}\n(security) {\n}\n(request_limits) {\n}\n` +
     (snippets.join("\n") + "\n" + vhost.replace(`${domain} {`, `http://${domain}:${hubPort} {`)
       .replace(/^\s*bind .*$/m, "  bind 127.0.0.1"))
-      .replaceAll("172.18.0.3:9091", `127.0.0.1:${port(authelia)}`);
+      // #2124: Authelia's address is derived (172.16.101.3 on oci-apps' auth-net, 172.18.0.3 on gcp-proxy before)
+      .replace(/\b\d{1,3}(?:\.\d{1,3}){3}:9091\b/g, `127.0.0.1:${port(authelia)}`);
   procs.push(await startCaddy(harness, hubPort));
   const hubReq = (h: Record<string, string>) => req(hubPort, "/api/v1/user", { Host: domain, ...h });
   const ok = async (name: string, h: Record<string, string>, want: string) => {
