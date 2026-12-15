@@ -325,13 +325,15 @@ if [ -n "$WG_RUNNER_KEY" ]; then
   else
     SUDO=""; command -v sudo >/dev/null 2>&1 && SUDO="sudo"
     umask 077
-    # Peer details: hub = gcp-E2-f_0 (gcp-proxy). Resolved from consolidated.
+    # Peer details: hub = .native.wireguard.hub (#2124: oci-E2-f_1 / oci-analytics since gcp-proxy was lost;
+    # gcp-E2-f_0 before). Resolved from consolidated; the literals below are only the no-data fallback.
     WG_PEER_PUBKEY=""
     WG_PEER_ENDPOINT=""
     if [ -n "$CONSOLIDATED" ] && command -v jq >/dev/null 2>&1; then
-      WG_PEER_PUBKEY=$(jq -r '.vms["gcp-E2-f_0"].wg_public_key // empty' "$CONSOLIDATED")
-      WG_PEER_IP=$(jq -r '.vms["gcp-E2-f_0"].ip // empty' "$CONSOLIDATED")
-      WG_PEER_PORT=$(jq -r '.vms["gcp-E2-f_0"].wg_port // 51820' "$CONSOLIDATED")
+      WG_HUB_ID=$(jq -r '.native.wireguard.hub // "gcp-E2-f_0"' "$CONSOLIDATED")
+      WG_PEER_PUBKEY=$(jq -r --arg h "$WG_HUB_ID" '.vms[$h].wg_public_key // empty' "$CONSOLIDATED")
+      WG_PEER_IP=$(jq -r --arg h "$WG_HUB_ID" '.vms[$h].ip // empty' "$CONSOLIDATED")
+      WG_PEER_PORT=$(jq -r --arg h "$WG_HUB_ID" '.vms[$h].wg_port // 51820' "$CONSOLIDATED")
       [ -n "$WG_PEER_IP" ] && WG_PEER_ENDPOINT="${WG_PEER_IP}:${WG_PEER_PORT}"
     fi
     : "${WG_PEER_PUBKEY:=vV/phXUwnCjxACQ5Df11Uw47BzJaK4r85jPYMu2HmDc=}"
