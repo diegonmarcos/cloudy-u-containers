@@ -283,6 +283,7 @@
       "monitoring": {
         "tls_check": true,
         "dns_check": true,
+        "dns_scope": "mesh",
         "endpoint_check": true
       }
     },

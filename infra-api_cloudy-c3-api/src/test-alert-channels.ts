@@ -78,6 +78,7 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.equal(e.kind, "web-service");
     assert.deepEqual(e.probes, [{ kind: "http", url: "http://c3-execd.mesh.diegonmarcos.com:4187/health", via: "derived-mesh-name" }]);
     assert.ok(!ids.includes("svc:redis"));
+    assert.equal(m.meshHealthUrl({ name: "lo", bind_host: "127.0.0.1", containers: { app: { container_name: "lo", port: 4187 } } }), null, "a loopback-only service has no mesh probe");
     assert.deepEqual(cat.skipped.find((s) => s.id === "svc:redis")?.why, "no public domain and no HTTP port (not a website or web service)");
     const md = cat.channels.find((x) => x.id === "site:maddy")!;
     assert.ok(!md.probes.some((p) => p.url?.includes(":993")), "IMAPS 993 is never an HTTP probe");

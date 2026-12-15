@@ -175,6 +175,9 @@ try {
   // each alias container needs a route, so stub one per alias, read from the renderer's own declaration.
   const aliasDecl = /c3PvtAliases\s*=\s*\[([\s\S]*?)\];/.exec(readFileSync(join(caddySrc, "caddyfile.nix"), "utf8"));
   for (const m of (aliasDecl?.[1] ?? "").matchAll(/container\s*=\s*"([^"]+)"/g)) sinkContainers.add(m[1]);
+  // #2110 tiers.pvt.mcp_aliases: an alias that names a `container` (not a bare `upstream`) needs that container's c3-pvt route too.
+  const mcpAliases = JSON.parse(readFileSync(join(here, "../../_shared/fleet-addressing.json"), "utf8")).tiers?.pvt?.mcp_aliases ?? {};
+  for (const [k, a] of Object.entries<any>(mcpAliases)) if (k !== "_doc" && a?.container) sinkContainers.add(a.container);
   fixture.routes = [{ domain, upstream: `127.0.0.1:${port(upstream)}`,
     strip_authorization: build.proxy.primary.strip_authorization, identity },
     ...[...sinkContainers].map((container, i) => ({ domain: `sink${i}.example.invalid`, container, upstream: "127.0.0.1:9" }))];

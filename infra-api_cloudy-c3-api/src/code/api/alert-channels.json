@@ -35,12 +35,12 @@
   },
   "counts": {
     "apps": 61,
-    "websites": 96,
+    "websites": 95,
     "infra": 30,
-    "total": 187,
+    "total": 186,
     "by_kind": {
       "app": 61,
-      "web-service": 66,
+      "web-service": 65,
       "website": 25,
       "pages": 5,
       "infra": 30
@@ -2540,29 +2540,6 @@
       ]
     },
     {
-      "id": "svc:c3-execd",
-      "section": "websites",
-      "kind": "web-service",
-      "name": "c3-execd",
-      "label": "c3-execd",
-      "group": "Infra Apps",
-      "desc": "Go sidecar for cloud-infra-mcp / cloudy-c3-api / superapp-mcp: loopback exec with timeouts, pooled native SSH (x/crypto/ssh), policy-gated Docker unix-socket client and an audit log. Shadow stage: runs beside the Node helpers (shared/libs/e",
-      "source": "cloudy-u-containers infra-ops_c3-execd/build.json containers.app",
-      "topic_key": "svc:c3-execd",
-      "containers": [
-        "c3-execd"
-      ],
-      "probes": [
-        {
-          "kind": "http",
-          "url": "http://c3-execd.mesh.diegonmarcos.com:4187/health",
-          "via": "derived-mesh-name",
-          "owned": false,
-          "vm": "oci-apps"
-        }
-      ]
-    },
-    {
       "id": "svc:c3bot-relay",
       "section": "websites",
       "kind": "web-service",
@@ -4404,6 +4381,11 @@
     {
       "id": "svc:agents-tmp-reaper",
       "source": "cloudy-u-containers infra-ops_agents-tmp-reaper/build.json",
+      "why": "no public domain and no HTTP port (not a website or web service)"
+    },
+    {
+      "id": "svc:c3-execd",
+      "source": "cloudy-u-containers infra-ops_c3-execd/build.json",
       "why": "no public domain and no HTTP port (not a website or web service)"
     },
     {

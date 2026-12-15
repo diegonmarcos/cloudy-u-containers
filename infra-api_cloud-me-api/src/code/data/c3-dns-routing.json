@@ -689,6 +689,10 @@
       "dns": "alerts-api.mesh.diegonmarcos.com"
     },
     {
+      "service": "infra-ai_am-api",
+      "dns": "am-api.mesh.diegonmarcos.com"
+    },
+    {
       "service": "infra-sec_auth-broker",
       "dns": "auth-broker.mesh.diegonmarcos.com"
     },
@@ -911,6 +915,10 @@
     {
       "service": "infra-sec_mcp-oauth",
       "dns": "mcp-oauth.mesh.diegonmarcos.com"
+    },
+    {
+      "service": "infra-api_motis-api",
+      "dns": "motis-api.mesh.diegonmarcos.com"
     },
     {
       "service": "user-ai_cloudy-ai-claude-api",

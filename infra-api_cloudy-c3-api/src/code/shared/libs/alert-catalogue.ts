@@ -68,6 +68,8 @@ export function meshHealth(b: Record<string, any>): { url: string; via: string }
   if (proto && NON_HTTP_PROTOCOLS.has(proto)) return null;
   const port = int(app.port) ?? int(b.ports?.app) ?? int(b.port);
   if (!port || NON_HTTP_PORTS.has(port)) return null;
+  // Loopback-only by declaration (bind_host 127.0.0.1, no mesh name, no route): not reachable on the mesh, so no mesh probe (c3-execd).
+  if (b.bind_host === "127.0.0.1" && !str(app.dns) && !str(b.dns)) return null;
   const path = healthPathOf(app.healthcheck) ?? healthPathOf(b.health) ?? "/";
   const declared = str(app.dns) ?? str(b.dns);
   const cn = str(app.container_name) ?? str(b.name);
