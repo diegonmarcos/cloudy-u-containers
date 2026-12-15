@@ -10,8 +10,8 @@ $ORIGIN mesh.diegonmarcos.com.
 $TTL 60
 @    IN SOA  hickory-dns.mesh.diegonmarcos.com. admin.mesh.diegonmarcos.com. 1 3600 900 604800 60
 @    IN NS   hickory-dns.mesh.diegonmarcos.com.
-@    IN A    10.0.0.1
-@    IN AAAA fd0c:1d00::1
+@    IN A    10.0.0.6
+@    IN AAAA fd0c:1d00::6
 steel-browser  IN A  10.0.0.6
 steel-browser  IN AAAA  fd0c:1d00::6
 zap  IN A  10.0.0.6
@@ -37,6 +37,7 @@ cloudy-ai-embeddings-api  IN A  10.0.0.1
 c3bot-relay  IN A  10.0.0.6
 am-api  IN A  10.0.0.6
 c3-public-api  IN A  10.0.0.6
+ntfy  IN A  10.0.0.6
 motis-api  IN A  10.0.0.6
 cloudy-all-mcp  IN A  10.0.0.6
 cloudy-apps-communication-mcp  IN A  10.0.0.6
@@ -58,32 +59,9 @@ mcp-oauth  IN A  10.0.0.6
 redis  IN A  10.0.0.6
 git-proxy-api  IN AAAA  fd0c:1d00::4
 cloud.git-proxy-api  IN AAAA  fd0c:1d00::4
-c3-infra-api  IN AAAA  fd0c:1d00::6
-cloud.c3-infra-api  IN AAAA  fd0c:1d00::6
-my-ai-api  IN AAAA  fd0c:1d00::6
-cloud-cgc-pvt-mcp  IN AAAA  fd0c:1d00::6
-cloudy-ai-api  IN AAAA  fd0c:1d00::6
-c3bot-relay  IN AAAA  fd0c:1d00::6
-am-api  IN AAAA  fd0c:1d00::6
-c3-public-api  IN AAAA  fd0c:1d00::6
-motis-api  IN AAAA  fd0c:1d00::6
-cloudy-all-mcp  IN AAAA  fd0c:1d00::6
-cloudy-apps-communication-mcp  IN AAAA  fd0c:1d00::6
-cloudy-apps-drive-mcp  IN AAAA  fd0c:1d00::6
-cloudy-c3-api  IN AAAA  fd0c:1d00::6
-cloudy-c3-mcp  IN AAAA  fd0c:1d00::6
-cloudy-android-mcp  IN AAAA  fd0c:1d00::6
-cloudy-cgc-pub-mcp  IN AAAA  fd0c:1d00::6
-cloud-me-cgc-pvt-mcp  IN AAAA  fd0c:1d00::6
-g-workspace-mcp  IN AAAA  fd0c:1d00::6
-g-personal-mcp  IN AAAA  fd0c:1d00::6
-c3-services-mcp  IN AAAA  fd0c:1d00::6
+embeddings-api  IN AAAA  fd0c:1d00::1
+capital-stack-finterminal-web  IN AAAA  fd0c:1d00::1
+cloudy-ai-embeddings-api  IN AAAA  fd0c:1d00::1
 cloudy-drive-git-proxy-api  IN AAAA  fd0c:1d00::4
-cloudy-ai-agents-api  IN AAAA  fd0c:1d00::6
-cloudy-browser-headless  IN AAAA  fd0c:1d00::6
-cloudy-ai-tokens-api  IN AAAA  fd0c:1d00::6
-tokens-api  IN AAAA  fd0c:1d00::6
-mcp-oauth  IN AAAA  fd0c:1d00::6
-redis  IN AAAA  fd0c:1d00::6
-*    IN A    10.0.0.1
-*    IN AAAA fd0c:1d00::1
+*    IN A    10.0.0.6
+*    IN AAAA fd0c:1d00::6
