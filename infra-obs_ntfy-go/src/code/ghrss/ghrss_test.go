@@ -72,8 +72,11 @@ func TestCyclePublishesOnceAndMirrorsToAll(t *testing.T) {
 		t.Fatalf("a dry-run records exactly one publish per event: %+v", msgs)
 	}
 	mirrors := pub.Mirrors()
-	if len(mirrors) != 1 || mirrors[0].Topic != "all" || strings.Join(mirrors[0].Tags, ",") != "arrow_up,octocat,dev_commits" {
+	if len(mirrors) != 2 || mirrors[0].Topic != "all" || strings.Join(mirrors[0].Tags, ",") != "arrow_up,octocat,dev_commits" {
 		t.Fatalf("the universal-inbox copy is kept as a mirror: %+v", mirrors)
+	}
+	if mirrors[1].Topic != TopicReposCommits || mirrors[1].Title != msgs[0].Title || strings.Join(mirrors[1].Tags, ",") != "arrow_up,octocat" {
+		t.Fatalf("#2119 a push is copied to the Repos Commits channel: %+v", mirrors)
 	}
 	b.Seen["old:x"] = 1
 	b.Seen["new:y"] = 1_800_000_000

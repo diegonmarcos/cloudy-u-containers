@@ -128,6 +128,11 @@
       "cwd": "src",
       "_doc": "#2119 alert channel catalogue (generator drift + the guard: every declared app, Pages site, website and web service has a channel), unguessable topics, probe state machine (posts only on a change of state), redaction, de-dup/rate gate, consolidated report, wiring; 20 planted mutants must all be caught."
     },
+    "probes": {
+      "cmd": "node test-probes.ts",
+      "cwd": "src",
+      "_doc": "#2119 the probe system's rules (Health > Probes: URL, IP, service, API): which targets may be dialled (fleet domain, declared VMs, mesh/private IPs, catalogue services), refusals, JSON field read, route wiring; 10 planted mutants must all be caught."
+    },
     "endpoint-list": {
       "cmd": "node test-endpoint-list.ts",
       "cwd": "src"

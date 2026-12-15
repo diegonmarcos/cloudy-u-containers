@@ -36,14 +36,14 @@
   "counts": {
     "apps": 61,
     "websites": 96,
-    "infra": 27,
-    "total": 184,
+    "infra": 30,
+    "total": 187,
     "by_kind": {
       "app": 61,
       "web-service": 66,
       "website": 25,
       "pages": 5,
-      "infra": 27
+      "infra": 30
     }
   },
   "channels": [
@@ -2889,7 +2889,7 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://zap.mesh.diegonmarcos.com:8100/",
+          "url": "http://zap.mesh.diegonmarcos.com:8086/",
           "via": "mesh-health"
         }
       ]
@@ -3465,7 +3465,7 @@
         },
         {
           "kind": "http",
-          "url": "http://playlist-syncer.mesh.diegonmarcos.com:8101/api/health",
+          "url": "http://playlist-syncer.mesh.diegonmarcos.com:8090/api/health",
           "via": "mesh-health",
           "owned": false,
           "vm": "oci-apps"
@@ -4024,6 +4024,42 @@
       "desc": "Dagu DAG run failures",
       "source": "cloudy-u-containers infra-obs_ntfy/build.json",
       "topic": "deploy_dagu",
+      "probes": []
+    },
+    {
+      "id": "infra:ci_gha",
+      "section": "infra",
+      "kind": "infra",
+      "name": "ci_gha",
+      "label": "GHA",
+      "group": "ci",
+      "desc": "#2119 GitHub Actions run status per repo (the dev_gha-status DAG posts here)",
+      "source": "cloudy-u-containers infra-obs_ntfy/build.json",
+      "topic": "ci_gha",
+      "probes": []
+    },
+    {
+      "id": "infra:ci_dagu",
+      "section": "infra",
+      "kind": "infra",
+      "name": "ci_dagu",
+      "label": "Dagu",
+      "group": "ci",
+      "desc": "#2119 Dagu DAG run failures (the base config failure handler posts here)",
+      "source": "cloudy-u-containers infra-obs_ntfy/build.json",
+      "topic": "ci_dagu",
+      "probes": []
+    },
+    {
+      "id": "infra:ci_repos-commits",
+      "section": "infra",
+      "kind": "infra",
+      "name": "ci_repos-commits",
+      "label": "Repos Commits",
+      "group": "ci",
+      "desc": "#2119 push and branch events of every repo (a copy of dev_commits, which stays the trigger topic of the sync DAGs)",
+      "source": "cloudy-u-containers infra-obs_ntfy/build.json",
+      "topic": "ci_repos-commits",
       "probes": []
     },
     {

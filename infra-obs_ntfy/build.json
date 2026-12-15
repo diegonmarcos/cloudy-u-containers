@@ -93,6 +93,27 @@
       "desc": "Dagu DAG run failures"
     },
     {
+      "name": "ci_gha",
+      "category": "ci",
+      "title": "GHA",
+      "path": "Cloud-Infra/CICD",
+      "desc": "#2119 GitHub Actions run status per repo (the dev_gha-status DAG posts here)"
+    },
+    {
+      "name": "ci_dagu",
+      "category": "ci",
+      "title": "Dagu",
+      "path": "Cloud-Infra/CICD",
+      "desc": "#2119 Dagu DAG run failures (the base config failure handler posts here)"
+    },
+    {
+      "name": "ci_repos-commits",
+      "category": "ci",
+      "title": "Repos Commits",
+      "path": "Cloud-Infra/CICD/GH",
+      "desc": "#2119 push and branch events of every repo (a copy of dev_commits, which stays the trigger topic of the sync DAGs)"
+    },
+    {
       "name": "health_mesh",
       "category": "health",
       "title": "Mesh",
@@ -246,7 +267,8 @@
       "title": "CI/CD",
       "categories": [
         "dev",
-        "deploy"
+        "deploy",
+        "ci"
       ]
     },
     {

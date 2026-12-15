@@ -127,6 +127,9 @@
     },
     "alert-senders": {
       "cmd": "python3 src/dags/test_alert-senders.py"
+    },
+    "alert-channels-routing": {
+      "cmd": "python3 src/dags/test_alert-channels-routing.py"
     }
   }
 }

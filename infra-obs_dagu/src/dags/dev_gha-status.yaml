@@ -13,7 +13,7 @@ steps:
     command: |
       # Polls the latest GitHub Actions run per repo (outbound HTTPS to
       # api.github.com — no new inbound exposure) and publishes a formatted
-      # status message to ntfy's dev_gha-status topic. WG-only: this runs
+      # status message to ntfy's ci_gha topic (#2119 Alerts > GHA, was dev_gha-status). WG-only: this runs
       # inside the dagu container on oci-apps and posts to ntfy over the
       # WireGuard mesh IP (10.0.0.6), never via a public route.
       # POSIX sh, not bash: dagu runs this step with the container's /bin/sh,
@@ -44,7 +44,7 @@ steps:
         MSG=$(printf "Repo: %s/%s\nBranch: %s\nStatus: %s (%s)\n\nRun: %s" \
           "$GH_ORG" "$repo" "$BRANCH" "$STATUS" "$CONCLUSION" "$HTML_URL")
 
-        curl -s -X POST "$NTFY_URL/dev_gha-status" \
+        curl -s -X POST "$NTFY_URL/ci_gha" \
           -H "Title: [${repo}] ${WF_NAME}" \
           -H "Priority: ${PRIORITY}" \
           -H "Tags: ${TAG}" \

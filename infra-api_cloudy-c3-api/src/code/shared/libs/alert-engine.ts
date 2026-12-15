@@ -123,7 +123,7 @@ export function forceDown(id: string, on: boolean, nowMs = Date.now()): void { i
 // ── probes ───────────────────────────────────────────────────────────────────────────────────────────────────────
 interface ProbeResult { ok: boolean | null; reason: string | null; latency_ms?: number; http?: number; tls_days?: number; release_at?: string; crashes?: number }
 
-function httpProbe(url: string, timeoutMs: number): Promise<{ status: number; ms: number } | { error: string; code: string }> {
+export function httpProbe(url: string, timeoutMs: number): Promise<{ status: number; ms: number } | { error: string; code: string }> {
   return new Promise((resolve) => {
     const t0 = Date.now();
     let u: URL;
@@ -181,7 +181,7 @@ function crashCount(app: string, windowH: number, nowMs: number): number {
 export const isMeshUrl = (u: string): boolean => { try { return new URL(u).hostname.includes(".mesh."); } catch { return false; } };
 
 /** Every mesh URL of this run in ONE ssh call on the declared probe VM (curl in parallel), as the existing health engine probes. */
-async function meshProbes(urls: string[], timeoutMs: number): Promise<Map<string, { status: number; ms: number } | { error: string; code: string }>> {
+export async function meshProbes(urls: string[], timeoutMs: number): Promise<Map<string, { status: number; ms: number } | { error: string; code: string }>> {
   const out = new Map<string, { status: number; ms: number } | { error: string; code: string }>();
   if (!urls.length) return out;
   const vm = String(cfg().probe?.via_vm ?? catalogue().ntfy_vm);
@@ -244,7 +244,7 @@ async function runProbe(p: Probe, nowMs: number, http1: Map<string, Promise<any>
   return { ok: null, reason: `probe ${p.kind} not runnable` };
 }
 
-async function judge(c: Channel, nowMs: number, http1: Map<string, Promise<any>>): Promise<{ ok: boolean | null; reason: string | null; o: ProbeOutcome }> {
+export async function judge(c: Channel, nowMs: number, http1: Map<string, Promise<any>>): Promise<{ ok: boolean | null; reason: string | null; o: ProbeOutcome }> {
   const rs = await Promise.all(c.probes.map((p) => runProbe(p, nowMs, http1)));
   const o: ProbeOutcome = { id: c.id, section: c.section, kind: c.kind, label: c.label, state: "unknown", reason: null, latency_ms: null, http: null, tls_days: null, release_at: null, crashes: null };
   for (const r of rs) {
