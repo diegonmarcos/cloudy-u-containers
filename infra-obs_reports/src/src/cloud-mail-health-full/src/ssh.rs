@@ -634,7 +634,7 @@ echo "===stalwartBanRegistry==="
     })
 }
 
-/// Batch SSH to gcp-proxy -- Caddy L4 + Authelia
+/// Batch SSH to the auth-plane host (oci-apps since #2124; was gcp-proxy) -- Caddy L4 + Authelia
 pub async fn ssh_batch_proxy() -> Result<RemoteDataProxy, String> {
     let script = format!(
         r#"echo "===caddyL4_993==="
@@ -645,16 +645,16 @@ echo Q | timeout 8 openssl s_client -connect {mail_wg}:465 -servername {mail_dom
 # http-to-smtp-proxy-api on gcp-proxy, which speaks :25 over WG). network_checks
 # never read the result, so this only spent 8s per run timing out on a closed port.
 echo "===autheliaHealth==="
-# Authelia publishes on gcp-proxy's WG IP (10.0.0.1:9091), not localhost.
+# Authelia publishes on its host's WG IP (oci-apps 10.0.0.6:9091 since #2124), not localhost.
 # Probing localhost:9091 always returned FAIL.
 curl -skf http://{proxy_wg}:9091/api/health 2>/dev/null || curl -skf http://authelia.mesh.diegonmarcos.com:9091/api/health 2>/dev/null || echo "FAIL""#,
         mail_wg = MAIL_WG_IP,
         mail_domain = MAIL_DOMAIN,
-        proxy_wg = PROXY_WG_IP,
+        proxy_wg = AUTH_PLANE_WG_IP,
     );
 
     eprintln!("[mail-health] SSH batch gcp-proxy: connecting...");
-    let output = match ssh_exec(PROXY_ALIAS, &script, 60).await {
+    let output = match ssh_exec(AUTH_PLANE_ALIAS, &script, 60).await {
         Ok(o) => o,
         Err(e) => {
             eprintln!("[mail-health] SSH batch gcp-proxy FAILED: {}", e);

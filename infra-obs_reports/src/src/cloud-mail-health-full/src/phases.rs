@@ -661,7 +661,8 @@ pub async fn preflight(
     // handshake deadline per dead VM.
     let mail_term = is_terminated("oci-mail");
     let apps_term = is_terminated("oci-apps");
-    let proxy_term = is_terminated("gcp-proxy");
+    // #2124: the auth-plane batch runs on oci-apps; gcp-proxy is standby.
+    let proxy_term = is_terminated(AUTH_PLANE_ALIAS);
     let (mail_result, apps_result, proxy_result) = tokio::join!(
         async {
             if mail_term {
