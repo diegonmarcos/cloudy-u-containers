@@ -213,10 +213,19 @@ if (cfg.tiers && existsSync(CF)) {
 // hostport for an https upstream; the hub is strict-SNI (mTLS vault vhost), so SNI=c3-pvt with
 // Host=10.1.0.2:443 is a 421 for every request (incl. bearer-authenticated MCP calls, 2026-10-29).
 const CFP = join(root, "infra-sec_caddy-public/dist/configs/Caddyfile");
+const HUB_WGP = (() => {
+  const host = JSON.parse(readFileSync(join(root, "infra-sec_caddy/build.json"), "utf8")).deploy?.host;
+  const peers = JSON.parse(readFileSync(join(root, "infra-net_wireguard-public/build.json"), "utf8")).wireguard_public?.peers ?? [];
+  const ip = peers.find((p) => p.name === host)?.wg_ip;
+  if (!ip) throw new Error(`edge-hub-host: no wireguard-public peer row for the hub Caddy host ${host}`);
+  return ip;
+})();
 if (existsSync(CFP)) {
   const hubProxyProblems = (t) => {
     const out = [];
-    const re = /reverse_proxy https:\/\/10\.1\.0\.2:443 \{([\s\S]*?)\n\s*\}\n/g;
+    // #2124: the hub's wg-public address is derived (hub Caddy's deploy.host -> its wireguard-public peer row),
+    // so the move from gcp-proxy 10.1.0.2 to oci-apps 10.1.0.4 does not blind the guard.
+    const re = new RegExp(`reverse_proxy https://${HUB_WGP.replace(/\./g, "\\.")}:443 \\{([\\s\\S]*?)\\n\\s*\\}\\n`, "g");
     let m, n = 0;
     while ((m = re.exec(t))) {
       n++;
