@@ -122,7 +122,7 @@
   "_doc": "Packages installed INTO images by Dockerfile RUN lines (package -> Dockerfiles). Not gated; licences are each distribution's per-package metadata and are not resolved here.",
   "counts": {
    "apk": 18,
-   "apt": 96,
+   "apt": 97,
    "npm-global": 5,
    "pip": 4
   },
@@ -219,13 +219,17 @@
    ]
   },
   "apt": {
+   "age": [
+    "infra-ai_am-api/dist/code/arm64/Dockerfile"
+   ],
    "bash": [
     "infra-obs_reports/src/recon/Dockerfile",
     "user-ai_antigravity/src/Dockerfile"
    ],
    "bc": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "bsdutils": [
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
@@ -248,6 +252,7 @@
     "user-news_capital-stack-news-gdelt-api/src/Dockerfile.native"
    ],
    "ca-certificates": [
+    "infra-ai_am-api/dist/code/arm64/Dockerfile",
     "infra-api_c3-public-api/dist/code/arm64/Dockerfile",
     "infra-api_c3-public-api/src/Dockerfile.native",
     "infra-api_c3-public-api/src/code/Dockerfile",
@@ -286,6 +291,7 @@
     "user-ai_cloudy-ai-agents-api/src/code/Dockerfile",
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
     "user-ai_cloudy-ai-claude-api/src/code/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
     "user-comm_mail-puller/dist/code/amd64/Dockerfile",
@@ -334,6 +340,7 @@
     "user-ai_cloudy-ai-agents-api/src/code/Dockerfile",
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
     "user-ai_cloudy-ai-claude-api/src/code/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
     "user-data_cloudy-browser-scrapper-api/src/Dockerfile.cloudrun",
@@ -363,7 +370,8 @@
     "infra-obs_reports/src/Dockerfile",
     "infra-obs_reports/src/recon/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "dnsx": [
     "infra-obs_reports/src/recon/Dockerfile"
@@ -375,7 +383,8 @@
    ],
    "file": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "fish": [
     "user-ai_antigravity/src/Dockerfile"
@@ -395,9 +404,11 @@
     "infra-obs_reports/src/Dockerfile",
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "git": [
+    "infra-ai_am-api/dist/code/arm64/Dockerfile",
     "infra-api_cloud-infra-mcp/dist/code/arm64/Dockerfile",
     "infra-api_cloud-infra-mcp/src/Dockerfile.native",
     "infra-api_cloud-infra-mcp/src/code/Dockerfile",
@@ -430,7 +441,8 @@
    "htop": [
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "httpx-toolkit": [
     "infra-obs_reports/src/recon/Dockerfile"
@@ -442,7 +454,8 @@
    "iproute2": [
     "infra-obs_reports/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "iptables": [
     "infra-obs_reports/src/Dockerfile"
@@ -456,7 +469,8 @@
     "infra-api_cloudy-c3-api/src/code/Dockerfile",
     "infra-obs_reports/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "jq": [
     "infra-obs_matomo/dist/code/arm64/Dockerfile",
@@ -467,12 +481,14 @@
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
     "user-ai_cloudy-ai-claude-api/src/code/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile"
    ],
    "less": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "libc6-dev": [
     "infra-db_postlite/dist/Dockerfile",
@@ -498,7 +514,8 @@
    ],
    "lsof": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "mailcap": [
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
@@ -510,7 +527,8 @@
     "infra-obs_reports/src/Dockerfile",
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "mariadb-server": [
     "infra-obs_matomo/dist/code/arm64/Dockerfile",
@@ -523,14 +541,16 @@
    "nano": [
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "neovim": [
     "user-ai_antigravity/src/Dockerfile"
    ],
    "net-tools": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "netcat-openbsd": [
     "infra-api_cloud-infra-mcp/dist/code/arm64/Dockerfile",
@@ -541,7 +561,8 @@
     "infra-api_cloudy-c3-api/src/code/Dockerfile",
     "infra-obs_reports/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "nginx": [
     "infra-obs_matomo/dist/code/arm64/Dockerfile",
@@ -582,7 +603,8 @@
     "infra-obs_reports/src/Dockerfile",
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "openssl": [
     "infra-api_cloud-infra-mcp/dist/code/arm64/Dockerfile",
@@ -599,7 +621,8 @@
    ],
    "patch": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "patchelf": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
@@ -674,11 +697,13 @@
     "infra-obs_matomo/src/code/Dockerfile",
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "psmisc": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "python3": [
     "infra-api_cloud-infra-mcp/dist/code/arm64/Dockerfile",
@@ -707,12 +732,14 @@
    "ripgrep": [
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "rsync": [
     "infra-obs_reports/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "sed": [
     "infra-obs_matomo/dist/code/arm64/Dockerfile",
@@ -724,7 +751,8 @@
    ],
    "strace": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "supervisor": [
     "infra-obs_matomo/dist/code/arm64/Dockerfile",
@@ -732,14 +760,16 @@
    ],
    "sysstat": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "tar": [
     "user-ai_antigravity/src/Dockerfile"
    ],
    "tcpdump": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "testssl.sh": [
     "infra-obs_reports/src/recon/Dockerfile"
@@ -754,7 +784,8 @@
    "tree": [
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "tzdata": [
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
@@ -767,7 +798,8 @@
    "unzip": [
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "util-linux": [
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
@@ -776,13 +808,15 @@
    "vim": [
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "wget": [
     "infra-obs_dbgate/dist/code/arm64/Dockerfile",
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "wireguard-tools": [
     "infra-obs_reports/src/Dockerfile"
@@ -794,6 +828,7 @@
    "xz-utils": [
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile"
    ],
@@ -803,7 +838,8 @@
    "zip": [
     "user-ai_antigravity/src/Dockerfile",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/Dockerfile",
-    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile"
+    "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile"
    ],
    "zsh": [
     "user-ai_antigravity/src/Dockerfile"
@@ -3341,7 +3377,7 @@
    "kind": "docker",
    "declared_in": [
     "infra-sec_authelia/build.json",
-    "infra-sec_authelia/dist/code/amd64/Dockerfile",
+    "infra-sec_authelia/dist/code/arm64/Dockerfile",
     "infra-sec_authelia/src/build.json"
    ],
    "version": "authelia/authelia:4.39.15",
@@ -3384,7 +3420,7 @@
     "infra-sec_caddy-l4-image/src/code/Dockerfile",
     "infra-sec_caddy-public/dist/code/amd64/Dockerfile",
     "infra-sec_caddy-public/src/code/Dockerfile",
-    "infra-sec_caddy/dist/code/amd64/Dockerfile",
+    "infra-sec_caddy/dist/code/arm64/Dockerfile",
     "infra-sec_caddy/src/Dockerfile.runtime",
     "infra-sec_caddy/src/code/Dockerfile",
     "infra-sec_steel-browser/build.json",
@@ -3573,6 +3609,7 @@
     "infra-api_c3-public-go-api/dist/code/arm64/Dockerfile",
     "infra-api_c3-public-go-api/src/build.json",
     "infra-api_cloudy-all-go-api/build.json",
+    "infra-api_cloudy-all-go-api/dist/code/arm64/Dockerfile",
     "infra-api_cloudy-all-go-api/src/build.json",
     "infra-api_cloudy-all-go-mcp/build.json",
     "infra-api_cloudy-all-go-mcp/dist/code/arm64/Dockerfile",
@@ -3596,10 +3633,10 @@
     "infra-sec_cloudy-ai-tokens-go-api/dist/code/arm64/Dockerfile",
     "infra-sec_cloudy-ai-tokens-go-api/src/build.json",
     "infra-sec_introspect-proxy-go/build.json",
-    "infra-sec_introspect-proxy-go/dist/code/amd64/Dockerfile",
+    "infra-sec_introspect-proxy-go/dist/code/arm64/Dockerfile",
     "infra-sec_introspect-proxy-go/src/build.json",
     "infra-sec_mcp-oauth-go/build.json",
-    "infra-sec_mcp-oauth-go/dist/code/amd64/Dockerfile",
+    "infra-sec_mcp-oauth-go/dist/code/arm64/Dockerfile",
     "infra-sec_mcp-oauth-go/src/build.json",
     "user-comm_chat-mattermost-go/build.json",
     "user-comm_chat-mattermost-go/dist/code/arm64/Dockerfile",
@@ -3734,13 +3771,13 @@
    "licence_source": "licenses/curated.json::docker_licences[ghcr.io/diegonmarcos/]",
    "note": "Image built by this fleet. The licence is that of the packaging (own code); the software inside keeps its upstream licence - see the same service's upstream image / vendored-source entries."
   },
-  "docker:ghcr.io/diegonmarcos/caddy-l4": {
+  "docker:ghcr.io/diegonmarcos/caddy-binaries": {
    "kind": "docker",
    "declared_in": [
     "infra-sec_caddy/build.json",
     "infra-sec_caddy/src/build.json"
    ],
-   "version": "ghcr.io/diegonmarcos/caddy-l4@sha256:d8309fad8a32c393ddf7a258b8dbfc990ea928372284804a08bd071a13df6b7c",
+   "version": "ghcr.io/diegonmarcos/caddy-binaries:latest",
    "scope": "runtime",
    "licence": "LicenseRef-NoLicenseGranted",
    "licence_source": "licenses/curated.json::docker_licences[ghcr.io/diegonmarcos/]",
@@ -4310,6 +4347,7 @@
    "kind": "docker",
    "declared_in": [
     "user-ai_hermes-agent/build.json",
+    "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-ai_hermes-agent/src/build.json"
    ],
    "version": "ghcr.io/diegonmarcos/hermes-agent:latest",
@@ -4797,6 +4835,7 @@
    "kind": "docker",
    "declared_in": [
     "infra-ai_am-api/build.json",
+    "infra-ai_am-api/dist/code/arm64/Dockerfile",
     "infra-ai_am-api/src/build.json",
     "infra-ai_cloudy-ai-api/build.json",
     "infra-api_c3-public-api/build.json",
@@ -4951,7 +4990,7 @@
     "infra-sec_cloudy-ai-tokens-api/src/Dockerfile.native",
     "infra-sec_cloudy-ai-tokens-api/src/build.json",
     "infra-sec_introspect-proxy/build.json",
-    "infra-sec_introspect-proxy/dist/code/amd64/Dockerfile",
+    "infra-sec_introspect-proxy/dist/code/arm64/Dockerfile",
     "infra-sec_introspect-proxy/src/Dockerfile.native",
     "infra-sec_introspect-proxy/src/build.json",
     "infra-sec_introspect-proxy/src/code/Dockerfile",
@@ -5677,6 +5716,7 @@
    "kind": "npm",
    "declared_in": [
     "infra-api_cloud-infra-mcp/src/code/package.json",
+    "infra-api_cloudy-all-api/src/code/package.json",
     "infra-api_cloudy-c3-api/src/code/package.json"
    ],
    "version": "^8.0.0",
