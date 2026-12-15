@@ -23,7 +23,7 @@
     "image": "introspect-proxy",
     "dockerfile": "Dockerfile",
     "registry": "ghcr.io/diegonmarcos",
-    "arch": "amd64",
+    "arch": "arm64",
     "native_build": {
       "type": "image-wrapper",
       "cmd": "pip install --no-cache-dir -r requirements.txt",

@@ -142,7 +142,7 @@
     "registry": "ghcr.io/diegonmarcos",
     "image": "authelia",
     "dockerfile": "Dockerfile",
-    "arch": "amd64"
+    "arch": "arm64"
   },
   "tests": {
     "sso-oidc": {

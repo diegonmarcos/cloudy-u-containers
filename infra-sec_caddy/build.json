@@ -589,8 +589,8 @@
   "containers": {
     "app": {
       "container_name": "caddy",
-      "_image_doc": "PINNED to the last-known-good digest. caddy-l4:latest was rebuilt broken on 2026-06-19 (no caddy binary, CMD=/bin/sh) \u2192 gcp-proxy pulled it \u2192 :443 outage. Repin to :latest once infra-sec_caddy-l4-image is rebuilt + verified to contain caddy.",
-      "image": "ghcr.io/diegonmarcos/caddy-l4@sha256:d8309fad8a32c393ddf7a258b8dbfc990ea928372284804a08bd071a13df6b7c",
+      "_image_doc": "#2124: the hub Caddy moved to oci-apps (aarch64); the pinned caddy-l4 digest (sha256:d8309fad…, amd64 only, pinned after the 2026-06-19 broken :latest) cannot run there. It now runs the service's OWN xcaddy image (src/code/Dockerfile: caddy-l4 + caddy-ratelimit + caddy-dns/cloudflare, the same plugin set as caddy-l4-image), built by the ship engine for docker.arch amd64,arm64 (arm64 for oci-apps, amd64 for the x86 liveness/validate guards) and pushed as ghcr.io/diegonmarcos/caddy-binaries. Its guards still apply: caddy-liveness-image-guard runs the healthcheck in this exact image, caddy-validate-guard validates the rendered config, and the ship cutover gate restores the previous container if the new one fails.",
+      "image": "ghcr.io/diegonmarcos/caddy-binaries:latest",
       "port": 443,
       "extra_ports": [
         {
@@ -638,7 +638,7 @@
     "registry": "ghcr.io/diegonmarcos",
     "image": "caddy",
     "dockerfile": "Dockerfile",
-    "arch": "amd64"
+    "arch": "amd64,arm64"
   },
   "tests": {
     "authelia-rd-keeps-prefix": {
