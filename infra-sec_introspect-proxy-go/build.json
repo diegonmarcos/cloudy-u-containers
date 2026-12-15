@@ -8,10 +8,13 @@
   "ports": {
     "app": 4186
   },
-  "bind_host": "10.0.0.1",
+  "bind_host": "10.0.0.6",
+  "authelia_jwks_url": "http://172.16.101.3:9091/jwks.json",
+  "shadow_compare_url": "http://10.0.0.6:4192",
+  "_move_doc": "#2124: moved gcp-proxy -> oci-apps next to the Python original (introspect-proxy, now 10.0.0.6:4192 = shadow_compare_url). authelia_jwks_url = Authelia on auth-net 172.16.101.0/24 (infra-sec_authelia auth_net).",
   "category": "sec",
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-apps",
     "remote_path": "/opt/containers/introspect-proxy-go",
     "compose_flags": "--build"
   },
@@ -85,5 +88,5 @@
       "_doc": "Reference = the Python service under gunicorn in a venv on CPython 3.11 when the runner has it (production image is python:3.11-slim); see shadow/harness_test.go."
     }
   },
-  "_doc_addressing": "No mesh name on purpose during the shadow stage: nothing dials this container but itself (the comparison loop, at its bind address 10.0.0.1:4186), so it needs no Hickory row and no Caddy fallback-map entry; Caddy's forward_auth is untouched until the switch-over."
+  "_doc_addressing": "No mesh name on purpose during the shadow stage: nothing dials this container but itself (the comparison loop, at its bind address (10.0.0.6:4186 since #2124, 10.0.0.1:4186 on gcp-proxy before)), so it needs no Hickory row and no Caddy fallback-map entry; Caddy's forward_auth is untouched until the switch-over."
 }

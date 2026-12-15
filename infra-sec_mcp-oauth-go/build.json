@@ -8,10 +8,10 @@
   "ports": {
     "app": 4189
   },
-  "bind_host": "10.0.0.1",
+  "bind_host": "10.0.0.6",
   "category": "sec",
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-apps",
     "remote_path": "/opt/containers/mcp-oauth-go",
     "compose_flags": "--build"
   },

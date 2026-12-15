@@ -39,7 +39,9 @@
         # start — otherwise unbound FATALs "can't bind socket: Cannot assign
         # requested address" and crash-loops.
         ip-freebind: yes
-        interface: ::0@53
+        # #2124: explicit v6 listeners (build.json listen_ipv6), never ::0 — the mesh DNS (hickory)
+        # binds the wg0 hub address fd0c:1d00::1 on this same host since the hub moved here.
+${builtins.concatStringsSep "\n" (map (a: "        interface: ${a}@53") (buildJson.listen_ipv6 or [ "::0" ]))}
         interface: 10.1.0.1@53
         # wg0 mesh listener — lets mesh clients (10.0.0.0/24) use DNS64 too,
         # not just wg-public. 10.0.0.4 = oci-analytics' mesh address.

@@ -25,7 +25,7 @@
       "order": "respond before handle",
       "auto_https": "disable_redirects",
       "https_port": 8443,
-      "_doc_wg_bind_ip": "oci-analytics wg0 IP (10.0.0.4). caddy-public OWNS 0.0.0.0:443 via its layer4 SNI mux (mail→maddy L4, pure-public→local :8443 L7, rest→gcp-proxy passthrough) and an internal :8443 L7 server. Non-allowlisted traffic reaches gcp-proxy over wg-public (private_forward_upstream = 10.1.0.2:443).",
+      "_doc_wg_bind_ip": "oci-analytics wg0 IP (10.0.0.4). caddy-public OWNS 0.0.0.0:443 via its layer4 SNI mux (mail→maddy/Stalwart L4, pure-public→local :8443 L7, rest→raw-TLS passthrough with PROXY v2 to the hub Caddy) and an internal :8443 L7 server. The passthrough target (private_forward_upstream) is DERIVED from the caddy service's deploy host wg-public address (cloud-data-config-derive.ts EDGE_HUB_WGP): oci-apps 10.1.0.4:443 since #2124 (2026-12-15), gcp-proxy 10.1.0.2:443 before it was lost with its suspended GCP project. Since #2124 this VM is also the wg0 hub (10.0.0.1 is one of its addresses), so mesh clients that dial 10.0.0.1:443 land here as well and take the same mux.",
       "wg_bind_ip": "10.0.0.4"
     },
     "on_demand_tls": {

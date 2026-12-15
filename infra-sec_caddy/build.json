@@ -6,12 +6,16 @@
   "category": "sec",
   "domain": "proxy.diegonmarcos.com",
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-apps",
     "remote_path": "/opt/containers/caddy",
     "excludes": [
       "logs/"
     ],
     "compose_flags": "--build"
+  },
+  "runtime": {
+    "oom_score_adj": -800,
+    "_why_oom_score_adj": "#2124: the hub Caddy is the only L7 ingress for every c3-pvt/c3-pub route and the auth gates; on gcp-proxy it ran at -900 (#1898). On oci-apps the fleet kill order (_shared/oom-priority.json) keeps the control-plane MCP alone at the bottom (-900), so the edge auth plane sits right above it at -800: killed after every default (0) and sacrificial container, before the c3 control plane. Not -1000 (see infra-api_cloud-infra-mcp)."
   },
   "compose": {
     "custom": true
@@ -52,8 +56,8 @@
       "admin_bind": "localhost:2019",
       "order": "respond before handle",
       "auto_https": "disable_redirects",
-      "_doc_wg_bind_ip": "Caddy's wg0 IP on gcp-proxy (10.0.0.1) \u2014 every public *.diegonmarcos.com site block dual-binds to (0.0.0.0, wg_bind_ip). Caddy lives on gcp-proxy (the public-facing VM); reverse-proxy upstreams to internal services traverse the wg0 mesh (10.0.0.x). Engine resolveVmIpForCaddy() still prefers wg-public IPs (10.1.0.x) when both endpoints are peers \u2014 gcp-proxy is a wg-public peer (10.1.0.2) so mail-side upstreams keep using wg-public transit.",
-      "wg_bind_ip": "10.0.0.1",
+      "_doc_wg_bind_ip": "Caddy's wg0 IP on its host: oci-apps (10.0.0.6) since #2124 (2026-12-15), gcp-proxy (10.0.0.1) before it was lost with its suspended GCP project. Every public *.diegonmarcos.com site block dual-binds to (0.0.0.0, wg_bind_ip). Public clients reach this Caddy through the front edge caddy-public on oci-analytics (raw-TLS passthrough with PROXY v2 over wg-public to this host's wg-public address, trusted via front_edge); mesh clients dial it directly (hickory answers the Caddy host for every mesh name). Reverse-proxy upstreams traverse the meshes; resolveVmIpForCaddy() still prefers wg-public IPs (10.1.0.x) when both endpoints are wg-public peers (oci-apps is 10.1.0.4).",
+      "wg_bind_ip": "10.0.0.6",
       "_doc_wg_cidrs": "Source CIDRs that count as \"on the mesh\" for every wg_only / bearer gate caddyfile.nix emits (@wg, @not_wg). Mirrors config.json wireguard.subnet + wireguard.subnet_v6. The wg0 mesh went dual-stack on 2026-07-26 but this gate stayed IPv4-only, so any client resolving the AAAA record (fd0c:1d00::1 \u2014 Hickory serves both, and clients prefer IPv6) arrived from fd0c:1d00::/64, missed the matcher and got 403. Keep both families listed or mesh-only routes break for IPv6-capable peers. Space-separated: Caddy remote_ip takes a CIDR list.",
       "wg_cidrs": "10.0.0.0/24 fd0c:1d00::/64",
       "_doc_front_edge": "#1897: the public front edge (caddy-public on oci-analytics) as the hub sees it over wg-public: config.json wireguard_public peer oci-analytics wg_ip/32 + wg_ipv6/128, nothing wider. Only this source may (a) prefix a PROXY v2 header on the hub's :443 layer4 (the front edge's raw-TLS passthrough tier carries the real client address that way) and (b) set X-Forwarded-For (trusted_proxies, for the hops the front edge terminates and re-proxies: c3-pvt, auth, WKD). Every other peer, mesh peers included, is keyed on its own connection address; a PROXY header or X-Forwarded-For from anyone else is ignored. remote_ip gates never read it (client_ip only feeds rate-limit keys and the access log).",

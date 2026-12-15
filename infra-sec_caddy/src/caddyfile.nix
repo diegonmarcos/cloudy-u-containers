@@ -160,7 +160,10 @@ let
   # 2026-08-31). Same pin + same reason as introspect-proxy's JWKS_URL; the
   # address is pinned in infra-sec_authelia/src/compose.nix (auth-net .3) —
   # keep the three in sync.
-  autheliaUpstream   = "172.18.0.3:9091";
+  # #2124: taken from the derived auth_upstreams (authelia = its containers.app.bind_host, the static
+  # auth-net address declared in infra-sec_authelia build.json auth_net; introspect_proxy = its
+  # bind_host:port) so the three stay in sync by construction. The literals are only the old fallbacks.
+  autheliaUpstream   = caddyRoutes.auth_upstreams.authelia or "172.18.0.3:9091";
   introspectUpstream = caddyRoutes.auth_upstreams.introspect_proxy or "10.0.0.1:4182";
 
   authelia = stripTrail (subst {

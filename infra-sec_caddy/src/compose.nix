@@ -63,7 +63,9 @@ in
       # working set near 60% of the limit; the extra 96M fits the hub's measured headroom
       # (447 MB available of 1951 MB on 2026-12-06). memswap stays == memory (#1898, no swap).
       memswap_limit = "288M";
-      oom_score_adj = -900;
+      # #2124: from build.json runtime.oom_score_adj (the ONE declaration, _shared/oom-priority.nix); -800 on
+      # oci-apps, right above the control-plane MCP tier. Was the -900 literal on gcp-proxy (#1898).
+      oom_score_adj = buildJson.runtime.oom_score_adj;
       deploy.resources = {
         limits       = { memory = "288M"; };
         reservations = { memory = "160M"; };

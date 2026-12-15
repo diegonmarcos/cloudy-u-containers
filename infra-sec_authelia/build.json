@@ -14,9 +14,15 @@
     "headers_enforced": true
   },
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-apps",
     "remote_path": "/opt/containers/authelia",
     "compose_flags": "--build"
+  },
+  "auth_net": {
+    "subnet": "172.16.101.0/24",
+    "authelia_ip": "172.16.101.3",
+    "redis_ip": "172.16.101.4",
+    "_doc": "#2124: auth-net addressing, declared once. Moved with the hub Caddy from gcp-proxy (172.18.0.0/16) to oci-apps, where Docker's default pool is exhausted (every 172.17-31 /16 is taken, see user-comm_tools-stalwart compose) and 172.16.0.0/16 is free apart from Stalwart's 172.16.100.0/24; firewall.nix forwards/masquerades 172.16.0.0/12. authelia_ip = containers.app.bind_host (the derived Caddy upstream) = the host of infra-sec_introspect-proxy(-go) authelia_jwks_url; redis_ip = the session redis host in src/templates/configuration.yml.tpl. The sqlite store (authelia_data volume) did not come along: it stayed on the unreachable gcp-proxy, so TOTP/WebAuthn registrations and consents start empty on oci-apps."
   },
   "compose": {
     "custom": true
@@ -62,7 +68,7 @@
       "port": 9091,
       "port_env": null,
       "_doc_bind_host": "Caddy (host network, same VM) must dial the container directly on auth-net, NOT the host-published 10.0.0.1:9091 the deriver would otherwise compute from the VM's wg0 IP. Publishing to a WireGuard address makes the host-side hop go through docker-proxy, and that hairpin hangs: every auth.diegonmarcos.com request stalled ~15s and /api/health never answered. The address is pinned in src/compose.nix (auth-net ipv4_address, explicit 172.18.0.0/16 subnet) so it survives recreate. Only the derived Caddy/probe upstream reads this — the published port mapping comes from svc.authelia.ip in compose.nix and is unaffected.",
-      "bind_host": "172.18.0.3",
+      "bind_host": "172.16.101.3",
       "dns": "authelia.mesh.diegonmarcos.com",
       "public": true,
       "proxy": {

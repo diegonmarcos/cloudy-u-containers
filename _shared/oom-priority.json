@@ -3,6 +3,8 @@
   "tiers": [
     { "tier": "control-plane", "adj": -900, "applied": ["infra-api_cloud-infra-mcp"],
       "why": "c3-infra MCP: the fleet's own remote hands. Restart policy is 'no' (owner policy), so a kill means it stays down and the owner loses every MCP tool." },
+    { "tier": "edge-auth-plane", "adj": -800, "applied": ["infra-sec_caddy"],
+      "why": "#2124: the hub Caddy moved here from gcp-proxy (lost with its suspended GCP project). It is the only L7 ingress for c3-pvt/c3-pub and runs every auth gate; killing it takes the whole public surface down. Second-last to die: above the control-plane MCP, below everything else. Same level as the host's protection tier (-800)." },
     { "tier": "default", "adj": 0, "applied": [],
       "why": "Everything that declares nothing: app/data/obs containers, kg-store, mail, vault, caddy, edge. The kernel's own memory-size badness ranks these." },
     { "tier": "sacrificial", "adj": 600, "applied": ["infra-ai_languagetool", "user-data_cloudy-browser-headless"],

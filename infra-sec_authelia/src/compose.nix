@@ -34,7 +34,7 @@ in
       # Static IP pin: infra-sec_introspect-proxy's JWKS_URL targets this
       # address directly (the host-published port's docker-proxy hangs).
       # Keep in sync with that JWKS_URL if this ever changes.
-      networks.auth-net.ipv4_address = "172.18.0.3";
+      networks.auth-net.ipv4_address = buildJson.auth_net.authelia_ip;
       # service_healthy (not service_started): authelia FATALs with no retry if
       # it connects while redis is still "LOADING the dataset" — that race took
       # down all auth + mail (2026-06-20). The redis healthcheck below only goes
@@ -74,7 +74,7 @@ in
       # (authelia FATAL "lookup redis: i/o timeout" 2026-08-31, and 6s
       # per-request session stalls before that) — configuration.yml.tpl now
       # dials this address directly, keeping DNS out of the auth hot path.
-      networks.auth-net.ipv4_address = "172.18.0.4";
+      networks.auth-net.ipv4_address = buildJson.auth_net.redis_ip;
       # Healthy ONLY when PING returns PONG — redis returns -LOADING (no PONG)
       # while replaying the AOF, so this gates authelia until the dataset is
       # fully loaded. grep -q PONG is required because redis-cli exits 0 even on
@@ -101,7 +101,7 @@ in
     # so authelia's static ipv4_address above is valid on every recreate.
     auth-net = {
       driver = "bridge";
-      ipam.config = [ { subnet = "172.18.0.0/16"; } ];
+      ipam.config = [ { subnet = buildJson.auth_net.subnet; } ];
     };
   };
 }

@@ -35,6 +35,12 @@ def claims(root):
         if not host:
             continue
         bind = d.get("bind_host")
+        # #2124: bind_host may list several explicit addresses (unbound-dns64 binds 10.0.0.4, 10.1.0.1
+        # and its v6 list); two services clash on a port when either has none or their sets intersect.
+        if isinstance(bind, list):
+            bind = frozenset(bind) if bind else None
+        elif isinstance(bind, str):
+            bind = frozenset([bind])
         ports = set()
         for v in (d.get("ports") or {}).values():
             if isinstance(v, int):
@@ -63,7 +69,7 @@ def clashes(root):
         hit = set()
         for i, (a, ba) in enumerate(owners):
             for b, bb in owners[i + 1:]:
-                if ba is None or bb is None or ba == bb:
+                if ba is None or bb is None or (ba & bb):
                     hit.update((a, b))
         if hit:
             found["%s:%d" % (host, port)] = sorted(hit)

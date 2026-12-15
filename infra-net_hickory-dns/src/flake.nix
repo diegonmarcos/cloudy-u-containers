@@ -26,6 +26,11 @@
     # before the wildcard so they override the catch-all. Empty default
     # keeps zones with no overrides as pure wildcard.
     records     = buildJson.dns.records or {};
+    # #2124: listen addresses are declared apart from the wildcard target (build.json dns.listen_ipv4 /
+    # listen_ipv6 = the wg0 hub address 10.0.0.1 / fd0c:1d00::1 on oci-analytics, while the wildcard
+    # answers the Caddy host). Absent = the old behaviour: v4 on the Caddy IP, v6 on "::".
+    listen_v4   = buildJson.dns.listen_ipv4 or caddy_wg_ip;
+    listen_v6   = buildJson.dns.listen_ipv6 or "::";
 
     # Generated config fragments
     zoneBlocks = lib.concatMapStringsSep "\n\n" (suffix: ''
@@ -45,11 +50,12 @@
     '') forwarders;
 
     namedToml = ''
-      listen_addrs_ipv4 = ["${caddy_wg_ip}"]
-      # wg0 mesh ULA — serve DNS over IPv6 too (fd0c:1d00::1). Bind "::" (all v6)
-      # not the specific ULA, so a not-yet-up wg0 addr can't crash-loop the resolver.
-      # gcp-proxy has no public IPv6, so this is reachable only over wg0.
-      listen_addrs_ipv6 = ["::"]
+      listen_addrs_ipv4 = ["${listen_v4}"]
+      # wg0 mesh ULA — serve DNS over IPv6 too (fd0c:1d00::1). Default "::" (all v6). On the
+      # oci-analytics hub (#2124) unbound-dns64 already owns port 53 on its own v6 addresses, so the
+      # declared listen_ipv6 binds exactly the hub ULA; until wg0 carries it the container restarts
+      # (restart: unless-stopped) and binds as soon as the address is up.
+      listen_addrs_ipv6 = ["${listen_v6}"]
       listen_port = ${toString dns_port}
       directory = "/etc/zones"
 

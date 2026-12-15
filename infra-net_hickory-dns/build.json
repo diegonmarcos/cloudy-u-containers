@@ -13,6 +13,9 @@
       "1.1.1.1",
       "8.8.8.8"
     ],
+    "listen_ipv4": "10.0.0.1",
+    "listen_ipv6": "fd0c:1d00::1",
+    "_listen_doc": "#2124: where the resolver listens, declared apart from the wildcard target. The mesh DNS address is the wg0 hub address (config.json native.wireguard.hub_address 10.0.0.1 / hub_address_v6 fd0c:1d00::1, carried by the hub's wg0), which every VM (native.dns.primary), phone profile and unbound's forward-zone dial; the zones' wildcard answers the Caddy host (.services.caddy.ip). Both used to be gcp-proxy. On oci-analytics unbound-dns64 already serves port 53 on 10.0.0.4, 10.1.0.1 and IPv6, so hickory binds exactly these two addresses (unbound lists its v6 interfaces explicitly instead of ::0 so the two never share a socket address). Absent fields = the old behaviour (v4 = caddy IP, v6 = ::).",
     "_records_aaaa_doc": "#2070: an owned A-only row not on the hub gets a generated AAAA (that VM's wg0 ULA, 10.0.0.N to fd0c:1d00::N) in flake.nix, because hickory answers the zone wildcard AAAA (the hub) for an owned name with no AAAA of its own and a zone file cannot hold an empty NODATA AAAA. Guard: _shared/test-hickory-owned-aaaa.mjs.",
     "_records_doc": "Per-zone specific A records emitted BEFORE the wildcard so they win over the catch-all `* IN A <caddy_wg_ip>`. NOTE: do NOT override `mail.diegonmarcos.com` / `jmap.diegonmarcos.com` / `imap.diegonmarcos.com` here — those hostnames must still resolve to the public Caddy edge (oci-analytics) for HTTPS probes; the wildcard already covers that. The `mesh.diegonmarcos.com` zone is purely internal so its records can point straight at the backend VMs.",
     "records": {
@@ -251,8 +254,8 @@
         }
       ]
     },
-    "caddy_wg_ipv6": "fd0c:1d00::1",
-    "_caddy_wg_ipv6_doc": "wg0 mesh ULA of the Caddy/DNS host (gcp-proxy). Mirrors .services.caddy.ip in src/build-hickory-dns.json. Set ⇒ every zone gains apex + wildcard AAAA so mesh clients prefer IPv6 (Happy Eyeballs) and fall back to IPv4; remove the field to go back to v4-only zones.",
+    "caddy_wg_ipv6": "fd0c:1d00::6",
+    "_caddy_wg_ipv6_doc": "wg0 mesh ULA of the Caddy host (oci-apps since #2124; gcp-proxy before). Mirrors .services.caddy.ip in src/build-hickory-dns.json (10.0.0.6). Set => every zone gains apex + wildcard AAAA so mesh clients prefer IPv6 (Happy Eyeballs) and fall back to IPv4; remove the field to go back to v4-only zones.",
     "_records_cloud_prefix_doc": "Private scheme cloud.<name>.mesh.diegonmarcos.com (cloud-infra a0_docs/eng-specs/url-scheme.md). The `*` wildcard already answers every cloud.<name>.mesh.diegonmarcos.com with the Caddy hub; only the direct-dial names above (mail backends, git-proxy-api mesh auth) need their own cloud.* rows, mirroring their legacy <name> rows.",
     "_records_ntfy_doc": "#2092/#2103 the push wake: ntfy binds 8090 on oci-apps' host network (10.0.0.6). The mesh-direct row per the #1104 rule makes http://ntfy.mesh.diegonmarcos.com:8090 answer on oci-apps without a hub hop: the c3bot-relay posts its content-free wakes there and Cloud SI holds its subscription there first (the fleet catalogue's ntfy service), with c3-pvt.diegonmarcos.com/ntfy as the public fallback. Without the row the wildcard answered the hub, which does not listen on 8090. A only, the generated AAAA as every owned row.",
     "_records_c3_public_api_doc": "#2103 P1b: c3-public-api is bound on oci-apps 10.0.0.6:8087 (the fleet catalogue's mesh endpoint http://c3-public-api.mesh.diegonmarcos.com:8087, ac_cloud-account/build.json::fleet_endpoints). Without this owned row the name fell to the wildcard (the hub 10.0.0.1, where nothing listens on 8087), so Cloud SI's C3 Bot feed and Cloud Account's alert outbox never had a mesh leg and always waited on a dead connect before the public fallback. A only, as c3bot-relay: the AAAA is generated from the VM's wg0 ULA (#2070). No client uses the hub's https vhost of this name (checked 2026-12-12).",
@@ -271,10 +274,15 @@
   "category": "cloud",
   "domain": "dns.internal",
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-analytics",
     "remote_path": "/opt/containers/hickory-dns",
     "compose_flags": "--build"
   },
+  "bind_host": [
+    "10.0.0.1",
+    "fd0c:1d00::1"
+  ],
+  "_bind_host_doc": "#2124: the resolver binds exactly the wg0 hub addresses (dns.listen_ipv4 / listen_ipv6) on oci-analytics, next to unbound-dns64 on the same host and port 53 (host-port-guard: distinct explicit addresses do not clash).",
   "compose": {
     "custom": true
   },
