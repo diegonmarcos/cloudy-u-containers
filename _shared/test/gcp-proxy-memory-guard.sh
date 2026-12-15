@@ -154,7 +154,8 @@ muts = {
     "retired service back on the hub (retired_hosts removed)": lambda M: M["retired"].pop(first[1]),
     "retired container rendered on the hub again": lambda M: M["services"].__setitem__(first[0], (first[1], {"mem_limit": "32M"})),
     "postlite-npm rendered on the hub again": lambda M: M["services"].__setitem__("postlite-npm", ("infra-db_postlite", {"mem_limit": "32m", "memswap_limit": "32m"})),
-    "budget exceeded": lambda M: M["services"].__setitem__("x-new", ("x", {"mem_limit": f"{HUB_LIMIT_BUDGET_MB}M"})),
+    # #2124: budget + 1 MB, so the mutation exceeds the budget even with the hub empty (gcp-proxy standby)
+    "budget exceeded": lambda M: M["services"].__setitem__("x-new", ("x", {"mem_limit": f"{HUB_LIMIT_BUDGET_MB + 1}M"})),
     "moved service back on the hub (deploy.host)": lambda M: mv_set(M, 0, "gcp-proxy"),
     "moved service's old copy not retired": lambda M: mv_set(M, 1, []),
     "moved container rendered on the hub again": lambda M: M["services"].__setitem__(mv_c, (mv_d, {"mem_limit": "96M", "memswap_limit": "96M"})),

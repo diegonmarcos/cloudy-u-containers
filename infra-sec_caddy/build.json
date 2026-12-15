@@ -589,7 +589,7 @@
   "containers": {
     "app": {
       "container_name": "caddy",
-      "_image_doc": "#2124: the hub Caddy moved to oci-apps (aarch64); the pinned caddy-l4 digest (sha256:d8309fad…, amd64 only, pinned after the 2026-06-19 broken :latest) cannot run there. It now runs the service's OWN xcaddy image (src/code/Dockerfile: caddy-l4 + caddy-ratelimit + caddy-dns/cloudflare, the same plugin set as caddy-l4-image), built by the ship engine for docker.arch amd64,arm64 (arm64 for oci-apps, amd64 for the x86 liveness/validate guards) and pushed as ghcr.io/diegonmarcos/caddy-binaries. Its guards still apply: caddy-liveness-image-guard runs the healthcheck in this exact image, caddy-validate-guard validates the rendered config, and the ship cutover gate restores the previous container if the new one fails.",
+      "_image_doc": "#2124: the hub Caddy moved to oci-apps (aarch64); the pinned caddy-l4 digest (sha256:d8309fad…, amd64 only, pinned after the 2026-06-19 broken :latest) cannot run there. It now runs the service's OWN xcaddy image (src/code/Dockerfile: caddy-l4 + caddy-ratelimit + caddy-dns/cloudflare, the same plugin set as caddy-l4-image), built by the ship engine for docker.arch arm64 (oci-apps; a multi-platform build is not supported by the builder's docker driver, Ship 49644864625), its liveness guard runs on an arm64 runner and pushed as ghcr.io/diegonmarcos/caddy-binaries. Its guards still apply: caddy-liveness-image-guard runs the healthcheck in this exact image, caddy-validate-guard validates the rendered config, and the ship cutover gate restores the previous container if the new one fails.",
       "image": "ghcr.io/diegonmarcos/caddy-binaries:latest",
       "port": 443,
       "extra_ports": [
@@ -638,7 +638,7 @@
     "registry": "ghcr.io/diegonmarcos",
     "image": "caddy",
     "dockerfile": "Dockerfile",
-    "arch": "amd64,arm64"
+    "arch": "arm64"
   },
   "tests": {
     "authelia-rd-keeps-prefix": {
