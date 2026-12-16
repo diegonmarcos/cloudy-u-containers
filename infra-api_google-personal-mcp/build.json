@@ -24,6 +24,11 @@
       "email": "diegonmarcos1@gmail.com",
       "secret_env": "DIEGO1_APP_PASSWORD",
       "default": true
+    },
+    {
+      "alias": "me",
+      "email": "me@diegonmarcos.com",
+      "secret_env": "ME_APP_PASSWORD"
     }
   ],
   "docker": {
