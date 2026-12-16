@@ -20,6 +20,7 @@ jm() { curl -s -m 20 -u "admin:$PW" -H 'Content-Type: application/json' -d "$1" 
 ACCT() { curl -s -m 10 -u "admin:$PW" http://127.0.0.1:18080/jmap/session | python3 -c "import json,sys;print(json.load(sys.stdin)['primaryAccounts']['urn:stalwart:jmap'])"; }
 setup() {  # $1 = JSON list of tracer objects to create (all existing ones destroyed)
   A=$(ACCT)
+  RAW=$(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/get\",{\"accountId\":\"$A\",\"ids\":null},\"0\"]]}"); echo "raw get: $(echo "$RAW" | cut -c1-300)"
   IDS=$(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/get\",{\"accountId\":\"$A\",\"ids\":null},\"0\"]]}" | python3 -c "import json,sys;print(json.dumps([o['id'] for o in json.load(sys.stdin)['methodResponses'][0][1]['list']]))")
   CR=$(python3 -c "import json,sys;print(json.dumps({'t%d'%i:o for i,o in enumerate(json.loads(sys.argv[1]))}))" "$1")
   jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/set\",{\"accountId\":\"$A\",\"destroy\":$IDS,\"create\":$CR},\"0\"]]}" | cut -c1-220
