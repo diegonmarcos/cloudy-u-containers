@@ -100,6 +100,16 @@
       "cwd": "src",
       "_doc": "#2150 c3-store: the agents' report schema, the mesh-only write rule, the change feed, every MCP tool on fixtures, the MCP transport, and 15 mutations proving a write cannot skip auth, idempotency, rate limit, consent or the state check."
     },
+    "phone-store": {
+      "cmd": "node test-phone-store.ts",
+      "cwd": "src",
+      "_doc": "#2149 P4 Cloud Store's per-app install-state report of a phone: schema, the caller rule (mesh without bearer or the public route with the fleet bearer, never anonymous), the four derived stages (Fetch, Download with progress and size, Install with the installer result, Verify = installed versionCode == built) with the parity check, ETag, rate limit, staleness and mutations."
+    },
+    "host-factory": {
+      "cmd": "node test-host-factory.ts",
+      "cwd": "src",
+      "_doc": "#2149 P6 GET /hosts/:host/catalog | installed | registry | history for a VM (memory and CPU from docker stats) and a phone, read-only, ETag / 304, 404 for an unknown host, and mutations."
+    },
     "ship-progress": {
       "cmd": "node test-ship-progress.ts",
       "cwd": "src",

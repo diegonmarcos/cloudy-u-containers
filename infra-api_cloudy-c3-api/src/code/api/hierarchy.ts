@@ -87,9 +87,8 @@ export function rewriteTreeUrl(h: Hier, url: string, ls: Map<string, Leaf> = lea
   const query = q < 0 ? "" : url.slice(q);
   const s = renamedSegs(segs(path));
   if (!s.length) return url;
-  // the longest tree prefix first: a leaf is 1 (home), 2 or 3 segments
-  for (const n of [3, 2, 1]) {
-    if (s.length <= n) continue;
+  // the longest tree prefix first: a leaf is 1 (home), 2, 3 or (nested pages: Projects > ... > Mail > Stack, #2149 Stores > Factory > By host > Catalog) any number of segments
+  for (let n = s.length - 1; n >= 1; n--) {
     const prefix = s.slice(0, n).join("/");
     const leaf = ls.get(prefix);
     if (!leaf) continue;

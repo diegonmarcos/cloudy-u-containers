@@ -29,6 +29,8 @@ import { registerAlertChannelsRoutes } from "./routes/alertChannels.js";
 import { registerProbesRoutes } from "./routes/probes.js";
 import { registerShipProgressRoutes } from "./routes/shipProgress.js";
 import { registerStoresRoutes } from "./routes/stores.js"; // #2150
+import { registerPhoneStoreRoutes } from "./routes/phoneStore.js"; // #2149 P4
+import { registerHostFactoryRoutes } from "./routes/hostFactory.js"; // #2149 P6
 import { registerFleetResourcesRoutes } from "./routes/fleetResources.js";
 import { loadHierarchy, rewriteTreeUrl, leaves } from "./hierarchy.js";
 import { startPoller } from "../shared/libs/poller.js";
@@ -105,6 +107,8 @@ export async function buildApp() {
   await app.register(registerProbesRoutes); // #2119 Obsv > Health > Probes | Checks
   await app.register(registerShipProgressRoutes); // #2137 Stores > Builds | Installs
   await app.register(registerStoresRoutes); // #2150 c3-store agents + MCP front
+  await app.register(registerPhoneStoreRoutes); // #2149 P4 Cloud Store install-state reports of the phones
+  await app.register(registerHostFactoryRoutes); // #2149 P6 per-host catalog / installed / registry / history
   await app.register(registerFleetResourcesRoutes); // #2141 Cloud Store > Cloud > Drive
 
   // Background poller tick (metrics sampler + alert evaluator + SSE health

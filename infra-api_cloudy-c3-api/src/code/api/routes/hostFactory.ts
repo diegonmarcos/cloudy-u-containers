@@ -1,0 +1,104 @@
+// #2149 P6 per-host endpoints of the Stores factory floor (Cloud C3 > Stores > By host), declarative, read-only, mesh-trusted (plugins/auth.ts admits the
+// mesh with no bearer, the public route with the fleet bearer), cached with ETag / If-None-Match (a repeat read of an unchanged answer is a 304).
+//   GET /hosts/:host/catalog     what is DECLARED for the host (VM: services and containers; phone: the declared APKs)
+//   GET /hosts/:host/installed   what RUNS vs declared vs latest, with memory (docker stats) and CPU per container; phone: Cloud Store's report
+//   GET /hosts/:host/registry    what the registry holds for the host's items and whether the host took it
+//   GET /hosts/:host/history     every deploy (deploy log) and store state change of the host; phone: Cloud Store's stage outcomes
+// The shaping is shared/libs/host-factory.ts (tested by test-host-factory.ts); this file only reads the sources.
+import { readFileSync } from "node:fs";
+import type { FastifyInstance } from "fastify";
+import { getConfig, getVmSshAlias, serviceContainerNames } from "../../shared/libs/config.js";
+import { sshExecAsync } from "../../shared/libs/async-ssh.js";
+import { getDeployHistory } from "../../shared/libs/db.js";
+import { onDemandSet, STOPPED_ON_DEMAND } from "../../shared/libs/health-match.js";
+import { PROBE_CMD, parseProbe, unreachable, type VmRes } from "../../shared/libs/fleet-resources.js";
+import { etagOf } from "../../shared/libs/phone-store.ts";
+import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, type HostView, type DeclaredApk, type DeclaredService } from "../../shared/libs/host-factory.ts";
+import { stores } from "./stores.js";
+import { phoneStores } from "./phoneStore.js";
+
+const PROBE_TTL_MS = 30_000;
+const probes = new Map<string, { at: number; res: VmRes; err?: string }>();
+
+function declaredApks(): DeclaredApk[] {
+  try { return (JSON.parse(readFileSync(new URL("../declared-apks.json", import.meta.url), "utf8")) as { apks: DeclaredApk[] }).apks; } catch { return []; }
+}
+
+/** Declared devices that are phones (the consolidated config's electronics, when it has them) plus every phone that reports. */
+function phoneHosts(): Set<string> {
+  const cfg = getConfig() as unknown as { electronics?: { id: string; kind?: string; os?: string }[] };
+  const declared = (cfg.electronics ?? []).filter((d) => d.kind === "phone" || /android/i.test(d.os ?? "")).map((d) => d.id);
+  return new Set([...declared, ...phoneStores.reports.keys()]);
+}
+
+function servicesOf(vm: string): DeclaredService[] {
+  const cfg = getConfig();
+  return Object.entries(cfg.services).filter(([, s]) => s.vm === vm || s.vm === "all").map(([name, s]) => {
+    const x = s as unknown as { docker?: { image?: string; registry?: string }; image?: string };
+    const img = x.image ?? (x.docker?.image ? `${x.docker.registry ?? "ghcr.io/diegonmarcos"}/${x.docker.image}` : null);
+    return { name, containers: serviceContainerNames(s, name), category: s.category, domain: s.domain, ports: s.ports, image: img, description: s.description };
+  });
+}
+
+async function probeVm(vm: string, fresh: boolean): Promise<{ res: VmRes | null; err?: string }> {
+  const hit = probes.get(vm);
+  if (hit && !fresh && Date.now() - hit.at < PROBE_TTL_MS) return { res: hit.res, err: hit.err };
+  const cfg = getConfig();
+  const alias = getVmSshAlias(vm);
+  const r = await sshExecAsync(vm, PROBE_CMD, 25_000);
+  if (!r.ok && !r.stdout.includes("===END===")) {
+    const err = r.stderr.trim() || "ssh probe failed";
+    const res = unreachable(vm, alias, err);
+    probes.set(vm, { at: Date.now(), res, err });
+    return { res, err };
+  }
+  const res = parseProbe(vm, alias, r.stdout, onDemandSet(cfg.services as Record<string, unknown>), STOPPED_ON_DEMAND);
+  probes.set(vm, { at: Date.now(), res });
+  return { res };
+}
+
+export async function registerHostFactoryRoutes(app: FastifyInstance) {
+  const send = (req: { headers: Record<string, unknown> }, reply: any, body: unknown) => {
+    const tag = etagOf(body);
+    reply.header("ETag", tag).header("Cache-Control", "private, no-cache");
+    if (req.headers["if-none-match"] === tag) return reply.code(304).send();
+    return body;
+  };
+  const resolve = (host: string): { kind: "vm" | "phone" } | null => {
+    if (Object.keys(getConfig().vms).includes(host) && host !== "local" && host !== "all") return { kind: "vm" };
+    if (phoneHosts().has(host)) return { kind: "phone" };
+    return null;
+  };
+
+  const handler = (view: HostView) => async (req: { params: { host: string }; query: { fresh?: string }; headers: Record<string, unknown> }, reply: any) => {
+    const host = req.params.host;
+    const kind = resolve(host);
+    if (!kind) return reply.code(404).send({ error: `unknown host ${host}: not a declared VM and no phone reports under that id` });
+    if (kind.kind === "phone") {
+      const e = phoneStores.reports.get(host);
+      const rep = e?.report ?? null;
+      const apks = declaredApks();
+      if (view === "catalog") return send(req, reply, phoneCatalog(host, apks));
+      if (view === "installed") return send(req, reply, phoneInstalled(host, rep, e?.received_at ?? null, phoneStores.staleness(host).stale));
+      if (view === "registry") return send(req, reply, phoneRegistry(host, apks, rep));
+      return send(req, reply, phoneHistory(host, rep));
+    }
+    const services = servicesOf(host);
+    const store = stores.reports.get(host)?.report ?? null;
+    if (view === "catalog") return send(req, reply, vmCatalog(host, services));
+    if (view === "registry") return send(req, reply, vmRegistry(host, services, store));
+    if (view === "history") {
+      let rows: ReturnType<typeof getDeployHistory> = [];
+      try { rows = getDeployHistory({ limit: 400 }); } catch { /* no deploy log yet: the store feed still answers */ }
+      return send(req, reply, vmHistory(host, services, rows, stores.feed.filter((e) => e.host === host).slice(-200)));
+    }
+    const { res, err } = await probeVm(host, req.query.fresh === "1");
+    return send(req, reply, vmInstalled(host, services, res, store, err));
+  };
+  type Q = { Params: { host: string }; Querystring: { fresh?: string } };
+  // one literal route each: test-hierarchy.ts reads the registered paths from the source, and the declared hierarchy owns each separately
+  app.get<Q>("/hosts/:host/catalog", { schema: { tags: ["stores"], summary: "#2149 per-host catalog: what is declared" } }, handler("catalog"));
+  app.get<Q>("/hosts/:host/installed", { schema: { tags: ["stores"], summary: "#2149 per-host installed: running vs declared vs latest, with memory" } }, handler("installed"));
+  app.get<Q>("/hosts/:host/registry", { schema: { tags: ["stores"], summary: "#2149 per-host registry: what the registry holds for the host's items" } }, handler("registry"));
+  app.get<Q>("/hosts/:host/history", { schema: { tags: ["stores"], summary: "#2149 per-host history: every deploy or install" } }, handler("history"));
+}

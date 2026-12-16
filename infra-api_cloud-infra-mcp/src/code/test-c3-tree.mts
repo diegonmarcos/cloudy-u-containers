@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "34f61b7bd28c7dffc7aa7d2a01ce18ebd1eeb703527f91c7c5f9f56a0c430757";
+const HIERARCHY_SHA256 = "b6f2bf59735f95825abb6a6dd14b36b916e463e0bbd57d11a639f8c7c26de198";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -33,9 +33,9 @@ t("the hierarchy file is the pinned one (same bytes as cloudy-c3-api, generated 
 });
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
-  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "services", "containers", "home", "stores", "ops", "configs"]);
+  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "home", "stores", "ops", "configs"]);
   assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
-  assert.deepEqual(h.sections[6].children!.map((g) => g.id), ["net", "mail", "ops_health", "obs"]);
+  assert.deepEqual(h.sections[6].children!.map((g) => g.id), ["ops_health", "obs", "analytics", "alerts"]);
   assert.deepEqual(h.containers.filters.map((f: any) => f.id), ["mcp", "api", "apps", "db", "repo"]);
 });
 
@@ -56,13 +56,13 @@ t("no mapping pattern is dead: each one matches a registered tool", () => {
 t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.finops.cloud_summary"), "home");
   assert.equal(ownerOfTool(h, "obs.finops.oci_costs"), "infra/bare/providers");
-  assert.equal(ownerOfTool(h, "obs.health.mail_up"), "ops/mail/tables");
+  assert.equal(ownerOfTool(h, "obs.health.mail_up"), "projects/prj-unix/prj-unix-cloudy/services/svc_mail/mail/tables");
   assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/health");
   assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/uptime");
   assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/cicd/stores_dagu");
   assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/pipeline/stores_home");
-  assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "ops/net/security");
+  assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "network/vpn/net/security");
   assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/registries/stores_gh_releases");
   assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/bare/storage");
   assert.equal(ownerOfTool(h, "devops.docker.ps"), "containers/all/table");
