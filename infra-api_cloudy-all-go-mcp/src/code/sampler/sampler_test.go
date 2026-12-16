@@ -30,9 +30,11 @@ func fake(sdk string, toolText func(server string, n int64) string) *httptest.Se
 		var result any
 		switch req.Method {
 		case "initialize":
-			caps := map[string]any{"tools": map[string]any{"listChanged": true}}
+			// the 2.0.0 TS router declares tools:{}; the Go SDK adds tools.listChanged and logging (both neutralised)
+			caps := map[string]any{"tools": map[string]any{}}
 			if sdk == "go" {
 				caps["logging"] = map[string]any{}
+				caps["tools"] = map[string]any{"listChanged": true}
 			}
 			result = map[string]any{"protocolVersion": "2025-03-26", "capabilities": caps, "serverInfo": map[string]any{"name": "cloudy-all-mcp", "version": "1.0.0"}}
 		case "tools/list":

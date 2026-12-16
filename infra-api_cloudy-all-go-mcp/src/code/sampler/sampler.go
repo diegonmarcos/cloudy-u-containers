@@ -149,7 +149,7 @@ func rpc(id int, method string, params any) string {
 // ---------------------------------------------------------------- normalisation
 
 // Neutral removes what the two MCP SDKs add on their own and no client depends on (same rules as the CI parity
-// harness, parity/parity_test.go sdkNeutral): initialize result drops capabilities.logging and nothing else is
+// harness, parity/parity_test.go sdkNeutral): initialize result drops capabilities.logging and capabilities.tools.listChanged and nothing else is
 // compared loosely; tools/list is sorted by name without execution/cacheScope/ttlMs; a tool result drops _meta and
 // resultType and renders embedded JSON canonically (map key order is not part of the contract).
 func Neutral(v any) any {
@@ -168,6 +168,11 @@ func Neutral(v any) any {
 	}
 	if caps, ok := r["capabilities"].(map[string]any); ok {
 		delete(caps, "logging")
+		// #1874: the Go SDK advertises tools.listChanged on every server that registers tools; the 2.0.0 TypeScript router
+		// (low-level Server, capabilities {tools:{}}) does not, and a stateless router never sends the notification.
+		if tc, ok := caps["tools"].(map[string]any); ok {
+			delete(tc, "listChanged")
+		}
 	}
 	if tools, ok := r["tools"].([]any); ok {
 		for _, t := range tools {
