@@ -35,12 +35,12 @@
   },
   "counts": {
     "apps": 61,
-    "websites": 96,
+    "websites": 97,
     "infra": 30,
-    "total": 187,
+    "total": 188,
     "by_kind": {
       "app": 61,
-      "web-service": 66,
+      "web-service": 67,
       "website": 25,
       "pages": 5,
       "infra": 30
@@ -2887,6 +2887,27 @@
         {
           "kind": "http",
           "url": "http://zap.mesh.diegonmarcos.com:8102/",
+          "via": "mesh-health"
+        }
+      ]
+    },
+    {
+      "id": "svc:antigravity",
+      "section": "websites",
+      "kind": "web-service",
+      "name": "antigravity",
+      "label": "antigravity",
+      "group": "Cloud Apps",
+      "desc": "#2128 Google Antigravity (agy) as a browser terminal: ttyd behind oauth2-proxy (Google provider, one allowed email). Served from Cloud Run (us-central1) until the GCP project was suspended; it runs on oci-apps again, mesh 10.0.0.6:8450. The",
+      "source": "cloudy-u-containers user-ai_antigravity/build.json containers.app",
+      "topic_key": "svc:antigravity",
+      "containers": [
+        "antigravity"
+      ],
+      "probes": [
+        {
+          "kind": "http",
+          "url": "http://antigravity.mesh.diegonmarcos.com:8450/ping",
           "via": "mesh-health"
         }
       ]
