@@ -75,10 +75,18 @@ export interface Rewrite { url: string; scope?: { project: string } }
  * Rewrite a tree URL to its legacy URL (query kept). A URL that is not under a tree prefix, or whose remainder the page does not own,
  * is returned unchanged. A Containers project page other than the base adds `project=<id>` to the query.
  */
+/** #2151 Stores became Releases | Workflow | Deployments: a page of the old groups (progress, pipeline, registries, cicd, factory) now sits under its new top page, so a tree path written the old way keeps serving. */
+const STORES_TOP: Record<string, string> = {
+  stores_builds: "stores_workflow", stores_home: "stores_workflow", stores_workflows: "stores_workflow", stores_dagu: "stores_workflow", stores_agents: "stores_workflow",
+  stores_installs: "stores_deployments", stores_deploys: "stores_deployments", stores_gh_releases: "stores_releases", stores_ghcr: "stores_releases",
+};
+const OLD_STORES_GROUPS = new Set(["progress", "pipeline", "registries", "cicd"]);
+
 /** #2137 the Orch section was renamed Stores (ids `orch` -> `stores`, `orch_<page>` -> `stores_<page>`): a tree path written with the old names keeps serving. */
 export function renamedSegs(s: string[]): string[] {
-  if (s[0] !== "orch") return s;
-  return s.map((x, i) => (i === 0 ? "stores" : i === 2 && x.startsWith("orch_") ? "stores_" + x.slice(5) : x));
+  const r = s[0] !== "orch" ? s : s.map((x, i) => (i === 0 ? "stores" : i === 2 && x.startsWith("orch_") ? "stores_" + x.slice(5) : x));
+  if (r[0] === "stores" && r.length > 2 && OLD_STORES_GROUPS.has(r[1]) && STORES_TOP[r[2]]) return [r[0], STORES_TOP[r[2]], ...r.slice(2)];
+  return r;
 }
 
 export function rewriteTreeUrl(h: Hier, url: string, ls: Map<string, Leaf> = leaves(h)): string {

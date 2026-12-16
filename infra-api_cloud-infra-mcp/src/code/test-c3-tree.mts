@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "b6f2bf59735f95825abb6a6dd14b36b916e463e0bbd57d11a639f8c7c26de198";
+const HIERARCHY_SHA256 = "02ce857f9d424acb9e96a20d3b18978ae213d062cc7dcaadd63e65c4043aed56";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -60,10 +60,10 @@ t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/health");
   assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/uptime");
-  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/cicd/stores_dagu");
-  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/pipeline/stores_home");
+  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/stores_workflow/stores_dagu");
+  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/stores_workflow/stores_home");
   assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "network/vpn/net/security");
-  assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/registries/stores_gh_releases");
+  assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/stores_releases/stores_gh_releases");
   assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/bare/storage");
   assert.equal(ownerOfTool(h, "devops.docker.ps"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.debug.docker_logs_search"), "ops/obs/logs");
@@ -80,7 +80,7 @@ t("tree method ids are unique per section and round-trip the legacy name", () =>
     seen.add(k);
     assert.equal(x.method.endsWith(x.name.replaceAll(".", "_")), true);
   }
-  assert.equal(treeMethod("stores/pipeline/stores_home", "devops.workflows.gha_trigger"), "pipeline.stores_home.devops_workflows_gha_trigger");
+  assert.equal(treeMethod("stores/stores_workflow/stores_home", "devops.workflows.gha_trigger"), "stores_workflow.stores_home.devops_workflows_gha_trigger");
   assert.equal(treeMethod("home", "obs.finops.cloud_summary"), "obs_finops_cloud_summary");
   assert.equal(dispatcherOf("ops"), "c3_ops");
   assert.equal(dispatcherOf("stores"), "c3_stores");
