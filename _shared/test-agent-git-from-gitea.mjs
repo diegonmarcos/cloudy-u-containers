@@ -106,6 +106,8 @@ const rule = (s) => /url\.\$\{gitTreeFetchBase\}\.insteadOf"; v = "https:\/\/git
   && /url\.\$\{gitTreeFetchBase\}\.insteadOf"; v = "git@github\.com:diegonmarcos\/"/.test(s)
   && /url\.\$\{gitTreePushBase\}\.pushInsteadOf"; v = gitTreeFetchBase/.test(s);
 check("D1 engine.nix routes the owner's GitHub fetch URLs (https and ssh submodule form) to Gitea and pushes back upstream", rule(engine));
+check("D1b a remote typed with the GitHub URL (https or ssh) still pushes to GitHub, never to the pull-only mirror",
+  /pushInsteadOf"; v = "https:\/\/github\.com\/diegonmarcos\/"/.test(engine) && /pushInsteadOf"; v = "git@github\.com:diegonmarcos\/"/.test(engine));
 check("D2 the Gitea fetch base is the mesh address of gitea (10.0.0.6:3002), declared once",
   /gitTreeFetchBase = "http:\/\/10\.0\.0\.6:3002\/diego\/";/.test(engine) && (engine.match(/gitTreeFetchBase = /g) || []).length === 1);
 check("D3 the base is published to every git-tree container as AGENT_GIT_FETCH_BASE (agents, maintenance writer)",
@@ -140,6 +142,7 @@ const mutants = [
   ["M6 an ssh-form submodule fetch", () => offenders("git submodule add git@github.com:diegonmarcos/foo.git").length > 0],
   ["M7 the insteadOf rule deleted from engine.nix", () => !rule(engine.replace(/\{ k = "url\.\$\{gitTreeFetchBase\}\.insteadOf"; v = "https:\/\/github\.com\/diegonmarcos\/"; \}/, ""))],
   ["M8 the pushInsteadOf rule deleted from engine.nix", () => !rule(engine.replace(/\{ k = "url\.\$\{gitTreePushBase\}\.pushInsteadOf"; v = gitTreeFetchBase; \}/, ""))],
+  ["M8b the identity push rule deleted from engine.nix", () => !/pushInsteadOf"; v = "https:\/\/github\.com\/diegonmarcos\/"/.test(engine.replace(/\{ k = "url\.\$\{gitTreePushBase\}\.pushInsteadOf"; v = "https:\/\/github\.com\/diegonmarcos\/"; \}/, ""))],
   ["M9 the bootstrap clone pointed at github", () => offenders(start.replace('"${base}/${repo}.git" "${dir}"', '"https://github.com/diegonmarcos/${repo}.git" "${dir}"')).length > 0],
   ["M10 the vault added back to the list", () => declared.concat("cloud-me-pvt-vault").some((r) => /vault/.test(r))],
   ["M11 the declaration comment lines are NOT flagged (no false positive on history)", () => offenders("# 28ae1c832 cloned from https://github.com/diegonmarcos/x via git clone").length === 0],

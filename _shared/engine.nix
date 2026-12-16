@@ -348,6 +348,10 @@ let
       { k = "url.${gitTreeFetchBase}.insteadOf"; v = "https://github.com/diegonmarcos/"; }
       { k = "url.${gitTreeFetchBase}.insteadOf"; v = "git@github.com:diegonmarcos/"; }
       { k = "url.${gitTreePushBase}.pushInsteadOf"; v = gitTreeFetchBase; }
+      # A remote typed with the GitHub URL (a hand-added remote, an old checkout) must still PUSH to
+      # GitHub: without these two, insteadOf alone would send that push to the pull-only Gitea mirror.
+      { k = "url.${gitTreePushBase}.pushInsteadOf"; v = "https://github.com/diegonmarcos/"; }
+      { k = "url.${gitTreePushBase}.pushInsteadOf"; v = "git@github.com:diegonmarcos/"; }
       { k = "credential.http://10.0.0.6:3002.helper"; v = giteaCredentialHelper; }
     ]
     ++ (if writable
