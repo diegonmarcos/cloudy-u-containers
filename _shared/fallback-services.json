@@ -749,6 +749,15 @@
       "bearer": false
     },
     {
+      "slug": "antigravity",
+      "dir": "user-ai_antigravity",
+      "description": "#2128 Google Antigravity (agy) as a browser terminal: ttyd behind oauth2-proxy (Google provider, one allowed email). Served from Cloud Run (us-central1) until the GCP project was suspended; it runs on oci-apps again, mesh a local address:84",
+      "mesh": "antigravity.mesh.diegonmarcos.com",
+      "hosts": [],
+      "signin": false,
+      "bearer": false
+    },
+    {
       "slug": "cloud-cgc-pub-mcp",
       "dir": "user-ai_cloud-cgc-pub-mcp",
       "description": "Cloud CGC Pub MCP — Code Graph Context: infra knowledge, specs, docs, semantic code search",

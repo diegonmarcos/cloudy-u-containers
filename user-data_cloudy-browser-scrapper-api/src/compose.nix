@@ -47,6 +47,11 @@ in
         "scrappers_data:/app/data"        # flat-JSON scrape output (restic-backed)
         "scrappers_session:/app/session"  # instaloader burner session cache
       ];
+      # #2128: declared memory ceiling (back on oci-apps after the Cloud Run retirement; sacrificial tier via runtime.oom_score_adj).
+      deploy.resources = {
+        limits       = { memory = "1G"; pids = 512; };
+        reservations = { memory = "128M"; };
+      };
       healthcheck = {
         test = [
           "CMD-SHELL"

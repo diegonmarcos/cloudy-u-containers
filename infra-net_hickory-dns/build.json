@@ -103,7 +103,7 @@
         {
           "name": "embeddings-api",
           "type": "A",
-          "value": "10.0.0.1"
+          "value": "10.0.0.6"
         },
         {
           "name": "my-ai-api",
@@ -118,7 +118,7 @@
         {
           "name": "capital-stack-finterminal-web",
           "type": "A",
-          "value": "10.0.0.1"
+          "value": "10.0.0.6"
         },
         {
           "name": "cloudy-ai-api",
@@ -128,7 +128,7 @@
         {
           "name": "cloudy-ai-embeddings-api",
           "type": "A",
-          "value": "10.0.0.1"
+          "value": "10.0.0.6"
         },
         {
           "name": "c3bot-relay",
@@ -152,6 +152,11 @@
         },
         {
           "name": "motis-api",
+          "type": "A",
+          "value": "10.0.0.6"
+        },
+        {
+          "name": "antigravity",
           "type": "A",
           "value": "10.0.0.6"
         },
@@ -259,6 +264,7 @@
     "_records_cloud_prefix_doc": "Private scheme cloud.<name>.mesh.diegonmarcos.com (cloud-infra a0_docs/eng-specs/url-scheme.md). The `*` wildcard already answers every cloud.<name>.mesh.diegonmarcos.com with the Caddy hub; only the direct-dial names above (mail backends, git-proxy-api mesh auth) need their own cloud.* rows, mirroring their legacy <name> rows.",
     "_records_ntfy_doc": "#2092/#2103 the push wake: ntfy binds 8090 on oci-apps' host network (10.0.0.6). The mesh-direct row per the #1104 rule makes http://ntfy.mesh.diegonmarcos.com:8090 answer on oci-apps without a hub hop: the c3bot-relay posts its content-free wakes there and Cloud SI holds its subscription there first (the fleet catalogue's ntfy service), with c3-pvt.diegonmarcos.com/ntfy as the public fallback. Without the row the wildcard answered the hub, which does not listen on 8090. A only, the generated AAAA as every owned row.",
     "_records_c3_public_api_doc": "#2103 P1b: c3-public-api is bound on oci-apps 10.0.0.6:8087 (the fleet catalogue's mesh endpoint http://c3-public-api.mesh.diegonmarcos.com:8087, ac_cloud-account/build.json::fleet_endpoints). Without this owned row the name fell to the wildcard (the hub 10.0.0.1, where nothing listens on 8087), so Cloud SI's C3 Bot feed and Cloud Account's alert outbox never had a mesh leg and always waited on a dead connect before the public fallback. A only, as c3bot-relay: the AAAA is generated from the VM's wg0 ULA (#2070). No client uses the hub's https vhost of this name (checked 2026-12-12).",
+    "_records_antigravity_doc": "#2128 the Antigravity (agy) web terminal (user-ai_antigravity) binds only oci-apps wg0 10.0.0.6:8450 (host network, oauth2-proxy HTTP_HOST from runtime.wg_bind) after the Cloud Run retirement; mesh antigravity.mesh.diegonmarcos.com:8450.",
     "_records_motis_api_doc": "#2107 the fleet MOTIS (infra-api_motis-api) binds only oci-apps wg0 10.0.0.6:8093 (host network, server.host from runtime.wg_bind); the SuperApp's Mobility cards dial http://motis-api.mesh.diegonmarcos.com:8093 first (ac_cloud-account/build.json::fleet_endpoints motis-api), then c3-pvt.diegonmarcos.com/motis-api with the fleet bearer. Without this owned row the name falls to the wildcard (the hub, which does not listen on 8093). A only, no AAAA (no v6 bind). The service is held (build.ship_hold, disk gate #1994): until it ships, the mesh leg is refused fast on 10.0.0.6 and the client moves to the public leg.",
     "_records_router_mcp_doc": "#2057: cloudy-c3-mcp and cloudy-android-mcp are the fleet MCP router's mesh names (infra-api_cloudy-all-mcp catalog.ts) for cloud-infra-mcp on oci-apps (10.0.0.6:3100; android = its /mcp-android endpoint, #1495). Without these rows the names fell to the wildcard (the hub, where nothing listens on 3100), so the router always used its public bearer fallback and lost both servers whenever that bearer or the edge failed. Used by nothing else (c3-infra-mcp.mesh stays the hub vhost). 2026-12-09: the router's other five mesh-first entries get owned rows on the same VM, each backed by a container that binds 10.0.0.6 on that port: cloudy-cgc-pub-mcp :3105 (cloud-cgc-pub-mcp), cloud-me-cgc-pvt-mcp :3107 (cloud-cgc-pvt-mcp, CGC_SURFACE=pvt), g-workspace-mcp :3104 (google-workspace-mcp), g-personal-mcp :3106 (google-personal-mcp), c3-services-mcp :3101 (cloud-services-mcp). Before these rows every one of them fell to the wildcard and the router answered 'fetch failed'. g-workspace-mcp, g-personal-mcp and c3-services-mcp are also the services' declared dns names and the hub's private short vhosts (https on the hub, upstream 10.0.0.6:<port>); the rows follow the #1104 mesh-direct rule (owned A row on the container's VM wg0 address) and are A only, the zone's wildcard AAAA still answers the hub for clients of those vhosts. Guard: infra-api_cloudy-all-mcp/src/test/test-catalog-mesh-rows.sh.",
     "_records_mesh_direct_doc": "Mesh transport (#1104 architect ruling): the canonical mesh address of a container is http://<name>.mesh.diegonmarcos.com:<port>, dialled directly on its VM's WireGuard address (plain HTTP inside WG, no hub hop). A container gets an owned row here (A only, its VM wg0 IP) and binds its declared port on wg0 only. c3-infra-api: 10.0.0.6:8081 (HOST=10.0.0.6, network_mode host). Guard: _shared/test-fleet-addressing.mjs rule mesh_direct.",

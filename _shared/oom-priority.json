@@ -7,8 +7,8 @@
       "why": "#2124: the hub Caddy moved here from gcp-proxy (lost with its suspended GCP project). It is the only L7 ingress for c3-pvt/c3-pub and runs every auth gate; killing it takes the whole public surface down. Second-last to die: above the control-plane MCP, below everything else. Same level as the host's protection tier (-800)." },
     { "tier": "default", "adj": 0, "applied": [],
       "why": "Everything that declares nothing: app/data/obs containers, kg-store, mail, vault, caddy, edge. The kernel's own memory-size badness ranks these." },
-    { "tier": "sacrificial", "adj": 600, "applied": ["infra-ai_languagetool", "user-data_cloudy-browser-headless"],
-      "why": "Restartable on demand, cosmetic or re-creatable state." },
+    { "tier": "sacrificial", "adj": 600, "applied": ["infra-ai_languagetool", "user-data_cloudy-browser-headless", "infra-ai_cloudy-ai-embeddings-api", "user-data_cloudy-browser-scrapper-api", "user-fin_capital-stack-finterm-api", "user-fin_capital-stack-finterminal-web", "user-ai_antigravity"],
+      "why": "Restartable on demand, cosmetic or re-creatable state. #2128: the six services that ran on Cloud Run (languagetool, embeddings, browser-headless, scrapper, finterm api + web) and the agy terminal are back on oci-apps in this tier, each with a declared mem_limit." },
     { "tier": "sacrificial-heavy", "adj": 700, "applied": ["infra-sec_steel-browser"],
       "why": "Chromium farm: biggest memory per unit of value." },
     { "tier": "sacrificial-first", "adj": 800, "applied": ["infra-sec_zap"],
@@ -19,7 +19,6 @@
     "infra-bld_gha-runner": { "suggested_adj": 900, "ceiling": "4 x 16G, restart: always", "note": "Largest declared memory footprint on the VM (64G of ceilings): the prime hog candidate under a Gradle/Nix build." },
     "user-ai_cloudy-ai-claude-api": { "suggested_adj": 500, "ceiling": "16G", "note": "Agent runner; the load-shedder already treats it as sheddable demand." },
     "user-ai_cloudy-ai-agents-api": { "suggested_adj": 500, "ceiling": "8G x 2" },
-    "infra-ai_cloudy-ai-embeddings-api": { "suggested_adj": 400, "ceiling": "6G" },
     "user-ai_cloud-cgc-pub-mcp": { "suggested_adj": 300, "ceiling": "8G x 7" }
   }
 }
