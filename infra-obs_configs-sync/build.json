@@ -1,6 +1,7 @@
 {
   "name": "configs-sync",
   "taxonomy": {"group": "Infra Apps", "category": "Ops-Observability"},
+  "_doc_2152": "#2152 NOT DEPLOYED until now: there was no dist and no container on oci-apps, so the published containers-declared.json (the app's and the c3 API's /configs/containers) went stale (103 of 139 containers, authelia and caddy still on gcp-proxy). This edit makes the courier render the dist and Ship the stack; the container then republishes every SCHEDULE_MIN.",
   "description": "configs-sync engine (#1148): the fleet's configs pipeline as its own container. On a schedule it checks out cloud-u-containers (the declared inputs) and cloud-t-infra (the derive code, 1_cloud-configs), regenerates the consolidated JSON, the per-app build-*.json and the C3 containers-declared.json, runs the containers guard, and commits the result to the public data repo cloud_db_infra-ops-obsv_configs-sync. c3-infra-api and cloud-infra-mcp serve those files from the data repo. CANONICAL: the derivation of containers-declared.json lives HERE (src/code/containers-declared.mjs); the consolidated and per-app derivation stays in cloud-t-infra 1_cloud-configs, which this engine runs. cloud-t-infra keeps generating into its own dist/ as a thin wrapper until this engine is live.",
   "category": "obs",
   "timezone": "Europe/Berlin",
