@@ -13,14 +13,14 @@
      "run": "49411857978"
     },
     "2026-12-16": {
-     "result": "fail",
-     "run": "49691030384"
+     "result": "pass",
+     "run": "49840001268"
     }
    },
-   "clean_since": null,
-   "clean_days": 0,
+   "clean_since": "2026-12-16",
+   "clean_days": 1,
    "eligible": false,
-   "eligible_on": null
+   "eligible_on": "2026-12-23"
   },
   "user-comm_chat-mattermost-go": {
    "ticket": "#1880",
@@ -34,7 +34,7 @@
     },
     "2026-12-16": {
      "result": "pass",
-     "run": "49691030384"
+     "run": "49840001268"
     }
    },
    "clean_since": "2026-12-16",
@@ -53,7 +53,7 @@
     },
     "2026-12-16": {
      "result": "pass",
-     "run": "49691030384"
+     "run": "49840001268"
     }
    },
    "clean_since": "2026-12-16",
@@ -71,14 +71,14 @@
      "run": "49411857978"
     },
     "2026-12-16": {
-     "result": "pass",
-     "run": "49691030384"
+     "result": "fail",
+     "run": "49840001268"
     }
    },
-   "clean_since": "2026-12-16",
-   "clean_days": 1,
+   "clean_since": null,
+   "clean_days": 0,
    "eligible": false,
-   "eligible_on": "2026-12-23"
+   "eligible_on": null
   },
   "infra-api_cloudy-drive-git-proxy-go-api": {
    "ticket": "#1882",
@@ -91,7 +91,7 @@
     },
     "2026-12-16": {
      "result": "pass",
-     "run": "49691030384"
+     "run": "49840001268"
     }
    },
    "clean_since": "2026-12-16",
@@ -110,7 +110,7 @@
     },
     "2026-12-16": {
      "result": "pass",
-     "run": "49691030384"
+     "run": "49840001268"
     }
    },
    "clean_since": "2026-12-16",
@@ -130,7 +130,7 @@
     },
     "2026-12-16": {
      "result": "pass",
-     "run": "49691030384"
+     "run": "49840001268"
     }
    },
    "clean_since": "2026-12-16",
