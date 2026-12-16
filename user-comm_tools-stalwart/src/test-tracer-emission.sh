@@ -35,6 +35,8 @@ probe() {
   echo "$L" | grep -iE 'imap|auth|connection' | cut -c1-230 | tail -8
 }
 start
+A0=$(ACCT); echo "Bootstrap get: $(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Bootstrap/get\",{\"accountId\":\"$A0\",\"ids\":null},\"0\"]]}" | cut -c1-900)"
+exit 0
 STD() { echo "{\"@type\":\"Stdout\",\"level\":\"$1\",\"ansi\":false,\"multiline\":false,\"enable\":true,\"lossy\":false,\"buffered\":false,\"events\":$2,\"eventsPolicy\":\"$3\"}"; }
 EV='{"imap.connection-start":true,"smtp.connection-start":true,"auth.failed":true}'
 echo "=== E1 one Stdout info exclude-none"; setup "[$(STD info '{}' exclude)]"; probe
