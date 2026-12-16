@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "02ce857f9d424acb9e96a20d3b18978ae213d062cc7dcaadd63e65c4043aed56";
+const HIERARCHY_SHA256 = "84758cdc658ee584f069197541ee5e003039f9800eac13fe0888511b670f9d9a";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -83,7 +83,7 @@ t("the tree of the owner: Infra, Containers, Ops, and the other top sections, wi
   assert.equal(canonicalPath(h, "/security/scan"), "/network/vpn/net/security/security/scan");
   assert.equal(canonicalPath(h, "/security/wireguard"), "/network/vpn/net/wgmesh/security/wireguard");
   assert.equal(canonicalPath(h, "/services"), "/containers/all/table/services");
-  assert.equal(canonicalPath(h, "/alerts/rules"), "/ops/alerts/alerts/alerts/rules");
+  assert.equal(canonicalPath(h, "/alerts/rules"), "/ops/alerts/infra/alerts/rules");
   assert.equal(canonicalPath(h, "/health/status"), "/ops/ops_health/health/health/status");
   assert.equal(canonicalPath(h, "/health/tier1"), "/ops/ops_health/health/health/tier1");
   assert.equal(canonicalPath(h, "/health/db"), "/ops/ops_health/uptime/health/db");
