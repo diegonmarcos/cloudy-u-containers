@@ -35,8 +35,12 @@ probe() {
   echo "$L" | grep -iE 'imap|auth|connection' | cut -c1-230 | tail -8
 }
 start
-A0=$(ACCT); echo "Bootstrap get: $(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Bootstrap/get\",{\"accountId\":\"$A0\",\"ids\":null},\"0\"]]}" | cut -c1-900)"
-exit 0
+A0=$(ACCT)
+BS='{"serverHostname":"localhost","defaultDomain":"example.test","requestTlsCertificate":false,"generateDkimKeys":false,"tracer":{"@type":"Stdout","level":"info","ansi":false,"multiline":false,"enable":true,"lossy":false,"events":{},"eventsPolicy":"exclude"}}'
+echo "Bootstrap set: $(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Bootstrap/set\",{\"accountId\":\"$A0\",\"update\":{\"singleton\":$BS}},\"0\"]]}" | cut -c1-500)"
+docker restart sw >/dev/null; sleep 15
+echo "after restart tracer get: $(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/get\",{\"accountId\":\"$(ACCT)\",\"ids\":null},\"0\"]]}" | cut -c1-500)"
+docker logs sw 2>&1 | tail -5 | cut -c1-200
 STD() { echo "{\"@type\":\"Stdout\",\"level\":\"$1\",\"ansi\":false,\"multiline\":false,\"enable\":true,\"lossy\":false,\"buffered\":false,\"events\":$2,\"eventsPolicy\":\"$3\"}"; }
 EV='{"imap.connection-start":true,"smtp.connection-start":true,"auth.failed":true}'
 echo "=== E1 one Stdout info exclude-none"; setup "[$(STD info '{}' exclude)]"; probe
