@@ -1,0 +1,30 @@
+name: "Test -> authelia TOTP import (#1884: throwaway authelia 4.39.15, dummy seeds only)"
+
+# #1884: live Authelia lost the owner's TOTP factor because both the by-file import and the argv fallback failed.
+# This job runs the REAL authelia CLI of the pinned image against a throwaway sqlite storage and DUMMY seeds
+# (never a vault seed): it prints the CLI's own error text for the import and generate paths at several seed
+# lengths, then runs the real init.sh.tpl TOTP block against it (test/test-totp-real.sh).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'infra-sec_authelia/src/templates/init.sh.tpl'
+      - 'infra-sec_authelia/src/test/**'
+      - '.github/workflows/authelia-totp-repro.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: authelia-totp-repro
+  cancel-in-progress: false
+
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: real authelia CLI, dummy seeds
+        run: sh infra-sec_authelia/src/test/test-totp-real.sh
