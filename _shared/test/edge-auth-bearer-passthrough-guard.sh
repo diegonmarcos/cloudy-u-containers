@@ -87,8 +87,11 @@ for j in range(i, len(t)):
     if seen and depth == 0: break
 snip = strip_rl(t[i:j + 1])
 auth = re.findall(r"forward_auth @ea_session (\S+) \{", snip)[0]
-snip = snip.replace("forward_auth @ea_bearer 10.0.0.1:4182", f"forward_auth @ea_bearer 127.0.0.1:{ip}")
-snip = snip.replace("forward_auth @ea_fleet 10.0.0.1:4182", f"forward_auth @ea_fleet 127.0.0.1:{ip}")
+# The introspect address is whatever the render declares (it moved 10.0.0.1:4182 -> 10.0.0.6:4192 with the auth plane, #2124): match
+# the matcher, not a literal address, and fail loud if a matcher is not rewritten (an unmatched one would reach the real upstream, 502).
+for _m in ("ea_bearer", "ea_fleet"):
+    snip, _n = re.subn(r"forward_auth @%s \S+ \{" % _m, f"forward_auth @{_m} 127.0.0.1:{ip} {{", snip)
+    assert _n == 1, f"{_m}: expected one forward_auth to rewrite, got {_n}"
 snip = snip.replace(f"forward_auth @ea_session {auth}", f"forward_auth @ea_session 127.0.0.1:{ap}")
 open(w + "/Caddyfile", "w").write("{\n  admin off\n  auto_https off\n  order respond before handle\n}\n" + snip +
   f"\n:{p} {{\n  import edge_auth_offmesh /.well-known/acme-challenge/*\n  reverse_proxy 127.0.0.1:{bp}\n}}\n")
