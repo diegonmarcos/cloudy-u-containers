@@ -1,1 +1,1 @@
-{"session":{"events":["imap.connection-start","smtp.connection-start","auth.failed"],"eventsPolicy":"include","level":"debug"}}
+{}
