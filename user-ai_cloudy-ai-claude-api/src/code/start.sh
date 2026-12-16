@@ -83,10 +83,13 @@ for pkg, spec in json.loads(sys.stdin.read()).items():
 refresh_npm_globals
 
 # ── Git identity + agent workspace ───────────────────────────────────────
-# The token is delivered by the .secrets env_file (sops -> GH_TOKEN), never
-# baked into the image. It is handed to git by a credential helper that reads
-# $GH_FLEET_TOKEN (fine-grained, #359) else $GH_TOKEN at call time, so the token never lands in .git/config or on the
-# persistent volume.
+# Where the tree's repos come from (#2134): the owner's Gitea pull-mirrors over the mesh, NEVER
+# github.com. The routing is declared once in _shared/engine.nix and arrives as the container's
+# GIT_CONFIG_* environment: every github.com/diegonmarcos fetch/clone/submodule URL is rewritten
+# to Gitea (insteadOf), a PUSH to the Gitea base is rewritten upstream (pushInsteadOf, because the
+# mirrors are pull-only), and each credential helper is scoped to its own host (the GitHub push
+# token is never offered to Gitea; GITEA_READ_TOKEN, only for the private mirrors, is never
+# offered to GitHub). No token ever lands in .git/config or on the persistent volume.
 # NEVER let workspace setup kill the container: this script runs under
 # `set -e`, so an unguarded `git` call in an image without git exits PID1 and
 # the service dies on boot. That is exactly what happened on the first deploy
@@ -95,34 +98,23 @@ refresh_npm_globals
 if command -v git >/dev/null 2>&1; then
   git config --global user.name  "Diego" || true
   git config --global user.email "me@diegonmarcos.com" || true
-  git config --global credential.helper \
-    '!f() { echo username=x-access-token; echo "password=${GH_FLEET_TOKEN:-${GH_TOKEN}}"; }; f' || true
   git config --global --add safe.directory '*' || true
-  # cloud-infra's .gitmodules pins git@github.com: (SSH) for a_solutions and
-  # I_cloud. This container has no SSH key, so --recurse-submodules fails
-  # SILENTLY: the clone reports success and a_solutions is left EMPTY, which
-  # dangles every src/build-*.json symlink and makes the tree look corrupt.
-  # Rewriting SSH->HTTPS routes submodules through the same credential helper.
-  git config --global url."https://github.com/".insteadOf "git@github.com:" || true
 else
   echo "[start] WARN: git not installed; skipping git identity + repo bootstrap" >&2
 fi
 
 # Repos live in the persistent home volume, so clones survive redeploys.
 #
-# ORIGIN IS GITHUB, NOT GITEA — deliberate, do not "optimise" this to gitea:
-#   The gitea repos at http://10.0.0.6:3002 are PULL-ONLY MIRRORS, resynced
-#   from GitHub hourly. A push to a mirror is ACCEPTED and then DESTROYED on
-#   the next sync. Pointing origin at gitea would hand agents a remote that
-#   silently eats their work. So: READ-LOCAL / WRITE-UPSTREAM — origin is
-#   always GitHub (pushable), and gitea is added as a separate `gitea` remote
-#   for fast mesh-local fetches when you explicitly want them.
-#   cloud-infra must clone from GitHub regardless: its .gitmodules pins
-#   https://github.com/... URLs, so --recurse-submodules leaves the mesh anyway.
-#   Ten gitea mirrors are EMPTY (private repos, no GITHUB_MIRROR_TOKEN) —
-#   cloud-data, cloud-data-lfs, cloud-me-pvt-my-ai, cloud-notes, dev,
-#   front-galaxy-gaia, front-unity, lecole42, cloud-mykonsole-dtk, cloud-vault.
-#   Those can ONLY come from GitHub.
+# ORIGIN IS GITEA (restored, #2134). History: the claude-api bootstrap (28ae1c832, 2026-09-06)
+# pointed origin at GitHub on the argument that Gitea's repos are PULL-ONLY MIRRORS, resynced
+# hourly, so a push to one is accepted and then DESTROYED. That argument is about PUSH, not
+# fetch. The fix is the split rewrite in engine.nix (fetch from Gitea, push upstream through
+# pushInsteadOf), so origin stays the plain Gitea URL and a push still reaches GitHub for CI.
+# Every repo in runtime.repos must exist as a Gitea mirror (init-mirrors.sh derives them); a repo
+# that is missing there FAILS LOUDLY below, it is never silently fetched from GitHub. The private
+# mirrors (cloud-me-pvt-*, front-galaxy-gaia, front-unity) need GITEA_READ_TOKEN; the vault is not
+# in the list and is excluded from the mirror set on purpose (infra-dat_gitea mirror_policy).
+#
 # #557: the repo list is DECLARED in build.json (runtime.repos) and arrives as
 # JSON in BRIDGE_BOOTSTRAP_REPOS. It used to be a hardcoded shell loop naming
 # four repos while the tree actually held seven — three had been cloned by hand
@@ -137,6 +129,13 @@ fi
 bootstrap_repos() {
   mkdir -p "${HOME}/git"
   cd "${HOME}/git" || return 0
+
+  local base="${AGENT_GIT_FETCH_BASE:-}"
+  base="${base%/}"
+  if [ -z "${base}" ]; then
+    echo "[bootstrap] ERROR: AGENT_GIT_FETCH_BASE unset (engine.nix publishes it) — NO repos bootstrapped" >&2
+    return 0
+  fi
 
   # Flatten the declaration to TSV so the loop below stays a shell loop:
   #   repo <TAB> dir <TAB> submodules(1|0) <TAB> renamed_from (space-separated)
@@ -170,9 +169,8 @@ for e in json.loads(raw):
     for old in ${olds}; do
       if [ ! -e "${dir}" ] && [ -d "${old}/.git" ]; then
         if mv "${old}" "${dir}"; then
-          git -C "${dir}" remote set-url origin "https://github.com/diegonmarcos/${repo}.git"
-          git -C "${dir}" remote set-url gitea "http://10.0.0.6:3002/diego/${repo}.git" 2>/dev/null || true
-          echo "[bootstrap] renamed ${old} -> ${dir} (upstream rename) and repointed its remotes" >&2
+          git -C "${dir}" remote set-url origin "${base}/${repo}.git"
+          echo "[bootstrap] renamed ${old} -> ${dir} (upstream rename) and repointed its origin to Gitea" >&2
         else
           echo "[bootstrap] WARN: could not move ${old} -> ${dir}" >&2
         fi
@@ -181,40 +179,47 @@ for e in json.loads(raw):
       fi
     done
     if [ -d "${dir}/.git" ]; then
+      # Migration (#2134): a checkout cloned before the restore still has origin on GitHub
+      # (and the extra `gitea` remote). Repoint origin at the Gitea mirror, idempotently.
+      cur="$(git -C "${dir}" remote get-url origin 2>/dev/null || true)"
+      if [ "${cur}" != "${base}/${repo}.git" ]; then
+        git -C "${dir}" remote set-url origin "${base}/${repo}.git" \
+          && echo "[bootstrap] ${dir} origin repointed to Gitea" >&2
+      fi
+      # origin IS Gitea now; the separate push-disabled `gitea` remote is redundant.
+      git -C "${dir}" remote remove gitea 2>/dev/null || true
       echo "[bootstrap] ${dir} already present; leaving it alone" >&2
       continue
     fi
-    echo "[bootstrap] cloning ${repo} -> ${dir} from GitHub" >&2
+    echo "[bootstrap] cloning ${repo} -> ${dir} from Gitea" >&2
     # cloud-infra without --recurse-submodules leaves a_solutions empty and the
-    # tree structurally broken (the build-*.json symlinks all dangle).
+    # tree structurally broken (the build-*.json symlinks all dangle). Its .gitmodules
+    # pin github.com URLs; the insteadOf rule routes them to Gitea like every other URL.
     extra=""
     [ "${subs}" = 1 ] && extra="--recurse-submodules"
     # shellcheck disable=SC2086
-    if git clone ${extra} "https://github.com/diegonmarcos/${repo}.git" "${dir}"; then
+    if git clone ${extra} "${base}/${repo}.git" "${dir}"; then
       # Belt and braces: --recurse-submodules can fail without failing the
       # clone, leaving a_solutions empty. Re-run it explicitly and say so.
       if [ "${subs}" = 1 ]; then
         git -C "${dir}" submodule update --init --recursive \
           || echo "[bootstrap] WARN: ${dir} submodule init failed; a_solutions may be empty" >&2
       fi
-      git -C "${dir}" remote add gitea "http://10.0.0.6:3002/diego/${repo}.git" 2>/dev/null || true
-      # Belt and braces: even if someone runs `git push gitea`, refuse it.
-      git -C "${dir}" remote set-url --push gitea DISABLED_pull_only_mirror
     else
-      echo "[bootstrap] WARN: ${repo} clone failed; continuing" >&2
+      echo "[bootstrap] ERROR: ${repo} clone from Gitea failed (no Gitea mirror, or a private mirror and GITEA_READ_TOKEN unset); NOT falling back to GitHub" >&2
     fi
   done
   echo "[bootstrap] done" >&2
 }
 
-if [ -n "${GH_TOKEN:-}" ] && command -v git >/dev/null 2>&1; then
+if command -v git >/dev/null 2>&1; then
   # Detached from the job table on purpose: the supervisor below uses `wait -n`,
   # and an un-disowned background job completing would satisfy that wait and
   # take the whole container down.
   bootstrap_repos &
   disown $! 2>/dev/null || true
 else
-  echo "[start] GH_TOKEN unset; skipping repo bootstrap (agents will have no repos)" >&2
+  echo "[start] git not installed; skipping repo bootstrap (agents will have no repos)" >&2
 fi
 
 term() { echo "[start] shutting down"; kill "${PIDS[@]}" 2>/dev/null || true; }

@@ -2,7 +2,7 @@
 //
 // Diego, 2026-09-20: "make all mounts same pattern!!! fucking mess!!!!!!"
 //
-// Three agent containers mounted ONE docker volume (cloud-git-gh) through THREE
+// Three agent containers mounted ONE docker volume (cloud-git-tree) through THREE
 // mechanisms, at TWO paths:
 //
 //   my-ai_claude-api   hand-written lines in its own compose.nix   /home/appuser/git
@@ -111,9 +111,9 @@ check("G3 the guard is forced on EVERY container, not only git-tree ones",
     if (!existsSync(f)) continue;
     const code = readFileSync(f, "utf8")
       .split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
-    if (/git_gh/.test(code) || /cloud-git-gh/.test(code)) offenders.push(e.name);
+    if (/git_tree/.test(code) || /cloud-git-tree/.test(code)) offenders.push(e.name);
   }
-  check("S1 no service compose.nix hand-writes the git_gh mount or its pinned name",
+  check("S1 no service compose.nix hand-writes the git_tree mount or its pinned name",
     offenders.length === 0,
     `second declaration still present in: ${offenders.join(", ")}`);
 }
@@ -122,7 +122,7 @@ check("G3 the guard is forced on EVERY container, not only git-tree ones",
 // engine supplies it, since no compose.nix may any more.
 check("S2 the engine supplies the pinned top-level volume name",
   /volumes = \(spec\.volumes or \{\}\)[\s\S]{0,120}?\$\{gitTreeKey\}" = \{ name = gitTreeName; \}/.test(engine)
-  && /gitTreeName\s*=\s*"cloud-git-gh"/.test(engine),
+  && /gitTreeName\s*=\s*"cloud-git-tree"/.test(engine),
   "the engine does not pin the volume name — compose would invent a project-scoped empty volume");
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);

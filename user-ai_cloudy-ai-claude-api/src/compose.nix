@@ -189,7 +189,7 @@ in
     # — two volumes orphaned by exactly this mistake during earlier renames of this
     # same service. Renaming this is a live data migration, not a rename.
     claude_home = { name = "claude-superset-api-home"; };
-    # `git_gh` is NOT declared here. It comes from _shared/engine.nix,
+    # `git_tree` is NOT declared here. It comes from _shared/engine.nix,
     # which adds both halves — the service mount and this pinned top-level
     # name — whenever build.json sets agent.git_tree. Hand-writing it here
     # was the original of the pair of lines the other two agent containers

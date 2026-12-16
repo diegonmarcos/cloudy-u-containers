@@ -86,30 +86,31 @@ check("R2 the old name is no longer declared as its own repo", !names.has("ffron
     git remote add origin https://github.com/diegonmarcos/ffront.git;
     git remote add gitea http://10.0.0.6:3002/diego/ffront.git; cd /;
     ${fn}
-    bootstrap_repos; git -C "$HOME/git/front" remote get-url origin; git -C "$HOME/git/front" remote get-url gitea`;
+    bootstrap_repos; git -C "$HOME/git/front" remote get-url origin; git -C "$HOME/git/front" remote | tr '\\n' ' '`;
   const r = spawnSync("bash", ["-c", sh], { encoding: "utf8",
     // GIT_ALLOW_PROTOCOL=file: a fallback clone from GitHub must not be able to fake a pass.
-    env: { ...process.env, HOME: home, GIT_ALLOW_PROTOCOL: "file", BRIDGE_BOOTSTRAP_REPOS: JSON.stringify([{ repo: "front", renamed_from: ["ffront"] }]) } });
+    env: { ...process.env, HOME: home, GIT_ALLOW_PROTOCOL: "file", AGENT_GIT_FETCH_BASE: "file:///nonexistent/gitea", BRIDGE_BOOTSTRAP_REPOS: JSON.stringify([{ repo: "front", renamed_from: ["ffront"] }]) } });
   const out = (r.stdout || "").trim().split("\n");
   check("R3b the old-name checkout is moved to the declared dir",
     r.status === 0 && existsSync(join(home, "git/front/.git")) && !existsSync(join(home, "git/ffront")),
     `status=${r.status} stderr=${(r.stderr || "").slice(-400)}`);
-  check("R3c origin is repointed at the new name", out.includes("https://github.com/diegonmarcos/front.git"), JSON.stringify(out));
-  check("R3d the gitea mirror remote is repointed too", out.includes("http://10.0.0.6:3002/diego/front.git"), JSON.stringify(out));
+  check("R3c origin is repointed at the new name, on GITEA (#2134)", out.includes("file:///nonexistent/gitea/front.git"), JSON.stringify(out));
+  check("R3d the redundant push-disabled gitea remote is dropped and nothing points at github.com", !(out[1] || "").includes("gitea") && !out.join(" ").includes("github.com"), JSON.stringify(out));
 }
 
 // ── C: the pre-#557 repos are still declared ─────────────────────────────────
 // Including the three that were only ever cloned by hand. Dropping one here
 // would delete it from the tree on the next volume recreate, silently.
 for (const r of ["cloud-infra", "cloud-u-containers", "cloud-u-android", "cloud-u-linux",
-                 "cloud-me-pvt-data", "cloud-me-pvt-my-ai", "cloud-me-pvt-vault"]) {
+                 "cloud-me-pvt-data", "cloud-me-pvt-my-ai"]) {
   check(`C:${r} is declared`, names.has(r), `runtime.repos has no "${r}"`);
 }
-// The vault repo was renamed diegonmarcos/cloud-vault -> cloud-me-pvt-vault (#592),
-// but everything on the box reads ~/git/cloud-vault, so it keeps that dir.
-const vault = repos.find((r) => r.repo === "cloud-me-pvt-vault");
-check("C-vault cloud-me-pvt-vault checks out as cloud-vault (dir override)",
-  vault?.dir === "cloud-vault", JSON.stringify(vault));
+// #2134: the vault is NOT bootstrapped into the shared tree. The key audit (#2122) recommended
+// that the claude-api container stop cloning the plaintext-heavy vault, and the Gitea mirror
+// policy excludes it on purpose (infra-dat_gitea mirror_policy.exclude), so there is no Gitea
+// source to clone from and GitHub is never a fallback.
+check("C-vault the vault is not in runtime.repos (no Gitea mirror exists, key audit #2122)",
+  !repos.some((r) => /vault/.test(r.repo) || /vault/.test(r.dir || "")), JSON.stringify(repos.filter((r) => /vault/.test(r.repo))));
 check("C8 cloud-infra clones with submodules (a_solutions is empty without it)",
   repos.find((r) => r.repo === "cloud-infra")?.submodules === true);
 
@@ -136,3 +137,30 @@ check("W5 an empty/unreadable declaration is reported as an ERROR",
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 if (fail > 0) { console.error("NOT GREEN"); process.exit(1); }
 console.log("ALL GREEN");
+
+// ── G: #2134 clone/fetch comes from Gitea, behaviourally ─────────────────────
+{
+  const fn = start.match(/^bootstrap_repos\(\) \{[\s\S]*?^\}$/m)?.[0];
+  const home = mkdtempSync(join(tmpdir(), "boot2134-"));
+  const sh = `set -e; export HOME="${home}"; mkdir -p "$HOME/mirror"; cd "$HOME";
+    git init -q --bare -b main mirror/demo.git; git clone -q mirror/demo.git seed 2>/dev/null; cd seed;
+    git -c user.email=a@b -c user.name=n commit -q --allow-empty -m seed; git push -q origin HEAD:refs/heads/main; cd "$HOME";
+    mkdir -p git/old; git -C "$HOME/git/old" init -q; git -C "$HOME/git/old" remote add origin https://github.com/diegonmarcos/old.git; git -C "$HOME/git/old" remote add gitea http://10.0.0.6:3002/diego/old.git;
+    git init -q --bare mirror/old.git;
+    ${fn}
+    bootstrap_repos; git -C "$HOME/git/demo" remote get-url origin; git -C "$HOME/git/old" remote get-url origin; git -C "$HOME/git/old" remote | tr '\\n' ' '`;
+  const r = spawnSync("bash", ["-c", sh], { encoding: "utf8",
+    env: { ...process.env, HOME: home, GIT_ALLOW_PROTOCOL: "file", AGENT_GIT_FETCH_BASE: "file://" + home + "/mirror",
+      BRIDGE_BOOTSTRAP_REPOS: JSON.stringify([{ repo: "demo" }, { repo: "old" }]) } });
+  const o = (r.stdout || "").trim().split("\n");
+  check("G1 a fresh repo is cloned from the Gitea base and origin is that URL",
+    r.status === 0 && existsSync(join(home, "git/demo/.git")) && (o[0] || "") === "file://" + home + "/mirror/demo.git", `status=${r.status} ${JSON.stringify(o)} ${(r.stderr||"").slice(-300)}`);
+  check("G2 an old GitHub-origin checkout is migrated to the Gitea URL and loses the redundant gitea remote",
+    (o[1] || "") === "file://" + home + "/mirror/old.git" && !(o[2] || "").includes("gitea"), JSON.stringify(o));
+  const bad = spawnSync("bash", ["-c", `${fn}\ncd "${home}"; rm -rf git/nomirror; bootstrap_repos`], { encoding: "utf8",
+    env: { ...process.env, HOME: home, GIT_ALLOW_PROTOCOL: "file", AGENT_GIT_FETCH_BASE: "file://" + home + "/mirror",
+      BRIDGE_BOOTSTRAP_REPOS: JSON.stringify([{ repo: "nomirror" }]) } });
+  check("G3 a repo with no Gitea mirror FAILS loudly and is NOT fetched from GitHub",
+    !existsSync(join(home, "git/nomirror")) && /NOT falling back to GitHub/.test(bad.stderr || ""), (bad.stderr || "").slice(-300));
+  check("G4 start.sh clones nothing from github.com", !/git clone[^\n]*github\.com/.test(start) && !/set-url[^\n]*github\.com/.test(start));
+}

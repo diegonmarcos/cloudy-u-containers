@@ -22,10 +22,13 @@ let
   # src/secrets.yaml (sops) as GH_FLEET_TOKEN, then deletes the GH_TOKEN key (#439) and the
   # classic PAT is revoked.
   fleetVar = "GH_FLEET_TOKEN";
+  # #2134: the Gitea read token the agents fetch the PRIVATE pull-mirrors with (the public ones
+  # are anonymous). Read-only, mesh-only; engine.nix's host-scoped helper for 10.0.0.6:3002 reads it.
+  giteaVar = "GITEA_READ_TOKEN";
   declared = agentSpec.services or null;
 in
 {
-  inherit var fleetVar;
+  inherit var fleetVar giteaVar;
 
   isAgent = name: declared == null || builtins.elem name declared;
 
@@ -47,7 +50,7 @@ in
     let e = svc.environment or {}; in
     svc // {
       environment = if builtins.isAttrs e
-                    then e // { ${var} = ""; }
-                    else e ++ [ "${var}=" ];
+                    then e // { ${var} = ""; ${giteaVar} = ""; }
+                    else e ++ [ "${var}=" "${giteaVar}=" ];
     };
 }

@@ -8,7 +8,7 @@ your prompt — read it first and follow it over anything here.
 ## Environment truths
 
 - Workspace: `/home/appuser/git` — the ONE shared checkout, mounted from the
-  `cloud-git-gh` volume into every agent container. **`ls` it; do not assume a
+  `cloud-git-tree` volume into every agent container. **`ls` it; do not assume a
   list.** This file used to name four repos and the tree held thirteen; a
   hardcoded list here is a second declaration of something `build.json`
   (`runtime.repos`) already owns, and it goes stale silently — an agent that
@@ -16,6 +16,10 @@ your prompt — read it first and follow it over anything here.
   instead of looking.
   Always `git pull origin main` before working — other agents and CI push
   continuously and your clone is stale by default.
+  `origin` is the owner's Gitea pull-mirror over the mesh (#2134), resynced from
+  GitHub hourly, so a pull can trail GitHub by up to an hour. A push to `origin`
+  is routed upstream to GitHub for CI by the container's git config; never add a
+  github.com remote or clone from github.com.
 - The tree is SHARED and every file in it is owned by uid 10001. If git ever
   says `dubious ownership` or `insufficient permission for adding an object`,
   stop: something wrote into the tree as another user. Report it — do not

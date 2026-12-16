@@ -63,7 +63,7 @@ mkdir -p "$(dirname "$LOG")"
 MODEL=${5:-sonnet}
 
 # Same resolution prep.sh uses, so both halves of a dispatch agree on where the slot lives.
-# #508: `claude` shares goose's ROOT on purpose — both containers mount the same cloud-git-gh
+# #508: `claude` shares goose's ROOT on purpose — both containers mount the same cloud-git-tree
 # volume at the same path. The tester points DISPATCH_ROOT at a scratch tree; nothing in
 # production sets it.
 case "$ENGINE" in

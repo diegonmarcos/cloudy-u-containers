@@ -36,6 +36,8 @@ if [ "$(id -u)" = 0 ]; then
 fi
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+# #2134: the Gitea fetch base the engine publishes to every git-tree container.
+AGENT_GIT_FETCH_BASE=http://gitea.mesh.test/diego; export AGENT_GIT_FETCH_BASE
 mkdir -p "$T/_dispatch/logs" "$T/bin" "$T/cloud-u-containers"
 ln -s "$HERE" "$T/cloud-u-containers/_dispatch"
 
@@ -324,7 +326,7 @@ ck "(#558) the workspace has NO object store to link or copy" \
 ck "(#487) workspace git data is kilobytes, not MBs (.git + metadata < 256KB)" \
    "$([ "$(du -sk "$W1/.git" "$(git -C "$W1" rev-parse --absolute-git-dir)" | awk '{t+=$1} END {print t}')" -lt 256 ] && echo small || echo big)" "small"
 ck "(#487) prep ran none of the source repo's own hooks" "$([ -e "$T/post-checkout.ran" ] && echo ran || echo none)" "none"
-ck "(#487) prep declared the github remote"              "$(git -C "$W1" remote get-url github)" "https://github.com/diegonmarcos/demo.git"
+ck "(#487/#2134) prep declared the push remote on the GITEA base, never github.com" "$(git -C "$W1" remote get-url github)" "http://gitea.mesh.test/diego/demo.git"
 ck "(#487) the SHARED config's hooksPath is untouched"   "$(git -C "$T/demo" config core.hooksPath)" "0_git/dist/hooks"
 # #633: isolation needs NO branch — the slot is a DETACHED worktree — so nothing here relaxes
 # the branch guard, and the suite proves the guard is still armed rather than assuming it.

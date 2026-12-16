@@ -75,7 +75,7 @@
         "claude-haiku-4-5"
       ]
     },
-    "_repos_comment": "The ONE declaration of what lands in the shared agent tree (docker volume cloud-git-gh, mounted at $HOME/git in EVERY agi container by _shared/engine.nix). bootstrap_repos() in src/code/start.sh iterates THIS list; it used to carry a hardcoded four-repo shell loop, which is why the tree had drifted to seven \u2014 cloud-data, cloud-me-my-ai and cloud-vault were cloned by hand and would have vanished on the next volume recreate. They are declared here now. Clones run as appuser (uid 10001), NOT as root: gitea used to hold a rw mount on this same tree and its root-owned writes left 260 unwritable paths (#558). `dir` overrides the checkout directory when it differs from the repo name \u2014 the front family names its members front-<thing>, so diegonmarcos.github.io is checked out as front-diegonmarcos exactly as front/repos.json (the front registry index, the repo formerly named ffront) declares. `renamed_from` lists the names a repo was checked out under before an upstream rename: bootstrap_repos MOVES such a checkout to the declared dir and repoints its remotes, so the tree never keeps a stale old-name clone beside a fresh one. `submodules` is only for cloud-infra, whose a_solutions is empty without it.",
+    "_repos_comment": "The ONE declaration of what lands in the shared agent tree (docker volume cloud-git-tree, mounted at $HOME/git in EVERY agi container by _shared/engine.nix). bootstrap_repos() in src/code/start.sh iterates THIS list; it used to carry a hardcoded four-repo shell loop, which is why the tree had drifted to seven \u2014 cloud-data, cloud-me-my-ai and cloud-vault were cloned by hand and would have vanished on the next volume recreate. They are declared here now. Clones run as appuser (uid 10001), NOT as root: gitea used to hold a rw mount on this same tree and its root-owned writes left 260 unwritable paths (#558). `dir` overrides the checkout directory when it differs from the repo name \u2014 the front family names its members front-<thing>, so diegonmarcos.github.io is checked out as front-diegonmarcos exactly as front/repos.json (the front registry index, the repo formerly named ffront) declares. `renamed_from` lists the names a repo was checked out under before an upstream rename: bootstrap_repos MOVES such a checkout to the declared dir and repoints its remotes, so the tree never keeps a stale old-name clone beside a fresh one. `submodules` is only for cloud-infra, whose a_solutions is empty without it. #2134: every repo here is cloned and fetched from its Gitea pull-mirror over the mesh (engine.nix routes github.com/diegonmarcos URLs to Gitea and a push back upstream); a repo with no Gitea mirror fails loudly, it is never fetched from GitHub. The vault (cloud-me-pvt-vault, dir cloud-vault) was REMOVED from this list: the key audit (#2122) recommended that this container stop cloning the plaintext-heavy vault, and the Gitea mirror policy excludes it on purpose, so it has no Gitea source.",
     "_repos_size_warning": "front-assets-cdn is ~1.4GB and front-diegonmarcos ~460MB. oci-apps root was at 94% after #492 reclaimed 5.3GB. If the volume runs out, DROP A LINE HERE rather than hand-deleting a checkout \u2014 a hand-deleted repo is re-cloned on the next boot.",
     "repos": [
       {
@@ -102,10 +102,6 @@
         "renamed_from": [
           "cloud-me-my-ai"
         ]
-      },
-      {
-        "repo": "cloud-me-pvt-vault",
-        "dir": "cloud-vault"
       },
       {
         "repo": "front",
@@ -189,6 +185,9 @@
       "cmd": "node test-git-tree-one-mount-pattern.mjs",
       "cwd": "src/code"
     },
+    "agent-git-from-gitea": {
+      "cmd": "node ../_shared/test-agent-git-from-gitea.mjs"
+    },
     "claude-cli-autoupdate": {
       "cmd": "node test-claude-cli-autoupdate.mjs",
       "cwd": "src/code"
@@ -199,7 +198,7 @@
     }
   },
   "agent": {
-    "_comment": "The shared checkout (docker volume cloud-git-gh) mounts at ONE canonical path in EVERY agent container \u2014 /home/appuser/git \u2014 declared once in _shared/engine.nix and published to the container as AGENT_GIT_TREE. The per-container git_tree_mount field is GONE and setting it is now a build error. It used to claim to be 'this container's own $HOME/git' with nothing checking, and the three agent containers drifted to three different answers; hermes ended up with the tree at /opt/data/git while its running HOME was /root, so `ls $HOME/git` found nothing and the agent reported the repositories as missing. Read-write: an agent that can read the code but not commit it cannot do the job it exists for.",
+    "_comment": "The shared checkout (docker volume cloud-git-tree) mounts at ONE canonical path in EVERY agent container \u2014 /home/appuser/git \u2014 declared once in _shared/engine.nix and published to the container as AGENT_GIT_TREE. The per-container git_tree_mount field is GONE and setting it is now a build error. It used to claim to be 'this container's own $HOME/git' with nothing checking, and the three agent containers drifted to three different answers; hermes ended up with the tree at /opt/data/git while its running HOME was /root, so `ls $HOME/git` found nothing and the agent reported the repositories as missing. Read-write: an agent that can read the code but not commit it cannot do the job it exists for.",
     "git_tree": true,
     "git_tree_writable": true,
     "git_tree_is_working_directory": false

@@ -176,7 +176,7 @@ let
   # ──────────────────────────────────────────────────────────────
   # Conditional shared git-tree auto-mount (agent containers).
   #
-  # #345 mounted the one shared checkout — docker volume cloud-git-gh,
+  # #345 mounted the one shared checkout — docker volume cloud-git-tree,
   # the same tree Gitea serves at /data/git-gh — into my-ai_claude-api
   # by hand-copying a PAIR of lines into its compose.nix: one entry in
   # the service `volumes` list, and one pinned name in the top-level
@@ -199,8 +199,8 @@ let
   agentSpec    = buildJson.agent or {};
   agentCredential = import ./agent-credential.nix { inherit agentSpec; };
   wantsGitTree = (agentSpec.git_tree or false) == true;
-  gitTreeKey   = "git_gh";
-  gitTreeName  = "cloud-git-gh";
+  gitTreeKey   = "git_tree";
+  gitTreeName  = "cloud-git-tree";
 
   # ONE canonical path, every agent container, no exceptions (#561).
   #
@@ -298,10 +298,11 @@ let
       # agent reported the repositories missing. An env var cannot drift from
       # the mount — they are the same binding, one line apart.
       AGENT_GIT_TREE     = gitTreeMount;
-      GIT_CONFIG_COUNT   = if gitTreeWritable then "2" else "1";
-      GIT_CONFIG_KEY_0   = "safe.directory";
-      GIT_CONFIG_VALUE_0 = "*";
+      # The Gitea base every clone in the tree starts from (#2134); start.sh reads it
+      # instead of retyping an address, and the insteadOf rules below route the rest.
+      AGENT_GIT_FETCH_BASE = gitTreeFetchBase;
     }
+    // gitConfigEnv (gitTreeGitConfig gitTreeWritable)
     # #556. EVERY container that mounts the tree is told where the store
     # inside it is. This splice is the fix: while the declaration lived in
     # one container's build.json, claude had the memory and goose and hermes
@@ -315,17 +316,49 @@ let
     # ...and, for a runtime whose binary reads a name of its own, the same
     # briefing under that name. build.json declares the NAME, never the text.
     // (agentMemory.aliasEnv agentSpec)
-    // (if gitTreeWritable
-          then {
-            GIT_CONFIG_KEY_1   = "credential.helper";
-            GIT_CONFIG_VALUE_1 = gitCredentialHelper;
-          }
-          else {});
+    ;
 
   # The credential helper string, bound ONCE: the writable agents above and the non-agent tree writer below
   # (git_tree_maintenance.writer, #2098) read the same binding, so they cannot drift apart.
   gitCredentialHelper =
     "!f() { echo username=x-access-token; echo \"password=$\${GH_FLEET_TOKEN:-$\${GH_TOKEN}}\"; }; f";
+
+  # ── Where the oci-apps agents fetch from: the owner's Gitea, over the mesh ────
+  # Restored 2026-12-16 (#2134). The tree's clones had drifted to GitHub (bootstrap
+  # 28ae1c832, the `git-gh` tree fdda57b02, the origin repoint 0672504d5); the agents on
+  # oci-apps fetch and clone from the Gitea pull-mirrors, never from github.com.
+  # Gitea mirrors are PULL-ONLY (a push is accepted then destroyed at the next hourly
+  # resync), so the rewrite is split: every fetch/clone/submodule URL that names the
+  # owner's GitHub account is routed to Gitea (`insteadOf`), and a PUSH to the Gitea
+  # base is routed back upstream (`pushInsteadOf`) so CI still sees the commit. The
+  # remote URLs stored in .git/config are the plain Gitea ones: no token, no GitHub.
+  # Declared here ONCE and spliced into every git-tree container's environment (the
+  # three agents, the maintenance writer), so claude, hermes, goose, am-api and the
+  # dispatch slots (docker exec inherits this environment) cannot drift apart.
+  gitTreeFetchBase = "http://10.0.0.6:3002/diego/";
+  gitTreePushBase  = "https://github.com/diegonmarcos/";
+  # Gitea read token (GITEA_READ_TOKEN, sops, agent-credential.nix giteaVar): only the
+  # private mirrors need it, the public ones are anonymous. Unset = no credential offered,
+  # so a private clone fails loudly rather than falling back to GitHub.
+  giteaCredentialHelper =
+    "!f() { [ -n \"$\${GITEA_READ_TOKEN:-}\" ] || exit 0; echo username=x-token; echo \"password=$\${GITEA_READ_TOKEN}\"; }; f";
+  gitTreeGitConfig = writable:
+    [
+      { k = "safe.directory"; v = "*"; }
+      { k = "url.${gitTreeFetchBase}.insteadOf"; v = "https://github.com/diegonmarcos/"; }
+      { k = "url.${gitTreeFetchBase}.insteadOf"; v = "git@github.com:diegonmarcos/"; }
+      { k = "url.${gitTreePushBase}.pushInsteadOf"; v = gitTreeFetchBase; }
+      { k = "credential.http://10.0.0.6:3002.helper"; v = giteaCredentialHelper; }
+    ]
+    ++ (if writable
+        then [ { k = "credential.https://github.com.helper"; v = gitCredentialHelper; } ]
+        else []);
+  gitConfigEnv = pairs:
+    { GIT_CONFIG_COUNT = toString (builtins.length pairs); }
+    // builtins.listToAttrs (lib.concatLists (lib.imap0 (i: p: [
+         { name = "GIT_CONFIG_KEY_${toString i}";   value = p.k; }
+         { name = "GIT_CONFIG_VALUE_${toString i}"; value = p.v; }
+       ]) pairs));
 
   # Mounting the tree is only half of it. `docker exec` starts every command
   # at the image's WorkingDir, and an agent that is handed work there starts
@@ -429,12 +462,8 @@ let
     else null;
   maintWriterEnv = builtins.seq _maintWriterGuard ({
     AGENT_GIT_TREE     = maintSpec.mount;
-    GIT_CONFIG_COUNT   = "2";
-    GIT_CONFIG_KEY_0   = "safe.directory";
-    GIT_CONFIG_VALUE_0 = "*";
-    GIT_CONFIG_KEY_1   = "credential.helper";
-    GIT_CONFIG_VALUE_1 = gitCredentialHelper;
-  } // agentMemory.env);
+    AGENT_GIT_FETCH_BASE = gitTreeFetchBase;
+  } // gitConfigEnv (gitTreeGitConfig true) // agentMemory.env);
   mergeGitTreeMaintInto = svc:
     if !wantsGitTreeMaint then svc
     else svc // {
@@ -476,7 +505,7 @@ let
 
   # Order matters for the rendered YAML: the git tree is appended BEFORE
   # the secrets mounts, matching the volume order my-ai_claude-api
-  # already renders today (claude_home, git_gh, .secrets.d, .secrets.json).
+  # already renders today (claude_home, git_tree, .secrets.d, .secrets.json).
   # Keeping that order means migrating a service from hand-written lines
   # to this flag does not churn its dist hash — and a dist-hash churn
   # here means a container RECREATE, which kills any agent running in it.

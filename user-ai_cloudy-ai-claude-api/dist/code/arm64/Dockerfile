@@ -131,7 +131,7 @@ COPY jev-gate/ /app/jev-gate/
 
 # Non-root appuser; HOME holds the persisted Claude login + ~/.headroom ledger
 # (mounted as the claude_home named volume at runtime).
-# /home/appuser/git is the mount point for the shared cloud-git-gh volume —
+# /home/appuser/git is the mount point for the shared cloud-git-tree volume —
 # the one working tree every agent in this container uses, the same one Gitea
 # exposes at /data/git-gh. It must exist HERE, in the image, and already be
 # owned by appuser: Docker seeds a fresh named volume from the image content

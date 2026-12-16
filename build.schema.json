@@ -39,7 +39,7 @@
         },
         "git_tree": {
           "type": "boolean",
-          "description": "Mount the shared git checkout: external docker volume cloud-git-gh, the same tree Gitea serves at /data/git-gh. Every container with category 'agi' must set this EXPLICITLY, true or false — that is what 9_others/test/test_agent_git_tree_declared.sh enforces, so a new agent container cannot be added while quietly inheriting no tree."
+          "description": "Mount the shared git checkout: external docker volume cloud-git-tree, the same tree Gitea serves at /data/git-gh. Every container with category 'agi' must set this EXPLICITLY, true or false — that is what 9_others/test/test_agent_git_tree_declared.sh enforces, so a new agent container cannot be added while quietly inheriting no tree."
         },
         "git_tree_mount": {
           "type": "string",

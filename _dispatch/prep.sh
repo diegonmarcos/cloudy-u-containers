@@ -28,7 +28,7 @@ M=$4
 BRIEF=${5:-}
 
 # #508: `claude` shares goose's ROOT on purpose — my-ai-api (goose) and my-ai_claude-api
-# (claude) mount the SAME cloud-git-gh volume at the same path, and both exec as 10001:999.
+# (claude) mount the SAME cloud-git-tree volume at the same path, and both exec as 10001:999.
 case "$ENGINE" in
   hermes) ROOT=/opt/data/git ;;
   goose|claude) ROOT=/home/appuser/git ;;
@@ -232,11 +232,20 @@ GITDIR=$(git -C "$W" rev-parse --absolute-git-dir)
 # A worktree shares $SRC/.git/config. Everything below writes it only when it would change, so
 # an idle prep never rewrites the shared config file (a root rewrite hands it to root:root).
 # #485 papercut 2: declare `github` — the agents are told to push to it. Idempotent.
-URL=https://github.com/diegonmarcos/$REPO.git
+# #2134: the URL is the GITEA mirror (AGENT_GIT_FETCH_BASE, published by _shared/engine.nix), never
+# github.com: the container's GIT_CONFIG_* rewrites a push to that base upstream (pushInsteadOf,
+# because the mirrors are pull-only), so `git push github` and `git push origin` still reach
+# GitHub for CI, while every fetch stays on the mesh. A github.com URL written here would be
+# rewritten to Gitea for the push too (insteadOf applies to pushes), which is why it is not used.
+BASE=${AGENT_GIT_FETCH_BASE:-}
+if [ -z "$BASE" ]; then
+  echo "prep: ABORT — AGENT_GIT_FETCH_BASE unset (the engine publishes the Gitea fetch base); refusing to fall back to GitHub" >> "$M"
+  exit 2
+fi
+URL=${BASE%/}/$REPO.git
 if [ "$(git -C "$SRC" remote get-url github 2>/dev/null)" != "$URL" ]; then
   git -C "$SRC" remote add github "$URL" 2>/dev/null || git -C "$SRC" remote set-url github "$URL"
 fi
-
 # #481: agents have pushed deliberate mutation commits to shared main. A mutation is a proof
 # step, never a deliverable. Install a pre-push hook that refuses them.
 # PREFIX, never substring: "MUTATION: drop the guard" is refused, but a legitimate subject like

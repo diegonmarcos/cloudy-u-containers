@@ -64,7 +64,7 @@ in
       volumes = [
         "gitea_data:/data"
         "gitea_http:${socketDir}"
-        # DELIBERATELY NOT MOUNTED HERE: cloud-git-gh, the agents' shared
+        # DELIBERATELY NOT MOUNTED HERE: cloud-git-tree, the agents' shared
         # working tree. It used to be mounted at /data/git-gh, and that mount
         # was the root writer.
         #
@@ -128,7 +128,7 @@ in
     gitea_http = {
       driver_opts = { type = "tmpfs"; device = "tmpfs"; o = "size=1m,uid=1000,gid=1000,mode=0770"; };
     };
-    # git_gh is gone on purpose — see the volumes list above. Declaring a
+    # git_tree is gone on purpose — see the volumes list above. Declaring a
     # volume this project no longer mounts would be dead code that invites
     # someone to "restore the missing mount". The pinned-name declaration
     # still lives in user-ai_cloudy-ai-claude-api and _shared/engine.nix, which
