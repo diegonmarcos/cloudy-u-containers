@@ -7,14 +7,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 IMG=$(python3 -c "import json;print(json.load(open('$HERE/../build.json'))['containers']['app']['image'])" 2>/dev/null || echo stalwartlabs/stalwart:v0.16.5)
 echo "image: $IMG"
 W=$(mktemp -d); chmod 777 "$W"; mkdir -p "$W/etc" "$W/data"; chmod 777 "$W/etc" "$W/data"
-echo '{"@type":"RocksDb","path":"/opt/stalwart-mail/data"}' > "$W/etc/config.json"
 PW=throwaway-pw-$$
 USR=admin
 REC=1
 start() {
   docker rm -f sw >/dev/null 2>&1
   docker run -d --name sw $( [ "$REC" = 1 ] && echo "-e STALWART_RECOVERY_MODE=1 -e STALWART_RECOVERY_ADMIN=admin:$PW" ) \
-    -v "$W/etc:/opt/stalwart-mail/etc" -v "$W/data:/opt/stalwart-mail/data" -p 18080:8080 -p 10993:993 "$IMG" >/dev/null
+    -v "$W/etc:/etc/stalwart" -v "$W/data:/var/lib/stalwart" -p 18080:8080 -p 10993:993 "$IMG" >/dev/null
   for i in $(seq 1 40); do curl -s -o /dev/null -m 2 -u "$USR:$PW" http://127.0.0.1:18080/jmap/session && return 0; sleep 2; done
   echo "stalwart did not come up"; docker logs sw 2>&1 | tail -15; exit 1
 }
