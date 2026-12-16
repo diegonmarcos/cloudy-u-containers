@@ -251,6 +251,10 @@
       "cmd": "node --experimental-strip-types test-phone-route.mts",
       "cwd": "src/code"
     },
+    "phone-budget": {
+      "cmd": "node --experimental-strip-types --no-warnings test-phone-budget.mts",
+      "cwd": "src/code"
+    },
     "oom-priority": {
       "cmd": "node ../_shared/test-oom-priority.mjs"
     },
