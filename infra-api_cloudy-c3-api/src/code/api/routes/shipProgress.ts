@@ -11,11 +11,13 @@ const GH_API = "https://api.github.com";
 export const SHIP_REPO = "diegonmarcos/cloudy-t-infra";
 export const SHIP_WORKFLOW = "ship.yml";
 
-function ghHeaders(token: string): Record<string, string> {
-  return { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "c3-infra-api", authorization: `Bearer ${token}` };
+// No token (not provisioned in the app's sops secrets): the workflow repo is public, so runs and jobs are read anonymously and the
+// job logs (token-only on GitHub) degrade to "no per-service detail" instead of the route refusing with 501 (#2137: the phone saw a refusal).
+export function ghHeaders(token: string | undefined): Record<string, string> {
+  return { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "c3-infra-api", ...(token ? { authorization: `Bearer ${token}` } : {}) };
 }
 
-function readers(token: string): Readers {
+function readers(token: string | undefined): Readers {
   const get = async (path: string) => {
     const res = await fetch(GH_API + path, { headers: ghHeaders(token), redirect: "follow", signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error(`github ${res.status} ${path.split("?")[0]}`);
@@ -26,6 +28,7 @@ function readers(token: string): Readers {
 
 let cache: { at: number; limit: number; body: unknown } | null = null;
 const TTL_MS = 8000;
+const TTL_ANON_MS = 90000; // anonymous GitHub reads are 60/hour: cache longer
 
 export const registerShipProgressRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { limit?: string } }>(
@@ -33,9 +36,8 @@ export const registerShipProgressRoutes: FastifyPluginAsync = async (app) => {
     { schema: { tags: ["reports"], summary: "#2137 Ship runs: builds per service (queued, building, pushed) and deploys per VM (pull, recreate, healthy, refusals, disk gate)" } },
     async (req, reply) => {
       const token = process.env.GITHUB_TOKEN;
-      if (!token) return reply.code(501).send({ error: "GITHUB_TOKEN not configured on c3-infra-api", hint: "the app falls back to the public GitHub API without per-service detail" });
       const limit = Math.min(20, Math.max(1, Number(req.query?.limit) || 6));
-      if (cache && cache.limit === limit && Date.now() - cache.at < TTL_MS) return cache.body;
+      if (cache && cache.limit === limit && Date.now() - cache.at < (token ? TTL_MS : TTL_ANON_MS)) return cache.body;
       const diskByVm: Record<string, string | null> = {};
       try { for (const r of getHealthHistory({ limit: 400 })) if (!(r.vm in diskByVm)) diskByVm[r.vm] = r.disk_percent; } catch { /* no poller history yet */ }
       try {

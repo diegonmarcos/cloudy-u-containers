@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { jobKind, jobState, jobView, parseShipLog, parseTs, vmRunState, lastSuccessfulBuilds, lastDeploys } from "./code/shared/libs/ship-progress.ts";
+import { isAllowed } from "./code/shared/libs/auth-decision.ts";
 import { loadShipProgress, resetFeedCache } from "./code/shared/libs/ship-progress-feed.ts";
 
 let n = 0;
@@ -155,6 +156,19 @@ await t("wiring read from source: the route is registered and reads ONE allowlis
   assert.match(r, /"\/ship\/progress"/); assert.match(r, /process\.env\.GITHUB_TOKEN/);
   assert.doesNotMatch(r, /method:\s*"(POST|PUT|PATCH|DELETE)"/, "read-only");
   assert.doesNotMatch(r, /GITHUB_TOKEN_/, "no new token");
+  assert.doesNotMatch(r, /code\(501\)/, "no token is never a refusal: the public repo is read anonymously");
+});
+
+await t("#2137 mesh trust: /ship/progress and the routes the C3 app calls answer on the mesh with no bearer; the public route stays gated", () => {
+  for (const url of ["/ship/progress", "/ship/progress?limit=6", "/fleet/resources", "/ai/usage"]) {
+    for (const ip of ["10.1.0.1", "::ffff:10.1.0.1", "10.0.0.6", "fd0c:1d01::5"]) assert.equal(isAllowed(url, ip, {}), true, `${url} from ${ip}`);
+    assert.equal(isAllowed(url, "203.0.113.9", {}), false, `${url} from the public internet without Caddy auth`);
+    assert.equal(isAllowed(url, "203.0.113.9", { "x-auth-user": "u" }), true);
+  }
+});
+
+await t("ghHeaders: bearer only when a token exists (read from source)", () => {
+  assert.match(src("./code/api/routes/shipProgress.ts"), /\.\.\.\(token \? \{ authorization: `Bearer \$\{token\}` \} : \{\}\)/);
 });
 
 console.log(`PASS ${n} checks`);
