@@ -272,14 +272,17 @@ async def pipe(reader, writer, ctl):
 
 
 async def handle(ctl, backend, reader, writer):
-    ctl.inflight += 1
-    ctl.touch()
+    counted = False  # only a request that needs the models is activity; probes (/health, /ready, /wake) must not keep it awake
     try:
         try:
             raw = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 30)
             method, path, version, headers, target = parse_head(raw)
         except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ValueError, OSError):
             return await respond(writer, 400, {"detail": "bad request"})
+        if needs_wake(method, path):
+            ctl.inflight += 1
+            counted = True
+            ctl.touch()
         if method == "GET" and path == "/health":
             state, running, ready = await ctl.state()
             return await respond(writer, 200, health_doc(ctl, state, running, ready), ["X-On-Demand-State: %s" % state])
@@ -312,8 +315,9 @@ async def handle(ctl, backend, reader, writer):
             up.cancel()
             b_writer.close()
     finally:
-        ctl.inflight -= 1
-        ctl.touch()
+        if counted:
+            ctl.inflight -= 1
+            ctl.touch()
         try:
             writer.close()
         except OSError:

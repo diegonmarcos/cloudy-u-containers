@@ -250,6 +250,12 @@ class RoundTrip(unittest.TestCase):
             self.assertEqual(doc["state"], "stopped (on-demand)")
             self.assertEqual(d.starts, 0)  # /health never wakes
 
+            await req(b"GET /health HTTP/1.1\r\nHost: x\r\n\r\n")
+            self.assertEqual(ctl.inflight, 0)  # a probe is not in-flight work
+            before = ctl.last_activity
+            c.t += 500
+            await req(b"GET /health HTTP/1.1\r\nHost: x\r\n\r\n")
+            self.assertEqual(ctl.last_activity, before)  # and does not reset the idle clock
             payload = b'{"input":["hi"]}'
             resp = await req(b"POST /embeddings HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\nContent-Length: %d\r\n\r\n" % len(payload) + payload)
             self.assertTrue(resp.startswith(b"HTTP/1.1 200"))
