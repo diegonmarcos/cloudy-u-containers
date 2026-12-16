@@ -66,7 +66,6 @@ export function duplicates(services) {
 // Known duplicates, each with the reason it is not fixed here. An entry that stops being a
 // duplicate must be removed (P5), so this list can only shrink.
 const KNOWN = {
-  "oci-apps:8086": "infra-obs_dbgate + infra-sec_zap: both are on-demand tools that are normally stopped (zap is started per scan, dbgate was Exited on 2026-11-11); they cannot run at the same time. Found by this guard in #1659, left for a ticket of its own because moving either port also moves its Caddy route.",
   "oci-apps:3103": "#1450 cutover: infra-api_cloudy-apps-communication-mcp REPLACES infra-api_cloud-mail-mcp on the same port. Port eviction alone did NOT keep them apart: on 2026-11-19 08:10 a Ship redeployed the old one, it bound 3103 first and the merged MCP died with EADDRINUSE. So the old folder carries build.ship_hold (P6) and is in cloudy-t-infra ship-reconcile.json absent_redeploy.exclude. Remove this entry when the old folder is removed (P5 fails until then).",
   "oci-apps:3109": "#1450 cutover: infra-api_cloudy-apps-drive-mcp REPLACES infra-api_cloud-drive-mcp on the same port; same hazard as 3103, so the old folder carries build.ship_hold (P6). Remove this entry when the old folder is removed (P5 fails until then).",
 };

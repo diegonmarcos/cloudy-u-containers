@@ -2886,7 +2886,7 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://zap.mesh.diegonmarcos.com:8086/",
+          "url": "http://zap.mesh.diegonmarcos.com:8102/",
           "via": "mesh-health"
         }
       ]
@@ -3462,7 +3462,7 @@
         },
         {
           "kind": "http",
-          "url": "http://playlist-syncer.mesh.diegonmarcos.com:8090/api/health",
+          "url": "http://playlist-syncer.mesh.diegonmarcos.com:8101/api/health",
           "via": "mesh-health",
           "owned": false,
           "vm": "oci-apps"

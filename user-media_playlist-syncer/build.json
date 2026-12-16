@@ -4,7 +4,7 @@
   "description": "Spotube — bidirectional Spotify <-> YouTube Music playlist sync (playlist.diegonmarcos.com). Self-hosted Soundiiz alternative.",
   "dns": "playlist-syncer.mesh.diegonmarcos.com",
   "ports": {
-    "app": 8090
+    "app": 8101
   },
   "category": "app",
   "domain": "playlist.diegonmarcos.com",
@@ -43,7 +43,7 @@
     "app": {
       "container_name": "playlist-syncer",
       "image": "ghcr.io/diegonmarcos/playlist-syncer-binaries:latest",
-      "port": 8090,
+      "port": 8101,
       "port_env": "PORT",
       "dns": "playlist-syncer.mesh.diegonmarcos.com",
       "public": true,
