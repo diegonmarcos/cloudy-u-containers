@@ -34,3 +34,13 @@ for S in $S32 $S52; do
   A storage user totp delete me@example.com >/dev/null 2>&1
 done
 echo "== done"
+echo "== overwrite semantics (dummy seeds A then B, same user)"
+A2=KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU
+printf 'totp_configurations:\n  - created_at: 2026-12-16T00:00:00Z\n    username: me@example.com\n    issuer: example.com\n    algorithm: SHA1\n    digits: 6\n    period: 30\n    secret: %s\n' "$(b64 $S32)" > "$W/a.yml"
+printf 'totp_configurations:\n  - created_at: 2026-12-16T00:00:00Z\n    username: me@example.com\n    issuer: example.com\n    algorithm: SHA1\n    digits: 6\n    period: 30\n    secret: %s\n' "$(b64 $A2)" > "$W/b.yml"
+A storage user totp import /w/a.yml 2>&1 | grep -v '^ *--\|^$' | head -2
+echo "-- import B over A:"; A storage user totp import /w/b.yml 2>&1 | grep -v '^ *--\|^$\|^Usage\|^Flags\|^Global' | head -3
+echo "count=$(count)"; A storage user totp export uri 2>&1 | grep -o 'secret=[A-Z2-7]*' | sed "s/$S32/A/;s/$A2/B/"
+echo "-- generate --force over existing:"; A storage user totp generate me@example.com --secret "$A2" --force 2>&1 | grep -v '^ *--\|^$' | head -2 | sed "s/$A2/B/"
+A storage user totp export uri 2>&1 | grep -o 'secret=[A-Z2-7]*' | sed "s/$S32/A/;s/$A2/B/"
+echo "== done2"
