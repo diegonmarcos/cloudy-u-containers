@@ -27,7 +27,7 @@ head_sampling_rate = 1
 [vars]
 # Non-secret configuration
 GOOGLE_EMAIL = "me@diegonmarcos.com"
-GOOGLE_SA_EMAIL = "diego-cli@diegonmarcos-infra-prod.iam.gserviceaccount.com"
+GOOGLE_SA_EMAIL = "workspace-mcp@workspace-517902.iam.gserviceaccount.com"
 C3_HEALTH_URL = "https://api.diegonmarcos.com/pub/health"
 HTTP_TO_SMTP_PROXY_API_URL = "https://api.diegonmarcos.com/pub/mail/http-to-smtp"
 BACKUP_EMAIL = "diegonmarcos@live.com"
@@ -39,4 +39,4 @@ BACKUP_EMAIL = "diegonmarcos@live.com"
 #                                binary (defence-in-depth alongside Caddy bearer auth). To be
 #                                retired once Caddy bearer is the sole gate; for now both are
 #                                sent on each request.
-# GOOGLE_SA_KEY                — GCP service account private key (PEM, for Gmail API JWT)
+# GOOGLE_SA_KEY                — Workspace DWD service account key (JSON or PEM, for Gmail API JWT)
