@@ -1,6 +1,7 @@
-# Antigravity (agy) web terminal image for Cloud Run: ttyd on 127.0.0.1:7681 behind oauth2-proxy on $PORT (8080).
-# Runtime (region, CPU, memory, GCS volume, secrets) is declared in cloudy-t-infra c_vps/vps_gcloud/src/terraform.json cloud_run_services[agy].
-# Build: .github/workflows/cloud-run-images.yml (linux/amd64). seed_git/ is empty in CI; entrypoint.sh skips the seed when absent.
+# Antigravity (agy) web terminal image: ttyd on 127.0.0.1:$TTYD_PORT behind oauth2-proxy on $HTTP_HOST:$PORT.
+# #2128: multi-arch (amd64 + arm64). Runs on oci-apps (arm64) via Ship (build.json docker.dockerfile); the retired Cloud Run
+# declaration (cloudy-t-infra c_vps/vps_gcloud/src/terraform.json cloud_run_services[agy]) keeps its amd64 build in
+# .github/workflows/cloud-run-images.yml. seed_git/ is empty in CI; entrypoint.sh skips the seed when absent.
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -48,7 +49,9 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && rm -rf /var/lib/apt/lists/*
 
 # Install ttyd web terminal
-RUN (curl -fsSL https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 -o /usr/local/bin/ttyd || (apt-get update && apt-get install -y ttyd)) \
+ARG TARGETARCH
+RUN ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; case "$ARCH" in arm64) TTYD_ARCH=aarch64 ;; *) TTYD_ARCH=x86_64 ;; esac; \
+    (curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.${TTYD_ARCH}" -o /usr/local/bin/ttyd || (apt-get update && apt-get install -y ttyd)) \
     && chmod +x /usr/local/bin/ttyd
 
 # Injected mobile/desktop responsive UI into ttyd
@@ -61,8 +64,9 @@ RUN ttyd -p 7699 bash & PID=$! && sleep 2 \
     && mv /tmp/base_index.html /usr/local/share/ttyd/index.html
 
 # Install oauth2-proxy
-RUN curl -fsSL https://github.com/oauth2-proxy/oauth2-proxy/releases/download/v7.6.0/oauth2-proxy-v7.6.0.linux-amd64.tar.gz | tar -xz \
-    && mv oauth2-proxy-v7.6.0.linux-amd64/oauth2-proxy /usr/local/bin/ \
+RUN ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    curl -fsSL "https://github.com/oauth2-proxy/oauth2-proxy/releases/download/v7.6.0/oauth2-proxy-v7.6.0.linux-${ARCH}.tar.gz" | tar -xz \
+    && mv "oauth2-proxy-v7.6.0.linux-${ARCH}/oauth2-proxy" /usr/local/bin/ \
     && rm -rf oauth2-proxy*
 
 # Install Google Antigravity CLI

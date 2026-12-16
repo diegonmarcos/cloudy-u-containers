@@ -31,7 +31,12 @@ export function load() {
     const ports = new Set();
     for (const v of Object.values(b.ports || {})) if (Number.isInteger(v)) ports.add(v);
     for (const c of Object.values(b.containers || {})) if (c && Number.isInteger(c.port)) ports.add(c.port);
-    out.push({ dir, host: b.deploy?.host ?? null, hostNet: isHostNet(dir), ports: [...ports] });
+    // #2124: bind_host (string or list of explicit addresses, as host-port-guard.py): two host-network
+    // services share a port without clashing when both bind explicit addresses and the sets do not meet
+    // (hickory-dns on the wg0 hub address and unbound-dns64 on its own addresses, both :53 on oci-analytics).
+    const bh = b.bind_host;
+    const bind = Array.isArray(bh) ? (bh.length ? bh : null) : (typeof bh === "string" && bh ? [bh] : null);
+    out.push({ dir, host: b.deploy?.host ?? null, hostNet: isHostNet(dir), ports: [...ports], bind });
   }
   return out;
 }
@@ -42,17 +47,25 @@ export function duplicates(services) {
     if (!s.hostNet || !s.host || s.host === "local") continue;
     for (const p of s.ports) {
       const k = `${s.host}:${p}`;
-      if (!seen.has(k)) seen.set(k, new Set());
-      seen.get(k).add(s.dir);
+      if (!seen.has(k)) seen.set(k, new Map());
+      seen.get(k).set(s.dir, s.bind ?? null);
     }
   }
-  return [...seen].filter(([, d]) => d.size > 1).map(([k, d]) => `${k} <- ${[...d].join(", ")}`);
+  const meet = (a, b) => a === null || b === null || a.some(x => b.includes(x));
+  const out = [];
+  for (const [k, m] of seen) {
+    const e = [...m];
+    const hit = new Set();
+    for (let i = 0; i < e.length; i++) for (let j = i + 1; j < e.length; j++)
+      if (meet(e[i][1], e[j][1])) { hit.add(e[i][0]); hit.add(e[j][0]); }
+    if (hit.size) out.push(`${k} <- ${e.map(x => x[0]).filter(d => hit.has(d)).join(", ")}`);
+  }
+  return out;
 }
 
 // Known duplicates, each with the reason it is not fixed here. An entry that stops being a
 // duplicate must be removed (P5), so this list can only shrink.
 const KNOWN = {
-  "oci-apps:8086": "infra-obs_dbgate + infra-sec_zap: both are on-demand tools that are normally stopped (zap is started per scan, dbgate was Exited on 2026-11-11); they cannot run at the same time. Found by this guard in #1659, left for a ticket of its own because moving either port also moves its Caddy route.",
   "oci-apps:3103": "#1450 cutover: infra-api_cloudy-apps-communication-mcp REPLACES infra-api_cloud-mail-mcp on the same port. Port eviction alone did NOT keep them apart: on 2026-11-19 08:10 a Ship redeployed the old one, it bound 3103 first and the merged MCP died with EADDRINUSE. So the old folder carries build.ship_hold (P6) and is in cloudy-t-infra ship-reconcile.json absent_redeploy.exclude. Remove this entry when the old folder is removed (P5 fails until then).",
   "oci-apps:3109": "#1450 cutover: infra-api_cloudy-apps-drive-mcp REPLACES infra-api_cloud-drive-mcp on the same port; same hazard as 3103, so the old folder carries build.ship_hold (P6). Remove this entry when the old folder is removed (P5 fails until then).",
 };
@@ -87,6 +100,15 @@ if (jev && sup) {
   check("P3 the 3110 incident (same port twice) is detected", duplicates(mutated).some(d => d.includes("infra-ai_jev-sidecar") && d.includes("infra-api_cloud-superapp-mcp")));
   const bridged = services.map(s => s === sup ? { ...s, ports: [...jev.ports], hostNet: false } : s);
   check("P4 a non-host-network container may reuse a port number", !duplicates(bridged).some(d => d.includes("infra-api_cloud-superapp-mcp")));
+// #2124: explicit, disjoint binds share a port; a missing or overlapping bind is still a clash
+check("P8 host-network services on disjoint explicit binds may share a port", duplicates([
+  { dir: "a", host: "vm", hostNet: true, ports: [53], bind: ["10.0.0.1", "fd0c:1d00::1"] },
+  { dir: "b", host: "vm", hostNet: true, ports: [53], bind: ["10.0.0.4", "10.1.0.1"] }]).length === 0);
+check("P9 an overlapping or missing bind is still a clash", duplicates([
+  { dir: "a", host: "vm", hostNet: true, ports: [53], bind: ["10.0.0.1"] },
+  { dir: "b", host: "vm", hostNet: true, ports: [53], bind: ["10.0.0.1", "10.1.0.1"] }]).length === 1 && duplicates([
+  { dir: "a", host: "vm", hostNet: true, ports: [53], bind: ["10.0.0.1"] },
+  { dir: "b", host: "vm", hostNet: true, ports: [53], bind: null }]).length === 1);
 }
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

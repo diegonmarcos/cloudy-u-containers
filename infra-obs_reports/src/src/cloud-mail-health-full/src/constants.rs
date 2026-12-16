@@ -13,6 +13,13 @@ pub const APPS_WG_IP: &str = "10.0.0.6";
 pub const PROXY_VM: &str = "gcp-E2-f_0";
 pub const PROXY_ALIAS: &str = "gcp-proxy";
 pub const PROXY_WG_IP: &str = "10.0.0.1";
+// #2124: Authelia and the hub Caddy moved off gcp-proxy (standby, its GCP project is suspended)
+// to oci-apps, where Authelia publishes on the wg0 address. The auth-plane SSH batch (the
+// "SSH batch gcp-proxy" check, name kept for the c3-api mailStack mapping) targets this host.
+// PROXY_WG_IP stays the mesh hub address 10.0.0.1, which now lives on oci-analytics.
+pub const AUTH_PLANE_ALIAS: &str = APPS_ALIAS;
+#[allow(dead_code)]
+pub const AUTH_PLANE_WG_IP: &str = APPS_WG_IP;
 
 // DKIM signing selector. Source of truth: cloud-repo
 // a_solutions/user-comm_tools-maddy/src/templates/maddy.conf.tpl.tpl

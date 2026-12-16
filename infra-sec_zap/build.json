@@ -8,7 +8,7 @@
   "description": "OWASP ZAP — owner-authorized ethical-hacking/security scanner (own services only), headless daemon. Private mesh (bound to wg0), native API-key auth from vault, declared allowlist enforced as ZAP context/scope and in the c3 MCP layer. Apache-2.0.",
   "dns": "zap.mesh.diegonmarcos.com",
   "ports": {
-    "app": 8086
+    "app": 8102
   },
   "category": "sec",
   "timezone": "Europe/Madrid",
@@ -35,13 +35,13 @@
     "app": {
       "container_name": "zap",
       "image": "ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af",
-      "port": 8086,
+      "port": 8102,
       "port_env": null,
       "protocol": "http",
       "dns": "zap.mesh.diegonmarcos.com",
       "public": false,
       "proxy": null,
-      "healthcheck": "curl -fsS http://10.0.0.6:8086/ >/dev/null 2>&1 || exit 1",
+      "healthcheck": "curl -fsS http://10.0.0.6:8102/ >/dev/null 2>&1 || exit 1",
       "volumes": [],
       "env_file": true,
       "depends_on": [],

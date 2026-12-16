@@ -598,7 +598,7 @@ echo "===smtpAuth==="
     })
 }
 
-/// Batch SSH to gcp-proxy -- Caddy L4 + Authelia
+/// Batch SSH to the auth-plane host (oci-apps since #2124; was gcp-proxy) -- Caddy L4 + Authelia
 pub async fn ssh_batch_proxy() -> Result<RemoteDataProxy, String> {
     let script = format!(
         r#"echo "===caddyL4_993==="
@@ -614,7 +614,7 @@ curl -skf http://localhost:9091/api/health 2>/dev/null || curl -skf http://authe
     );
 
     eprintln!("[mail-health] SSH batch gcp-proxy: connecting...");
-    let output = match ssh_exec(PROXY_ALIAS, &script, 60).await {
+    let output = match ssh_exec(AUTH_PLANE_ALIAS, &script, 60).await {
         Ok(o) => o,
         Err(e) => {
             eprintln!("[mail-health] SSH batch gcp-proxy FAILED: {}", e);

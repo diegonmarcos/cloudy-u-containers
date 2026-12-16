@@ -37,7 +37,7 @@
   }
   # caddy-l4 owns :443 (Phase 3): https_port 8443 keeps Caddy HTTPS off
   # the public socket so caddy-l4 SNI mux + fall-through can run.
-  https_port 8443
+  https_port @HTTPS_PORT@
   # Disable HTTP/3 / QUIC — UDP/443 is reserved for WireGuard fallback
   # (firewall.nix on hub redirects udp/443 → udp/51820 for peers behind
   # networks that block 51820/udp). Phase 4 of collapse plan.

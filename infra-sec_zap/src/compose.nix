@@ -22,7 +22,7 @@ let
   zapImage = "ghcr.io/diegonmarcos/${buildJson.name}-binaries:latest";
 
   wgIp = "10.0.0.6";                       # oci-apps wg0 — the only bound address
-  port = toString buildJson.ports.app;     # 8086
+  port = toString buildJson.ports.app;     # 8102
 
   # $$ escapes compose interpolation so the literal $ZAP_API_KEY reaches the
   # container shell (value supplied by env_file .secrets at runtime).

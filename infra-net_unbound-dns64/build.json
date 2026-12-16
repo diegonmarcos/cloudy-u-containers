@@ -8,11 +8,27 @@
   "ports": {
     "dns": 53
   },
+  "listen_ipv6": [
+    "2603:c026:c104:8f00:0:c704:63b:6eee",
+    "fd0c:1d01::1",
+    "fd0c:1d00::4",
+    "::1"
+  ],
+  "_listen_ipv6_doc": "#2124: explicit IPv6 listeners instead of ::0@53. The wg0 hub (and with it the mesh DNS hickory on the hub address fd0c:1d00::1 / 10.0.0.1) moved onto oci-analytics; a wildcard [::]:53 socket here would refuse hickory's bind on fd0c:1d00::1. The list keeps every v6 address unbound answered on before: the public address (ANALYTICS_IPV6 in cloud-infra c_vps/vps_oci/src/bootstrap.sh, the edge AAAA), the wg-public ULA fd0c:1d01::1, this VM's wg0 ULA fd0c:1d00::4 and loopback. ip-freebind lets each bind before its address is up.",
   "deploy": {
     "host": "oci-analytics",
     "remote_path": "/opt/containers/unbound-dns64",
     "compose_flags": "--build"
   },
+  "bind_host": [
+    "10.0.0.4",
+    "10.1.0.1",
+    "2603:c026:c104:8f00:0:c704:63b:6eee",
+    "fd0c:1d01::1",
+    "fd0c:1d00::4",
+    "::1"
+  ],
+  "_bind_host_doc": "#2124: every address unbound binds port 53 on (src/flake.nix interface lines: 10.1.0.1, 10.0.0.4 and listen_ipv6). Distinct from hickory-dns on the hub addresses 10.0.0.1 / fd0c:1d00::1.",
   "compose": {
     "custom": true
   },

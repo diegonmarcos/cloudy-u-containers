@@ -175,6 +175,9 @@ try {
   // each alias container needs a route, so stub one per alias, read from the renderer's own declaration.
   const aliasDecl = /c3PvtAliases\s*=\s*\[([\s\S]*?)\];/.exec(readFileSync(join(caddySrc, "caddyfile.nix"), "utf8"));
   for (const m of (aliasDecl?.[1] ?? "").matchAll(/container\s*=\s*"([^"]+)"/g)) sinkContainers.add(m[1]);
+  // #2110 tiers.pvt.mcp_aliases: an alias that names a `container` (not a bare `upstream`) needs that container's c3-pvt route too.
+  const mcpAliases = JSON.parse(readFileSync(join(here, "../../_shared/fleet-addressing.json"), "utf8")).tiers?.pvt?.mcp_aliases ?? {};
+  for (const [k, a] of Object.entries<any>(mcpAliases)) if (k !== "_doc" && a?.container) sinkContainers.add(a.container);
   fixture.routes = [{ domain, upstream: `127.0.0.1:${port(upstream)}`,
     strip_authorization: build.proxy.primary.strip_authorization, identity },
     ...[...sinkContainers].map((container, i) => ({ domain: `sink${i}.example.invalid`, container, upstream: "127.0.0.1:9" }))];
@@ -225,7 +228,8 @@ try {
   const harness = `{\n  admin off\n  auto_https off\n  order respond before handle\n  order error before handle\n}\n(security) {\n}\n(request_limits) {\n}\n` +
     (snippets.join("\n") + "\n" + vhost.replace(`${domain} {`, `http://${domain}:${hubPort} {`)
       .replace(/^\s*bind .*$/m, "  bind 127.0.0.1"))
-      .replaceAll("172.18.0.3:9091", `127.0.0.1:${port(authelia)}`);
+      // #2124: Authelia's address is derived (172.16.101.3 on oci-apps' auth-net, 172.18.0.3 on gcp-proxy before)
+      .replace(/\b\d{1,3}(?:\.\d{1,3}){3}:9091\b/g, `127.0.0.1:${port(authelia)}`);
   procs.push(await startCaddy(harness, hubPort));
   const hubReq = (h: Record<string, string>) => req(hubPort, "/api/v1/user", { Host: domain, ...h });
   const ok = async (name: string, h: Record<string, string>, want: string) => {

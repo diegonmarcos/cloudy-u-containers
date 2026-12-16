@@ -9,7 +9,7 @@
       "description": "Internal DNS server for WireGuard mesh (per-service mesh zone)",
       "category": "cloud",
       "enabled": true,
-      "host": "gcp-proxy",
+      "host": "oci-analytics",
       "domain": "dns.internal",
       "ports": {
         "dns": 53
@@ -91,7 +91,7 @@
       "description": "Caddy reverse proxy + security dashboard (gcp-proxy, wg0 bind)",
       "category": "sec",
       "enabled": true,
-      "host": "gcp-proxy",
+      "host": "oci-apps",
       "dns": "caddy.mesh.diegonmarcos.com",
       "domain": "proxy.diegonmarcos.com",
       "containers": [
@@ -689,6 +689,10 @@
       "dns": "alerts-api.mesh.diegonmarcos.com"
     },
     {
+      "service": "infra-ai_am-api",
+      "dns": "am-api.mesh.diegonmarcos.com"
+    },
+    {
       "service": "infra-sec_auth-broker",
       "dns": "auth-broker.mesh.diegonmarcos.com"
     },
@@ -911,6 +915,10 @@
     {
       "service": "infra-sec_mcp-oauth",
       "dns": "mcp-oauth.mesh.diegonmarcos.com"
+    },
+    {
+      "service": "infra-api_motis-api",
+      "dns": "motis-api.mesh.diegonmarcos.com"
     },
     {
       "service": "user-ai_cloudy-ai-claude-api",

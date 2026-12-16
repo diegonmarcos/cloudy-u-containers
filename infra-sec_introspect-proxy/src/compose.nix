@@ -59,7 +59,7 @@ in
         # auth starts failing again after an authelia deploy, re-verify this
         # IP with `docker network inspect authelia_auth-net` and update here,
         # or pin authelia to a static ipv4_address on auth-net.
-        JWKS_URL       = "http://172.18.0.3:9091/jwks.json";
+        JWKS_URL       = buildJson.authelia_jwks_url;
         ISSUER         = "https://auth.diegonmarcos.com";
         REQUIRED_SCOPE = "authelia.bearer.authz";
         PORT           = toString buildJson.ports.app;
@@ -71,7 +71,7 @@ in
         # Shadow stage (#1872/#1877): every /auth decision is replayed, log only, to the Go port
         # (infra-sec_introspect-proxy-go, :4186) and compared; GET /shadow-stats shows match/mismatch.
         # Switch-over to Go only when mismatch stays 0 over real traffic. Remove this line to turn it off.
-        SHADOW_MIRROR_URL = "http://10.0.0.1:4186";
+        SHADOW_MIRROR_URL = buildJson.shadow_mirror_url;
       };
       healthcheck = {
         # Hit the actual bind address (host network + wg0-only bind = no localhost

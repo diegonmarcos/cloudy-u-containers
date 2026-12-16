@@ -9,6 +9,8 @@
     forAllSystems = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
 
     config = {};
+    # #2124: the compose reads its host, data dir and port from build.json (moved to oci-apps).
+    buildJson = builtins.fromJSON (builtins.readFile ../build.json);
 
     title = "PostLite";
 
@@ -23,8 +25,8 @@
       # postlite (Postgres wire protocol over SQLite). The former sqlite-* REST containers were
       # removed: they ran this image with ws4sqlite flags (-port/-db), which postlite rejects, so
       # they exited 2 on every start and failed the deploy liveness check.
-      # Deployed on: gcp-E2-f_0 (35.226.147.64)
-      # Access via WireGuard only (10.0.0.1:8890-8893, 5433-5436)
+      # Deployed on: ${buildJson.deploy.host} (#2124: oci-apps next to authelia; gcp-proxy before)
+      # Access via WireGuard only (the host's wg0 address, :${toString buildJson.ports.authelia_pg})
 
       services:
         # #2063 owner order 2026-12-09 (1-A, hub to e2-micro): postlite-npm, postlite-vaultwarden and
@@ -43,8 +45,8 @@
           mem_limit: 64m
           memswap_limit: 64m
           volumes:
-            - /home/diego/authelia/config:/data
-          command: ["-addr", ":5436", "-data-dir", "/data"]
+            - ${buildJson.authelia_data_dir or "/home/diego/authelia/config"}:/data:ro
+          command: ["-addr", ":${toString buildJson.ports.authelia_pg}", "-data-dir", "/data"]
     '';
 
 

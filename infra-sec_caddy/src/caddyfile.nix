@@ -160,7 +160,10 @@ let
   # 2026-08-31). Same pin + same reason as introspect-proxy's JWKS_URL; the
   # address is pinned in infra-sec_authelia/src/compose.nix (auth-net .3) —
   # keep the three in sync.
-  autheliaUpstream   = "172.18.0.3:9091";
+  # #2124: taken from the derived auth_upstreams (authelia = its containers.app.bind_host, the static
+  # auth-net address declared in infra-sec_authelia build.json auth_net; introspect_proxy = its
+  # bind_host:port) so the three stay in sync by construction. The literals are only the old fallbacks.
+  autheliaUpstream   = caddyRoutes.auth_upstreams.authelia or "172.18.0.3:9091";
   introspectUpstream = caddyRoutes.auth_upstreams.introspect_proxy or "10.0.0.1:4182";
 
   authelia = stripTrail (subst {
@@ -422,7 +425,7 @@ ${fbMapLines}
     "}"
     "route @front_edge_pp {"
     "  proxy {"
-    "    upstream 127.0.0.1:8443"
+    "    upstream 127.0.0.1:${httpsPort}"
     "  }"
     "}"
   ];
@@ -462,7 +465,7 @@ ${lib.concatMapStringsSep "\n" mkSniInnerRoute sniRoutes}
               # of 127.0.0.1 — which had every request, including genuine
               # WG clients, answered "Forbidden" (vault regression).
               proxy_protocol v2
-              upstream 127.0.0.1:8443
+              upstream 127.0.0.1:${httpsPort}
             }
           }'';
     in ''
@@ -818,6 +821,19 @@ ${plainOut}${sniMuxBlock}
     let
       hasWkd = route.wkd or false;
       routeDomains = lib.splitString ", " route.domain;
+      # #2124: a registered apex (two labels) is outside every wildcard this Caddy holds, so it needs its
+      # own certificate. The global acme_dns block's resolvers do not reach the DNS-01 propagation check:
+      # on oci-apps the host resolver is Hickory (10.0.0.1), authoritative for the split-horizon zone, whose
+      # NS target resolves to this Caddy host, so every apex issuance failed ("querying authoritative
+      # nameservers ... 10.0.0.6:53 connection refused") and the mesh apex answered a TLS internal_error.
+      # Same per-site DNS-01 block as the *.mesh and catch-all wildcards (explicit public resolvers).
+      apexTls = if lib.any (d: lib.length (lib.splitString "." d) == 2) routeDomains then ''
+      tls {
+        dns cloudflare {env.CF_API_TOKEN}
+        resolvers 1.1.1.1 8.8.8.8
+        propagation_delay 30s
+        propagation_timeout 5m
+      }'' else "";
       matchingWellKnown = builtins.filter (wk: builtins.elem wk.target_domain routeDomains) wellKnownRoutes;
       wellKnownBlocks = lib.concatMapStringsSep "\n" mkWellKnownBlock matchingWellKnown;
 
@@ -840,6 +856,7 @@ ${plainOut}${sniMuxBlock}
     ${route.domain} {
   ${publicBindLine}
   ${sec}
+  ${apexTls}
   ${ea.gate route.domain}
   ${wkdBlock}
       ${handleErrors}
@@ -1067,11 +1084,19 @@ ${denyBlock}'';
   c3PvtRoutes = lib.attrValues (lib.listToAttrs (map (r: lib.nameValuePair r.container r)
     (lib.filter (r: (r.container or null) != null && !(r.landing_only or false) && !(builtins.elem r.container c3PvtExcluded)) caddyRoutes.routes)));
 
+  # route.strip_authorization on the pvt tier (#2092/#2103): the shared gate has validated the fleet bearer, so a fleet JWT
+  # (Authorization: Bearer eyJ...) is withheld from an upstream with its OWN Authorization scheme. ntfy reads any bearer as one
+  # of its tokens and 401'd every c3-pvt request the gate had passed (Cloud SI's push-wake subscription off the mesh); gitea
+  # has the same need. Only the fleet JWT is removed: an upstream's own credential (ntfy tk_ token, Basic) passes untouched.
+  # Every route without the key renders byte-identical to before.
+  c3PvtStrip = r: if r.strip_authorization or false then
+    "        @c3pvt_fleet_jwt header_regexp Authorization \"^Bearer eyJ\"\n        request_header @c3pvt_fleet_jwt -Authorization\n" else "";
+
   mkC3PvtHandle = r: let
     flush = if lib.hasSuffix "-mcp" r.container then "        flush_interval -1\n" else "";
   in ''
       handle_path /${r.container}/* {
-        reverse_proxy ${r.upstream} {
+${c3PvtStrip r}        reverse_proxy ${r.upstream} {
           header_up X-Real-IP {http.request.remote.host}
 ${flush}        }
       }'';
@@ -1637,6 +1662,10 @@ ${handleErrors}
   } dbTpl;
 
   global = caddyRoutes.global or {};
+  # #2124: the internal L7 port behind the layer4 :443 mux, declared (caddy_config.global.https_port). 8443 on
+  # gcp-proxy; 8444 on oci-apps, where code-server holds 8443 (the first oci-apps deploy died "bind: address
+  # already in use", Ship 49652990601).
+  httpsPort = toString (global.https_port or 8443);
   odt    = caddyRoutes.on_demand_tls or {};
 
   # ── Globals block (assembled from 00-globals.caddy.tpl) ──
@@ -1645,6 +1674,7 @@ ${handleErrors}
     "@ADMIN_BIND@"  = global.admin_bind;
     "@ORDER@"       = global.order;
     "@AUTO_HTTPS@"  = global.auto_https;
+    "@HTTPS_PORT@"  = httpsPort;
     "@ODT_ASK_URL@" = odt.ask_url;
     "@L4_SECTION@"  = mkL4Section;
     # #1897: client_ip (rate-limit keys, access log) comes from X-Forwarded-For ONLY when the

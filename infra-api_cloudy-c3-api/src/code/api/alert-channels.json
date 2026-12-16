@@ -195,7 +195,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "backend:authelia",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         },
         {
           "kind": "http",
@@ -283,7 +283,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "backend:authelia",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         },
         {
           "kind": "http",
@@ -984,7 +984,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "backend:authelia",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         },
         {
           "kind": "release",
@@ -2012,7 +2012,7 @@
       "name": "cloudy-all-go-mcp",
       "label": "cloudy-all-go-mcp",
       "group": "Infra Apps",
-      "desc": "Go port of cloudy-all-mcp (fleet MCP router: list_servers, list_tools, call over stateless Streamable HTTP, mesh-first with public bearer fallback, 60 s tool cache), shadow stage: runs next to the TypeScript container on its own port and co",
+      "desc": "Go port of cloudy-all-mcp 2.0.0 (fleet MCP router: search-only surface search_tools, describe_tool, call_tool, list_servers over the embedded generated catalogue, hidden legacy list_tools/call, GET /probe, over stateless Streamable HTTP, me",
       "source": "cloudy-u-containers infra-api_cloudy-all-go-mcp/build.json containers.app",
       "topic_key": "svc:cloudy-all-go-mcp",
       "containers": [
@@ -2313,7 +2313,7 @@
           "url": "http://wireguard-mesh-ws-tunnel.mesh.diegonmarcos.com:8080/",
           "via": "derived-mesh-name",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-analytics"
         }
       ]
     },
@@ -2457,9 +2457,7 @@
         {
           "kind": "http",
           "url": "http://ntfy.mesh.diegonmarcos.com:8090/",
-          "via": "mesh-health",
-          "owned": false,
-          "vm": "oci-apps"
+          "via": "mesh-health"
         }
       ]
     },
@@ -2555,9 +2553,8 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://c3-execd.mesh.diegonmarcos.com:4187/health",
-          "via": "derived-mesh-name",
-          "owned": false,
+          "url": "http://127.0.0.1:4187/health",
+          "via": "loopback",
           "vm": "oci-apps"
         }
       ]
@@ -2637,7 +2634,7 @@
           "url": "http://authelia.mesh.diegonmarcos.com:9091/api/health",
           "via": "mesh-health",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -2776,10 +2773,10 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://introspect-proxy.mesh.diegonmarcos.com:4182/health",
+          "url": "http://introspect-proxy.mesh.diegonmarcos.com:4192/health",
           "via": "mesh-health",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -2802,7 +2799,7 @@
           "url": "http://introspect-proxy-go.mesh.diegonmarcos.com:4186/health",
           "via": "derived-mesh-name",
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -2847,7 +2844,7 @@
           "via": "derived-mesh-name",
           "held": true,
           "owned": false,
-          "vm": "gcp-proxy"
+          "vm": "oci-apps"
         }
       ]
     },
@@ -2889,7 +2886,7 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://zap.mesh.diegonmarcos.com:8086/",
+          "url": "http://zap.mesh.diegonmarcos.com:8102/",
           "via": "mesh-health"
         }
       ]
@@ -3465,7 +3462,7 @@
         },
         {
           "kind": "http",
-          "url": "http://playlist-syncer.mesh.diegonmarcos.com:8090/api/health",
+          "url": "http://playlist-syncer.mesh.diegonmarcos.com:8101/api/health",
           "via": "mesh-health",
           "owned": false,
           "vm": "oci-apps"

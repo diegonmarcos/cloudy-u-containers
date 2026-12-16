@@ -4,12 +4,15 @@
   "description": "OIDC token introspection sidecar for Caddy Bearer auth",
   "dns": "introspect-proxy.mesh.diegonmarcos.com",
   "ports": {
-    "app": 4182
+    "app": 4192
   },
-  "bind_host": "10.0.0.1",
+  "bind_host": "10.0.0.6",
+  "authelia_jwks_url": "http://172.16.101.3:9091/jwks.json",
+  "shadow_mirror_url": "http://10.0.0.6:4186",
+  "_move_doc": "#2124: moved gcp-proxy -> oci-apps with the hub Caddy. Binds oci-apps wg0 10.0.0.6; :4182 there is the auth broker's Cloudflare listener (infra-sec_auth-broker, bind 10.0.0.6), so the port is 4192. authelia_jwks_url = Authelia's static address on auth-net (infra-sec_authelia build.json auth_net, 172.16.101.0/24 on oci-apps, bypassing docker-proxy as before); shadow_mirror_url = the Go shadow on the same host (infra-sec_introspect-proxy-go). Caddy and caddy-public find this service through the derived auth_upstreams (bind_host:port).",
   "category": "sec",
   "deploy": {
-    "host": "gcp-proxy",
+    "host": "oci-apps",
     "remote_path": "/opt/containers/introspect-proxy",
     "compose_flags": "--build"
   },
@@ -20,11 +23,11 @@
     "image": "introspect-proxy",
     "dockerfile": "Dockerfile",
     "registry": "ghcr.io/diegonmarcos",
-    "arch": "amd64",
+    "arch": "arm64",
     "native_build": {
       "type": "image-wrapper",
       "cmd": "pip install --no-cache-dir -r requirements.txt",
-      "entrypoint": "gunicorn --bind 127.0.0.1:4182 --workers 1 --threads 4 --timeout 120 main:app",
+      "entrypoint": "gunicorn --bind 127.0.0.1:4192 --workers 1 --threads 4 --timeout 120 main:app",
       "base_image": "python:3.11-slim",
       "app_dir": "code"
     }
@@ -36,7 +39,7 @@
     "app": {
       "container_name": "introspect-proxy",
       "image": "ghcr.io/diegonmarcos/introspect-proxy:latest",
-      "port": 4182,
+      "port": 4192,
       "port_env": null,
       "dns": "introspect-proxy.mesh.diegonmarcos.com",
       "public": false,

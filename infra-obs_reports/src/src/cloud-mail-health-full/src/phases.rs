@@ -661,7 +661,8 @@ pub async fn preflight(
     // handshake deadline per dead VM.
     let mail_term = is_terminated("oci-mail");
     let apps_term = is_terminated("oci-apps");
-    let proxy_term = is_terminated("gcp-proxy");
+    // #2124: the auth-plane batch runs on oci-apps; gcp-proxy is standby.
+    let proxy_term = is_terminated(AUTH_PLANE_ALIAS);
     let (mail_result, apps_result, proxy_result) = tokio::join!(
         async {
             if mail_term {
@@ -973,6 +974,11 @@ pub fn container_health(
         error: if mcp_ok { None } else { Some(mcp_detail) },
         severity: if mcp_ok { Severity::Info } else { Severity::Warning },
     });
+
+    // #2027: a BlockedIp inside an allowed CIDR took mail down on 2026-12-02; Critical when it recurs.
+    checks.push(crate::blockcheck::evaluate(
+        apps_data.as_ref().map(|d| d.stalwart_ban_registry.as_str()),
+    ));
 
     checks
 }

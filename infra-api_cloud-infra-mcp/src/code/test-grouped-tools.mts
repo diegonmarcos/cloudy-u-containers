@@ -8,7 +8,7 @@ import { z } from "zod";
 import { createMcpServer, buildRegistry } from "./mcp/factory.ts";
 import { ToolRegistry, GROUPS, methodsOf, registerGrouped, registerLegacy } from "./mcp/registry.ts";
 
-const MAX_LIST_BYTES = 20 * 1024; // guard: total tools/list JSON must stay under this (#1495: + the peers group and the c3_* tree dispatchers)
+const MAX_LIST_BYTES = 48 * 1024; // guard: total tools/list JSON must stay under this (#1495: + the peers group and the c3_* tree dispatchers; #2110: group listings carry the complete first clause of every method, agents load the router, not this list)
 
 async function connect(server: McpServer) {
   const [a, b] = InMemoryTransport.createLinkedPair();
