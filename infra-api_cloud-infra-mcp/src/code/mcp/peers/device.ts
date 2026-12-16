@@ -62,13 +62,13 @@ export function doorsOf(alias: string): string[] {
 }
 
 /** Per call: the phone asked for (null = any), and the phone that answered. */
-type Ctx = { want: string | null; answered: string | null; sshOnly?: boolean; via?: "mesh" | "ssh" };
+type Ctx = { want: string | null; answered: string | null; sshOnly?: boolean; via?: "mesh" | "ssh"; t0: number };
 const ctx = new AsyncLocalStorage<Ctx>();
 
 /** Run fn against one phone (or, with null, whichever answers first) and
  *  return its result together with the phone that answered. */
 export async function onPhone<T>(phone: string | null | undefined, fn: () => Promise<T>, opts: { sshOnly?: boolean } = {}): Promise<{ phone: string | null; value: T; via?: "mesh" | "ssh" }> {
-  const c: Ctx = { want: phone ? phoneAlias(phone) : null, answered: null, sshOnly: opts.sshOnly };
+  const c: Ctx = { want: phone ? phoneAlias(phone) : null, answered: null, sshOnly: opts.sshOnly, t0: Date.now() };
   const value = await ctx.run(c, fn);
   return { phone: c.answered, value, via: c.via };
 }
@@ -93,6 +93,13 @@ export function dialOrder(want: string | null): string[] {
   if (want) return [want];
   return [...PHONES].sort((a, b) => (lastSeen.get(b) ?? 0) - (lastSeen.get(a) ?? 0));
 }
+
+/** #2110: all dials of one call (every phone, every door, mesh then ssh) share this budget, so an unreachable phone ahead in the
+ *  default order cannot push the call past an MCP client's 60 s: when it is spent the remaining dials are skipped and named. */
+const ROUTE_BUDGET_MS = Number(process.env.SUPERAPP_ROUTE_BUDGET_MS ?? 40_000);
+
+/** ms spent by the current call so far (one clock across mesh and ssh dials). */
+const spentMs = (): number => Date.now() - (ctx.getStore()?.t0 ?? Date.now());
 
 const SSH_TIMEOUT_MS = Number(process.env.SUPERAPP_SSH_TIMEOUT_MS ?? 30_000);
 
@@ -165,10 +172,12 @@ export async function run(script: string): Promise<string> {
   const phones = c?.answered ? [c.answered] : dialOrder(c?.want ?? null);
   const errors: string[] = [];
   for (const phone of phones) {
+    if (spentMs() > ROUTE_BUDGET_MS) { errors.push(`${phone}: skipped, the ${Math.round(ROUTE_BUDGET_MS / 1000)} s route budget is spent`); continue; }
     const doors = doorsOf(phone);
     const good = goodDoor.get(phone);
     const order = good ? [good, ...doors.filter((h) => h !== good)] : doors;
     for (const host of order) {
+      if (spentMs() > ROUTE_BUDGET_MS) { errors.push(`${host}: skipped, route budget spent`); break; }
       try {
         const out = host === "local"
           ? await exec("sh", ["-s"], script)
@@ -305,6 +314,7 @@ async function viaMesh(url: string, timeoutSec: number, errors: string[]): Promi
   for (const phone of phones) {
     const origin = meshUrls().get(phone);
     if (!origin) continue;
+    if (spentMs() > ROUTE_BUDGET_MS) { errors.push(`${phone} skipped, route budget spent`); continue; }
     try {
       const out = await meshFetch(origin, req, fleetToken(), meshHttp, timeoutSec);
       lastSeen.set(phone, Date.now());
