@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# #2027: Stalwart's port-scan auto-ban must stay off, declared in source.
+# #2027: Stalwart's port-scan auto-ban is ON again (owner approval 2026-12-16), declared in source with a finite ban period.
 # apply-security.py runs against a fake Stalwart JMAP registry (loopback only).
-# Pins: build.json declares scanBanRate null; the first run writes exactly the
+# Pins: build.json declares scanBanRate {count 30, period 1 day} (the pre-2026-12-02 value); the first run writes exactly the
 # declared key to the x:Security singleton and reloads settings; the second run
 # is a no-op; undeclared fields are never written; an unknown field fails;
 # credentials never travel in argv; the flake emits the data + helper and
@@ -15,8 +15,8 @@ ACTIVATE = os.path.join(HERE, "templates", "activate.sh.tpl")
 FLAKE = os.path.join(HERE, "flake.nix")
 BUILD = json.load(open(os.path.join(HERE, "..", "build.json")))
 
-# Live values read on 2026-12-02 before the runtime change (#2027 STATUS).
-LIVE = {"scanBanRate": {"count": 30, "period": 86400000}, "abuseBanRate": {"count": 35, "period": 86400000},
+# Live values before the 2026-12-16 re-enable: the scan ban was off (null) since the 2026-12-02 runtime change.
+LIVE = {"scanBanRate": None, "abuseBanRate": {"count": 35, "period": 86400000},
         "authBanRate": {"count": 100, "period": 86400000}, "loiterBanRate": {"count": 150, "period": 86400000},
         "scanBanPeriod": None, "abuseBanPeriod": None, "authBanPeriod": None, "loiterBanPeriod": None,
         "scanBanPaths": {}}
@@ -78,7 +78,7 @@ def suite(helper, quiet=False):
     check(rc == 0, f"first run exits 0 ({out.strip()[-200:]})")
     want = {k: v for k, v in declared.items() if LIVE.get(k) != v}
     check(res == "[security] RESULT changed=1 keys=" + ",".join(sorted(want)), f"first run reports the change: {res}")
-    check(fake.store["singleton"]["scanBanRate"] is None, "scanBanRate is null in the registry after the run")
+    check(fake.store["singleton"]["scanBanRate"] == {"count": 30, "period": 86400000}, "scanBanRate is 30 per day in the registry after the run")
     for k in PERIODS:
         check(fake.store["singleton"][k] == declared[k], f"{k} is {declared[k]} ms in the registry after the run")
     sets = [a for n, a in fake.calls if n == "x:Security/set"]
@@ -110,8 +110,8 @@ PERIODS = ("scanBanPeriod", "authBanPeriod", "abuseBanPeriod", "loiterBanPeriod"
 
 print("── #2027 Stalwart auto-ban settings ──")
 sec = BUILD.get("security")
-check(isinstance(sec, dict) and "scanBanRate" in sec and sec["scanBanRate"] is None,
-      "build.json declares security.scanBanRate = null")
+check(isinstance(sec, dict) and sec.get("scanBanRate") == {"count": 30, "period": 86400000},
+      "build.json declares security.scanBanRate = 30 per day (scan ban on)")
 # 2026-12-09: no ban class may be permanent; a ban on the shared gateway must lift itself.
 check(isinstance(sec, dict) and all(isinstance(sec.get(k), int) and 60000 <= sec[k] <= 86400000 for k in PERIODS),
       "build.json declares a finite ban period (1 min .. 1 day, ms) for every ban class")

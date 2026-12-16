@@ -10,6 +10,7 @@
 # the info tracer (eventsPolicy exclude) is never read for change nor written.
 # Tracers are built at start-up: a created/changed tracer needs one restart.
 #
+# Nothing declared (tracers {}) = no session tracer: a leftover include-policy tracer is destroyed (restart=1).
 # argv: <tracers.json> <base-url>; credentials from env ADMIN_EMAIL/ADMIN_PW
 # (never argv). Prints "[tracers] RESULT restart=<0|1>"; exit 0 on success (also
 # when nothing is declared), 1 when it could not apply.
@@ -29,15 +30,14 @@ cfg_path, base = sys.argv[1:3]
 with open(cfg_path) as f:
     cfg = json.load(f) or {}
 decl = cfg.get("session")
-if not decl:
-    print("  [tracers] nothing declared — skipping")
-    done(0, 0)
-events = decl.get("events") or []
-if decl.get("level") not in LEVELS or decl.get("eventsPolicy") != "include" or not events:
-    print(f"  [tracers] FAIL invalid declaration (level, eventsPolicy=include and events are required): {decl}")
-    done(0, 1)
-want = {"@type": "Stdout", "level": decl["level"], "ansi": False, "multiline": False, "enable": True,
-        "lossy": False, "events": {e: True for e in events}, "eventsPolicy": "include"}
+events = (decl or {}).get("events") or []
+want = None
+if decl:
+    if decl.get("level") not in LEVELS or decl.get("eventsPolicy") != "include" or not events:
+        print(f"  [tracers] FAIL invalid declaration (level, eventsPolicy=include and events are required): {decl}")
+        done(0, 1)
+    want = {"@type": "Stdout", "level": decl["level"], "ansi": False, "multiline": False, "enable": True,
+            "lossy": False, "events": {e: True for e in events}, "eventsPolicy": "include"}
 
 AUTH = "Basic " + base64.b64encode(
     f'{os.environ["ADMIN_EMAIL"]}:{os.environ["ADMIN_PW"]}'.encode()).decode()
@@ -70,6 +70,19 @@ except Exception:
     done(0, 1)
 
 mine = [o for o in objs if o.get("@type") == "Stdout" and o.get("eventsPolicy") == "include"]
+if not decl:
+    # nothing declared: a leftover include-policy session tracer (inert, #2027 repro) is destroyed; the info tracer is never touched
+    if not mine:
+        print("  [tracers] none declared and none present")
+        done(0, 0)
+    rr = jmap([["x:Tracer/set", {"accountId": acct, "destroy": [o["id"] for o in mine]}, "0"]])
+    res = (rr.get("methodResponses") or [[None, {}]])[0][1]
+    gone = res.get("destroyed") or []
+    if sorted(gone) != sorted(o["id"] for o in mine):
+        print(f"  [tracers] FAIL destroy leftover session tracer: {str(res.get('notDestroyed') or rr)[:200]}")
+        done(0, 1)
+    print(f"  [tracers] removed {len(gone)} undeclared session tracer(s)")
+    done(1, 0)
 if not mine:
     rr = jmap([["x:Tracer/set", {"accountId": acct, "create": {"s": want}}, "0"]])
     res = (rr.get("methodResponses") or [[None, {}]])[0][1]

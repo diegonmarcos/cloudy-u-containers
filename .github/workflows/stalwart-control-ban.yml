@@ -1,0 +1,30 @@
+name: "Control ban (#2027): invalid IMAP commands from a GitHub-hosted runner through the public edge, to prove the scan-ban logs the REAL client address"
+
+# Owner-approved 2026-12-16. Source = this hosted runner (an owned, ephemeral address; never a person's device and never a fleet
+# hub). It prints its public address, then sends garbage IMAP commands to imap.diegonmarcos.com:443 (SNI route -> hub layer4 ->
+# PROXY v2 -> Stalwart imaps-proxy). The operator then reads the info-level security.scan-ban line in the Stalwart log and compares
+# its remoteIp with the printed address, then lifts the ban (BlockedIp of that one address).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stalwart-control-ban
+  cancel-in-progress: false
+
+jobs:
+  ban:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: public address of this runner
+        run: echo "RUNNER_PUBLIC_IP=$(curl -s -m 10 https://api.ipify.org)"
+      - name: 12 connections x 5 invalid IMAP commands
+        run: |
+          for c in $(seq 1 12); do
+            ( sleep 1; for i in 1 2 3 4 5; do printf 'x%d NOTACOMMAND garbage\r\n' "$i"; sleep 0.3; done; sleep 1 ) \
+              | timeout 15 openssl s_client -quiet -connect imap.diegonmarcos.com:443 -servername imap.diegonmarcos.com 2>/dev/null | head -3 | cut -c1-80 || true
+          done
+          echo "sent"

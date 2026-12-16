@@ -15,7 +15,8 @@ HELPER = os.path.join(HERE, "templates", "apply-tracers.py.tpl")
 ACTIVATE = os.path.join(HERE, "templates", "activate.sh.tpl")
 FLAKE = os.path.join(HERE, "flake.nix")
 BUILD = json.load(open(os.path.join(HERE, "..", "build.json")))
-DECL = {"tracers": BUILD.get("tracers", {})}["tracers"]
+# the helper is tested with its own declaration; build.json declares NO session tracer since 2026-12-16 (inert, #2027 repro)
+DECL = {"session": {"level": "debug", "eventsPolicy": "include", "events": ["imap.connection-start", "smtp.connection-start", "auth.failed"]}}
 
 INFO = {"id": "t1", "@type": "Stdout", "level": "info", "ansi": False, "multiline": False, "enable": True,
         "lossy": False, "events": {}, "eventsPolicy": "exclude"}
@@ -42,8 +43,10 @@ def serve(fake):
             assert name.startswith("x:Tracer/"), name
             if name.endswith("/get"):
                 return self._send({"methodResponses": [[name, {"list": list(fake.store.values())}, cid]]})
-            assert "destroy" not in args, "helper must never destroy a tracer"
             res = {}
+            for k in (args.get("destroy") or []):
+                assert k != "t1", "the info tracer must never be destroyed"
+                fake.store.pop(k, None); res.setdefault("destroyed", []).append(k)
             for k, v in (args.get("create") or {}).items():
                 fake.n += 1; i = f"t{fake.n}"; fake.store[i] = dict(v, id=i)
                 res.setdefault("created", {})[k] = {"id": i}
@@ -105,7 +108,13 @@ def suite(helper, quiet=False):
         rc, res, out = run(helper, bad, f2)
         check(rc == 1 and not extra(f2), f"invalid declaration refused: {bad['session']['level']}/{bad['session']['eventsPolicy']}")
     rc, res, out = run(helper, {}, Fake())
-    check(rc == 0 and res == "[tracers] RESULT restart=0", "nothing declared -> skip, exit 0")
+    check(rc == 0 and res == "[tracers] RESULT restart=0", "nothing declared, nothing present -> no-op, exit 0")
+    f3 = Fake(); run(helper, DECL, f3)
+    rc, res, out = run(helper, {}, f3)
+    check(rc == 0 and res == "[tracers] RESULT restart=1" and not extra(f3), f"nothing declared removes the leftover session tracer: {res}")
+    check(f3.store.get("t1") == INFO, "the info tracer survives the removal")
+    rc, res, out = run(helper, {}, f3)
+    check(rc == 0 and res == "[tracers] RESULT restart=0", "the removal is idempotent")
     return fails
 
 fails = 0
@@ -115,10 +124,8 @@ def check(cond, msg):
     fails += 0 if cond else 1
 
 print("── #2027 Stalwart declared session tracer ──")
-s = DECL.get("session", {})
-check(s.get("level") == "debug" and s.get("eventsPolicy") == "include", "build.json declares a debug include tracer")
-check(set(s.get("events", [])) == {"imap.connection-start", "smtp.connection-start", "auth.failed"}, "the three validated event keys")
-check("network.connection-start" not in s.get("events", []), "network.connection-start (not a valid v0.16.5 key) is absent")
+check(BUILD.get("tracers") == {}, "build.json declares no session tracer (the second Stdout tracer is inert, owner-approved removal)")
+check("inert" in BUILD.get("_doc_tracers", ""), "the reason is recorded in _doc_tracers")
 
 fails += suite(HELPER)
 
@@ -138,6 +145,7 @@ check(set(BUILD["tests"]).issuperset({"session-tracer"}), "the tester is registe
 src = open(HELPER).read()
 mutants = {
     "never restarts": src.replace("done(1, 0)", "done(0, 0)"),
+    "does not remove when undeclared": src.replace("if not decl:\n    # nothing declared", "if False:\n    # nothing declared"),
     "always creates": src.replace("if not mine:", "if True:"),
     "ignores drift": src.replace("if cur.get(k) != want[k]}", "if False}"),
     "excludes events": src.replace('"eventsPolicy": "include"}', '"eventsPolicy": "exclude"}'),
