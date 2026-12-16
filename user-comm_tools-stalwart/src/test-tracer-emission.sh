@@ -52,5 +52,9 @@ echo "=== E2 info exclude + debug include(3 events)"; setup "[$(STD info '{}' ex
 echo "=== E3 one Stdout debug include(3 events)"; setup "[$(STD debug "$EV" include)]"; probe
 echo "=== E4 one Stdout debug exclude-none"; setup "[$(STD debug '{}' exclude)]"; probe
 echo "=== E5 one Stdout trace include(3 events)"; setup "[$(STD trace "$EV" include)]"; probe
+echo "=== E7 debug include FIRST, then info exclude"; setup "[$(STD debug "$EV" include),$(STD info '{}' exclude)]"; probe
+LOGT='{"@type":"Log","path":"/var/lib/stalwart/trlog","prefix":"session","rotate":"daily","ansi":false,"multiline":false,"enable":true,"level":"debug","lossy":false,"events":'"$EV"',"eventsPolicy":"include"}'
+echo "=== E6 Stdout info exclude + Log(file) debug include"; setup "[$(STD info '{}' exclude),$LOGT]"; probe
+echo "files: $(docker exec sw sh -c 'ls /var/lib/stalwart/trlog 2>&1 | head -3'); lines: $(docker exec sw sh -c 'cat /var/lib/stalwart/trlog/session* 2>/dev/null | grep -c "auth.failed"')"
 docker rm -f sw >/dev/null 2>&1; rm -rf "$W" 2>/dev/null || true
 echo "== done"
