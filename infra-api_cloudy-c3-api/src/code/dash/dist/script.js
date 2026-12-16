@@ -78,6 +78,7 @@
   function stClass(v){
     if(!v)return'st-off';
     var l=String(v).toLowerCase();
+    if(l.indexOf('on-demand')>=0)return'st-off'; /* #2133 stopped (on-demand) is a state, not an outage */
     if(l==='running'||l==='up'||l==='healthy'||l==='online'||l==='ok'||l==='true'||l==='reachable')return'st-ok';
     if(l==='degraded'||l==='warning'||l==='warn'||l==='partial')return'st-warn';
     if(l==='down'||l==='error'||l==='exited'||l==='stopped'||l==='false'||l==='unreachable'||l==='fail')return'st-err';
@@ -478,9 +479,9 @@
         for(var i=0;i<drift.length;i++){
           var dr=drift[i];
           var cls=stClass(dr.status);
-          if(dr.status!=='ok')hasDrift=true;
+          if(dr.status!=='ok'&&dr.status!=='stopped-on-demand')hasDrift=true;
           h+='<tr><td><code>'+esc(dr.container||dr.name)+'</code></td><td>'+esc(dr.vm||dr.vmId||'')+'</td>';
-          h+='<td class="'+cls+'">'+esc(dr.status)+'</td></tr>';
+          h+='<td class="'+cls+'">'+esc(dr.status)+(dr.onDemand&&dr.onDemand.length?' ['+dr.onDemand.map(function(o){return esc(o.container)+': '+esc(o.state)}).join(', ')+']':'')+'</td></tr>';
         }
         h+='</table>';
       }

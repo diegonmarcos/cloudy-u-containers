@@ -530,9 +530,14 @@ pub fn layer_containers(ctx: &Context, vm_batch: &HashMap<String, VmBatchData>) 
                         && live_ct.status.contains("Exited")
                         && (live_ct.status.contains("Exited (0)")
                             || (ct.init_job && live_ct.status.contains("Exited (1)")));
-                    let passed = live_ct.up || is_successful_init;
+                    // #2133: a declared on-demand container that is Exited/Created is the
+                    // state "stopped (on-demand)", not a crash (the front wakes it on request).
+                    let is_stopped_on_demand = ct.on_demand
+                        && !live_ct.up
+                        && (live_ct.status.contains("Exited") || live_ct.status.contains("Created"));
+                    let passed = live_ct.up || is_successful_init || is_stopped_on_demand;
                     let healthy = live_ct.healthy;
-                    let severity = if is_successful_init {
+                    let severity = if is_successful_init || is_stopped_on_demand {
                         Severity::Info
                     } else if !passed {
                         Severity::Critical
@@ -547,7 +552,13 @@ pub fn layer_containers(ctx: &Context, vm_batch: &HashMap<String, VmBatchData>) 
                         details: format!(
                             "{} on {}: {} ({}){}",
                             ct.container_name, svc.vm_alias, live_ct.status, live_ct.health_state,
-                            if is_successful_init { " [completed init job]" } else { "" }
+                            if is_successful_init {
+                                " [completed init job]"
+                            } else if is_stopped_on_demand {
+                                " [stopped (on-demand)]"
+                            } else {
+                                ""
+                            }
                         ),
                         duration_ms: 0,
                         error: if passed {
@@ -560,7 +571,20 @@ pub fn layer_containers(ctx: &Context, vm_batch: &HashMap<String, VmBatchData>) 
                 }
                 None => {
                     let vm_reachable = vm_data.map(|vd| vd.reachable).unwrap_or(false);
-                    if vm_reachable {
+                    if vm_reachable && ct.on_demand {
+                        // #2133: absent from docker ps is also "stopped (on-demand)" for a declared on-demand container.
+                        checks.push(Check {
+                            name: format!("Container {}/{}", svc.name, ct.container_name),
+                            passed: true,
+                            details: format!(
+                                "{} on {}: not running [stopped (on-demand)]",
+                                ct.container_name, svc.vm_alias
+                            ),
+                            duration_ms: 0,
+                            error: None,
+                            severity: Severity::Info,
+                        });
+                    } else if vm_reachable {
                         checks.push(Check {
                             name: format!("Container {}/{}", svc.name, ct.container_name),
                             passed: false,
@@ -1171,6 +1195,16 @@ pub fn layer_drift(
         }
     }
 
+    // On-demand containers (#2133): stopped while idle by design, so neither "missing" nor "exited" is drift.
+    let on_demand_names: HashSet<String> = ctx
+        .services
+        .iter()
+        .filter(|s| s.enabled)
+        .flat_map(|s| s.containers.iter())
+        .filter(|c| c.on_demand)
+        .map(|c| c.container_name.clone())
+        .collect();
+
     // Collect all running container names by VM
     let mut running_by_vm: HashMap<String, HashSet<String>> = HashMap::new();
     for (alias, batch) in vm_batch {
@@ -1194,7 +1228,16 @@ pub fn layer_drift(
             let found = running
                 .map(|r| r.contains(name))
                 .unwrap_or(false);
-            if !found {
+            if !found && on_demand_names.contains(name) {
+                checks.push(Check {
+                    name: format!("Drift missing: {}/{}", vm_alias, name),
+                    passed: true,
+                    details: format!("{} on {}: not running [stopped (on-demand)]", name, vm_alias),
+                    duration_ms: 0,
+                    error: None,
+                    severity: Severity::Info,
+                });
+            } else if !found {
                 checks.push(Check {
                     name: format!("Drift missing: {}/{}", vm_alias, name),
                     passed: false,
@@ -1289,7 +1332,16 @@ pub fn layer_drift(
                     || ct.name.contains("-setup")
                     || ct.name.contains("_setup");
                 let is_clean_exit = ct.status.contains("Exited (0)");
-                if is_init_job && is_clean_exit {
+                if on_demand_names.contains(&ct.name) {
+                    checks.push(Check {
+                        name: format!("Drift exited: {}/{}", vm_alias, ct.name),
+                        passed: true,
+                        details: format!("{} on {} is {} [stopped (on-demand)]", ct.name, vm_alias, ct.status),
+                        duration_ms: 0,
+                        error: None,
+                        severity: Severity::Info,
+                    });
+                } else if is_init_job && is_clean_exit {
                     checks.push(Check {
                         name: format!("Drift exited: {}/{}", vm_alias, ct.name),
                         passed: true,

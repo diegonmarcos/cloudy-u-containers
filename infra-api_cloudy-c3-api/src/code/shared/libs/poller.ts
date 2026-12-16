@@ -45,6 +45,7 @@ import { TickRing, timePhase, type TickTiming } from "./tick-phases.js";
 import { reconcile, type Observation } from "./incidents.js";
 import { runAlertProbes, catalogue as alertCatalogue, channelForContainer, postToChannel } from "./alert-engine.js";
 import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
+import { onDemandSet, shouldAlertEvent } from "./health-match.js";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
 const ROLLUP_EVERY_N_TICKS = 10; // fold raw samples into rollup every ~10 ticks
@@ -179,8 +180,10 @@ function safeServiceEvents(vm: string, cur: ServiceState[]): void {
     const events = diffServiceStates(_knownServices, vm, cur, new Date().toISOString());
     recordServiceEvents(events);
     // #2119 a container that was OOM-killed, restarted or vanished is a server-side error of its service: its own alert channel hears it
+    // #2133 a wake of a declared on-demand container shows up as a "restart" (new start time): that is the service doing its job, not a crash
+    const onDemand = onDemandSet(getConfig().services as Record<string, unknown>);
     for (const e of events) {
-      if (e.kind !== "oom" && e.kind !== "restart" && e.kind !== "gone") continue;
+      if (!shouldAlertEvent(e.kind, e.name, onDemand)) continue;
       void postToChannel(channelForContainer(e.name), { kind: `container-${e.kind}`, title: `container ${e.name} ${e.kind === "oom" ? "OOM-killed" : e.kind === "gone" ? "gone" : "restarted"} on ${vm}`, message: e.detail, priority: e.kind === "restart" ? 3 : 4, tags: "warning" });
     }
     applyEvents(_knownServices, cur, events);

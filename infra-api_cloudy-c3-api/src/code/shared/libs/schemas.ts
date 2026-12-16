@@ -90,7 +90,8 @@ export const DriftEntrySchema = z.object({
   service: z.string(),
   declared: z.boolean(),
   deployed: z.boolean(),
-  status: z.enum(["ok", "missing", "extra", "unknown"]),
+  status: z.enum(["ok", "missing", "extra", "unknown", "stopped-on-demand"]),
+  onDemand: z.array(z.object({ container: z.string(), state: z.string() })).optional(),
 });
 
 // ── Diagnostics (8-check profiling) ──────────────────────────────────────

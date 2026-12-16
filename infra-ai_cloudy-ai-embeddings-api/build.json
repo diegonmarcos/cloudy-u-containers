@@ -4,8 +4,9 @@
     "group": "Cloud Apps",
     "category": "AGI"
   },
-  "description": "Fleet embeddings + rerank + PDF text server, CPU, mesh-only on oci-apps. OpenAI-compatible POST /embeddings (BAAI/bge-m3) and POST /rerank (BAAI/bge-reranker-v2-m3) served by Infinity, plus POST /pdf (raw application/pdf body to plain text, pypdf), GET /models and GET /health. Consumers: Cloud SuperIntel Notebook retrieval and Cloud Tools Retrieval steps. Mesh address http://embeddings-api.mesh.diegonmarcos.com:7997 (direct, plain HTTP inside WireGuard); no public route.",
+  "description": "Fleet embeddings + rerank + PDF text server, CPU, mesh-only on oci-apps. OpenAI-compatible POST /embeddings (BAAI/bge-m3) and POST /rerank (BAAI/bge-reranker-v2-m3) served by Infinity, plus POST /pdf (raw application/pdf body to plain text, pypdf), GET /models and GET /health. Consumers: Cloud SuperIntel Notebook retrieval and Cloud Tools Retrieval steps. Mesh address http://embeddings-api.mesh.diegonmarcos.com:7997 (direct, plain HTTP inside WireGuard); no public route. ON DEMAND (#2133): the model container is stopped by default; the always-on front on :7997 (cloudy-ai-embeddings-front, code/front.py) starts it on the first request that needs the models, holds that request until /ready, proxies it, and stops the container again after an idle period; the model volume is kept.",
   "dns": "cloudy-ai-embeddings-api.mesh.diegonmarcos.com",
+  "on_demand": true,
   "ports": {
     "app": 7997
   },
@@ -27,13 +28,27 @@
     "oom_score_adj": 600,
     "_why_oom_score_adj": "#2128 sacrificial tier (killed before the c3 control plane): CPU embeddings/rerank (6G cap, about 5 GB resident): biggest neighbour on the VM, the first of this group to be reaped; callers fall back. Ordering: _shared/oom-priority.json.",
     "wg_bind": "10.0.0.6",
-    "_doc": "The container (host network) listens on 7997 on oci-apps' WireGuard address only (never 0.0.0.0): the mesh direct-dial rule (#1104), Hickory row embeddings-api -> 10.0.0.6 in infra-net_hickory-dns/build.json."
+    "_doc": "The front (host network) listens on 7997 on oci-apps' WireGuard address only (never 0.0.0.0): the mesh direct-dial rule (#1104), Hickory row embeddings-api -> 10.0.0.6 in infra-net_hickory-dns/build.json. The model container listens on loopback only (on_demand.backend_port).",
+    "on_demand": {
+      "_doc": "#2133 ONE declaration, read by compose.nix (front env, backend port) and by the guard src/code/test/test_on_demand_guard.py. mode wake_on_request: a request that needs the models starts the stopped backend container through the Docker socket (inspect/start/stop of that one container only), waits for its /ready, proxies. idle_timeout_s: no request for this long and none in flight -> docker stop (the volume stays, so the next start loads from disk, no download). wake_timeout_s: how long a held request waits for the load before the front answers 503 + Retry-After (callers retry). state_label is what /health and the health/alert channels read: a stopped on-demand backend is a state, not an outage.",
+      "mode": "wake_on_request",
+      "idle_timeout_s": 900,
+      "wake_timeout_s": 420,
+      "backend_container": "cloudy-ai-embeddings-api",
+      "backend_bind": "127.0.0.1",
+      "backend_port": 7998,
+      "front_container": "cloudy-ai-embeddings-front",
+      "front_mem_limit": "64M",
+      "front_endpoints": ["GET /health", "GET /ready", "POST /wake"],
+      "proxied_endpoints": ["POST /embeddings", "POST /rerank", "POST /pdf", "GET /models"],
+      "state_label": "stopped (on-demand)"
+    }
   },
   "models": {
     "embed": "BAAI/bge-m3",
     "rerank": "BAAI/bge-reranker-v2-m3",
     "batch_size": 8,
-    "_doc": "Downloaded from Hugging Face on first start into the embeddings_api_hf volume (about 4.6 GB for both, fp32 on CPU; resident about 5 GB, hence mem_limit 6G). gate.py answers /health at once (liveness) and /ready only once both are loaded; until then every other path is 503."
+    "_doc": "Downloaded from Hugging Face on first start into the embeddings_api_hf volume (6.9 GB on disk, kept across stops: an on-demand start loads from disk; about 1.7 GB resident measured 2026-12, mem_limit 6G stays as the ceiling). gate.py answers /health at once (liveness) and /ready only once both are loaded; until then every other path is 503."
   },
   "health": {
     "path": "/health"
@@ -42,7 +57,7 @@
     "tls_check": false,
     "dns_check": true,
     "endpoint_check": false,
-    "_doc": "Mesh-only plain HTTP on a direct-dial port, like c3-infra-api: no TLS and no hub route to probe."
+    "_doc": "Mesh-only plain HTTP on a direct-dial port, like c3-infra-api: no TLS and no hub route to probe. On demand (#2133): the backend container is expected to be stopped when idle; the probe is the front's GET /health, which is 200 with state 'stopped (on-demand)' and never wakes the backend."
   },
   "docker": {
     "image": "cloudy-ai-embeddings-api",
@@ -59,7 +74,25 @@
     }
   },
   "containers": {
+    "front": {
+      "container_name": "cloudy-ai-embeddings-front",
+      "image": "ghcr.io/diegonmarcos/cloudy-ai-embeddings-api-binaries:latest",
+      "port": 7997,
+      "port_env": null,
+      "dns": "cloudy-ai-embeddings-api.mesh.diegonmarcos.com",
+      "public": false,
+      "healthcheck": "/health",
+      "monitoring": null,
+      "volumes": ["/var/run/docker.sock:/var/run/docker.sock"],
+      "env_file": false,
+      "depends_on": [],
+      "resources": null,
+      "read_only": false,
+      "protocol": "http",
+      "_doc": "#2133 the always-on on-demand front: same image as the backend (no second image), command python3 front.py; the docker socket is mounted only so it can inspect/start/stop the one backend container."
+    },
     "app": {
+      "on_demand": true,
       "container_name": "cloudy-ai-embeddings-api",
       "image": "ghcr.io/diegonmarcos/embeddings-api-binaries:latest",
       "port": 7997,

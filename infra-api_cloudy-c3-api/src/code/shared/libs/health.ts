@@ -7,7 +7,7 @@ import { getConfigsSlice } from "./paths.js";
 import type { VmConfig, ServiceConfig } from "./types.js";
 // Pure match/liveness helpers — extracted so the tester and the runtime share
 // ONE implementation without either loading the other (ticket #476).
-import { isDeployed, runningNames } from "./health-match.js";
+import { classifyService, isDeployed, onDemandNames, runningNames, type OnDemandState } from "./health-match.js";
 import { shadowSummary } from "./execd-shadow.js";
 
 // ── Types ────────────────────────────────────────────────────────────────
@@ -60,7 +60,9 @@ export interface DriftEntry {
   service: string;
   declared: boolean;
   deployed: boolean;
-  status: "ok" | "missing" | "extra" | "unknown";
+  status: "ok" | "missing" | "extra" | "unknown" | "stopped-on-demand";
+  /** #2133 declared on-demand containers that are stopped right now: a state ("stopped (on-demand)"), not an outage. */
+  onDemand?: OnDemandState[];
 }
 
 export interface HealthDeclaredResult {
@@ -278,7 +280,8 @@ export function healthDrift(): DriftEntry[] {
 
     const deployedList = Array.from(vmContainers);
     const matchingContainers = deployedList.filter((name) => isDeployed(declaredNames, [name]));
-    const deployed = isDeployed(declaredNames, deployedList);
+    const verdict = classifyService(declaredNames, onDemandNames(svc), deployedList);
+    const deployed = verdict.deployed;
 
     for (const name of matchingContainers) {
       accountedContainers.add(name);
@@ -288,7 +291,8 @@ export function healthDrift(): DriftEntry[] {
       service: serviceName,
       declared: true,
       deployed: deployed,
-      status: deployed ? "ok" : "missing",
+      status: verdict.status,
+      ...(verdict.onDemand.length > 0 ? { onDemand: verdict.onDemand } : {}),
     });
   }
 

@@ -53,3 +53,52 @@ export function isRunning(status: string | undefined): boolean {
 export function runningNames(containers: DriftContainer[]): string[] {
   return containers.filter((c) => isRunning(c.status)).map((c) => c.name ?? "");
 }
+// ── On-demand containers (#2133) ─────────────────────────────────────────
+// A container declared `on_demand: true` (build.json containers.<role>.on_demand) is stopped by design while idle and woken by
+// a request (the embeddings front). Stopped is a real STATE, "stopped (on-demand)", never "missing" or "down", and the wake that
+// follows is not a crash restart. These helpers keep that rule in one pure place, shared by healthDrift(), the poller's alert
+// path and the unit test.
+
+export const STOPPED_ON_DEMAND = "stopped (on-demand)";
+
+export type DriftStatus = "ok" | "missing" | "extra" | "unknown" | "stopped-on-demand";
+
+export interface OnDemandState {
+  container: string;
+  state: string;
+}
+
+// The container names of one declared service whose role carries `on_demand: true` (object form of `containers`, as the
+// consolidated data keeps it; the string[] form carries no flags, so it has none).
+export function onDemandNames(svc: unknown): string[] {
+  const c = ((svc ?? {}) as Record<string, any>).containers;
+  if (!c || typeof c !== "object" || Array.isArray(c)) return [];
+  return Object.values(c as Record<string, any>)
+    .filter((r) => r && typeof r === "object" && r.on_demand === true && typeof r.container_name === "string")
+    .map((r) => r.container_name as string);
+}
+
+// Every on-demand container name across all declared services.
+export function onDemandSet(services: Record<string, unknown>): Set<string> {
+  const out = new Set<string>();
+  for (const svc of Object.values(services ?? {})) for (const n of onDemandNames(svc)) out.add(n);
+  return out;
+}
+
+// One service's drift verdict. [declared] = every declared container name, [onDemand] = the on-demand ones among them,
+// [running] = the names actually running. A service whose other containers run is "ok" and lists its stopped on-demand ones;
+// a service with NOTHING running is "stopped-on-demand" only when every declared container is on-demand, else "missing".
+export function classifyService(declared: string[], onDemand: string[], running: string[]): { deployed: boolean; status: DriftStatus; onDemand: OnDemandState[] } {
+  const deployed = isDeployed(declared, running);
+  const stopped = onDemand.filter((n) => !isDeployed([n], running)).map((n) => ({ container: n, state: STOPPED_ON_DEMAND }));
+  if (deployed) return { deployed, status: "ok", onDemand: stopped };
+  if (declared.length > 0 && declared.every((n) => onDemand.includes(n))) return { deployed, status: "stopped-on-demand", onDemand: stopped };
+  return { deployed, status: "missing", onDemand: stopped };
+}
+
+// The poller posts crash-class events to a service's alert channel. A "restart" of an on-demand container is its wake (the
+// start time changed because a request started it), not a crash: no alert. OOM and gone stay alerts for every container.
+export function shouldAlertEvent(kind: string, name: string, onDemand: ReadonlySet<string>): boolean {
+  if (kind === "restart") return !onDemand.has(name);
+  return kind === "oom" || kind === "gone";
+}

@@ -98,6 +98,10 @@ pub struct ContainerDecl {
     /// One-shot init container — `init_job: true` in build.json.
     /// Health reports treat Exited(0) / Exited(1) as success, not a crash.
     pub init_job: bool,
+    /// On-demand container (#2133) — `on_demand: true` on the container in build.json.
+    /// It is stopped by design while idle: a stopped or absent one is the state
+    /// "stopped (on-demand)" (Info, passed), never a Critical "container down".
+    pub on_demand: bool,
     /// WG-only container — `public: false` in build.json.
     /// Cross-VM public probes are skipped (can't reach by design).
     pub public: bool,

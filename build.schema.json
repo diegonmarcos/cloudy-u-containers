@@ -73,7 +73,7 @@
     },
     "on_demand": {
       "type": "boolean",
-      "description": "When true, service is launched by CI/orchestration on demand (cloud-builder-x pattern). Health reports treat `absent from docker ps` as Info, not Critical."
+      "description": "When true, service is launched by CI/orchestration on demand (cloud-builder-x pattern). Health reports treat `absent from docker ps` as Info, not Critical. For a service that wakes on request (#2133, embeddings) the containers that are stopped while idle also carry containers.<role>.on_demand: true."
     },
     "ports": {
       "type": "object",
@@ -608,6 +608,7 @@
           "resources": { "type": ["object", "null"] },
           "read_only": { "type": "boolean" },
           "init_job": { "type": "boolean", "description": "One-shot init container — health reports treat Exited (0) within depends_on start window as success, not crash" },
+          "on_demand": { "type": "boolean", "description": "#2133 This container is stopped by design while idle and started by a request (a declared front wakes it). Health and alert channels read a stopped or absent one as the state 'stopped (on-demand)' (Info), never as down/missing, and its wake restart raises no alert. Declare the wake mechanism under runtime.on_demand." },
           "capabilities": { "type": "array", "items": { "type": "string" } },
           "log_level": { "type": "string" },
           "db_user": { "type": ["string", "null"], "description": "Database user for pg_dump/mariadb-dump" },

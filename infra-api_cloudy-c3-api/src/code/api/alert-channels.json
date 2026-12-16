@@ -1618,7 +1618,8 @@
       "source": "cloudy-u-containers infra-ai_cloudy-ai-embeddings-api/build.json containers.app",
       "topic_key": "svc:cloudy-ai-embeddings-api",
       "containers": [
-        "cloudy-ai-embeddings-api"
+        "cloudy-ai-embeddings-api",
+        "cloudy-ai-embeddings-front"
       ],
       "probes": [
         {

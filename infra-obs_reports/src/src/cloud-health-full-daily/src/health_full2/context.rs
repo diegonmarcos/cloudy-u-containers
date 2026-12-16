@@ -135,6 +135,8 @@ pub fn load_context() -> Result<Context> {
                     // name-based `_setup`/`-setup`/`_init` heuristic in layers.rs.
                     init_job: ct["init_job"].as_bool().unwrap_or(false)
                         || ct["one_shot"].as_bool().unwrap_or(false),
+                    // On-demand flag (#2133): stopped while idle is a real state, not an outage.
+                    on_demand: ct["on_demand"].as_bool().unwrap_or(false),
                     // WG-only flag — skip cross-VM public probes when false (B7).
                     public: ct["public"].as_bool().unwrap_or(true),
                 })

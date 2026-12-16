@@ -20,6 +20,9 @@ const verify = makeVerifier({ jwksUrl: process.env.JWKS_URL || auth.jwks_url, is
 const semantic = repo && process.env.AM_SEMANTIC !== '0' ? makeSemantic({
   schema, repo, url: process.env.AM_EMBED_URL || schema.semantic.url, model: schema.semantic.model,
   cacheFile: path.join(process.env.AM_DATA || '/data', 'vectors.json'),
+  // #2133 the embeddings service is on demand: a request that finds it stopped is held while it loads the models (wake_timeout_s 420 in
+  // its build.json), so this budget is longer than that, never the 20 s default that a cold start would always miss.
+  timeoutMs: Number(process.env.AM_EMBED_TIMEOUT_MS) || 480000,
 }) : null;
 const app = createApp({
   schema, repo: repo || '/nonexistent', verify, semantic,

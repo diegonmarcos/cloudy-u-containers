@@ -61,6 +61,11 @@
       "cmd": "node test-drift-multi-container.ts",
       "cwd": "src"
     },
+    "on-demand-health": {
+      "cmd": "node test-on-demand-health.ts",
+      "cwd": "src",
+      "_doc": "#2133 a stopped declared on-demand container is the state 'stopped (on-demand)', never missing; its wake restart raises no alert; the always-on front missing stays missing."
+    },
     "jev-alert-priority": {
       "cmd": "node test-jev-alert-priority.ts",
       "cwd": "src"
