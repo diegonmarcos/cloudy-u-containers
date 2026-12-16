@@ -23,7 +23,7 @@ S32=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
 S52=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSW
 b64() { printf %s "$1" | base64 | tr -d '\n'; }
 count() { A storage user totp export uri 2>&1 | grep -c '^otpauth://' ; }
-A storage migrate up --yes 2>&1 | tail -2
+A storage migrate up 2>&1 | grep -v "^ *--" | head -5
 A storage schema-info 2>&1 | tail -3
 for S in $S32 $S52; do
   echo "== seed length ${#S}"
