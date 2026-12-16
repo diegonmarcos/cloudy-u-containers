@@ -61,6 +61,11 @@
       "cmd": "node test-drift-multi-container.ts",
       "cwd": "src"
     },
+    "fleet-resources": {
+      "cmd": "node test-fleet-resources.ts",
+      "cwd": "src",
+      "_doc": "#2141 GET /fleet/resources: the probe output of a VM parses into real CPU %, memory, disk and per-container image / writable / volume sizes; idle containers carry no memory or CPU; a figure the probe did not return is null, never 0."
+    },
     "on-demand-health": {
       "cmd": "node test-on-demand-health.ts",
       "cwd": "src",

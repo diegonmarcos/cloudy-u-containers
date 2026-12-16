@@ -28,6 +28,7 @@ import { registerMailRoutes } from "./routes/mail.js";
 import { registerAlertChannelsRoutes } from "./routes/alertChannels.js";
 import { registerProbesRoutes } from "./routes/probes.js";
 import { registerShipProgressRoutes } from "./routes/shipProgress.js";
+import { registerFleetResourcesRoutes } from "./routes/fleetResources.js";
 import { loadHierarchy, rewriteTreeUrl, leaves } from "./hierarchy.js";
 import { startPoller } from "../shared/libs/poller.js";
 
@@ -102,6 +103,7 @@ export async function buildApp() {
   await app.register(registerAlertChannelsRoutes); // #2119 Obsv > Alerts channels
   await app.register(registerProbesRoutes); // #2119 Obsv > Health > Probes | Checks
   await app.register(registerShipProgressRoutes); // #2137 Stores > Builds | Installs
+  await app.register(registerFleetResourcesRoutes); // #2141 Cloud Store > Cloud > Drive
 
   // Background poller tick (metrics sampler + alert evaluator + SSE health
   // broadcast all hook onto this single tick — see shared/libs/poller.ts).
