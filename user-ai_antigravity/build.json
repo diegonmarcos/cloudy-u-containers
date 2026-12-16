@@ -11,6 +11,10 @@
     "ttyd_loopback": 7690
   },
   "category": "agi",
+  "agent": {
+    "_comment": "Explicit opt-OUT, required by 9_others/test/test_agent_git_tree_declared.sh in cloudy-t-infra (#2132). antigravity is a browser terminal for the agy CLI: its own clones of the declared repos live on the antigravity_persist volume (seed_git), re-created when the volume is empty, so it does not mount the fleet's shared checkout (volume cloud-git-tree). Flip to true (with git_tree_writable true) only together with a decision that this container works in the shared tree.",
+    "git_tree": false
+  },
   "timezone": "Europe/Paris",
   "build": {
     "include_cloud_data": "true",
