@@ -22,8 +22,7 @@ concurrency:
 
 jobs:
   guard:
-    # #2124: the hub caddy runs on oci-apps (aarch64) and its image is built arm64: test it natively there.
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

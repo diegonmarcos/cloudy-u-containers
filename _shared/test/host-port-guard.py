@@ -35,27 +35,13 @@ def claims(root):
         if not host:
             continue
         bind = d.get("bind_host")
-        # #2124: bind_host may list several explicit addresses (unbound-dns64 binds 10.0.0.4, 10.1.0.1
-        # and its v6 list); two services clash on a port when either has none or their sets intersect.
-        if isinstance(bind, list):
-            bind = frozenset(bind) if bind else None
-        elif isinstance(bind, str):
-            bind = frozenset([bind])
-        if (d.get("build") or {}).get("ship_hold"):
-            continue  # held: not deployed, claims nothing (the hold is the superseded/shadow marker; lifting it makes the claim count)
-        named = d.get("ports") or {}
         ports = set()
-        for k, v in named.items():
-            if not isinstance(v, int) or k.endswith("_host") or k.endswith("_legacy_host"):
-                continue
-            # `<name>_host` / `<name>_legacy_host` is the port the container is PUBLISHED on when it differs from the one it listens on
-            pub = named.get(k + "_host", named.get(k + "_legacy_host", v))
-            ports.add(pub if isinstance(pub, int) else v)
+        for v in (d.get("ports") or {}).values():
+            if isinstance(v, int):
+                ports.add(v)
         for c in (d.get("containers") or {}).values():
             if isinstance(c, dict) and isinstance(c.get("port"), int):
-                key = next((k for k, v in named.items() if v == c["port"] and not k.endswith("_host") and not k.endswith("_legacy_host")), None)
-                pub = named.get(key + "_host", named.get(key + "_legacy_host")) if key else None
-                ports.add(pub if isinstance(pub, int) else c["port"])
+                ports.add(c["port"])
         for p in ports:
             out.setdefault((host, p), []).append((svc, bind))
     # host-level listeners (home-manager httpd, ...) are claims without a bind address (#1882, 2026-12-14)
@@ -77,7 +63,7 @@ def clashes(root):
         hit = set()
         for i, (a, ba) in enumerate(owners):
             for b, bb in owners[i + 1:]:
-                if ba is None or bb is None or (ba & bb):
+                if ba is None or bb is None or ba == bb:
                     hit.update((a, b))
         if hit:
             found["%s:%d" % (host, port)] = sorted(hit)

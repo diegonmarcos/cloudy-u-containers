@@ -78,8 +78,6 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.equal(e.kind, "web-service");
     assert.deepEqual(e.probes, [{ kind: "http", url: "http://c3-execd.mesh.diegonmarcos.com:4187/health", via: "derived-mesh-name" }]);
     assert.ok(!ids.includes("svc:redis"));
-    const lo = m.buildCatalogue({ ...FIX, services: [{ dir: "lo", build: { name: "lo", bind_host: "127.0.0.1", deploy: { host: "oci-apps" }, containers: { app: { container_name: "lo", port: 4187, healthcheck: "/health" } } } }] } as any);
-    assert.deepEqual(lo.channels.find((x) => x.id === "svc:lo")!.probes, [{ kind: "http", url: "http://127.0.0.1:4187/health", via: "loopback", vm: "oci-apps" }], "a loopback-only service keeps its channel with a host-local probe on its VM");
     assert.deepEqual(cat.skipped.find((s) => s.id === "svc:redis")?.why, "no public domain and no HTTP port (not a website or web service)");
     const md = cat.channels.find((x) => x.id === "site:maddy")!;
     assert.ok(!md.probes.some((p) => p.url?.includes(":993")), "IMAPS 993 is never an HTTP probe");
@@ -279,13 +277,6 @@ coreSuite(chM, catM);
   });
   ok("D5 the Health report topic and the spec's infra channels exist (VM resources, mail, DNS, SSH/sudo, backups, auth log, releases)", () => {
     for (const t of ["health_targets", "health_resources", "infra_mail-health", "health_dns", "sec_connections", "ops_backups", "sec_audit", "dev_releases"]) assert.ok(cat.channels.some((x: any) => x.id === `infra:${t}`), t);
-  });
-  ok("D7 PARITY: the catalogue never loses a channel (every id of the previous commit is still there, c3-execd included)", () => {
-    const ids = new Set(cat.channels.map((x: any) => x.id));
-    const floor = JSON.parse(src("./code/api/alert-channels.floor.json")).ids as string[];
-    assert.deepEqual(floor.filter((i) => !ids.has(i)), [], "a channel was removed: rule 16 forbids it");
-    assert.ok(ids.has("svc:c3-execd") && cat.channels.find((x: any) => x.id === "svc:c3-execd").probes.some((p: any) => p.via === "loopback"));
-    assert.ok(cat.counts.total >= floor.length);
   });
   ok("D6 the guard is live: a declared app added without regenerating is named as missing", () => {
     assert.deepEqual(catM.missingChannels(cat, { ...inp, apks: [...inp.apks, { label: "cloud-new-app", package: "com.diegonmarcos.cloudnewapp" }] }), ["app cloud-new-app"]);

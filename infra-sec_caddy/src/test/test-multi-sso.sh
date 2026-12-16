@@ -108,7 +108,7 @@ for k in ("hub", "edge"):
             assert blk, f"{k}: no per-host handle for {fq}"
             assert f"header_up Host {fq}\n" in blk.group(0) and f"tls_server_name {fq}\n" in blk.group(0), f"{k}: {fq} handle does not pin Host and SNI to itself"
         # collapse the three per-host handles (exactly one multi-SSO hop) back into the single OFF handle; the rest must equal OFF
-        offh = re.search(r"handle  \{\n  reverse_proxy https://10\.1\.0\.\d+:443 \{.*?\n\}\n", off, flags=re.S)  # #2124: the hub's wg-public address is derived (10.1.0.4 on oci-apps)
+        offh = re.search(r"handle  \{\n  reverse_proxy https://10\.1\.0\.2:443 \{.*?\n\}\n", off, flags=re.S)
         assert offh, f"{k}: OFF handle not found"
         t, n_hop = re.subn(r"(?:@sni_\w+ host [^\n]+\nhandle @sni_\w+ \{\n.*?\n\}\n){3}", lambda m: offh.group(0), t, count=1, flags=re.S)
         assert n_hop == 1, f"{k}: expected exactly one multi-SSO hub hop (three per-host handles), found {n_hop}"
@@ -176,11 +176,7 @@ t = open(f"{W}/hub-on.txt").read()
 m = re.search(r"\n *\(edge_auth\) \{\n.*?\n *\}\n(?=\n|\s*\(edge_auth_offmesh)", t, flags=re.S)
 snip = strip_rl(m.group(0))
 intro = re.search(r"forward_auth @ea_bearer (\S+) \{", snip).group(1)
-# #2124: the Authelia upstream is derived (auth_upstreams.authelia: 172.16.101.3:9091 on oci-apps' auth-net,
-# 172.18.0.3:9091 on gcp-proxy before), so take it from the render instead of a pinned literal.
-authelia = re.search(r"forward_auth (?:@\S+ )?(\d{1,3}(?:\.\d{1,3}){3}:9091) \{", snip)
-assert authelia, "edge_auth snippet has no Authelia forward_auth upstream"
-snip = snip.replace(intro, f"127.0.0.1:{pi}").replace(authelia.group(1), f"127.0.0.1:{pa}").replace("10.0.0.6:4180", f"127.0.0.1:{pb}")
+snip = snip.replace(intro, f"127.0.0.1:{pi}").replace("172.18.0.3:9091", f"127.0.0.1:{pa}").replace("10.0.0.6:4180", f"127.0.0.1:{pb}")
 sso = t[t.index("# multi-SSO chooser"):]
 g = sso.index("handle /oauth2/github/* {"); sso = sso[:g] + 'handle /oauth2/github/* {\n  respond "gh" 200\n}\nhandle /oauth2/cloudflare/* {\n  respond "cf" 200\n}\n'
 sso = sso.replace("10.0.0.6:4180", f"127.0.0.1:{pb}").replace("root * /srv", f"root * {W}")
@@ -207,7 +203,7 @@ $(cat "$W/sso.caddy")
 EOC
 "$CADDY" run --config "$W/Caddyfile" --adapter caddyfile >"$W/caddy.log" 2>&1 & PIDS="$PIDS $!"
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PS/" && break; sleep 0.2; done
-curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PS/" || { cat "$W/caddy.log" | tail -15; bad "test Caddy did not start on the ON snippets"; }
+curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PS/" || { cat "$W/caddy.log" | tail -15; cp "$W/Caddyfile" /tmp/x/Caddyfile.dbg; bad "test Caddy did not start on the ON snippets"; }
 req(){ curl -s -o "$W/body" -w '%{http_code}' --max-time 5 "$@"; }
 chk(){ want="$1"; shift; got="$(req "$@")"; [ "$got" = "$want" ] || { tail -5 "$W/caddy.log"; bad "want $want got $got: $*"; }; }
 U="http://127.0.0.1:$PS/x"

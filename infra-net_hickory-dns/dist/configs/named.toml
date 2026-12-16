@@ -7,11 +7,10 @@
 # ║ Rebuild: a_solutions/infra-net_hickory-dns/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
 listen_addrs_ipv4 = ["10.0.0.1"]
-# wg0 mesh ULA — serve DNS over IPv6 too (fd0c:1d00::1). Default "::" (all v6). On the
-# oci-analytics hub (#2124) unbound-dns64 already owns port 53 on its own v6 addresses, so the
-# declared listen_ipv6 binds exactly the hub ULA; until wg0 carries it the container restarts
-# (restart: unless-stopped) and binds as soon as the address is up.
-listen_addrs_ipv6 = ["fd0c:1d00::1"]
+# wg0 mesh ULA — serve DNS over IPv6 too (fd0c:1d00::1). Bind "::" (all v6)
+# not the specific ULA, so a not-yet-up wg0 addr can't crash-loop the resolver.
+# gcp-proxy has no public IPv6, so this is reachable only over wg0.
+listen_addrs_ipv6 = ["::"]
 listen_port = 53
 directory = "/etc/zones"
 

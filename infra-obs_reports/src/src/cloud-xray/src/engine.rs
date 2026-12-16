@@ -37,8 +37,6 @@ pub const JOURNAL_WARN_1H: u64 = 100;
 pub const RESTARTS_WARN: u64 = 5;
 pub const HANDSHAKE_WARN_S: u64 = 180;
 pub const HANDSHAKE_DOWN_S: u64 = 600;
-/// A certificate with fewer days left than this is a warning (the same edge as health-core's prober CERT_WARN_DAYS).
-pub const CERT_WARN_DAYS: i64 = 14;
 
 /// One tcp probe (health-core prober, tcp phase).
 #[derive(Debug, Clone, PartialEq)]
@@ -83,8 +81,6 @@ pub struct SvcObs {
 pub struct Fleet {
     pub vms: Vec<VmObs>,
     pub services: Vec<SvcObs>,
-    /// full runs only: one reading per declared public hostname (empty on vm and service runs: the layer then has no checks)
-    pub certs: Vec<CertObs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -94,17 +90,6 @@ pub struct Run {
     pub vantage: String,
     pub started: String,
     pub finished: String,
-}
-
-/// One public hostname's certificate, read from an https probe with health-core's rustls TLS phase (#1978). `days_left` and `not_after`
-/// come from the TLS session; `error` is the prober's error text ("tls: ..." when the handshake or the certificate was refused).
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct CertObs {
-    pub host: String,
-    pub days_left: Option<i64>,
-    pub not_after: Option<i64>,
-    pub error: String,
-    pub ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -144,7 +129,6 @@ pub fn layers() -> Vec<Layer> {
         l("system", "System (units, journal)", 4, &["vms"]),
         l("containers", "Containers", 5, &["vms"]),
         l("services", "Services (declared ports)", 6, &["containers", "mesh"]),
-        l("certs", "Certificates (public hostnames)", 7, &[]),
     ]
 }
 
@@ -182,41 +166,6 @@ pub fn load_status(load5: f64, cpus: u32) -> Status {
     let per = if cpus == 0 { load5 } else { load5 / cpus as f64 };
     if per >= LOAD_DOWN_PER_CPU { Status::Down } else if per >= LOAD_WARN_PER_CPU { Status::Warn } else { Status::Ok }
 }
-/// The hostnames whose certificate is checked: derived from the declared public routes of the Caddy build data (reports-common
-/// caddy::load_public_targets), never a hand-written list. Only `tls: public` routes, no wildcard and no dotless name, lowercased,
-/// unique, sorted.
-pub fn cert_hosts(targets: &[reports_common::caddy::CaddyTarget]) -> Vec<String> {
-    let mut hs: BTreeSet<String> = BTreeSet::new();
-    for t in targets {
-        let h = t.host.trim().to_ascii_lowercase();
-        if t.tls == "public" && !h.is_empty() && h.contains('.') && !h.contains('*') && !h.contains(char::is_whitespace) {
-            hs.insert(h);
-        }
-    }
-    hs.into_iter().collect()
-}
-
-/// A certificate reading: expired is down, fewer than CERT_WARN_DAYS left is warn, a session without a notAfter never passes.
-pub fn cert_reading(c: &CertObs) -> (Status, String) {
-    match c.days_left {
-        Some(d) if d < 0 => (Status::Down, format!("certificate expired {} day{} ago", -d, if d == -1 { "" } else { "s" })),
-        Some(d) if d < CERT_WARN_DAYS => (Status::Warn, format!("certificate expires in {} day{}", d, if d == 1 { "" } else { "s" })),
-        Some(d) => (Status::Ok, format!("certificate valid, {} days left", d)),
-        None => {
-            let low = c.error.to_ascii_lowercase();
-            if low.contains("expired") {
-                (Status::Down, c.error.clone())
-            } else if low.starts_with("tls: certificate") {
-                (Status::Warn, c.error.clone())
-            } else if low.starts_with("tls:") || low.starts_with("tcp:") || low.starts_with("dns:") {
-                (Status::Down, c.error.clone())
-            } else {
-                (Status::Warn, "no certificate notAfter was reported by the TLS session".into())
-            }
-        }
-    }
-}
-
 pub fn handshake_status(age_s: u64) -> Status {
     if age_s > HANDSHAKE_DOWN_S { Status::Down } else if age_s > HANDSHAKE_WARN_S { Status::Warn } else { Status::Ok }
 }
@@ -407,14 +356,6 @@ pub fn build(f: &Fleet, at: &str) -> Built {
         let ms = svc.tcp.as_ref().and_then(|t| t.ms);
         b.push(id.clone(), "services", "service", &svc.name, format!("{} port", svc.name), needs, &svc.vm_id, reading, ms);
         b.svc_of.insert(id, vec![svc.name.clone()]);
-    }
-
-    // certificates: one check per declared public hostname (full runs only), read from the https probe's TLS phase
-    let mut certs: Vec<&CertObs> = f.certs.iter().collect();
-    certs.sort_by(|a, c| a.host.cmp(&c.host));
-    for c in certs {
-        let id = format!("certs.tls:{}", c.host);
-        b.push(id.clone(), "certs", "host", &c.host, format!("{} certificate", c.host), vec![], "", cert_reading(c), c.ms);
     }
 
     let mut checks = b.out;

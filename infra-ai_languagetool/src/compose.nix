@@ -22,8 +22,7 @@ in
       # (containers.app.environment); the `_doc` key is stripped here.
       # N-GRAMS HOOK (disabled): add langtool_languageModel = "/ngrams" there.
       environment = builtins.removeAttrs app.environment [ "_doc" ];
-      # #2128: published on the oci-apps mesh address only (never 0.0.0.0): the Caddy route and the phone keyboard dial 10.0.0.6:8010.
-      ports = [ "10.0.0.6:${toString app.port}:${toString app.port}" ];
+      ports = [ "${toString app.port}:${toString app.port}" ];
       volumes = app.volumes;
       deploy = {
         # mem_limit/mem_reservation are optional in build.json (only

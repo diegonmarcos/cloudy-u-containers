@@ -74,10 +74,12 @@ export function methodsOf(reg: ToolRegistry): Method[] {
   return out;
 }
 
-/** The complete first clause of the existing description (#2110: never cut to a few words, "Headless browser: the" told nothing). */
+/** <= 4 words of the first clause of the existing description (trailing stopwords trimmed). */
 export function summary(desc: string): string {
   const first = desc.split(/\s[—–-]\s|\.\s|\s\(|\n/)[0].trim();
-  return first.replace(/\s+/g, " ").replace(/[,;:.]+$/, "");
+  const w = first.split(/\s+/).slice(0, 4);
+  while (w.length > 1 && /^(the|a|an|to|of|for|on|via|and|or|in|from|with|by|is|that|as|if)$/i.test(w[w.length - 1])) w.pop();
+  return w.join(" ").replace(/[,;:]+$/, "");
 }
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });

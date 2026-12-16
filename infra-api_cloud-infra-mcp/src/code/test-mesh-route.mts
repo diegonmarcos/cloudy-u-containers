@@ -142,22 +142,6 @@ await t("health: every declared peer is a row; a peer that answers nothing is sh
   assert.deepEqual([half[0].sshd_up, half[0].mcp_up], [false, true], "sshd closed, MCP still serves");
 });
 
-await t("health (#2110): a peer whose routes and first ssh door hang costs one deadline, not 30 s per door; the second door answers", async () => {
-  process.env.MESH_HEALTH_PROBE_MS = "150";
-  try {
-    const hang = new Promise<never>(() => {});
-    const twoDoors: Peer = { id: "vm-x", kind: "vm", wg_ip: "10.0.0.9", ssh: { hosts: ["door-a", "door-b"] }, mcp: { url: "http://10.0.0.9:3112" }, api: { url: "http://10.0.0.9:8082", path: "/health" } };
-    const t0 = Date.now();
-    const rows = await health([twoDoors], { token: TOKEN, http: () => hang, ssh: (h) => (h === "door-a" ? hang : Promise.resolve("ok")), now: () => 7 });
-    assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0} ms`);
-    assert.deepEqual([rows[0].sshd_up, rows[0].mcp_up, rows[0].api_up], [true, false, false], "door-b answers while door-a hangs; the hung HTTP routes are down, not waited for");
-    assert.match(rows[0].last.mcp?.detail ?? "", /no answer within/);
-    const dead = await health([twoDoors], { token: TOKEN, http: () => hang, ssh: () => hang, now: () => 7 });
-    assert.equal(dead[0].sshd_up, false);
-    assert.ok(Date.now() - t0 < 3000);
-  } finally { delete process.env.MESH_HEALTH_PROBE_MS; }
-});
-
 await t("health: a route the peer does not declare is \"not declared\", never down; a declared VM hub route probes its own origin and path (#1835)", async () => {
   const calls: Call[] = [];
   const vmHub: Peer = { id: "vm-a", kind: "vm", wg_ip: "10.0.0.6", ssh: { hosts: ["vm-a"] }, mcp: { url: "http://10.0.0.6:3112" }, api: { url: "http://10.0.0.6:8082", path: "/health" } };

@@ -587,12 +587,6 @@ pub async fn ssh_batch_apps() -> Result<RemoteDataApps, String> {
         r#"const tls=require('tls');const s=tls.connect(443,'smtps.diegonmarcos.com',{servername:'smtps.diegonmarcos.com',timeout:5000},()=>{let phase=0,buf='';s.on('data',d=>{buf+=d.toString();if(phase===0&&buf.includes('220')){s.write('EHLO health-check\r\n');phase=1;buf=''}if(phase===1&&buf.includes('250')){const hasAuth=buf.includes('AUTH');console.log(hasAuth?'SMTP_AUTH_OK: '+buf.split('\n').filter(l=>l.includes('AUTH'))[0]:'SMTP_NO_AUTH');s.write('QUIT\r\n');s.end()}})});s.on('error',e=>console.log('ERR:'+e.message));setTimeout(()=>{console.log('TIMEOUT');process.exit(1)},6000);"#,
     );
 
-    // #2027: read-only registry probe, run in the successor container (cloud-mail-mcp no longer exists on oci-apps).
-    let ban_registry = format!(
-        r#"docker exec cloudy-apps-communication-mcp node -e '{}' 2>&1 | head -c 20000"#,
-        crate::blockcheck::NODE_PROBE.replace('\'', r#"'\''"#)
-    );
-
     let script = format!(
         r#"echo "===mailMcpStatus==="
 docker ps --filter name=cloud-mail-mcp --format '{{{{.Status}}}}' 2>/dev/null || echo "NOT FOUND"
@@ -607,10 +601,8 @@ echo "===imapWg==="
 echo "===imapLogin==="
 {}
 echo "===smtpAuth==="
-{}
-echo "===stalwartBanRegistry==="
 {}"#,
-        dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js, ban_registry
+        dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js
     );
 
     eprintln!("[mail-health] SSH batch oci-apps: connecting...");
@@ -630,11 +622,10 @@ echo "===stalwartBanRegistry==="
         imap_wg: parse_section(&output, "imapWg"),
         imap_login: parse_section(&output, "imapLogin"),
         smtp_auth: parse_section(&output, "smtpAuth"),
-        stalwart_ban_registry: parse_section(&output, "stalwartBanRegistry"),
     })
 }
 
-/// Batch SSH to the auth-plane host (oci-apps since #2124; was gcp-proxy) -- Caddy L4 + Authelia
+/// Batch SSH to gcp-proxy -- Caddy L4 + Authelia
 pub async fn ssh_batch_proxy() -> Result<RemoteDataProxy, String> {
     let script = format!(
         r#"echo "===caddyL4_993==="
@@ -645,16 +636,16 @@ echo Q | timeout 8 openssl s_client -connect {mail_wg}:465 -servername {mail_dom
 # http-to-smtp-proxy-api on gcp-proxy, which speaks :25 over WG). network_checks
 # never read the result, so this only spent 8s per run timing out on a closed port.
 echo "===autheliaHealth==="
-# Authelia publishes on its host's WG IP (oci-apps 10.0.0.6:9091 since #2124), not localhost.
+# Authelia publishes on gcp-proxy's WG IP (10.0.0.1:9091), not localhost.
 # Probing localhost:9091 always returned FAIL.
 curl -skf http://{proxy_wg}:9091/api/health 2>/dev/null || curl -skf http://authelia.mesh.diegonmarcos.com:9091/api/health 2>/dev/null || echo "FAIL""#,
         mail_wg = MAIL_WG_IP,
         mail_domain = MAIL_DOMAIN,
-        proxy_wg = AUTH_PLANE_WG_IP,
+        proxy_wg = PROXY_WG_IP,
     );
 
     eprintln!("[mail-health] SSH batch gcp-proxy: connecting...");
-    let output = match ssh_exec(AUTH_PLANE_ALIAS, &script, 60).await {
+    let output = match ssh_exec(PROXY_ALIAS, &script, 60).await {
         Ok(o) => o,
         Err(e) => {
             eprintln!("[mail-health] SSH batch gcp-proxy FAILED: {}", e);

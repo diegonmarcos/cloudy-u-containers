@@ -77,7 +77,6 @@
       DOMAIN               = buildJson.domain;
       BASE_DOMAIN          = base_domain;
       REDIS_PORT           = toString buildJson.ports.redis;
-      REDIS_HOST           = buildJson.auth_net.redis_ip;  # #2124: declared auth-net address (was the 172.18.0.4 literal)
       MADDY_IP             = svc.maddy.ip;
       MADDY_SMTP_PORT      = toString svc.maddy.ports.smtp;
       ACCESS_CONTROL_RULES = accessControlYaml;

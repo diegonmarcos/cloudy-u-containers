@@ -9,7 +9,7 @@
       "description": "SSO and 2FA authentication portal",
       "category": "sec",
       "enabled": true,
-      "host": "oci-apps",
+      "host": "gcp-proxy",
       "dns": "authelia.mesh.diegonmarcos.com",
       "domain": "auth.diegonmarcos.com",
       "ports": {
@@ -108,17 +108,17 @@
       "description": "OIDC token introspection sidecar for Caddy Bearer auth",
       "category": "sec",
       "enabled": true,
-      "host": "oci-apps",
+      "host": "gcp-proxy",
       "dns": "introspect-proxy.mesh.diegonmarcos.com",
       "ports": {
-        "app": 4192
+        "app": 4182
       },
       "containers": [
         {
           "key": "app",
           "container_name": "introspect-proxy",
           "dns": "introspect-proxy.mesh.diegonmarcos.com",
-          "port": 4192,
+          "port": 4182,
           "protocol": "http",
           "mesh_route": false
         }
@@ -207,7 +207,7 @@
       "description": "Caddy reverse proxy + security dashboard (gcp-proxy, wg0 bind)",
       "category": "sec",
       "enabled": true,
-      "host": "oci-apps",
+      "host": "gcp-proxy",
       "dns": "caddy.mesh.diegonmarcos.com",
       "domain": "proxy.diegonmarcos.com",
       "containers": [
@@ -283,7 +283,6 @@
       "monitoring": {
         "tls_check": true,
         "dns_check": true,
-        "dns_scope": "mesh",
         "endpoint_check": true
       }
     },
@@ -293,7 +292,7 @@
       "description": "WireGuard-over-TCP/443 fallback for hostile networks (airport / hotel / corporate guest Wi-Fi blocking UDP). Sibling to bb-net_wireguard-mesh (the panel) — this folder owns the wstunnel-server that terminates WSS on gcp-proxy and forwards UDP to the kernel WG listener at 127.0.0.1:51820. UDP/51820 remains the primary transport; this kicks in only when clients can't reach UDP.",
       "category": "tools",
       "enabled": true,
-      "host": "oci-analytics",
+      "host": "gcp-proxy",
       "domain": "vpn.diegonmarcos.com",
       "ports": {
         "ws": 8080

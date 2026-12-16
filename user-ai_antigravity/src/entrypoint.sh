@@ -38,22 +38,15 @@ fi
 cd /persist/workspace 2>/dev/null || cd /root
 
 # Start web terminal
-# #2128: on oci-apps the container is on the host network, so the ttyd port is a declared unique loopback port
-# (TTYD_PORT, default 7681 as on Cloud Run) and oauth2-proxy binds the mesh address (HTTP_HOST, default 0.0.0.0).
-TTYD_PORT_TO_USE="${TTYD_PORT:-7681}"
-echo "Starting ttyd on 127.0.0.1:${TTYD_PORT_TO_USE}..."
-ttyd -p "${TTYD_PORT_TO_USE}" -i 127.0.0.1 -I /usr/local/share/ttyd/index.html -W bash &
+echo "Starting ttyd on 127.0.0.1:7681..."
+ttyd -p 7681 -i 127.0.0.1 -I /usr/local/share/ttyd/index.html -W bash &
 
-# OAuth2 proxy port: Cloud Run injects $PORT; on oci-apps it is the declared host port.
+# Bind OAuth2 proxy to dynamic Cloud Run port
 PORT_TO_USE="${PORT:-8080}"
-HOST_TO_USE="${HTTP_HOST:-0.0.0.0}"
-echo "Starting oauth2-proxy on ${HOST_TO_USE}:${PORT_TO_USE}..."
-# REDIRECT_URL (optional): the public callback, e.g. https://<host>/oauth2/callback; it must be an authorised redirect URI
-# of the Google OAuth client. Unset keeps oauth2-proxy deriving it from the request Host (the Cloud Run behaviour).
+echo "Starting oauth2-proxy on 0.0.0.0:${PORT_TO_USE}..."
 exec oauth2-proxy \
-  ${REDIRECT_URL:+--redirect-url="${REDIRECT_URL}"} \
-  --http-address="${HOST_TO_USE}:${PORT_TO_USE}" \
-  --upstream="http://127.0.0.1:${TTYD_PORT_TO_USE}" \
+  --http-address="0.0.0.0:${PORT_TO_USE}" \
+  --upstream="http://127.0.0.1:7681" \
   --provider="google" \
   --client-id="${OAUTH_CLIENT_ID}" \
   --client-secret="${OAUTH_CLIENT_SECRET}" \

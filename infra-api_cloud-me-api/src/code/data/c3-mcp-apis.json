@@ -1,7 +1,7 @@
 {
   "_generated_from": "cloud-u-containers */build.json + _shared/public-route-allowlist.json (gen-c3-datasets.mjs); no secrets by construction",
   "dataset": "c3-mcp-apis",
-  "count": 38,
+  "count": 36,
   "services": [
     {
       "service": "infra-api_c3-public-api",
@@ -63,13 +63,13 @@
       "enabled": true,
       "host": "oci-apps",
       "ports": {
-        "app": 8100
+        "app": 8097
       },
       "containers": [
         {
           "key": "app",
           "container_name": "c3-public-go-api",
-          "port": 8100,
+          "port": 8097,
           "protocol": "http",
           "mesh_route": false
         }
@@ -563,57 +563,20 @@
       }
     },
     {
-      "service": "infra-api_cloudy-all-go-api",
-      "name": "cloudy-all-go-api",
-      "description": "Go port of cloudy-all-api (the C3 Services gateway: service catalogue and reach/spec/proxy routes over the derived peer map, Matomo, Syncthing, Mailu, ntfy, Ollama and Radicale wrappers, Swagger UI with the generated OpenAPI document), shadow stage: runs next to the Node container on its own port and container, outside every request path (ticket #1882)",
-      "category": "obs",
-      "enabled": true,
-      "host": "oci-apps",
-      "ports": {
-        "app": 8096
-      },
-      "containers": [
-        {
-          "key": "app",
-          "container_name": "cloudy-all-go-api",
-          "port": 8096,
-          "protocol": "http",
-          "mesh_route": false
-        }
-      ],
-      "routes": [],
-      "exposure": "wg-only (mesh)",
-      "api": {
-        "type": "openapi",
-        "base_path": "/",
-        "endpoint_count": 25,
-        "display_name": "C3 Services API Gateway (Go, shadow)",
-        "auth": "none"
-      }
-    },
-    {
       "service": "infra-api_cloudy-all-go-mcp",
       "name": "cloudy-all-go-mcp",
-      "description": "Go port of cloudy-all-mcp 2.0.0 (fleet MCP router: search-only surface search_tools, describe_tool, call_tool, list_servers over the embedded generated catalogue, hidden legacy list_tools/call, GET /probe, over stateless Streamable HTTP, mesh-first with public bearer fallback, 60 s tool cache, 55 s call timeout), shadow stage: runs next to the TypeScript container on its own port and container, outside every request path (ticket #1874)",
+      "description": "Go port of cloudy-all-mcp (fleet MCP router: list_servers, list_tools, call over stateless Streamable HTTP, mesh-first with public bearer fallback, 60 s tool cache), shadow stage: runs next to the TypeScript container on its own port and container, outside every request path (ticket #1874)",
       "category": "obs",
       "enabled": true,
       "host": "oci-apps",
       "ports": {
-        "app": 3140,
-        "sampler": 3141
+        "app": 3140
       },
       "containers": [
         {
           "key": "app",
           "container_name": "cloudy-all-go-mcp",
           "port": 3140,
-          "protocol": "http",
-          "mesh_route": false
-        },
-        {
-          "key": "sampler",
-          "container_name": "cloudy-all-parity-sampler",
-          "port": 3141,
           "protocol": "http",
           "mesh_route": false
         }
@@ -640,7 +603,7 @@
     {
       "service": "infra-api_cloudy-all-mcp",
       "name": "cloudy-all-mcp",
-      "description": "Fleet MCP router (#2110): the ONE server agents load. tools/list = search_tools, describe_tool, call_tool, list_servers over a generated catalogue (src/catalogue, TOOLS.md); the old list_tools/call stay callable; GET /probe = deployed health of every backend",
+      "description": "Fleet MCP router: list_servers, list_tools(server), call(server, tool, args)",
       "category": "obs",
       "enabled": true,
       "host": "oci-apps",
@@ -1115,42 +1078,6 @@
         "prompts_count": 0,
         "display_name": "Google Workspace MCP",
         "auth": "oidc"
-      }
-    },
-    {
-      "service": "infra-api_motis-api",
-      "name": "motis-api",
-      "description": "#2107 the fleet's own MOTIS 2 timetable service (official image, MIT) on open-licence GTFS / GTFS-RT feeds only: the SuperApp Mobility board's departures (/api/v6/stoptimes). Mesh motis-api.mesh.diegonmarcos.com:8093, public c3-pvt.diegonmarcos.com/motis-api behind the shared gate (fleet bearer). Held until oci-apps has the disk (#1994).",
-      "category": "data",
-      "enabled": true,
-      "host": "oci-apps",
-      "dns": "motis-api.mesh.diegonmarcos.com",
-      "ports": {
-        "app": 8093
-      },
-      "containers": [
-        {
-          "key": "app",
-          "container_name": "motis-api",
-          "dns": "motis-api.mesh.diegonmarcos.com",
-          "port": 8093,
-          "protocol": "http",
-          "mesh_route": false
-        }
-      ],
-      "routes": [],
-      "exposure": "wg-only (mesh)",
-      "health": "/api/v1/health",
-      "monitoring": {
-        "tls_check": false,
-        "dns_check": true,
-        "endpoint_check": true
-      },
-      "api": {
-        "type": "custom-rest",
-        "base_path": "/api",
-        "display_name": "MOTIS timetable API",
-        "auth": "bearer"
       }
     },
     {

@@ -203,7 +203,7 @@
     {
       "slug": "cloudy-all-go-mcp",
       "dir": "infra-api_cloudy-all-go-mcp",
-      "description": "Go port of cloudy-all-mcp 2.0.0 (fleet MCP router: search-only surface search_tools, describe_tool, call_tool, list_servers over the embedded generated catalogue, hidden legacy list_tools/call, GET /probe, over stateless Streamable HTTP, me",
+      "description": "Go port of cloudy-all-mcp (fleet MCP router: list_servers, list_tools, call over stateless Streamable HTTP, mesh-first with public bearer fallback, 60 s tool cache), shadow stage: runs next to the TypeScript container on its own port and co",
       "mesh": null,
       "hosts": [],
       "signin": false,
@@ -744,15 +744,6 @@
       "dir": "infra-sec_zap",
       "description": "OWASP ZAP — owner-authorized ethical-hacking/security scanner (own services only), headless daemon. Private mesh (bound to wg0), native API-key auth from vault, declared allowlist enforced as ZAP context/scope and in the c3 MCP layer. Apach",
       "mesh": "zap.mesh.diegonmarcos.com",
-      "hosts": [],
-      "signin": false,
-      "bearer": false
-    },
-    {
-      "slug": "antigravity",
-      "dir": "user-ai_antigravity",
-      "description": "#2128 Google Antigravity (agy) as a browser terminal: ttyd behind oauth2-proxy (Google provider, one allowed email). Served from Cloud Run (us-central1) until the GCP project was suspended; it runs on oci-apps again, mesh a local address:84",
-      "mesh": "antigravity.mesh.diegonmarcos.com",
       "hosts": [],
       "signin": false,
       "bearer": false

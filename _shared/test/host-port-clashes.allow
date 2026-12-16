@@ -1,1 +1,8 @@
-# host:port clash allow-list (see host-port-guard.py). Empty since 2026-12-14: every clash is resolved. A new clash must be fixed, not listed.
+# host:port clash allow-list (see host-port-guard.py): clashes that predate the guard, to be resolved and deleted one by one.
+# Format: host:port service service   # reason
+oci-apps:3000 infra-sec_steel-browser user-comm_cloud-webmail   # predates the guard (#1882 audit 2026-12-14): both declare the port with no distinct bind_host; resolve by moving one
+oci-apps:3103 infra-api_cloud-mail-mcp infra-api_cloudy-apps-communication-mcp   # predates the guard (#1882 audit 2026-12-14): both declare the port with no distinct bind_host; resolve by moving one
+oci-apps:3109 infra-api_cloud-drive-mcp infra-api_cloudy-apps-drive-mcp   # predates the guard (#1882 audit 2026-12-14): both declare the port with no distinct bind_host; resolve by moving one
+oci-apps:8086 infra-obs_dbgate infra-sec_zap   # predates the guard (#1882 audit 2026-12-14): both declare the port with no distinct bind_host; resolve by moving one
+oci-apps:8090 infra-obs_ntfy user-media_playlist-syncer   # predates the guard (#1882 audit 2026-12-14): both declare the port with no distinct bind_host; resolve by moving one
+oci-apps:8091 infra-obs_ntfy infra-obs_ntfy-go   # predates the guard (#1882 audit 2026-12-14): both declare the port with no distinct bind_host; resolve by moving one

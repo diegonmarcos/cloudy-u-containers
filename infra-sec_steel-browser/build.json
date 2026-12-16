@@ -8,9 +8,7 @@
   "description": "Steel Browser — owner-authorized ethical-hacking/security-testing headless browser (own services only). Private mesh, token-gated via a Caddy bearer sidecar, declared target allowlist enforced in the c3 MCP layer. Apache-2.0.",
   "dns": "steel-browser.mesh.diegonmarcos.com",
   "ports": {
-    "app": 3000,
-    "app_host": 3010,
-    "auth_host": 3010
+    "app": 3000
   },
   "category": "sec",
   "timezone": "Europe/Madrid",

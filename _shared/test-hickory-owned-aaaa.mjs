@@ -46,9 +46,7 @@ export function check(rows, hubV4, hubV6) {
 }
 
 const bj = JSON.parse(readFileSync(join(dir, 'build.json'), 'utf8'));
-// #2124: the hub = the Caddy host (oci-apps since gcp-proxy was lost); its v4 is derived from the declared
-// v6 (fd0c:1d00::N <-> 10.0.0.N), never a literal, so a Caddy move keeps this guard honest.
-const hubV6 = bj.dns.caddy_wg_ipv6, hubV4 = '10.0.0.' + parseInt(hubV6.split('::')[1], 10);
+const hubV4 = '10.0.0.1', hubV6 = bj.dns.caddy_wg_ipv6;
 let bad = 0;
 const fail = m => { console.log('FAIL: ' + m); bad = 1; };
 
@@ -78,14 +76,12 @@ embeddings-api  IN A  10.0.0.1
 `);
 const muts = {
   'drop owned AAAA': g => g.filter(r => !(r.name === 'redis' && r.type === 'AAAA')),
-  'owned AAAA is the hub': g => g.map(r => r.name === 'redis' && r.type === 'AAAA' ? { ...r, value: 'fd0c:1d00::1' } : r),
+  'owned AAAA is the hub': g => g.map(r => r.name === 'redis' && r.type === 'AAAA' ? { ...r, value: hubV6 } : r),
   'AAAA of the wrong VM': g => g.map(r => r.name === 'redis' && r.type === 'AAAA' ? { ...r, value: 'fd0c:1d00::3' } : r),
   'wildcard AAAA removed': g => g.filter(r => !(r.name === '*' && r.type === 'AAAA')),
 };
-// the synthetic zone carries its own hub (10.0.0.1 / fd0c:1d00::1), independent of where Caddy lives today
-const fxV4 = '10.0.0.1', fxV6 = 'fd0c:1d00::1';
-if (check(good, fxV4, fxV6).length) fail('mutation baseline is not clean');
-for (const [n, m] of Object.entries(muts)) if (!check(m(good), fxV4, fxV6).length) fail(`mutation not caught: ${n}`);
+if (check(good, hubV4, hubV6).length) fail('mutation baseline is not clean');
+for (const [n, m] of Object.entries(muts)) if (!check(m(good), hubV4, hubV6).length) fail(`mutation not caught: ${n}`);
 
 if (bad) process.exit(1);
 console.log(`hickory owned-AAAA guard: ok (${checked} zones, ${Object.keys(muts).length} mutations)`);

@@ -29,12 +29,12 @@ in
       command = [ bin "-listen" bind ];
       env_file = [ "../introspect-proxy/.secrets" ];
       environment = {
-        JWKS_URL          = buildJson.authelia_jwks_url;
+        JWKS_URL          = "http://172.18.0.3:9091/jwks.json";
         ISSUER            = "https://auth.diegonmarcos.com";
         REQUIRED_SCOPE    = "authelia.bearer.authz";
         TOKENS_VERIFY_URL = "http://tokens-api.mesh.diegonmarcos.com:4184/v1/verify";
         TOKENS_CACHE_TTL  = "30";
-        SHADOW_COMPARE_URL      = buildJson.shadow_compare_url;
+        SHADOW_COMPARE_URL      = "http://10.0.0.1:4182";
         SHADOW_COMPARE_INTERVAL = "6h";
       };
       healthcheck = {

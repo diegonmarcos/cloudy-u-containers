@@ -61,10 +61,10 @@ session:
       expiration: 1h
       remember_me: 30d
   redis:
-    # Static IP (compose.nix pins redis to build.json auth_net.redis_ip on auth-net): the
+    # Static IP (compose.nix pins redis to 172.18.0.4 on auth-net): the
     # embedded-DNS name "redis" timed out on this host, fataling authelia at
     # boot and stalling every session read 6s before that.
-    host: 172.16.101.4
+    host: 172.18.0.4
     port: 6380
     password: '{{ secret "/run/secrets/AUTHELIA_REDIS_PASSWORD" }}'
 

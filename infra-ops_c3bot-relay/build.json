@@ -80,8 +80,8 @@
         "pids_limit": 128
       },
       "chat_publish_url": "http://mattermost-bots.mesh.diegonmarcos.com:8887",
-      "ntfy_url": "http://ntfy.mesh.diegonmarcos.com:8090",
-      "_ntfy_url_doc": "#2092/#2103 push wake (no Firebase): the fleet's own ntfy on its mesh name, dialled directly on oci-apps (http://ntfy.mesh.diegonmarcos.com:8090, the owned infra-net_hickory-dns row; ntfy answers anonymous read-write on the mesh). The relay POSTs one content-free wake (the feed head) to each device topic C3BOT_WAKE_TOPIC_<DEVICE> (.secrets, vault secrets.wake.yaml, 64-hex minted by CI sops-create) for every new item the owner did not write; the same topic reaches the device only through its sealed delivery bundle (appcred ntfy.wake_topic). Passed as C3BOT_NTFY_URL. Without a topic the wake is off (/feed/status wake.state unconfigured).",
+      "ntfy_url": "https://ntfy.mesh.diegonmarcos.com",
+      "_ntfy_url_doc": "#2092/#2103 push wake (no Firebase): the fleet's own ntfy on its mesh name (hub vhost ntfy.mesh.diegonmarcos.com, mesh-only, no auth on the mesh). The relay POSTs one content-free wake (the feed head) to each device topic C3BOT_WAKE_TOPIC_<DEVICE> (.secrets, vault secrets.wake.yaml, 64-hex minted by CI sops-create) for every new item the owner did not write; the same topic reaches the device only through its sealed delivery bundle (appcred ntfy.wake_topic). Passed as C3BOT_NTFY_URL. Without a topic the wake is off (/feed/status wake.state unconfigured).",
       "limits": {
         "buffer_size": 500,
         "max_clients": 32,

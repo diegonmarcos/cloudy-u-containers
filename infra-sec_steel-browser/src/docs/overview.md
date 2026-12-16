@@ -9,7 +9,7 @@ owner's OWN fleet services only. Apache-2.0 (github.com/steel-dev/steel-browser)
 - Token auth: `Authorization: Bearer $STEEL_API_KEY`. **Fail closed** — if `STEEL_API_KEY` is unset the sidecar refuses to start, so Steel is never reachable without the vault secret.
 - NO residential/mobile proxy pools and NO third-party CAPTCHA-solver integrations are configured (those opt-in features stay off).
 - Target allowlist is enforced in the c3 MCP tool layer (`_shared/security-testing-allowlist.*`); Steel performs no filtering itself, hence it must never be exposed outside the authed path.
-- Steel can optionally route through ZAP (`http://10.0.0.6:8102`) as upstream proxy for passive scanning.
+- Steel can optionally route through ZAP (`http://10.0.0.6:8086`) as upstream proxy for passive scanning.
 
 ## Vault secret (owner-created)
 - `cloud-me-pvt-vault` → `Linux-Containers/infra-sec_steel-browser/src/secrets.yaml`, key `STEEL_API_KEY` (a long random bearer). sops age recipient is already in `.sops.yaml`; the ship secrets step decrypts it to `dist/.secrets`.

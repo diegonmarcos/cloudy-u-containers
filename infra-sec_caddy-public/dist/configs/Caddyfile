@@ -97,7 +97,7 @@ route @m_smtps_diegonmarcos_com {
               # #1897: the real client address for the hub (which unwraps it only from this
               # edge's wg-public address), instead of every passthrough client being 10.1.0.1.
               proxy_protocol v2
-              upstream 10.1.0.4:443
+              upstream 10.1.0.2:443
             }
           }
         }
@@ -270,7 +270,7 @@ route @m_smtps_diegonmarcos_com {
     respond @ea_pre 204
     # Dedicated fleet-token header for clients whose Authorization carries another
     # credential (Stalwart Basic/Bearer on jmap./mails.). Wins over Authorization.
-    forward_auth @ea_fleet 10.0.0.6:4192 {
+    forward_auth @ea_fleet 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -282,7 +282,7 @@ route @m_smtps_diegonmarcos_com {
     }
     # Never forward the fleet token to an upstream; Authorization passes untouched.
     request_header -X-Fleet-Authorization
-    forward_auth @ea_bearer 10.0.0.6:4192 {
+    forward_auth @ea_bearer 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -291,7 +291,7 @@ route @m_smtps_diegonmarcos_com {
       uri /auth
       copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
     }
-    forward_auth @ea_session 10.0.0.6:9091 {
+    forward_auth @ea_session 10.0.0.1:9091 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -386,7 +386,7 @@ forward_auth @ea_cfaccess 10.0.0.6:4180 {
     respond @ea_pre 204
     # Dedicated fleet-token header for clients whose Authorization carries another
     # credential (Stalwart Basic/Bearer on jmap./mails.). Wins over Authorization.
-    forward_auth @ea_fleet 10.0.0.6:4192 {
+    forward_auth @ea_fleet 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -398,7 +398,7 @@ forward_auth @ea_cfaccess 10.0.0.6:4180 {
     }
     # Never forward the fleet token to an upstream; Authorization passes untouched.
     request_header -X-Fleet-Authorization
-    forward_auth @ea_bearer 10.0.0.6:4192 {
+    forward_auth @ea_bearer 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -407,7 +407,7 @@ forward_auth @ea_cfaccess 10.0.0.6:4180 {
       uri /auth
       copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
     }
-    forward_auth @ea_session 10.0.0.6:9091 {
+    forward_auth @ea_session 10.0.0.1:9091 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -504,7 +504,7 @@ forward_auth @ea_cfaccess 10.0.0.6:4180 {
     respond @ea_pre 204
     # Dedicated fleet-token header for clients whose Authorization carries another
     # credential (Stalwart Basic/Bearer on jmap./mails.). Wins over Authorization.
-    forward_auth @ea_fleet 10.0.0.6:4192 {
+    forward_auth @ea_fleet 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -516,7 +516,7 @@ forward_auth @ea_cfaccess 10.0.0.6:4180 {
     }
     # Never forward the fleet token to an upstream; Authorization passes untouched.
     request_header -X-Fleet-Authorization
-    forward_auth @ea_bearer 10.0.0.6:4192 {
+    forward_auth @ea_bearer 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -525,7 +525,7 @@ forward_auth @ea_cfaccess 10.0.0.6:4180 {
       uri /auth
       copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
     }
-    forward_auth @ea_session 10.0.0.6:9091 {
+    forward_auth @ea_session 10.0.0.1:9091 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -586,7 +586,7 @@ import security
 
   
   handle /.well-known/openpgpkey/* {
-  reverse_proxy 10.1.0.4:443 {
+  reverse_proxy 10.1.0.2:443 {
     header_up X-Forwarded-For {http.request.remote.host}
   }
 }
@@ -877,7 +877,7 @@ vpn.diegonmarcos.com {
 import security
 
 import edge_auth_ws /.well-known/acme-challenge/*
-reverse_proxy 10.0.0.4:8080 {
+reverse_proxy 10.0.0.1:8080 {
       header_up X-Real-IP {http.request.remote.host}
     }
     handle_errors {
@@ -983,7 +983,7 @@ handle_path /cloud-drive-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1013,7 +1013,7 @@ handle_path /c3-infra-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1043,7 +1043,7 @@ handle_path /mail-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1073,7 +1073,7 @@ handle_path /mattermost-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1103,7 +1103,7 @@ handle_path /c3-services-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1133,7 +1133,7 @@ handle_path /cloud-superapp-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1163,7 +1163,7 @@ handle_path /cloudy-all-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1193,7 +1193,7 @@ handle_path /cloudy-apps-communication-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1223,7 +1223,7 @@ handle_path /cloudy-apps-drive-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1253,7 +1253,7 @@ handle_path /g-personal/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1283,7 +1283,7 @@ handle_path /g-workspace/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1313,7 +1313,7 @@ handle_path /cloud-cgc-pub-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1343,7 +1343,7 @@ handle_path /cloud-cgc-pvt-mcp/* {
         }
         @bearer header Authorization Bearer*
         handle @bearer {
-    forward_auth 10.0.0.6:4192 {
+    forward_auth 10.0.0.1:4182 {
       # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
       # backend that gets Connection: Upgrade never answers and the edge hangs.
       header_up -Connection
@@ -1420,7 +1420,7 @@ import security
 
 @sni_auth_diegonmarcos_com host auth.diegonmarcos.com
 handle @sni_auth_diegonmarcos_com {
-  reverse_proxy https://10.1.0.4:443 {
+  reverse_proxy https://10.1.0.2:443 {
     header_up Host auth.diegonmarcos.com
     header_up X-Real-IP {http.request.remote.host}
     header_up X-Forwarded-For {http.request.remote.host}
@@ -1432,7 +1432,7 @@ handle @sni_auth_diegonmarcos_com {
 }
 @sni_account_diegonmarcos_com host account.diegonmarcos.com
 handle @sni_account_diegonmarcos_com {
-  reverse_proxy https://10.1.0.4:443 {
+  reverse_proxy https://10.1.0.2:443 {
     header_up Host account.diegonmarcos.com
     header_up X-Real-IP {http.request.remote.host}
     header_up X-Forwarded-For {http.request.remote.host}
@@ -1444,7 +1444,7 @@ handle @sni_account_diegonmarcos_com {
 }
 @sni_sso_diegonmarcos_com host sso.diegonmarcos.com
 handle @sni_sso_diegonmarcos_com {
-  reverse_proxy https://10.1.0.4:443 {
+  reverse_proxy https://10.1.0.2:443 {
     header_up Host sso.diegonmarcos.com
     header_up X-Real-IP {http.request.remote.host}
     header_up X-Forwarded-For {http.request.remote.host}
@@ -1500,7 +1500,7 @@ c3-pvt.diegonmarcos.com {
 import security
   import geo_fence
 import edge_auth /.well-known/acme-challenge/*
-  reverse_proxy https://10.1.0.4:443 {
+  reverse_proxy https://10.1.0.2:443 {
     flush_interval -1
     # Caddy >= 2.11 rewrites Host to the upstream hostport (10.1.0.2:443) for an https
     # upstream. The hub enforces strict SNI/Host matching (its mTLS vault vhost turns

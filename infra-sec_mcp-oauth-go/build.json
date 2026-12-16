@@ -8,10 +8,10 @@
   "ports": {
     "app": 4189
   },
-  "bind_host": "10.0.0.6",
+  "bind_host": "10.0.0.1",
   "category": "sec",
   "deploy": {
-    "host": "oci-apps",
+    "host": "gcp-proxy",
     "remote_path": "/opt/containers/mcp-oauth-go",
     "compose_flags": "--build"
   },
@@ -22,7 +22,7 @@
     "image": "mcp-oauth-go",
     "dockerfile": "Dockerfile",
     "registry": "ghcr.io/diegonmarcos",
-    "arch": "arm64",
+    "arch": "amd64",
     "native_build": {
       "type": "binary",
       "app_dir": "code",

@@ -52,16 +52,9 @@ echo "edge caddy: $("$CADDY_EDGE" version | cut -d' ' -f1), caddy-l4 $("$CADDY_E
 mkdir -p "$W/secrets" "$W/hub-log" "$W/edge-log" "$W/hub-xdg" "$W/edge-xdg"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=guard \
   -addext basicConstraints=critical,CA:TRUE -keyout "$W/secrets/MESH_CA_KEY" -out "$W/secrets/MESH_CA_CERT" 2>/dev/null
-# #2124: the hub's addresses come from the two renders, not literals: its wg-public address is the edge's
-# passthrough target (private_forward_upstream, derived from the Caddy host: 10.1.0.4 on oci-apps, 10.1.0.2 on
-# gcp-proxy before) and its wg0 bind is the hub Caddyfile's `bind 0.0.0.0 <wg_bind_ip>`.
-HUB_WGP="$(grep -oE 'upstream 10\.1\.0\.[0-9]+:443' "$EDGE_CADDYFILE" | head -1 | grep -oE '10\.1\.0\.[0-9]+')"
-HUB_WG0="$(grep -oE 'bind 0\.0\.0\.0 10\.0\.0\.[0-9]+' "$HUB_CADDYFILE" | head -1 | awk '{print $3}')"
-[ -n "$HUB_WGP" ] && [ -n "$HUB_WG0" ] || fail "could not read the hub addresses from the renders (wg-public '$HUB_WGP', wg0 '$HUB_WG0')"
-[ "$HUB_WGP" != 10.1.0.1 ] || fail "the edge passes through to itself (10.1.0.1)"
-python3 -I - "$HUB_CADDYFILE" "$EDGE_CADDYFILE" "$W" "$GEO_DB_FILE" "$HUB_WG0" <<'PY'
+python3 -I - "$HUB_CADDYFILE" "$EDGE_CADDYFILE" "$W" "$GEO_DB_FILE" <<'PY'
 import re, sys
-hubf, edgef, W, geo, wg0 = sys.argv[1:]
+hubf, edgef, W, geo = sys.argv[1:]
 def block_end(t, k):                                                    # k = index of the opening brace
     d = 0
     for j in range(k, len(t)):
@@ -84,19 +77,19 @@ def prep(t, who):
 hub = prep(open(hubf).read(), "hub")
 assert "pt-guard.diegonmarcos.com" not in hub
 hub += ('\n# ── two-Caddy chain guard: a passthrough SNI that answers with the client the hub believes ──\n'
-        'pt-guard.diegonmarcos.com {\n  bind 0.0.0.0 ' + wg0 + '\n  import access_log\n  respond "{client_ip}" 200\n}\n')
+        'pt-guard.diegonmarcos.com {\n  bind 0.0.0.0 10.0.0.1\n  import access_log\n  respond "{client_ip}" 200\n}\n')
 open(f"{W}/hub.caddy", "w").write(hub)
 open(f"{W}/edge.caddy", "w").write(prep(open(edgef).read(), "edge"))
 PY
 ok "configs prepared (hub $(basename "$(dirname "$(dirname "$HUB_CADDYFILE")")")/…, edge $(basename "$(dirname "$(dirname "$EDGE_CADDYFILE")")")/…)"
 
-# ── namespaces: client 198.51.100.7 <-> 198.51.100.1 front edge 10.1.0.1 <-> $HUB_WGP hub (+$HUB_WG0 mesh) ──
+# ── namespaces: client 198.51.100.7 <-> 198.51.100.1 front edge 10.1.0.1 <-> 10.1.0.2 hub (+10.0.0.1 mesh) ──
 for n in "$CL" "$FE" "$HB"; do sudo ip netns add "$n"; sudo ip -n "$n" link set lo up; done
 sudo ip link add "${NS}a" netns "$CL" type veth peer name "${NS}b" netns "$FE"
 sudo ip link add "${NS}c" netns "$FE" type veth peer name "${NS}d" netns "$HB"
 sudo ip -n "$CL" addr add 198.51.100.7/24 dev "${NS}a"; sudo ip -n "$FE" addr add 198.51.100.1/24 dev "${NS}b"
-sudo ip -n "$FE" addr add 10.1.0.1/24 dev "${NS}c";     sudo ip -n "$HB" addr add "$HUB_WGP/24" dev "${NS}d"
-sudo ip -n "$HB" addr add "$HUB_WG0/32" dev lo
+sudo ip -n "$FE" addr add 10.1.0.1/24 dev "${NS}c";     sudo ip -n "$HB" addr add 10.1.0.2/24 dev "${NS}d"
+sudo ip -n "$HB" addr add 10.0.0.1/32 dev lo
 for l in "$CL:${NS}a" "$FE:${NS}b" "$FE:${NS}c" "$HB:${NS}d"; do sudo ip -n "${l%%:*}" link set "${l#*:}" up; done
 ok "namespaces up (client, front edge, hub)"
 
@@ -114,7 +107,7 @@ wait_for(){ # wait_for <ns> <sni> <ip> <want-code-regex> <what>
   echo "$r"; return 1
 }
 run "$HB" hub "$CADDY_HUB"
-r="$(wait_for "$FE" pt-guard.diegonmarcos.com "$HUB_WGP" 200 hub)" || { sudo tail -30 "$W/hub.log"; fail "C1: the hub never answered pt-guard directly ($r)"; }
+r="$(wait_for "$FE" pt-guard.diegonmarcos.com 10.1.0.2 200 hub)" || { sudo tail -30 "$W/hub.log"; fail "C1: the hub never answered pt-guard directly ($r)"; }
 [ "$r" = "200|10.1.0.1" ] || fail "C1: hub direct answer is '$r', want '200|10.1.0.1'"
 ok "C1 control: the hub answers pt-guard directly from the front edge namespace (no PROXY): $r"
 run "$FE" edge "$CADDY_EDGE"

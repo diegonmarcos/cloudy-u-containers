@@ -14,9 +14,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 # #2110: the TypeScript router reads its server urls from the declarative catalogue rules (catalog.ts renders them).
 TS="$ROOT/infra-api_cloudy-all-mcp/src/catalogue/catalogue.rules.json"
-# #2110/#1874 (ec03c3b): the Go shadow no longer hardcodes its servers in catalog.go; it embeds a copy of the
-# catalogue (router/catalogue.json, guarded byte-equal by its own tests), so that copy is what the Go side dials.
-GO="$ROOT/infra-api_cloudy-all-go-mcp/src/code/router/catalogue.json"
+GO="$ROOT/infra-api_cloudy-all-go-mcp/src/code/router/catalog.go"
 HK="$ROOT/infra-net_hickory-dns/build.json"
 IM="$ROOT/infra-api_cloud-infra-mcp/build.json"
 
@@ -30,9 +28,6 @@ def _view(u):
     m = re.match(r"http://([a-z0-9-]+)\.mesh\.diegonmarcos\.com:(\d+)/mcp$", u)
     return f'mesh("{m.group(1)}", {m.group(2)})' if m else u
 ts = "\n".join(f'name: "{n}", urls: [{", ".join(_view(u) for u in v["urls"])}]' for n, v in _srv.items())
-# the Go side: its embedded catalogue.json rendered through the same line view
-_gsrv = {k: v for k, v in json.loads(go)["servers"].items() if k != "_doc"}
-go = "\n".join(f'name: "{n}", urls: [{", ".join(_view(u) for u in v.get("urls", []))}]' for n, v in _gsrv.items())
 hk = json.loads(hk); im = json.loads(im)
 port = im["ports"]["app"]
 host_ip = "10.0.0.6"
@@ -91,6 +86,6 @@ mut "cgc-pvt row to the hub"  "$HK" '/"name": "cloud-me-cgc-pvt-mcp"/{n;n;s/10\.
 mut "workspace row removed"   "$HK" 's/"name": "g-workspace-mcp"/"name": "g-workspace-mcp-x"/'
 mut "personal row to the hub" "$HK" '/"name": "g-personal-mcp"/{n;n;s/10\.0\.0\.6/10.0.0.1/}'
 mut "services row removed"    "$HK" 's/"name": "c3-services-mcp"/"name": "c3-services-mcp-x"/'
-mut "go workspace wrong port" "$GO" 's#g-workspace-mcp.mesh.diegonmarcos.com:3104#g-workspace-mcp.mesh.diegonmarcos.com:3106#'
+mut "go workspace wrong port" "$GO" 's/mesh("g-workspace-mcp", 3104)/mesh("g-workspace-mcp", 3106)/'
 mut "ts services wrong port"  "$TS" 's#c3-services-mcp.mesh.diegonmarcos.com:3101#c3-services-mcp.mesh.diegonmarcos.com:3100#'
 exit $fail

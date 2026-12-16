@@ -26,11 +26,6 @@
     # before the wildcard so they override the catch-all. Empty default
     # keeps zones with no overrides as pure wildcard.
     records     = buildJson.dns.records or {};
-    # #2124: listen addresses are declared apart from the wildcard target (build.json dns.listen_ipv4 /
-    # listen_ipv6 = the wg0 hub address 10.0.0.1 / fd0c:1d00::1 on oci-analytics, while the wildcard
-    # answers the Caddy host). Absent = the old behaviour: v4 on the Caddy IP, v6 on "::".
-    listen_v4   = buildJson.dns.listen_ipv4 or caddy_wg_ip;
-    listen_v6   = buildJson.dns.listen_ipv6 or "::";
 
     # Generated config fragments
     zoneBlocks = lib.concatMapStringsSep "\n\n" (suffix: ''
@@ -50,12 +45,11 @@
     '') forwarders;
 
     namedToml = ''
-      listen_addrs_ipv4 = ["${listen_v4}"]
-      # wg0 mesh ULA — serve DNS over IPv6 too (fd0c:1d00::1). Default "::" (all v6). On the
-      # oci-analytics hub (#2124) unbound-dns64 already owns port 53 on its own v6 addresses, so the
-      # declared listen_ipv6 binds exactly the hub ULA; until wg0 carries it the container restarts
-      # (restart: unless-stopped) and binds as soon as the address is up.
-      listen_addrs_ipv6 = ["${listen_v6}"]
+      listen_addrs_ipv4 = ["${caddy_wg_ip}"]
+      # wg0 mesh ULA — serve DNS over IPv6 too (fd0c:1d00::1). Bind "::" (all v6)
+      # not the specific ULA, so a not-yet-up wg0 addr can't crash-loop the resolver.
+      # gcp-proxy has no public IPv6, so this is reachable only over wg0.
+      listen_addrs_ipv6 = ["::"]
       listen_port = ${toString dns_port}
       directory = "/etc/zones"
 
@@ -97,11 +91,7 @@
           let m = builtins.match "10\\.0\\.0\\.([0-9]+)" a; in
           if m == null then throw "hickory #2070: A-only owned row ${a} is not a 10.0.0.N mesh address; declare its AAAA explicitly"
           else "fd0c:1d00::${builtins.head m}";
-        # #2124: no exclusion of rows on the Caddy IP. It used to skip rows pointing at the hub itself (their
-        # AAAA came from the wildcard); with Caddy moved to oci-apps it silently dropped the explicit AAAA of
-        # every owned row on 10.0.0.6 (22 rows, caught by the zone parity check). Every owned A-only row gets
-        # its own AAAA, the same ULA the wildcard would give when the row is on the Caddy host.
-        aOnly = lib.filter (r: r.type == "A" && !(hasAAAA r.name)) zoneRecords;
+        aOnly = lib.filter (r: r.type == "A" && r.value != caddy_wg_ip && !(hasAAAA r.name)) zoneRecords;
         autoAAAA = lib.optionals (caddy_wg_ipv6 != null)
           (map (r: { name = r.name; type = "AAAA"; value = ulaOf r.value; }) aOnly);
         recordBlock = lib.concatMapStrings (r:

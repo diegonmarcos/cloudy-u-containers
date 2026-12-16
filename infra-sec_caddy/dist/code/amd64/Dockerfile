@@ -6,7 +6,7 @@
 # ║ Source:  a_solutions/infra-sec_caddy/src/flake.nix
 # ║ Rebuild: a_solutions/infra-sec_caddy/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
-# Type A — service-shipped Dockerfile, arch=arm64
+# Type A — service-shipped Dockerfile, arch=amd64
 # Source: infra-sec_caddy/src/code/Dockerfile
 FROM caddy:2-builder AS builder
 # Cache-bust 2026-06-19 — xcaddy resolves the plugins; the comment forces

@@ -6,7 +6,7 @@
   "subcategory": "net",
   "domain": "vpn.diegonmarcos.com",
   "deploy": {
-    "host": "oci-analytics",
+    "host": "gcp-proxy",
     "remote_path": "/opt/containers/wireguard-mesh-ws-tunnel",
     "compose_flags": "--build"
   },

@@ -162,10 +162,6 @@
     # apply-listeners.py, which creates/updates only the declared names.
     proxyListenersJson = builtins.toJSON (buildJson.proxy_listeners or []);
 
-    # #2027 declared session tracer — build.json#tracers as configs/tracers.json;
-    # activate.sh Step H2 hands it to apply-tracers.py.
-    tracersJson = builtins.toJSON (buildJson.tracers or {});
-
   in {
     packages = forAllSystems (system: let
       pkgs = nixpkgs.legacyPackages.${system};
@@ -201,9 +197,6 @@
           # #2027: PROXY-protocol listeners (x:NetworkListener) + their JMAP helper.
           { name = "proxy-listeners.json"; text = proxyListenersJson; }
           { name = "apply-listeners.py"; vars = {}; }
-          # #2027: declared session tracer (x:Tracer) + its JMAP helper.
-          { name = "tracers.json"; text = tracersJson; }
-          { name = "apply-tracers.py"; vars = {}; }
         ];
         # mail-rules.json bind-mounted from dist/assets/. The sorter itself is
         # compiled into its own image (build.json::docker.native_build).

@@ -12,19 +12,16 @@
     "npm_pg": 5433,
     "vaultwarden_pg": 5434,
     "ntfy_pg": 5435,
-    "authelia_pg": 5437
+    "authelia_pg": 5436
   },
   "docker": {
     "registry": "ghcr.io/diegonmarcos",
     "image": "postlite",
     "dockerfile": "Dockerfile",
-    "arch": "arm64"
+    "arch": "amd64"
   },
-  "_authelia_pg_doc": "#2124: 5437 on oci-apps (was 5436 on gcp-proxy; user-prod_etherpad holds 5436 there).",
-  "authelia_data_dir": "/var/lib/docker/volumes/authelia_authelia_data/_data",
-  "_authelia_data_dir_doc": "#2124: postlite-authelia (authelia's sidecar, declared in infra-sec_authelia containers.postlite) moved with authelia to oci-apps. It serves Authelia's sqlite store read-only: the host directory of authelia's compose volume authelia_data (compose project authelia -> volume authelia_authelia_data). On gcp-proxy it was /home/diego/authelia/config (the flake's fallback). This service must be shipped before infra-sec_authelia (#1886 foreign-container gate).",
   "deploy": {
-    "host": "oci-apps",
+    "host": "gcp-proxy",
     "remote_path": "/opt/containers/postlite"
   },
   "compose": {

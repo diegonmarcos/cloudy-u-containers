@@ -205,33 +205,19 @@ export async function callPeer(p: Peer, tool: string, args: Record<string, unkno
 
 export interface Health { peer: string; kind: string; wg_ip: string; sshd_up: boolean; mcp_up: Up; api_up: Up; tool_count: number | null; last: Record<Route, Last | null>; gaps: string[] }
 
-/** #2110: one route's probe may not outlive this (MESH_HEALTH_PROBE_MS, default 12 s): the whole mesh_health call stays far inside an MCP client's 60 s. */
-export const healthProbeMs = (): number => (Number(process.env.MESH_HEALTH_PROBE_MS) > 0 ? Number(process.env.MESH_HEALTH_PROBE_MS) : 12_000);
-
-function within<T>(ms: number, work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer within ${Math.round(ms / 1000)} s`)), ms); });
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
-}
-
-/** Probe every peer on both routes. A peer that does not answer is a row with its flags false, never dropped; this never throws.
- *  Every route of every peer is probed in parallel with a per-route deadline (healthProbeMs()), and a peer's ssh doors are
- *  tried at the same time (first declared door that answers wins), so a dead peer costs one deadline, not 30 s per door (#2110). */
+/** Probe every peer on both routes. A peer that does not answer is a row with its flags false, never dropped; this never throws. */
 export async function health(peers: Peer[], d: Deps): Promise<Health[]> {
   return Promise.all(peers.map(async (p) => {
-    const probe = async (r: Route, fn: () => Promise<void>): Promise<Up> => { try { await within(healthProbeMs(), fn()); return true; } catch (e) { record(p.id, r, d, false, clean(e, d)); return false; } };
+    const probe = async (r: Route, fn: () => Promise<void>): Promise<Up> => { try { await fn(); return true; } catch (e) { record(p.id, r, d, false, clean(e, d)); return false; } };
     let count: number | null = null;
     const apiTarget = p.api === undefined ? (p.mcp ? { url: p.mcp.url, path: "/endpoints/mesh" } : null) : p.api;
     const [mcp_up, api_up, sshd_up] = await Promise.all([
       p.mcp ? probe("mcp", async () => { count = (await peerTools(p, d)).length; }) : Promise.resolve<Up>(NOT_DECLARED),
       apiTarget ? probe("api", async () => { await httpText(p, d, "GET", apiTarget.path, undefined, apiTarget.url); record(p.id, "api", d, true, `${apiTarget.path} 200`); }) : Promise.resolve<Up>(NOT_DECLARED),
       probe("sshd", async () => {
-        // first door to answer wins at once (a hung door does not hold the others back); doors that failed are named
-        const failed: string[] = [];
-        await new Promise<void>((resolve, reject) => {
-          if (!p.ssh.hosts.length) reject(new Error("no ssh door declared"));
-          p.ssh.hosts.forEach((h) => d.ssh(h, "true\n").then(() => { record(p.id, "sshd", d, true, `${h} ok`); resolve(); }, (e) => { failed.push(`${h}: ${clean(e, d)}`); if (failed.length === p.ssh.hosts.length) reject(new Error(failed.join(" | "))); }));
-        });
+        const errs: string[] = [];
+        for (const h of p.ssh.hosts) { try { await d.ssh(h, "true\n"); record(p.id, "sshd", d, true, `${h} ok`); return; } catch (e) { errs.push(`${h}: ${clean(e, d)}`); } }
+        throw new Error(errs.join(" | "));
       }),
     ]);
     return { peer: p.id, kind: p.kind, wg_ip: p.wg_ip, sshd_up, mcp_up, api_up, tool_count: mcp_up === true ? count : null,

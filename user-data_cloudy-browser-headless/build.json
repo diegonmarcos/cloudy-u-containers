@@ -68,7 +68,7 @@
       "container_name": "cloudy-browser-headless",
       "image": "ghcr.io/diegonmarcos/cloudy-browser-headless:latest",
       "port": 3118,
-      "cloud_run_standby": {"state": "retired", "_doc": "#2128: the Cloud Run service (GCP project diegonmarcos-infra-prod, suspended) is retired/standby (declaration kept in cloudy-t-infra c_vps/vps_gcloud/src/terraform.json). The service runs on oci-apps again, listener 10.0.0.6:3118; the former gcp-idtoken-bridge upstream 10.0.0.1:3118 is gone (#2124). Replaces the #1686 cloud_run_bridge key, which put the container in compose profile cloud-run (stopped)."},
+      "cloud_run_bridge": {"host": "10.0.0.1", "_doc": "#1686: served from Cloud Run through the gcp-idtoken-bridge (listener 10.0.0.1:3118 on gcp-proxy); the oci-apps container is stopped, its volume and this declaration stay (Rule 16)."},
       "port_env": "PORT",
       "protocol": "http",
       "dns": "cloudy-browser-headless.mesh.diegonmarcos.com",
