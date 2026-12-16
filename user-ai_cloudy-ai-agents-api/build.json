@@ -159,6 +159,10 @@
       "cmd": "node test-agi-container-naming.mjs",
       "cwd": "../_shared"
     },
+    "no-android-toolchain": {
+      "cmd": "node test-my-ai-no-android-toolchain.mjs",
+      "cwd": "src/code"
+    },
     "native-agents": {
       "cmd": "node test-my-ai-native-agents.mjs",
       "cwd": "src/code"
