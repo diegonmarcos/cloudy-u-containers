@@ -9,6 +9,7 @@
 import { execAsync } from "./async-exec.js";
 import type { ExecResult } from "./async-exec.js";
 import { resolveVmId, getVmSshAlias } from "./config.js";
+import { remoteShellWrap } from "./shell-quote.js";
 
 /** Error result with context */
 function errorResult(
@@ -61,7 +62,9 @@ export async function sshExecAsync(
       "-o", "UserKnownHostsFile=/dev/null",
       "-o", "LogLevel=ERROR",
       "-o", "ConnectTimeout=10",
-      alias, command,
+      // #2152 the login shell of the VMs is fish, which rejects `$(...)` after `&&` ("command substitutions not allowed here"): every VM probe of the
+      // poller failed, so /v2/health/uptime read 0 percent. Same wrapper as ssh.ts: bash -c with one quoted body.
+      alias, remoteShellWrap(command),
     ],
     { timeout: timeout ?? 15_000 },
   );

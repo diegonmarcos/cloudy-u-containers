@@ -87,6 +87,14 @@
       "cmd": "node test-ai-usage.ts",
       "cwd": "src"
     },
+    "async-ssh-wrap": {
+      "cmd": "node test-async-ssh-wrap.ts",
+      "cwd": "src"
+    },
+    "async-ssh-wrap": {
+      "cmd": "node test-async-ssh-wrap.ts",
+      "cwd": "src"
+    },
     "health-mesh-trust": {
       "cmd": "node test-health-mesh-trust.ts",
       "cwd": "src"
