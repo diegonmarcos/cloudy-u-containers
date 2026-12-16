@@ -49,6 +49,11 @@ assert.equal(isAllowed("/ai/usage", pub, {}), false, "GET /ai/usage unauthentica
 assert.equal(isAllowed("/ai/usage/claude", pub, {}), false, "POST /ai/usage/claude unauthenticated off-mesh -> 401");
 assert.equal(isAllowed("/ai/usage/claude", pub, { "x-auth-user": "ft_token" }), true, "bearer verified by Caddy passes");
 assert.equal(isAllowed("/ai/usage", "10.0.0.5", {}), true, "mesh passes");
+// #2130 every mesh source range is trusted without a bearer (wg0 and wg-public, v4 and v6); a neighbouring address is not
+for (const ip of ["10.0.0.5", "10.1.0.4", "10.1.0.200", "fd0c:1d00::5", "fd0c:1d01::7", "FD0C:1D01:0:0:0:0:0:9", "::ffff:10.1.0.4"])
+  assert.equal(isAllowed("/ai/usage", ip, {}), true, `mesh ${ip} passes unauthenticated`);
+for (const ip of ["10.2.0.5", "10.1.1.4", "10.0.1.5", "fd0c:1d02::5", "fd0c:1d01:0:1::5", "2001:db8::1", "203.0.113.9"])
+  assert.equal(isAllowed("/ai/usage", ip, {}), false, `non-mesh ${ip} stays gated`);
 assert.equal(isAllowed("/health", pub, {}), true);
 const authSrc = readFileSync(new URL("./code/api/plugins/auth.ts", import.meta.url), "utf8");
 assert.match(authSrc, /isAllowed\(req\.url, req\.ip, req\.headers\)/, "the auth plugin uses the tested decision");
