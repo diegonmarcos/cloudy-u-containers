@@ -52,7 +52,7 @@
       "port": 3114,
       "port_env": "PORT",
       "dns": "am-api.mesh.diegonmarcos.com",
-      "public": false,
+      "public": true,
       "healthcheck": "/health",
       "monitoring": null,
       "env_file": true,
