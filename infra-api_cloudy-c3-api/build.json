@@ -95,6 +95,11 @@
       "cmd": "node test-hierarchy.ts",
       "cwd": "src"
     },
+    "stores": {
+      "cmd": "node test-stores.ts",
+      "cwd": "src",
+      "_doc": "#2150 c3-store: the agents' report schema, the mesh-only write rule, the change feed, every MCP tool on fixtures, the MCP transport, and 15 mutations proving a write cannot skip auth, idempotency, rate limit, consent or the state check."
+    },
     "ship-progress": {
       "cmd": "node test-ship-progress.ts",
       "cwd": "src",
