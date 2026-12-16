@@ -9,6 +9,8 @@
   "ports": {
     "app": 8081
   },
+  "_doc_extra_binds": "#2129 Addressing rule 13 (mesh first, no bearer on the mesh): besides its wg0 address (compose HOST, 10.0.0.6) the API also listens on these EXTRA bind addresses on the same port, rendered by compose.nix as HOST_EXTRA. 10.1.0.4 is oci-apps' wg-public address, the only mesh the old config-v4-split phone profile still reaches (its 10.0.0.0/24 peer gcp-proxy is standby since #2124), so the AI card's mesh read http://10.1.0.4:8081/ai/usage answers there. Never 0.0.0.0: the public interface stays closed. The auth decision (auth-decision.ts isMeshIp) trusts the 10.1.0.0/24 source; the public c3-pvt route stays bearer-gated by the edge.",
+  "extra_binds": ["10.1.0.4"],
   "category": "sec",
   "domain": "api.diegonmarcos.com/c3-infra-api",
   "docker": {

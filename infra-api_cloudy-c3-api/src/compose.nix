@@ -9,6 +9,7 @@ let
   binariesImage = "ghcr.io/diegonmarcos/${buildJson.name}-binaries:latest";
   vmIp = svc."c3-infra-api".ip or "10.0.0.6";  # oci-apps WG IP
   port = toString buildJson.ports.app;
+  extraBinds = buildJson.extra_binds or [ ]; # #2129 more mesh addresses to listen on (wg-public 10.1.0.4)
 
   # base_domain derived from proxy parent_domain
   # e.g. "api.diegonmarcos.com" → "diegonmarcos.com"
@@ -30,6 +31,7 @@ in
       environment = {
         HOST = vmIp;
         PORT = port;
+        HOST_EXTRA = builtins.concatStringsSep "," extraBinds;
         NODE_ENV = "production";
         GIT_BASE = "/root/git";
         AUTHELIA_OIDC_CLIENT_ID = "c3-infra-api"; # #1450: the Authelia OIDC client keeps its pre-rebrand id

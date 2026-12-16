@@ -96,4 +96,13 @@ const down = (async () => ({ ok: false, status: 503, json: async () => ({}) })) 
 const e = await getOpenRouter({ OPENROUTER_MANAGEMENT_KEY: "k" }, down, NOWMS + 20 * 60_000) as any;
 assert.match(e.error, /503/); assert.equal(e.stale, true); assert.equal(e.balance_usd, 37.654322, "a failure serves the last good data, flagged stale");
 assert.ok(!JSON.stringify(e).includes('"k"'), "the key never appears in a response");
+// #2129 the API also listens on the wg-public address, declared in build.json and rendered by compose.nix (never 0.0.0.0)
+const bj = JSON.parse(readFileSync(new URL("../build.json", import.meta.url), "utf8"));
+assert.deepEqual(bj.extra_binds, ["10.1.0.4"], "oci-apps' wg-public address is an extra bind");
+assert.ok(!bj.extra_binds.includes("0.0.0.0"), "the public interface stays closed");
+assert.match(readFileSync(new URL("./compose.nix", import.meta.url), "utf8"), /HOST_EXTRA = builtins\.concatStringsSep "," extraBinds/, "compose renders the binds");
+const idx = readFileSync(new URL("./code/api/index.ts", import.meta.url), "utf8");
+assert.match(idx, /process\.env\.HOST_EXTRA/, "the server reads them");
+assert.match(idx, /h !== "0\.0\.0\.0"/, "0.0.0.0 is refused as an extra bind");
+assert.match(idx, /could NOT listen on extra bind/, "a missing address never takes the primary listener down");
 console.log("PASS");
