@@ -58,43 +58,56 @@ awk '{ print "              " $0 }' /run/secrets/AUTHELIA_OIDC_JWKS_KEY >> /tmp/
 # bb-sec_authelia/src/secrets.yaml::AUTHELIA_USER_ME_TOTP_SECRET.
 TOTP_SEED_FILE=/run/secrets/AUTHELIA_USER_ME_TOTP_SECRET
 if [ -s "$TOTP_SEED_FILE" ]; then
-  echo "[init] Re-asserting TOTP factor for me@diegonmarcos.com..."
-  # #1884 (5): the seed reaches the authelia CLI BY FILE (storage user totp import <yaml>), never as
-  # an argument (an argv is visible in the process list). All files live in a 0700 tmpfs dir that is
-  # removed at the end; no command output reaches the log. The import is checked semantically:
-  # `export uri` must carry exactly the seed (base32), else the old `generate --secret` path restores
-  # the factor, so a format surprise can never leave the owner without TOTP.
+  echo "[init] Converging TOTP factor for me@diegonmarcos.com to the declared (vault) seed..."
+  # #1884 (owner order): the vault seed is the single source of truth and every start converges storage to it.
+  #  - schema first: on a fresh storage volume (new host, #2124) the schema is version 0 and EVERY totp
+  #    command fails ("storage schema outdated"), which is why the factor was lost; `migrate up` is idempotent.
+  #  - idempotent: when storage already holds exactly the declared seed for this user nothing is written.
+  #  - otherwise `totp import` (it replaces an existing configuration of the user, proved on the pinned
+  #    authelia 4.39.15 in CI); there is NO `totp delete`, so a failed import can never destroy a factor.
+  #  - the seed reaches the CLI BY FILE (never an argv); the argv path `generate --secret --force` is only
+  #    the fallback when the file import did not verify. Every result is checked with `export uri`.
+  #  - nothing secret is logged: only a fingerprint (first 8 hex of sha256 of the seed).
   # algorithm/digits/period match the Aegis export (SHA1/6/30 = RFC6238 default).
   TD=$(mktemp -d /dev/shm/totp.XXXXXX 2>/dev/null || mktemp -d)
   chmod 700 "$TD"
+  authelia storage migrate up --config /config/configuration.yml >/dev/null 2>&1 \
+    || echo "[init]   WARNING: storage migrate up failed (non-fatal)"
   SEED_B32=$(tr -d ' \t\r\n=' < "$TOTP_SEED_FILE" | tr 'a-z' 'A-Z')
-  {
-    printf 'totp_configurations:\n  - created_at: %s\n    username: me@diegonmarcos.com\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf '    issuer: diegonmarcos.com\n    algorithm: SHA1\n    digits: 6\n    period: 30\n    secret: '
-    printf '%s' "$SEED_B32" | base64 | tr -d '\n'
-    printf '\n'
-  } > "$TD/import.yml"
-  TOTP_OK=0
-  authelia storage user totp delete "me@diegonmarcos.com" --config /config/configuration.yml >/dev/null 2>&1 || true
-  if authelia storage user totp import "$TD/import.yml" --config /config/configuration.yml >/dev/null 2>&1 \
-     && (cd "$TD" && authelia storage user totp export uri --config /config/configuration.yml > "$TD/uri.txt" 2>/dev/null) \
-     && printf 'secret=%s&\n' "$SEED_B32" > "$TD/pat" \
-     && sed 's/$/\&/' "$TD/uri.txt" | grep -qF -f "$TD/pat"; then
-    TOTP_OK=1
-    echo "[init]   TOTP imported OK (by file, verified)"
-  fi
-  if [ "$TOTP_OK" -ne 1 ]; then
-    # fallback: the pre-#1884(5) path (seed as an argument), so the factor is never lost
-    authelia storage user totp generate "me@diegonmarcos.com" \
-      --secret "$SEED_B32" \
-      --algorithm SHA1 --digits 6 --period 30 \
-      --force \
-      --config /config/configuration.yml >/dev/null 2>&1 \
-      && echo "[init]   WARNING: TOTP file import not verified; restored by the argument path" \
-      || echo "[init]   WARNING: TOTP import failed (non-fatal)"
+  printf 'secret=%s&\n' "$SEED_B32" > "$TD/pat"
+  totp_has_seed() {  # exactly the declared seed is stored for me@diegonmarcos.com
+    (cd "$TD" && authelia storage user totp export uri --config /config/configuration.yml 2>/dev/null) \
+      | grep -F 'me@diegonmarcos.com' | sed 's/$/\&/' | grep -qF -f "$TD/pat"
+  }
+  FP=$(printf '%s' "$SEED_B32" | sha256sum | cut -c1-8)
+  if totp_has_seed; then
+    echo "[init]   TOTP already converged (seed fingerprint $FP): nothing to do"
+  else
+    {
+      printf 'totp_configurations:\n  - created_at: %s\n    username: me@diegonmarcos.com\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      printf '    issuer: diegonmarcos.com\n    algorithm: SHA1\n    digits: 6\n    period: 30\n    secret: '
+      printf '%s' "$SEED_B32" | base64 | tr -d '\n'
+      printf '\n'
+    } > "$TD/import.yml"
+    authelia storage user totp import "$TD/import.yml" --config /config/configuration.yml >/dev/null 2>&1 || true
+    if totp_has_seed; then
+      echo "[init]   TOTP imported OK (by file, verified, seed fingerprint $FP)"
+    else
+      # fallback: the pre-#1884(5) argument path (replaces in place, no delete), then verified again
+      authelia storage user totp generate "me@diegonmarcos.com" \
+        --secret "$SEED_B32" \
+        --algorithm SHA1 --digits 6 --period 30 \
+        --force \
+        --config /config/configuration.yml >/dev/null 2>&1 || true
+      if totp_has_seed; then
+        echo "[init]   WARNING: TOTP file import not verified; restored by the argument path (seed fingerprint $FP)"
+      else
+        echo "[init]   WARNING: TOTP could not be converged to the declared seed (non-fatal; storage left as it was)"
+      fi
+    fi
   fi
   rm -rf "$TD"
-  unset SEED_B32 TOTP_OK TD
+  unset SEED_B32 TD FP
 fi
 
 # #1886: authelia FATALs at boot when redis is not answering yet ("redis
