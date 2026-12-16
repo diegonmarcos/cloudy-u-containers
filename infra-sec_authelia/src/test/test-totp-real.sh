@@ -23,13 +23,14 @@ S32=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
 S52=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSW
 b64() { printf %s "$1" | base64 | tr -d '\n'; }
 count() { A storage user totp export uri 2>&1 | grep -c '^otpauth://' ; }
+A storage migrate up --yes 2>&1 | tail -2
 A storage schema-info 2>&1 | tail -3
 for S in $S32 $S52; do
   echo "== seed length ${#S}"
   printf 'totp_configurations:\n  - created_at: 2026-12-16T00:00:00Z\n    username: me@example.com\n    issuer: example.com\n    algorithm: SHA1\n    digits: 6\n    period: 30\n    secret: %s\n' "$(b64 $S)" > "$W/import.yml"
-  echo "-- import:";   A storage user totp import /w/import.yml 2>&1 | tail -3; echo "rc=$? count=$(count)"
+  echo "-- import:";   A storage user totp import /w/import.yml 2>&1 | grep -v '^ *--\|^$\|^Usage\|^Flags\|^Global' | head -6; echo "count=$(count)"
   A storage user totp delete me@example.com >/dev/null 2>&1
-  echo "-- generate --secret:"; A storage user totp generate me@example.com --secret "$S" --algorithm SHA1 --digits 6 --period 30 --force 2>&1 | sed "s/$S/DUMMYSEED/" | tail -3; echo "count=$(count)"
+  echo "-- generate --secret:"; A storage user totp generate me@example.com --secret "$S" --algorithm SHA1 --digits 6 --period 30 --force 2>&1 | sed "s/$S/DUMMYSEED/" | grep -v '^ *--\|^$\|^Usage\|^Flags\|^Global' | head -6; echo "count=$(count)"
   A storage user totp delete me@example.com >/dev/null 2>&1
 done
 echo "== done"
