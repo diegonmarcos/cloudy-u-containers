@@ -1,0 +1,45 @@
+#!/bin/bash
+# #2027: reproduce the tracer emission rule on a THROWAWAY Stalwart (image pinned in build.json), recovery-mode
+# bootstrap with a made-up admin password (no fleet secret). Experiments E1..E4 configure the Stdout tracers through
+# the same JMAP objects activate.sh uses, restart, make one failed IMAPS login, and print which log lines appeared.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+IMG=$(python3 -c "import json;print(json.load(open('$HERE/../build.json'))['containers']['app']['image'])" 2>/dev/null || echo stalwartlabs/stalwart:v0.16.5)
+echo "image: $IMG"
+W=$(mktemp -d); chmod 777 "$W"; mkdir -p "$W/etc" "$W/data"; chmod 777 "$W/etc" "$W/data"
+echo '{"@type":"RocksDb","path":"/opt/stalwart-mail/data"}' > "$W/etc/config.json"
+PW=throwaway-pw-$$
+start() {
+  docker rm -f sw >/dev/null 2>&1
+  docker run -d --name sw -e STALWART_RECOVERY_MODE=1 -e STALWART_RECOVERY_ADMIN="admin:$PW" \
+    -v "$W/etc:/opt/stalwart-mail/etc" -v "$W/data:/opt/stalwart-mail/data" -p 18080:8080 -p 10993:993 "$IMG" >/dev/null
+  for i in $(seq 1 40); do curl -s -o /dev/null -m 2 -u "admin:$PW" http://127.0.0.1:18080/jmap/session && return 0; sleep 2; done
+  echo "stalwart did not come up"; docker logs sw 2>&1 | tail -15; exit 1
+}
+jm() { curl -s -m 20 -u "admin:$PW" -H 'Content-Type: application/json' -d "$1" http://127.0.0.1:18080/jmap/; }
+ACCT() { curl -s -m 10 -u "admin:$PW" http://127.0.0.1:18080/jmap/session | python3 -c "import json,sys;print(json.load(sys.stdin)['primaryAccounts']['urn:stalwart:jmap'])"; }
+setup() {  # $1 = JSON list of tracer objects to create (all existing ones destroyed)
+  A=$(ACCT)
+  IDS=$(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/get\",{\"accountId\":\"$A\",\"ids\":null},\"0\"]]}" | python3 -c "import json,sys;print(json.dumps([o['id'] for o in json.load(sys.stdin)['methodResponses'][0][1]['list']]))")
+  CR=$(python3 -c "import json,sys;print(json.dumps({'t%d'%i:o for i,o in enumerate(json.loads(sys.argv[1]))}))" "$1")
+  jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/set\",{\"accountId\":\"$A\",\"destroy\":$IDS,\"create\":$CR},\"0\"]]}" | cut -c1-220
+}
+probe() {
+  docker restart sw >/dev/null; sleep 12
+  (sleep 2; printf 'a1 LOGIN nobody@invalid.example wrongpw\r\n'; sleep 2; printf 'a2 LOGOUT\r\n'; sleep 1) | timeout 15 openssl s_client -quiet -connect 127.0.0.1:10993 >/dev/null 2>&1
+  curl -s -m 5 -o /dev/null -u "admin:bad" http://127.0.0.1:18080/jmap/session
+  sleep 3
+  L=$(docker logs sw 2>&1)
+  echo "total lines: $(echo "$L" | wc -l); DEBUG lines: $(echo "$L" | grep -c ' DEBUG ')"
+  echo "$L" | grep -iE 'imap|auth|connection' | cut -c1-230 | tail -8
+}
+start
+STD() { echo "{\"@type\":\"Stdout\",\"level\":\"$1\",\"ansi\":false,\"multiline\":false,\"enable\":true,\"lossy\":false,\"buffered\":false,\"events\":$2,\"eventsPolicy\":\"$3\"}"; }
+EV='{"imap.connection-start":true,"smtp.connection-start":true,"auth.failed":true}'
+echo "=== E1 one Stdout info exclude-none"; setup "[$(STD info '{}' exclude)]"; probe
+echo "=== E2 info exclude + debug include(3 events)"; setup "[$(STD info '{}' exclude),$(STD debug "$EV" include)]"; probe
+echo "=== E3 one Stdout debug include(3 events)"; setup "[$(STD debug "$EV" include)]"; probe
+echo "=== E4 one Stdout debug exclude-none"; setup "[$(STD debug '{}' exclude)]"; probe
+echo "=== E5 one Stdout trace include(3 events)"; setup "[$(STD trace "$EV" include)]"; probe
+docker rm -f sw >/dev/null 2>&1; rm -rf "$W" 2>/dev/null || true
+echo "== done"

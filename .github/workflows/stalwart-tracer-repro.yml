@@ -1,0 +1,25 @@
+name: "Test -> stalwart tracer emission rule (#2027: throwaway Stalwart, made-up admin, no fleet secret)"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'user-comm_tools-stalwart/src/test-tracer-emission.sh'
+      - '.github/workflows/stalwart-tracer-repro.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stalwart-tracer-repro
+  cancel-in-progress: false
+
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stalwart v0.16.5, five tracer layouts, one failed IMAPS login each
+        run: bash user-comm_tools-stalwart/src/test-tracer-emission.sh
