@@ -24,7 +24,7 @@
 //   G9 change-password that does not take effect -> exit 1 (was: never checked)
 //   G10 live == declared -> no change-password call (idempotent)
 //   G11 the declared password never reaches curl argv nor the script's output
-//   G12 admin create failing for any reason but "already exists" -> exit 1 (was: swallowed)
+//   G17 admin create failing for any reason but "already exists" -> exit 1 (was: swallowed)
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,6 +49,8 @@ for (const tool of ["bash", "jq"]) {
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`; // lib.escapeShellArg
 type Mirror = { name: string; upstream: string; private: boolean };
 
+const overrides: Record<string, string> = build.gitea.mirror_interval_overrides ?? {};
+let forced: Record<string, string> = {};
 function render(mirrors: Mirror[]): string {
   const vars: Record<string, string> = {
     PORT_HTTP: String(build.ports.app),
@@ -57,6 +59,7 @@ function render(mirrors: Mirror[]): string {
     MIRROR_INTERVAL: build.gitea.mirror_interval,
     EXCLUDE_NAMES: exclude.join(" "),
     EXCLUDE_BLOCK: exclude.map((n) => `remove_excluded ${q(n)}`).join("\n"),
+    INTERVAL_BLOCK: Object.entries({ ...overrides, ...forced }).filter(([n]) => n in forced || mirrors.some((m) => m.name === n)).map(([n, i]) => `converge_interval ${q(n)} ${q(i)}`).join("\n"),
     MIRROR_BLOCK: mirrors.map((m) => `converge_mirror ${q(m.name)} ${q(m.upstream)} ${m.private}`).join("\n"),
   };
   let out = tpl;
@@ -105,6 +108,9 @@ case "$method $path" in
   "DELETE /repos/"*)
     f="$STATE/\${path##*/}.json"; [ -f "$f" ] || exit 22
     echo "DELETE \${path##*/}" >> "$CALLS"; rm -f "$f" ;;
+  "PATCH /repos/"*)
+    f="$STATE/\${path##*/}.json"; [ -f "$f" ] || exit 22
+    echo "PATCH \${path##*/} $(printf '%s' "$data" | jq -r .mirror_interval)" >> "$CALLS" ;;
   "POST /repos/migrate")
     name=$(printf '%s' "$data" | jq -r .repo_name)
     auth=$(printf '%s' "$data" | jq -r 'if .auth_token then "auth" else "anon" end')
@@ -267,7 +273,7 @@ const TOKEN = { GITHUB_MIRROR_TOKEN: "stub-github-token" };
 // G12
 {
   const r = run([pub("back-api")], { "back-api": { empty: false, private: false } }, { CREATE_FAIL: "1" });
-  t("G12 admin create failing for another reason: exit 1", r.code === 1 && /admin user create/.test(r.out), `code=${r.code}`);
+  t("G17 admin create failing for another reason: exit 1", r.code === 1 && /admin user create/.test(r.out), `code=${r.code}`);
 }
 
 // G13 — the password is never on ANY argv: not curl's, not docker's, and the
@@ -296,6 +302,21 @@ const TOKEN = { GITHUB_MIRROR_TOKEN: "stub-github-token" };
   const r = run([pub("back-api")], { "back-api": { empty: false, private: false } }, { HEALTH_NEVER: "1" });
   t("G15 gate 502 forever: exit 1 naming readiness", r.code === 1 && /gitea not ready via the gate/.test(r.out), `code=${r.code} ${r.out.slice(-300)}`);
   t("G15 ... without trying change-password", !r.docker.some((c) => c.includes(" change-password ")), r.docker.join("|"));
+}
+
+// G17 #2134: the memory mirror's declared interval is PATCHed onto the existing mirror
+{
+  const n = "cloud-me-pvt-my-ai";
+  const r = run([priv(n), pub("back-api")], { [n]: { empty: false, private: true }, "back-api": { empty: false, private: false } }, TOKEN);
+  t("G17 build.json declares a 10m override for cloud-me-pvt-my-ai", overrides[n] === "10m", JSON.stringify(overrides));
+  t("G17 ... and it is PATCHed onto the existing mirror, nothing else", r.code === 0 && r.calls.join("|") === `PATCH ${n} 10m`, r.calls.join("|") + " " + r.out.slice(-200));
+}
+// G16 a declared interval for a repo that has no mirror is a failed converge, not a silent skip
+{
+  forced = { "cloud-me-pvt-my-ai": "10m" };
+  const r = run([pub("back-api")], { "back-api": { empty: false, private: false } }, TOKEN);
+  forced = {};
+  t("G16 override without a mirror: exit 1", r.code === 1, `code=${r.code}`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

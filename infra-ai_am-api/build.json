@@ -102,6 +102,10 @@
       "cmd": "node test/mutants.mjs",
       "cwd": "src/code"
     },
+    "stale-base": {
+      "cmd": "node test/test-am-stale-base.mjs",
+      "cwd": "src/code"
+    },
     "sot-copy": {
       "cmd": "node test/test-am-copy.mjs",
       "cwd": "src/code"

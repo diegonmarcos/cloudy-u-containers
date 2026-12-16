@@ -250,6 +250,24 @@ converge_mirror() {
   fi
 }
 
+# converge_interval <name> <interval> — build.json gitea.mirror_interval_overrides (#2134).
+# The global interval is 1h, so a mirror whose reader is also its only writer's base (am-api
+# pushes cloud-me-pvt-my-ai to GitHub and reads it back from this mirror) can lag by an hour.
+# Gitea keeps mirror_interval per repo and takes it by PATCH; GET reports it normalised (1h0m0s),
+# so the declared value is applied unconditionally (idempotent). 10m is Gitea's default floor
+# (mirror.MIN_INTERVAL); a lower value is refused and counted as a failed converge.
+converge_interval() {
+  local name="$1" want="$2"
+  if ! api "$API/repos/@ORG@/$name" >/dev/null 2>&1; then
+    echo "  FAIL interval $name: repo not found"; tally mirrors_failed "$name: interval $want declared but the mirror does not exist"; return 0
+  fi
+  if api -X PATCH "$API/repos/@ORG@/$name" -d "$(jq -n --arg i "$want" '{mirror_interval:$i}')" >/dev/null 2>&1; then
+    echo "INTERVAL @ORG@/$name = $want"
+  else
+    echo "  FAIL interval $name -> $want" >&2; tally mirrors_failed "$name: PATCH mirror_interval $want refused"
+  fi
+}
+
 # Step 3: Ensure the mirror OWNER exists
 # The create used to discard its exit status (no `set -e` in this script), so a
 # failure here was invisible — and it is not survivable: every repo below is
@@ -294,6 +312,8 @@ echo "-- Enforcing mirror_policy.exclude --"
 @EXCLUDE_BLOCK@
 # Step 4: Ensure each mirror repo exists
 @MIRROR_BLOCK@
+# Step 4b: per-repo mirror interval overrides (build.json gitea.mirror_interval_overrides)
+@INTERVAL_BLOCK@
 
 # ── SSO (#1147): converge the Authelia OIDC login source ─────────────
 # Gated on GITEA_OIDC_CLIENT_SECRET (delivered from the sso-oidc-issue bundle in the

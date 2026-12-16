@@ -951,6 +951,21 @@ export function briefing(schema, homeDir) {
   ].join('\n');
 }
 
+/** process.env minus the `url.*.insteadOf` rules carried by GIT_CONFIG_COUNT/KEY/VALUE (pushInsteadOf stays), re-indexed. */
+export function upstreamGitEnv(env = process.env) {
+  const n = parseInt(env.GIT_CONFIG_COUNT || '0', 10) || 0;
+  const out = { ...env };
+  for (let i = 0; i < n; i++) { delete out[`GIT_CONFIG_KEY_${i}`]; delete out[`GIT_CONFIG_VALUE_${i}`]; }
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const key = env[`GIT_CONFIG_KEY_${i}`];
+    if (key === undefined || /^url\..*\.insteadof$/i.test(key)) continue;
+    out[`GIT_CONFIG_KEY_${k}`] = key; out[`GIT_CONFIG_VALUE_${k}`] = env[`GIT_CONFIG_VALUE_${i}`]; k++;
+  }
+  out.GIT_CONFIG_COUNT = String(k);
+  return out;
+}
+
 // ── git commit for local writers (rebase-retry, main only, never force) ─────
 export function commitPush(repo, files, msg, opts = {}) {
   const g = (...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
@@ -965,9 +980,14 @@ export function commitPush(repo, files, msg, opts = {}) {
   if (r.status !== 0) throw err(500, 'git commit failed: ' + r.stderr.trim());
   const sha = g('rev-parse', 'HEAD').stdout.trim();
   if (opts.push === false) return { committed: true, sha, pushed: false };
+  // #2134: origin is the Gitea pull-mirror (hourly resync, 10m for this repo) and the push goes to GitHub, so a rejected
+  // push means the mirror is behind: re-base on the PUSH url (the upstream), fetched without the insteadOf rules that
+  // would route that fetch back to the stale mirror. Falls back to origin when the push url cannot be fetched.
+  const up = g('remote', 'get-url', '--push', 'origin').stdout.trim();
   for (let i = 0; i < (opts.retries || 4); i++) {
     if (g('push', '-q', 'origin', 'HEAD:main').status === 0) return { committed: true, sha: g('rev-parse', 'HEAD').stdout.trim(), pushed: true };
-    g('pull', '-q', '--rebase', 'origin', 'main');
+    const viaUp = up && spawnSync('git', ['-C', repo, 'pull', '-q', '--rebase', up, 'main'], { encoding: 'utf8', env: upstreamGitEnv() }).status === 0;
+    if (!viaUp) g('pull', '-q', '--rebase', 'origin', 'main');
   }
   return { committed: true, sha, pushed: false };
 }

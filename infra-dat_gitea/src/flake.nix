@@ -32,6 +32,11 @@
       (name: "converge_mirror ${q name} ${q mirrors.${name}.upstream} ${
         if mirrors.${name}.private or false then "true" else "false"}")
       (builtins.attrNames mirrors);
+    # #2134: per-repo mirror_interval (build.json gitea.mirror_interval_overrides), converged by PATCH.
+    intervalOverrides = giteaConfig.mirror_interval_overrides or {};
+    intervalBlock  = lib.concatMapStringsSep "\n"
+      (n: "converge_interval ${q n} ${q intervalOverrides.${n}}")
+      (builtins.attrNames intervalOverrides);
     excludeBlock   = lib.concatMapStringsSep "\n"
       (n: "remove_excluded ${q n}") excludeNames;
 
@@ -43,6 +48,7 @@
       EXCLUDE_NAMES   = lib.concatStringsSep " " excludeNames;
       EXCLUDE_BLOCK   = excludeBlock;
       MIRROR_BLOCK    = mirrorBlock;
+      INTERVAL_BLOCK  = intervalBlock;
     };
 
   in {
