@@ -55,8 +55,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
 # #2124: the hub's addresses come from the two renders, not literals: its wg-public address is the edge's
 # passthrough target (private_forward_upstream, derived from the Caddy host: 10.1.0.4 on oci-apps, 10.1.0.2 on
 # gcp-proxy before) and its wg0 bind is the hub Caddyfile's `bind 0.0.0.0 <wg_bind_ip>`.
-HUB_WGP="$(grep -oE 'upstream 10\.1\.0\.[0-9]+:443' "$EDGE_CADDYFILE" | head -1 | grep -oE '10\.1\.0\.[0-9]+')"
-HUB_WG0="$(grep -oE 'bind 0\.0\.0\.0 10\.0\.0\.[0-9]+' "$HUB_CADDYFILE" | head -1 | awk '{print $3}')"
+HUB_WGP="$(grep -oE 'upstream 10\.1\.0\.[0-9]+:443' "$EDGE_CADDYFILE" | sed -n 1p | grep -oE '10\.1\.0\.[0-9]+')"
+HUB_WG0="$(grep -oE 'bind 0\.0\.0\.0 10\.0\.0\.[0-9]+' "$HUB_CADDYFILE" | sed -n 1p | awk '{print $3}')"
 [ -n "$HUB_WGP" ] && [ -n "$HUB_WG0" ] || fail "could not read the hub addresses from the renders (wg-public '$HUB_WGP', wg0 '$HUB_WG0')"
 [ "$HUB_WGP" != 10.1.0.1 ] || fail "the edge passes through to itself (10.1.0.1)"
 python3 -I - "$HUB_CADDYFILE" "$EDGE_CADDYFILE" "$W" "$GEO_DB_FILE" "$HUB_WG0" <<'PY'
