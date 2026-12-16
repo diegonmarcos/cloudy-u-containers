@@ -5,13 +5,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { arrange, dispatcherOf, leaves, loadHierarchy, ownerOfTool, toolMatches, treeMethod } from "./mcp/tree.ts";
+import { arrange, dispatcherOf, leaves, legacyOrchMethod, LEGACY_ORCH_DISPATCHER, loadHierarchy, ownerOfTool, toolMatches, treeMethod } from "./mcp/tree.ts";
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "2aebbb54debf2ad4d64aa2c804978ab7660e9759c426aac310e3cb747426cb35";
+const HIERARCHY_SHA256 = "34f61b7bd28c7dffc7aa7d2a01ce18ebd1eeb703527f91c7c5f9f56a0c430757";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -33,7 +33,7 @@ t("the hierarchy file is the pinned one (same bytes as cloudy-c3-api, generated 
 });
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
-  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "services", "containers", "home", "orch", "ops", "configs"]);
+  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "services", "containers", "home", "stores", "ops", "configs"]);
   assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
   assert.deepEqual(h.sections[6].children!.map((g) => g.id), ["net", "mail", "ops_health", "obs"]);
   assert.deepEqual(h.containers.filters.map((f: any) => f.id), ["mcp", "api", "apps", "db", "repo"]);
@@ -60,10 +60,10 @@ t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/health");
   assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/uptime");
-  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "orch/cicd/orch_dagu");
-  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "orch/pipeline/orch_home");
+  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/cicd/stores_dagu");
+  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/pipeline/stores_home");
   assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "ops/net/security");
-  assert.equal(ownerOfTool(h, "devops.build.ship"), "orch/registries/orch_gh_releases");
+  assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/registries/stores_gh_releases");
   assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/bare/storage");
   assert.equal(ownerOfTool(h, "devops.docker.ps"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.debug.docker_logs_search"), "ops/obs/logs");
@@ -80,9 +80,13 @@ t("tree method ids are unique per section and round-trip the legacy name", () =>
     seen.add(k);
     assert.equal(x.method.endsWith(x.name.replaceAll(".", "_")), true);
   }
-  assert.equal(treeMethod("orch/pipeline/orch_home", "devops.workflows.gha_trigger"), "pipeline.orch_home.devops_workflows_gha_trigger");
+  assert.equal(treeMethod("stores/pipeline/stores_home", "devops.workflows.gha_trigger"), "pipeline.stores_home.devops_workflows_gha_trigger");
   assert.equal(treeMethod("home", "obs.finops.cloud_summary"), "obs_finops_cloud_summary");
   assert.equal(dispatcherOf("ops"), "c3_ops");
+  assert.equal(dispatcherOf("stores"), "c3_stores");
+  assert.equal(LEGACY_ORCH_DISPATCHER, "c3_orch");
+  assert.equal(legacyOrchMethod("pipeline.orch_home.devops_workflows_gha_trigger"), "pipeline.stores_home.devops_workflows_gha_trigger");
+  assert.equal(legacyOrchMethod("registries.stores_ghcr.x"), "registries.stores_ghcr.x");
 });
 
 t("peers-control: the merged cloudy-android-mcp tools are all in the registry and in Infra > Personal > Control", () => {

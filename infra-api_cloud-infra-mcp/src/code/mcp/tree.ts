@@ -73,3 +73,8 @@ export function arrange(h: Hier, names: string[]): { tools: TreeTool[]; unowned:
 
 /** The section dispatcher tool name. */
 export const dispatcherOf = (section: string) => `c3_${section}`;
+
+/** #2137 the dispatcher of the renamed Orch section stays callable under its old name. */
+export const LEGACY_ORCH_DISPATCHER = "c3_orch";
+/** An old method id ("pipeline.orch_home.devops_workflows_gha_trigger") in the Stores tree's naming ("pipeline.stores_home...."). */
+export const legacyOrchMethod = (m: string): string => m.replace(/(^|\.)orch_/g, "$1stores_");

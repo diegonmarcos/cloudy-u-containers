@@ -6,13 +6,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { canonicalPath, filterServices, kindOf, leaves, loadHierarchy, ownerOfRoute, projectOf, rewriteTreeUrl, routeMatches } from "./code/api/hierarchy.ts";
+import { canonicalPath, filterServices, kindOf, leaves, loadHierarchy, ownerOfRoute, projectOf, renamedSegs, rewriteTreeUrl, routeMatches } from "./code/api/hierarchy.ts";
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "2aebbb54debf2ad4d64aa2c804978ab7660e9759c426aac310e3cb747426cb35";
+const HIERARCHY_SHA256 = "34f61b7bd28c7dffc7aa7d2a01ce18ebd1eeb703527f91c7c5f9f56a0c430757";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -76,8 +76,8 @@ t("every route is also served under its tree path: tree -> legacy round-trips fo
 });
 
 t("the tree of the owner: Infra, Containers, Ops, and the other top sections, with example canonical paths", () => {
-  assert.equal(canonicalPath(h, "/workflows/gha"), "/orch/pipeline/orch_home/workflows/gha");
-  assert.equal(canonicalPath(h, "/workflows/dagu"), "/orch/cicd/orch_dagu/workflows/dagu");
+  assert.equal(canonicalPath(h, "/workflows/gha"), "/stores/pipeline/stores_home/workflows/gha");
+  assert.equal(canonicalPath(h, "/workflows/dagu"), "/stores/cicd/stores_dagu/workflows/dagu");
   assert.equal(canonicalPath(h, "/cloud/oci/costs"), "/infra/bare/providers/cloud/oci/costs");
   assert.equal(canonicalPath(h, "/ai/usage"), "/infra/apis/api_ai/ai/usage");
   assert.equal(canonicalPath(h, "/security/scan"), "/ops/net/security/security/scan");
@@ -93,7 +93,7 @@ t("the tree of the owner: Infra, Containers, Ops, and the other top sections, wi
 
 t("a tree path the page does not own is not rewritten (404, not another page's route)", () => {
   assert.equal(rewriteTreeUrl(h, "/ops/obs/logs/services", L), "/ops/obs/logs/services");
-  assert.equal(rewriteTreeUrl(h, "/orch/pipeline", L), "/orch/pipeline");
+  assert.equal(rewriteTreeUrl(h, "/stores/pipeline", L), "/stores/pipeline");
   assert.equal(rewriteTreeUrl(h, "/nope/x/y/services", L), "/nope/x/y/services");
 });
 
@@ -127,9 +127,17 @@ t("Containers filters and projects: kind by name rule then category, project by 
 });
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
-  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "services", "containers", "home", "orch", "ops", "configs"]);
+  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "services", "containers", "home", "stores", "ops", "configs"]);
   assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
   assert.deepEqual(h.sections[6].children!.map((g) => g.id), ["net", "mail", "ops_health", "obs"]);
+});
+
+t("#2137 Orch became Stores: the old tree path and the old page ids keep serving, the new ship route is owned by Stores > Progress > Builds", () => {
+  assert.deepEqual(renamedSegs(["orch", "pipeline", "orch_home", "workflows", "gha"]), ["stores", "pipeline", "stores_home", "workflows", "gha"]);
+  assert.deepEqual(renamedSegs(["ops", "x"]), ["ops", "x"]);
+  assert.equal(rewriteTreeUrl(h, "/orch/pipeline/orch_home/workflows/gha?x=1", L), "/workflows/gha?x=1");
+  assert.equal(ownerOfRoute(h, "/ship/progress"), "stores/progress/stores_builds");
+  assert.equal(h.sections.find((s) => s.id === "stores")!.children![0].id, "progress");
 });
 
 console.log(`${n} passed`);

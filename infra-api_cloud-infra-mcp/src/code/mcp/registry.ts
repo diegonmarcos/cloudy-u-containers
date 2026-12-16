@@ -15,7 +15,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, type ZodRawShape } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import { arrange, dispatcherOf, leaves, loadHierarchy, type Hier } from "./tree.js";
+import { arrange, dispatcherOf, leaves, legacyOrchMethod, LEGACY_ORCH_DISPATCHER, loadHierarchy, type Hier } from "./tree.js";
 
 export interface ToolDef {
   name: string; // original dotted name, e.g. "devops.ssh.check"
@@ -173,26 +173,39 @@ export function registerTree(server: McpServer, reg: ToolRegistry, h: Hier = loa
   const byKey = new Map(tools.map((t) => [`${t.section}:${t.method}`, t]));
   const label = (id: string) => h.sections.find((x) => x.id === id)?.label ?? id;
 
+  const dispatch = async (section: string, ts: typeof tools, args: { method: string; params?: Record<string, unknown> }, extra: unknown) => {
+    const t = byKey.get(`${section}:${args.method}`);
+    if (!t) {
+      const near = ts.filter((x) => x.method.includes(args.method) || args.method.includes(x.method)).slice(0, 8).map((x) => x.method);
+      return errText(`Unknown method ${args.method} in ${dispatcherOf(section)}. ${near.length ? "Did you mean: " + near.join(", ") : `List them with c3_tree {section:"${section}"}`}`);
+    }
+    const def = reg.defs.get(t.name)!;
+    const r = z.object(def.shape ?? {}).strict().safeParse(args.params ?? {});
+    if (!r.success) {
+      const issues = r.error.issues.map((i) => `${i.path.join(".") || "(params)"}: ${i.message}`).join("; ");
+      return errText(`Invalid params for ${dispatcherOf(section)}.${t.method}: ${issues}. Call c3_help {method:"${section}:${t.method}"} for the schema.`);
+    }
+    return def.shape ? def.handler(r.data, extra) : def.handler(extra);
+  };
+
   for (const [section, ts] of bySection) {
     const pages = [...new Set(ts.map((t) => t.path.split("/").slice(1).join("/") || section))].join(" ");
     server.tool(
       dispatcherOf(section),
       `${label(section)} tools of the Cloud-C3 hierarchy; method "<group>.<page>.<tool>", list with c3_tree {section:"${section}"}; pages: ${pages}`,
       { method: z.string(), params: z.record(z.unknown()).optional() },
-      async (args: { method: string; params?: Record<string, unknown> }, extra: unknown) => {
-        const t = byKey.get(`${section}:${args.method}`);
-        if (!t) {
-          const near = ts.filter((x) => x.method.includes(args.method) || args.method.includes(x.method)).slice(0, 8).map((x) => x.method);
-          return errText(`Unknown method ${args.method} in ${dispatcherOf(section)}. ${near.length ? "Did you mean: " + near.join(", ") : `List them with c3_tree {section:"${section}"}`}`);
-        }
-        const def = reg.defs.get(t.name)!;
-        const r = z.object(def.shape ?? {}).strict().safeParse(args.params ?? {});
-        if (!r.success) {
-          const issues = r.error.issues.map((i) => `${i.path.join(".") || "(params)"}: ${i.message}`).join("; ");
-          return errText(`Invalid params for ${dispatcherOf(section)}.${t.method}: ${issues}. Call c3_help {method:"${section}:${t.method}"} for the schema.`);
-        }
-        return def.shape ? def.handler(r.data, extra) : def.handler(extra);
-      },
+      async (args: { method: string; params?: Record<string, unknown> }, extra: unknown) => dispatch(section, ts, args, extra),
+    );
+  }
+
+  // #2137 Orch was renamed Stores: the old dispatcher c3_orch keeps answering, its old method ids (pipeline.orch_home.<tool>) mapped to the new ones.
+  const stores = bySection.get("stores");
+  if (stores) {
+    server.tool(
+      LEGACY_ORCH_DISPATCHER,
+      `DEPRECATED alias of ${dispatcherOf("stores")} (the Orch section is now Stores); method ids with the old orch_ page names are accepted`,
+      { method: z.string(), params: z.record(z.unknown()).optional() },
+      async (args: { method: string; params?: Record<string, unknown> }, extra: unknown) => dispatch("stores", stores, { ...args, method: legacyOrchMethod(args.method) }, extra),
     );
   }
 

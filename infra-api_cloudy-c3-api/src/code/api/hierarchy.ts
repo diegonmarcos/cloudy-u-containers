@@ -75,11 +75,17 @@ export interface Rewrite { url: string; scope?: { project: string } }
  * Rewrite a tree URL to its legacy URL (query kept). A URL that is not under a tree prefix, or whose remainder the page does not own,
  * is returned unchanged. A Containers project page other than the base adds `project=<id>` to the query.
  */
+/** #2137 the Orch section was renamed Stores (ids `orch` -> `stores`, `orch_<page>` -> `stores_<page>`): a tree path written with the old names keeps serving. */
+export function renamedSegs(s: string[]): string[] {
+  if (s[0] !== "orch") return s;
+  return s.map((x, i) => (i === 0 ? "stores" : i === 2 && x.startsWith("orch_") ? "stores_" + x.slice(5) : x));
+}
+
 export function rewriteTreeUrl(h: Hier, url: string, ls: Map<string, Leaf> = leaves(h)): string {
   const q = url.indexOf("?");
   const path = q < 0 ? url : url.slice(0, q);
   const query = q < 0 ? "" : url.slice(q);
-  const s = segs(path);
+  const s = renamedSegs(segs(path));
   if (!s.length) return url;
   // the longest tree prefix first: a leaf is 1 (home), 2 or 3 segments
   for (const n of [3, 2, 1]) {

@@ -90,6 +90,11 @@
       "cmd": "node test-hierarchy.ts",
       "cwd": "src"
     },
+    "ship-progress": {
+      "cmd": "node test-ship-progress.ts",
+      "cwd": "src",
+      "_doc": "#2137 GET /ship/progress: the Ship log parser (pushed / pulling / recreating / healthy / failed / refused with the gate's reason), job queued vs run time, the per-VM verdict, last successful build per service and deployed sha vs main, on recorded-shape fixtures."
+    },
     "fleet-data": {
       "cmd": "node test-fleet-data.ts",
       "cwd": "src"
