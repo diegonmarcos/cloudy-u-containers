@@ -46,6 +46,8 @@ SECURITY_FILE="$CONFIGS_DIR/security.json"
 APPLY_SECURITY_PY="$CONFIGS_DIR/apply-security.py"
 LISTENERS_FILE="$CONFIGS_DIR/proxy-listeners.json"
 APPLY_LISTENERS_PY="$CONFIGS_DIR/apply-listeners.py"
+TRACERS_FILE="$CONFIGS_DIR/tracers.json"
+APPLY_TRACERS_PY="$CONFIGS_DIR/apply-tracers.py"
 TLS_DIR="/opt/containers/maddy/tls"
 
 # Admin identity sourced from build.json#users.admin (data-driven). The
@@ -743,6 +745,26 @@ if changed:
     print("  [tracer] changed — takes effect on the next stalwart container restart")
 PYEOF
 
+# ── Step H2: declared session tracer (#2027, admin scope) ───────────────
+# Data: $TRACERS_FILE (build.json#tracers via the flake). Engine:
+# $APPLY_TRACERS_PY reconciles one extra Stdout tracer that logs the declared
+# session events (eventsPolicy include) next to the info tracer above, so a
+# real client address and a scan-ban become visible. Tracers are built at
+# start-up: a created/changed one needs one restart, done here. A failure is
+# reported (tally tracers_failed) and does not turn the ship red.
+if [ -s "$TRACERS_FILE" ] && [ -f "$APPLY_TRACERS_PY" ]; then
+  echo "[activate] Ensuring declared session tracer (x:Tracer)..."
+  TRACERS_OUT=$(ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PW="$ADMIN_PW" python3 "$APPLY_TRACERS_PY" "$TRACERS_FILE" "$BASE" 2>&1) || tally tracers_failed "apply-tracers.py rc=$?"
+  printf '%s\n' "$TRACERS_OUT"
+  if printf '%s' "$TRACERS_OUT" | grep -q 'RESULT restart=1'; then
+    echo "[activate]   session tracer created/changed — restarting stalwart so it takes effect"
+    docker restart stalwart >/dev/null 2>&1 || tally tracers_failed "docker restart stalwart failed"
+    _i=0
+    until curl -sk -o /dev/null -m 5 "$BASE/jmap/session" 2>/dev/null || [ "$_i" -ge 30 ]; do _i=$((_i+1)); sleep 2; done
+    echo "[activate]   stalwart back after restart (waited $((_i*2))s)"
+  fi
+fi
+
 # ── Step I: delivery-status ledger (#1802, admin scope) ─────────────────
 # Data: $LEDGER_FILE (build.json#delivery_ledger via the flake). Engine:
 # $APPLY_LEDGER_PY upserts one WebHook + one MtaHook matched by url. A failure
@@ -784,7 +806,8 @@ SIEVE_FAILED=$(tally_count sieve_failed)
 LEDGER_FAILED=$(tally_count ledger_failed)
 SECURITY_FAILED=$(tally_count security_failed)
 LISTENERS_FAILED=$(tally_count listeners_failed)
-echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED security_failed=$SECURITY_FAILED listeners_failed=$LISTENERS_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
+TRACERS_FAILED=$(tally_count tracers_failed)
+echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED security_failed=$SECURITY_FAILED listeners_failed=$LISTENERS_FAILED tracers_failed=$TRACERS_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
 
 TOTAL_FAILED=$((ACCOUNTS_FAILED + USERS_FAILED + MAILBOXES_FAILED + SIEVE_FAILED))
 if [ "$TOTAL_FAILED" -gt 0 ]; then

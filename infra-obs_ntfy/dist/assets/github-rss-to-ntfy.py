@@ -22,6 +22,8 @@ CHECK_INTERVAL = 300  # 5 minutes
 TOPIC_COMMITS = 'dev_commits'
 TOPIC_PRS = 'dev_pull-requests'
 TOPIC_OTHER = 'dev_releases'
+# #2119 Alerts > "Repos Commits": every push/branch event is copied here as well (dev_commits stays the trigger topic of the Dagu sync DAGs)
+TOPIC_REPOS_COMMITS = 'ci_repos-commits'
 
 # GitHub feeds to monitor
 GITHUB_FEEDS = [
@@ -67,7 +69,7 @@ def load_seen():
 def save_seen(seen):
     Path(STATE_FILE).write_text(json.dumps(seen))
 
-def send_ntfy(topic, title, message, priority='default', tags=None, click=None):
+def send_ntfy(topic, title, message, priority='default', tags=None, click=None, mirror_all=True):
     data = message.encode('utf-8')
     headers = {
         'Title': title[:250],
@@ -88,7 +90,7 @@ def send_ntfy(topic, title, message, priority='default', tags=None, click=None):
         with urllib.request.urlopen(req, timeout=10) as resp:
             ok = resp.status == 200
         # Also publish to universal inbox
-        if ok and topic != 'all':
+        if ok and mirror_all and topic != 'all':
             all_req = urllib.request.Request(
                 f'{NTFY_URL}/all',
                 data=data,
@@ -210,6 +212,9 @@ def main():
                     tags=tags,
                     click=entry['link']
                 ):
+                    if topic == TOPIC_COMMITS:
+                        send_ntfy(topic=TOPIC_REPOS_COMMITS, title=f"[{event_type.upper()}] {entry['title'][:100]}",
+                                  message=message, priority='default', tags=tags, click=entry['link'], mirror_all=False)
                     print(f'Sent [{event_type}] -> {topic}: {entry["title"][:50]}...')
                     seen[entry_key] = time.time()
 

@@ -23,6 +23,10 @@ CONFIGURED_TOPICS = [
     # deploy — build & deployment
     "deploy_ship",              # build.sh ship / GHA deploys
     "deploy_containers",        # Container restarts, image pulls
+    # ci — #2119 Alerts channels GHA, Dagu, Repos Commits
+    "ci_gha",                   # GitHub Actions run status
+    "ci_dagu",                  # Dagu DAG run failures
+    "ci_repos-commits",         # Push/branch events of every repo
     # health — runtime monitoring
     "health_mesh",              # WireGuard mesh connectivity
     "health_endpoints",         # HTTP service endpoint checks
