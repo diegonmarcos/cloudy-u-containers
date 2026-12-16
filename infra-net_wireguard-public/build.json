@@ -41,7 +41,10 @@
       "samsung-a37":  { "wg_ip": "10.1.0.12", "wg_ipv6": "fd0c:1d01::12", "role": "client",
                         "_doc": "#582 Diego's second phone (Samsung Galaxy A37), declared exactly like 'termux' (the S21+): same X25519 identity as its wg0 row (config.json native.wireguard.clients.samsung-a37), vault dir samsung-a37-public/ mirrors the pubkey from samsung-a37/. Its four wg-quick profiles are derived from these two rows by cloud-vault A0_keys/providers/wireguard/derive-phone-profiles.py. The public key is carried here as well (as on its wg0 row) because CI has no vault checkout when it derives, and a client whose key the consolidator cannot see is emitted with wg_public_key null and left out of the hub's [Peer] blocks.",
                         "extra_allowed_ips": ["10.0.0.10/32", "fd0c:1d00::10/128"],
-                        "wg_public_key": "QGsfrpC4acH0YRSyO5y1SiU+Du26glI9B3V8KwkTuz8=" }
+                        "wg_public_key": "QGsfrpC4acH0YRSyO5y1SiU+Du26glI9B3V8KwkTuz8=" },
+      "sec-data-runner": { "wg_ip": "10.1.0.13", "wg_ipv6": "fd0c:1d01::13", "role": "client",
+                        "_doc": "#2132: DEDICATED wg-public identity of the cloud-me-pvt-data Security Recon sec-data job (CI mesh bridge, config.json native.ci_transport.profiles.sec-data). Its own keypair (vault dir sec-data-runner-public/) so it never shares health-runner's handshake with the URL-health prober or the deploy bridge: two concurrent jobs on one identity evict each other at the hub. It is a plain spoke: the hub accepts only its own 10.1.0.13/32 (and v6) and the host firewall on every VM admits wg-public, which is all sec-data probes need (SSH + journal/yara reads on the VMs); it carries no extra_allowed_ips, so it can never source wg0 addresses. The private key reaches the job through the cloud-me-pvt-data GHA secret WG_PUBLIC_SECDATA_PRIVATE_KEY (mirrored from the vault file, never printed). The public key is carried here because CI has no vault checkout when it derives.",
+                        "wg_public_key": "YSOXDp5EExlWnT19RxO4/0eDTCbxtxnS2/H4TkRsxUY=" }
     }
   }
 }
