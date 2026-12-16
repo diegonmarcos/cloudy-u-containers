@@ -153,8 +153,8 @@ export const TOOLS: Tool[] = [
       const n = needReport(d, a.host);
       return { ok: true, host: a.host, effective: "ok" in n ? null : n.r.config ?? null, declared: d.readDeclared(a.host), keys: Object.fromEntries(Object.entries(CONFIG_KEYS).map(([k, v]) => [k, { min: v[0], max: v[1] }])), booleans: ["c3_store_enabled", "c3_store_predownload"] };
     } },
-  { name: "store.config.set_declared", access: "write", description: "Propose a change to the declared c3-store settings of a VM as a normal source commit on main (nixhm-sudo-<vm>/src/build.json, protection block). Never edits a live host; the change takes effect through the usual home-manager deploy. Keys: c3_store_enabled, c3_store_predownload (bool), c3_store_poll_interval_s, c3_store_max_download_mb, c3_store_min_free_gb.",
-    schema: obj({ host, changes: { type: "object", additionalProperties: { oneOf: [{ type: "boolean" }, { type: "number" }] }, description: "Keys to set in the protection block" }, ...writeP }, ["host", "changes"]), run: async (a, c, d) => {
+  { name: "store.config.set_declared", access: "write", description: "Propose a change to the declared c3-store settings of a VM as a normal source commit on main (nixhm-sudo-<vm>/src/build.json, protection block). Never edits a live host; the change takes effect through the usual home-manager deploy. Keys: c3_store_enabled, c3_store_predownload (bool), c3_store_install_policy ('manual' default | 'auto-when-gates-pass': reported only in phase 1, the daemon never installs), c3_store_poll_interval_s, c3_store_max_download_mb, c3_store_min_free_gb.",
+    schema: obj({ host, changes: { type: "object", additionalProperties: { oneOf: [{ type: "boolean" }, { type: "number" }, { type: "string" }] }, description: "Keys to set in the protection block" }, ...writeP }, ["host", "changes"]), run: async (a, c, d) => {
       const bad = validateChanges(a.changes); if (bad) return fail("invalid_change", bad);
       if (!d.declaredHosts().includes(a.host)) return fail("unknown_host", `${a.host} is not a declared host`);
       const before = d.readDeclared(a.host);
@@ -175,6 +175,7 @@ export const TOOLS: Tool[] = [
 export function validateChanges(ch: Record<string, unknown>): string | null {
   if (!Object.keys(ch).length) return "no changes given";
   for (const [k, v] of Object.entries(ch)) {
+    if (k === "c3_store_install_policy") { if (v !== "manual" && v !== "auto-when-gates-pass") return `${k} must be "manual" or "auto-when-gates-pass"`; continue; }
     if (k === "c3_store_enabled" || k === "c3_store_predownload") { if (typeof v !== "boolean") return `${k} must be a boolean`; continue; }
     const r = (CONFIG_KEYS as Record<string, readonly [number, number]>)[k];
     if (!r) return `unknown key ${k}`;
@@ -232,13 +233,13 @@ export function toolList() {
 
 /** Text-level edit of the `protection` block of a build.json: replaces an existing key's value or inserts the key first. Keeps the
  *  rest of the hand-formatted file byte-identical. Throws when the result is not valid JSON or there is no protection block. */
-export function patchProtectionText(text: string, changes: Record<string, boolean | number>): string {
+export function patchProtectionText(text: string, changes: Record<string, boolean | number | string>): string {
   const m = /"protection"\s*:\s*\{/.exec(text);
   if (!m) throw new Error("no protection block in build.json");
   let out = text;
   for (const [k, v] of Object.entries(changes)) {
     const lit = JSON.stringify(v);
-    const re = new RegExp(`("${k}"\\s*:\\s*)(true|false|-?\\d+(?:\\.\\d+)?)`);
+    const re = new RegExp(`("${k}"\\s*:\\s*)(true|false|-?\\d+(?:\\.\\d+)?|"[^"]*")`);
     if (re.test(out)) out = out.replace(re, `$1${lit}`);
     else {
       const at = /"protection"\s*:\s*\{/.exec(out)!;

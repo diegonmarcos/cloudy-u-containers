@@ -16790,7 +16790,7 @@
     },
     {
      "name": "store.config.set_declared",
-     "description": "[write] Propose a change to the declared c3-store settings of a VM as a normal source commit on main (nixhm-sudo-<vm>/src/build.json, protection block). Never edits a live host; the change takes effect through the usual home-manager deploy. Keys: c3_store_enabled, c3_store_predownload (bool), c3_store_poll_interval_s, c3_store_max_download_mb, c3_store_min_free_gb.",
+     "description": "[write] Propose a change to the declared c3-store settings of a VM as a normal source commit on main (nixhm-sudo-<vm>/src/build.json, protection block). Never edits a live host; the change takes effect through the usual home-manager deploy. Keys: c3_store_enabled, c3_store_predownload (bool), c3_store_install_policy ('manual' default | 'auto-when-gates-pass': reported only in phase 1, the daemon never installs), c3_store_poll_interval_s, c3_store_max_download_mb, c3_store_min_free_gb.",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -16808,6 +16808,9 @@
           },
           {
            "type": "number"
+          },
+          {
+           "type": "string"
           }
          ]
         },

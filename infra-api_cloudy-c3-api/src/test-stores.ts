@@ -183,6 +183,8 @@ async function suite(tag: string, mcpPath: string, storesPath: string) {
     assert.equal((await call(c, "store.config.set_declared", { host: "oci-apps", changes: { c3_store_poll_interval_s: 5 }, dry_run: true })).error.code, "invalid_change");
     assert.equal((await call(c, "store.config.set_declared", { host: "oci-apps", changes: { bogus: 1 }, dry_run: true })).error.code, "invalid_change");
     assert.equal((await call(c, "store.config.set_declared", { host: "oci-apps", changes: { c3_store_predownload: 1 }, dry_run: true })).error.code, "invalid_change");
+    assert.equal((await call(c, "store.config.set_declared", { host: "oci-apps", changes: { c3_store_install_policy: "yolo" }, dry_run: true })).error.code, "invalid_change");
+    assert.equal((await call(c, "store.config.set_declared", { host: "oci-apps", changes: { c3_store_install_policy: "auto-when-gates-pass" }, dry_run: true })).ok, true);
     assert.equal((await call(c, "store.config.set_declared", { host: "nowhere", changes: { c3_store_predownload: true }, dry_run: true })).error.code, "unknown_host");
     const dry = await call(c, "store.config.set_declared", { host: "oci-apps", changes: { c3_store_predownload: true }, dry_run: true });
     assert.deepEqual(dry.protection_changes, { c3_store_predownload: { from: false, to: true } });
@@ -195,6 +197,7 @@ async function suite(tag: string, mcpPath: string, storesPath: string) {
     assert.match(M.patchProtectionText(text, { c3_store_predownload: true, c3_store_min_free_gb: 9 }), /"c3_store_predownload": true/);
     assert.equal(JSON.parse(M.patchProtectionText(text, { c3_store_min_free_gb: 9 })).protection.c3_store_min_free_gb, 9);
     assert.equal(M.patchProtectionText(text, { c3_store_min_free_gb: 9 }).includes('"tier1_services": ["a"]'), true);
+    assert.equal(JSON.parse(M.patchProtectionText('{"protection":{"c3_store_install_policy":"manual"}}', { c3_store_install_policy: "auto-when-gates-pass" })).protection.c3_store_install_policy, "auto-when-gates-pass");
     assert.throws(() => M.patchProtectionText('{"a":1}', { c3_store_enabled: true }));
   });
 
