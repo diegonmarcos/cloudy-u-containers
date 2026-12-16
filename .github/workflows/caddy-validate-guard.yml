@@ -71,16 +71,22 @@ jobs:
           MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
           ALLOW_STALE_DIST: ${{ github.event_name == 'push' && '1' || '0' }}
         run: CADDY="$RUNNER_TEMP/caddy" GEO_DB_FILE="$RUNNER_TEMP/country.mmdb" bash infra-sec_caddy/src/test/test-real-client-ip.sh
-      - name: Live image binaries (the hub's pinned image, the edge's image) for the chain test
+      - name: Live image binaries (the hub's incident-reference image, the edge's image) for the chain test
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          # #2124 moved the hub to oci-apps (aarch64) and its image (ghcr.io/diegonmarcos/caddy-binaries) is arm64-only, so
+          # this amd64 runner cannot pull or run it (docker: no matching manifest for linux/amd64). The #1897 incident
+          # reproduces only with the OLD hub image's caddy-l4 v0.1.0, an immutable amd64 digest: that digest is the hub
+          # reference here. The deployed arm64 hub image is exercised by caddy-liveness-image-guard on an arm64 runner.
+          HUB_INCIDENT_IMAGE: ghcr.io/diegonmarcos/caddy-l4@sha256:d8309fad8a32c393ddf7a258b8dbfc990ea928372284804a08bd071a13df6b7c
         run: |
           set -eu
           echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           for s in hub:infra-sec_caddy edge:infra-sec_caddy-public; do
             who="${s%%:*}"; img="$(grep '^{' "${s#*:}/dist/compose/docker-compose.yml" | jq -r '.services[].image')"
+            [ "$who" = hub ] && img="$HUB_INCIDENT_IMAGE"
             docker pull -q "$img"; docker create --name "c2c-$who" "$img" >/dev/null
             docker cp "c2c-$who:/usr/bin/caddy" "$RUNNER_TEMP/caddy-$who-live"; docker rm "c2c-$who" >/dev/null
             echo "$who image $img = $(docker image inspect --format '{{index .RepoDigests 0}} created {{.Created}}' "$img")"
@@ -96,9 +102,10 @@ jobs:
           git show ab0d1a9514b2de7026b0cdbd8c696650d1c21574:infra-sec_caddy/dist/configs/Caddyfile > "$RUNNER_TEMP/hub-incident.caddy"
           git show 9004ff89710b3f634db3a7b0f11d3f16be05e01f:infra-sec_caddy-public/dist/configs/Caddyfile > "$RUNNER_TEMP/edge-incident.caddy"
           T=infra-sec_caddy/src/test/test-two-caddy-chain.sh; rc=0
-          # live = the binaries of the deployed images (hub: pinned digest, caddy-l4 v0.1.0; edge: caddy-public:latest),
-          # required: the incident reproduces only with the hub's caddy-l4 v0.1.0. built = xcaddy latest: the
-          # committed dists must pass there too (the next image rebuild); its incident-pair result is informational.
+          # live = the incident-reference binaries (hub: the old pinned digest, caddy-l4 v0.1.0, amd64; edge: caddy-public:latest),
+          # required: the incident reproduces only with the old hub caddy-l4 v0.1.0. built = xcaddy latest, the same plugin set as
+          # the deployed arm64 hub image (which this amd64 runner cannot run): the committed dists must pass there, so the green
+          # check on main is made with `built`; the live pair is held to the red incident check only. Its incident-pair result is informational.
           [ -x "$RUNNER_TEMP/caddy-hub-live" ] && [ -x "$RUNNER_TEMP/caddy-edge-live" ] || { echo "FAIL: live image binaries missing (see the previous step)"; exit 1; }
           for s in "live:$RUNNER_TEMP/caddy-hub-live:$RUNNER_TEMP/caddy-edge-live" "built:$RUNNER_TEMP/caddy:$RUNNER_TEMP/caddy"; do
             IFS=: read -r name hb eb <<< "$s"
@@ -108,6 +115,7 @@ jobs:
             if [ "$irc" -ne 0 ] && grep -q '^RESULT: passthrough-tls-failed' "$RUNNER_TEMP/inc.log"; then echo "ok: [$name] the incident pair is red (passthrough TLS fails), as live on 2026-11-24"
             elif [ "$name" = built ]; then echo "info: [built] the incident pair passes with xcaddy-latest caddy-l4 (rc $irc): the failure is specific to the hub image's caddy-l4"
             else echo "FAIL: [$name] the incident pair did not reproduce the passthrough TLS failure (rc $irc)"; rc=1; fi
+            if [ "$name" = live ]; then echo "info: [live] the old hub digest is not what is deployed any more; the committed dists are proven green with [built] below"; continue; fi
             echo "::group::[$name] committed dists (must be green)"
             CADDY_HUB="$hb" CADDY_EDGE="$eb" bash "$T"; mrc=$?; echo "::endgroup::"
             if [ "$mrc" -eq 0 ]; then echo "ok: [$name] committed dists pass the chain"; else echo "FAIL: [$name] committed dists fail the chain"; rc=1; fi
