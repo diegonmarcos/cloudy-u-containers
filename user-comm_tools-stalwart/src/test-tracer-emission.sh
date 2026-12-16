@@ -9,15 +9,17 @@ echo "image: $IMG"
 W=$(mktemp -d); chmod 777 "$W"; mkdir -p "$W/etc" "$W/data"; chmod 777 "$W/etc" "$W/data"
 echo '{"@type":"RocksDb","path":"/opt/stalwart-mail/data"}' > "$W/etc/config.json"
 PW=throwaway-pw-$$
+USR=admin
+REC=1
 start() {
   docker rm -f sw >/dev/null 2>&1
-  docker run -d --name sw -e STALWART_RECOVERY_MODE=1 -e STALWART_RECOVERY_ADMIN="admin:$PW" \
+  docker run -d --name sw $( [ "$REC" = 1 ] && echo "-e STALWART_RECOVERY_MODE=1 -e STALWART_RECOVERY_ADMIN=admin:$PW" ) \
     -v "$W/etc:/opt/stalwart-mail/etc" -v "$W/data:/opt/stalwart-mail/data" -p 18080:8080 -p 10993:993 "$IMG" >/dev/null
-  for i in $(seq 1 40); do curl -s -o /dev/null -m 2 -u "admin:$PW" http://127.0.0.1:18080/jmap/session && return 0; sleep 2; done
+  for i in $(seq 1 40); do curl -s -o /dev/null -m 2 -u "$USR:$PW" http://127.0.0.1:18080/jmap/session && return 0; sleep 2; done
   echo "stalwart did not come up"; docker logs sw 2>&1 | tail -15; exit 1
 }
-jm() { curl -s -m 20 -u "admin:$PW" -H 'Content-Type: application/json' -d "$1" http://127.0.0.1:18080/jmap/; }
-ACCT() { curl -s -m 10 -u "admin:$PW" http://127.0.0.1:18080/jmap/session | python3 -c "import json,sys;print(json.load(sys.stdin)['primaryAccounts']['urn:stalwart:jmap'])"; }
+jm() { curl -s -m 20 -u "$USR:$PW" -H 'Content-Type: application/json' -d "$1" http://127.0.0.1:18080/jmap/; }
+ACCT() { curl -s -m 10 -u "$USR:$PW" http://127.0.0.1:18080/jmap/session | python3 -c "import json,sys;print(json.load(sys.stdin)['primaryAccounts']['urn:stalwart:jmap'])"; }
 setup() {  # $1 = JSON list of tracer objects to create (all existing ones destroyed)
   A=$(ACCT)
   RAW=$(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/get\",{\"accountId\":\"$A\",\"ids\":null},\"0\"]]}"); echo "raw get: $(echo "$RAW" | cut -c1-300)"
@@ -37,9 +39,12 @@ probe() {
 start
 A0=$(ACCT)
 BS='{"serverHostname":"localhost","defaultDomain":"example.test","requestTlsCertificate":false,"generateDkimKeys":false,"tracer":{"@type":"Stdout","level":"info","ansi":false,"multiline":false,"enable":true,"lossy":false,"events":{},"eventsPolicy":"exclude"}}'
-echo "Bootstrap set: $(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Bootstrap/set\",{\"accountId\":\"$A0\",\"update\":{\"singleton\":$BS}},\"0\"]]}" | cut -c1-500)"
-docker restart sw >/dev/null; sleep 15
-echo "after restart tracer get: $(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/get\",{\"accountId\":\"$(ACCT)\",\"ids\":null},\"0\"]]}" | cut -c1-500)"
+BSOUT=$(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Bootstrap/set\",{\"accountId\":\"$A0\",\"update\":{\"singleton\":$BS}},\"0\"]]}")
+echo "Bootstrap set ok: $(echo "$BSOUT" | grep -c updated)"
+SECRET=$(echo "$BSOUT" | python3 -c "import json,sys;print(json.load(sys.stdin)['methodResponses'][0][1]['updated']['singleton']['secret'])")
+USR=admin@example.test; PW=$SECRET; REC=0
+start
+echo "after restart (normal mode) tracer get: $(jm "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:stalwart:jmap\"],\"methodCalls\":[[\"x:Tracer/get\",{\"accountId\":\"$(ACCT)\",\"ids\":null},\"0\"]]}" | cut -c1-500)"
 docker logs sw 2>&1 | tail -5 | cut -c1-200
 STD() { echo "{\"@type\":\"Stdout\",\"level\":\"$1\",\"ansi\":false,\"multiline\":false,\"enable\":true,\"lossy\":false,\"buffered\":false,\"events\":$2,\"eventsPolicy\":\"$3\"}"; }
 EV='{"imap.connection-start":true,"smtp.connection-start":true,"auth.failed":true}'
