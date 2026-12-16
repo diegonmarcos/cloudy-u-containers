@@ -81,7 +81,7 @@ export function check({ fresh, cat, goCatText, md, surface, routerSrc, httpSrc, 
   for (const a of MESH_ONLY_ALIASES) if (paths.has(a)) bad.push(`E ${a} is mesh only but has a c3-pvt route`);
   // F
   const ix = new SearchIndex(cat);
-  for (const [q, want] of [["grant a GCP IAM role", "gcp.iam.grant_role"], ["list phone apps", "phone.apps.list"]]) {
+  for (const [q, want] of [["grant a GCP IAM role", "gcp.iam.grant_role"], ["list phone apps", "phone.apps.list"], ["c3-store host status catalog installed latest", "store.host.status"], ["force a registry check now on a host c3-store", "store.fetch.now"], ["list c3-store hosts pull agent reporting", "store.hosts.list"]]) {
     const top = ix.search(q, 5).results[0]?.name;
     if (top !== want) bad.push(`F search '${q}' top hit is ${top}, want ${want}`);
   }
