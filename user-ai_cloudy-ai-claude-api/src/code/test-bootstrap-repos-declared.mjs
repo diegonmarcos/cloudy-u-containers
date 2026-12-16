@@ -163,4 +163,7 @@ console.log("ALL GREEN");
   check("G3 a repo with no Gitea mirror FAILS loudly and is NOT fetched from GitHub",
     !existsSync(join(home, "git/nomirror")) && /NOT falling back to GitHub/.test(bad.stderr || ""), (bad.stderr || "").slice(-300));
   check("G4 start.sh clones nothing from github.com", !/git clone[^\n]*github\.com/.test(start) && !/set-url[^\n]*github\.com/.test(start));
+  check("G5 the dispatch shims and the orchestrator cwd are declared by the bootstrap (a volume purge cannot lose them)",
+    existsSync(join(home, "git/_dispatch/prep.sh")) && existsSync(join(home, "git/_dispatch/run.sh")) && existsSync(join(home, "git/_work/orchestrator")),
+    JSON.stringify(r.stderr).slice(-200));
 }

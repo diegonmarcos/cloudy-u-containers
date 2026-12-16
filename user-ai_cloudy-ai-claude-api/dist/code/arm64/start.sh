@@ -209,6 +209,17 @@ for e in json.loads(raw):
       echo "[bootstrap] ERROR: ${repo} clone from Gitea failed (no Gitea mirror, or a private mirror and GITEA_READ_TOKEN unset); NOT falling back to GitHub" >&2
     fi
   done
+  # Dispatch scaffolding (#2134): the tree used to hold hand-made shims here, which a volume purge
+  # would take with it. They are declared now: ~/git/_dispatch/<name>.sh execs the versioned script
+  # in cloud-u-containers/_dispatch (one-line shims, no logic), and _work/orchestrator is the
+  # resume cwd build.json declares. Idempotent; never overwrites a file that already exists.
+  mkdir -p "${HOME}/git/_dispatch" "${HOME}/git/_work/orchestrator" "${HOME}/git/_logs" 2>/dev/null || true
+  for n in fire live prep reap run; do
+    if [ ! -e "${HOME}/git/_dispatch/${n}.sh" ]; then
+      printf '#!/bin/sh\n# SHIM (#2134): the dispatch runner is versioned at cloud-u-containers/_dispatch/; this execs it.\nexec sh "$(dirname "$0")/../cloud-u-containers/_dispatch/$(basename "$0")" "$@"\n' \
+        > "${HOME}/git/_dispatch/${n}.sh" && chmod 755 "${HOME}/git/_dispatch/${n}.sh"
+    fi
+  done
   echo "[bootstrap] done" >&2
 }
 
