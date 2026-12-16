@@ -16443,6 +16443,415 @@
     }
    ],
    "methods": {}
+  },
+  "c3-stores": {
+   "tools": [
+    {
+     "name": "store.hosts.list",
+     "description": "[read] List every declared fleet host with whether its c3-stored daemon is reporting: report age, staleness, daemon version, item counts per state (current, behind, downloading, ready, unknown, error). Start here.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.host.status",
+     "description": "[read] Catalog vs installed vs latest for one host: every item with its state and the six factory stages (Build, Registry, Fetch, Download, Install, Verify) with real timestamps. Build is CI's and is reported as not_reported.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "current",
+         "behind",
+         "downloading",
+         "ready",
+         "unknown",
+         "error"
+        ],
+        "description": "Only items in this state"
+       }
+      },
+      "required": [
+       "host"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.item.get",
+     "description": "[read] One container, release or home-manager generation on a host: digests, state, full stages, image ref, previous running digests (history) and the events that touched it.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "item": {
+        "type": "string",
+        "description": "Item id"
+       }
+      },
+      "required": [
+       "host",
+       "item"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.fetch.now",
+     "description": "[write] Force a registry check now (FETCH) on a host, optionally for some items only. Queued for the host daemon, which picks it up within its command poll (about 15 s) and reports. Never downloads or installs.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "maxItems": 40,
+        "minItems": 0,
+        "description": "Item ids (container names, 'home-manager', release ids)"
+       },
+       "dry_run": {
+        "type": "boolean",
+        "default": false,
+        "description": "Validate and return the plan and gate decision without acting"
+       },
+       "idempotency_key": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 80,
+        "description": "Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again"
+       }
+      },
+      "required": [
+       "host"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.download.prefetch",
+     "description": "[write] Pre-pull the newest build of the named items on a host by digest (DOWNLOAD). The size cap and the disk headroom gate apply and cannot be bypassed; the :latest tag is not moved, nothing is recreated. Progress shows in store.item.get.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "description": "Item ids (container names, 'home-manager', release ids)"
+       },
+       "dry_run": {
+        "type": "boolean",
+        "default": false,
+        "description": "Validate and return the plan and gate decision without acting"
+       },
+       "idempotency_key": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 80,
+        "description": "Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again"
+       }
+      },
+      "required": [
+       "host",
+       "items"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.install.request",
+     "description": "[write] Request INSTALL of a behind or ready item through the existing CI-gated deploy path: containers dispatch ship.yml for the service on the host, home-manager dispatches ship-home-manager.yml and needs consent=true. Returns the gate decision and the run. Disk headroom, consent, provenance and newest-wins lanes are enforced by CI; this tool cannot skip them.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "item": {
+        "type": "string"
+       },
+       "consent": {
+        "type": "boolean",
+        "description": "Explicit consent for a home-manager fleet deploy"
+       },
+       "dry_run": {
+        "type": "boolean",
+        "default": false,
+        "description": "Validate and return the plan and gate decision without acting"
+       },
+       "idempotency_key": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 80,
+        "description": "Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again"
+       }
+      },
+      "required": [
+       "host",
+       "item"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.rollback.request",
+     "description": "[write] Roll back an item to its previous running version. The Ship workflows cannot pin an earlier digest, so this returns the previous digest and the declared path (revert the source commit, then ship) as a structured error; it never acts around the gates.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "item": {
+        "type": "string"
+       },
+       "dry_run": {
+        "type": "boolean",
+        "default": false,
+        "description": "Validate and return the plan and gate decision without acting"
+       },
+       "idempotency_key": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 80,
+        "description": "Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again"
+       }
+      },
+      "required": [
+       "host",
+       "item"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.generations.list",
+     "description": "[read] Home-manager generations on a host (number, store path, date), newest first, from the daemon's last report; the current one is marked.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       }
+      },
+      "required": [
+       "host"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.generation.diff",
+     "description": "[read] Compare two home-manager generations on a host by store path and date. A closure-level diff needs nix, which never runs on VMs, so this reports whether the generations differ and by how much time.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "from": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000000000
+       },
+       "to": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000000000
+       }
+      },
+      "required": [
+       "host",
+       "from",
+       "to"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.logs.tail",
+     "description": "[read] The last lines of the daemon log from its latest report (bounded, at most 100). Each line starts with a unix timestamp.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "lines": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 40
+       }
+      },
+      "required": [
+       "host"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.events.since",
+     "description": "[read] Cursor-based change feed of item state transitions across hosts. Call with cursor 0, keep the returned cursor, call again later: cheap polling for changes.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "cursor": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000000000,
+        "default": 0
+       },
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500,
+        "default": 200
+       }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.config.get",
+     "description": "[read] The daemon's effective settings on a host (poll interval, predownload, size cap, minimum free disk) as it reported them, plus the declared overrides in the VM's build.json protection block.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       }
+      },
+      "required": [
+       "host"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.config.set_declared",
+     "description": "[write] Propose a change to the declared c3-store settings of a VM as a normal source commit on main (nixhm-sudo-<vm>/src/build.json, protection block). Never edits a live host; the change takes effect through the usual home-manager deploy. Keys: c3_store_enabled, c3_store_predownload (bool), c3_store_poll_interval_s, c3_store_max_download_mb, c3_store_min_free_gb.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       },
+       "changes": {
+        "type": "object",
+        "additionalProperties": {
+         "oneOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "type": "number"
+          }
+         ]
+        },
+        "description": "Keys to set in the protection block"
+       },
+       "dry_run": {
+        "type": "boolean",
+        "default": false,
+        "description": "Validate and return the plan and gate decision without acting"
+       },
+       "idempotency_key": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 80,
+        "description": "Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again"
+       }
+      },
+      "required": [
+       "host",
+       "changes"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "store.health",
+     "description": "[read] Daemon self-health per host: report age, staleness, resident memory, uptime, cycle duration, etag hits, plus the API's queue and audit sizes. Use it to spot a silent or oversized daemon.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "host": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,40}$",
+        "description": "Host name as declared in the fleet (e.g. oci-apps, oci-analytics)"
+       }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    }
+   ],
+   "methods": {}
   }
  }
 }

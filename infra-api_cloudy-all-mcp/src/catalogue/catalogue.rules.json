@@ -129,9 +129,36 @@
         "http://c3-services-mcp.mesh.diegonmarcos.com:3101/mcp",
         "https://c3-pvt.diegonmarcos.com/cloud-services-mcp/mcp"
       ]
+    },
+    "c3-stores": {
+      "aliases": [
+        "c3-store",
+        "cloudy-c3-stores"
+      ],
+      "description": "c3-store: per-host Fetch/Download state of the fleet's pull agents (c3-stored): catalog vs installed vs latest per item, fetch.now, download.prefetch, CI-gated install and rollback requests, generations, events, logs, declared settings (served by the c3 API on oci-apps :8081 at /mcp/stores)",
+      "identity": "the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates",
+      "params_mode": "object",
+      "urls": [
+        "http://cloudy-c3-api.mesh.diegonmarcos.com:8081/mcp/stores",
+        "https://api.diegonmarcos.com/cloudy-c3-api/mcp/stores"
+      ]
     }
   },
   "rules": [
+    {
+      "server": "c3-stores",
+      "match": "^(store\\.(?:fetch\\.now|download\\.prefetch|install\\.request|rollback\\.request|config\\.set_declared))$",
+      "name": "$1",
+      "access": "write",
+      "keywords": "c3-store pull agent fetch download install rollback host vm registry digest generation deploy gate"
+    },
+    {
+      "server": "c3-stores",
+      "match": "^(store\\..+)$",
+      "name": "$1",
+      "access": "read",
+      "keywords": "c3-store pull agent host vm registry digest generation catalog installed latest events logs health state behind update"
+    },
     {
       "server": "cloudy-c3-mcp",
       "match": "^devops\\.workflows_gha_(trigger|cancel|rerun_job)$",

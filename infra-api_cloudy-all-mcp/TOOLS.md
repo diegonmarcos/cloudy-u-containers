@@ -4,7 +4,7 @@
 Agents load ONE MCP server, the router `cloudy-all-mcp` (c3-pvt path `/cloudy-all-mcp/mcp`). Its tool list is fixed: `search_tools`, `describe_tool`, `call_tool`, `list_servers`.
 Loop: `search_tools {query:"grant gcp iam role"}` -> `describe_tool {name:"gcp.iam.grant_role"}` -> `call_tool {name:"gcp.iam.grant_role", args:{...}}`. Raw backend tools stay callable as `call_tool {name:"<server>/<tool>", args:{...}}`.
 
-Tools: 579 in 101 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
+Tools: 593 in 114 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
 
 ## Servers
 
@@ -19,6 +19,7 @@ Tools: 579 in 101 groups. Access: read = changes nothing; write = changes fleet/
 | google-workspace-mcp | g-workspace, workspace | the owner's Google Workspace account, through google-workspace-mcp's own OAuth grant (the router forwards the call and never sees a token); pass user_google_email = the owner's Workspace address | http://g-workspace-mcp.mesh.diegonmarcos.com:3104/mcp<br>https://c3-pvt.diegonmarcos.com/google-workspace-mcp/mcp |
 | google-personal-mcp | g-personal | the owner's personal Gmail accounts, with the app passwords held by google-personal-mcp | http://g-personal-mcp.mesh.diegonmarcos.com:3106/mcp<br>https://c3-pvt.diegonmarcos.com/google-personal-mcp/mcp |
 | services | cloud-services-mcp | the per-service API credentials held by cloud-services-mcp | http://c3-services-mcp.mesh.diegonmarcos.com:3101/mcp<br>https://c3-pvt.diegonmarcos.com/cloud-services-mcp/mcp |
+| c3-stores | c3-store, cloudy-c3-stores | the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates | http://cloudy-c3-api.mesh.diegonmarcos.com:8081/mcp/stores<br>https://api.diegonmarcos.com/cloudy-c3-api/mcp/stores |
 
 ## Groups
 
@@ -89,6 +90,19 @@ Tools: 579 in 101 groups. Access: read = changes nothing; write = changes fleet/
 | plugin | 4 | no | write 2, read 2 |
 | sec | 7 | yes | read 7 |
 | secrets | 3 | no | admin 2, read 1 |
+| store | 1 | no | read 1 |
+| store.config | 2 | no | read 1, write 1 |
+| store.download | 1 | no | write 1 |
+| store.events | 1 | no | read 1 |
+| store.fetch | 1 | no | write 1 |
+| store.generation | 1 | no | read 1 |
+| store.generations | 1 | no | read 1 |
+| store.host | 1 | no | read 1 |
+| store.hosts | 1 | no | read 1 |
+| store.install | 1 | no | write 1 |
+| store.item | 1 | no | read 1 |
+| store.logs | 1 | no | read 1 |
+| store.rollback | 1 | no | write 1 |
 | svc.authelia | 5 | no | read 5 |
 | svc.dagu | 2 | no | read 1, write 1 |
 | svc.discovery | 1 | no | read 1 |
@@ -595,6 +609,46 @@ Tools: 579 in 101 groups. Access: read = changes nothing; write = changes fleet/
 - **secrets.delete** [admin] Delete a GitHub Actions secret. Irreversible — any workflow reading it starts resolving it to the empty string on the next run. Access: ADMIN / WRITE (changes credentials, IAM, repos or secrets, or runs an arbitrary command). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method secrets_delete. Params: repo (string, required): owner/repo, e.g. diegonmarcos/cloud-infra-desktop; name (string, required): Secret name to delete.
 - **secrets.list** [read] List GitHub Actions secret NAMES for a repo (values are never retrievable — GitHub stores them write-only). Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method secrets_list. Params: repo (string, required): owner/repo, e.g. diegonmarcos/cloud-infra-desktop.
 - **secrets.set** [admin] Create or update a GitHub Actions secret. Overwrites silently if the name already exists. The value is passed via stdin, never argv, so it cannot leak through the process table. Access: ADMIN / WRITE (changes credentials, IAM, repos or secrets, or runs an arbitrary command). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method secrets_set. Params: repo (string, required): owner/repo, e.g. diegonmarcos/cloud-infra-desktop; name (string, required): Secret name, e.g. BITWARDEN_PACKAGES_TOKEN; value (string, required): Secret value — written to stdin, not logged.
+### store.config
+
+- **store.config.get** [read] [read] The daemon's effective settings on a host (poll interval, predownload, size cap, minimum free disk) as it reported them, plus the declared overrides in the VM's build.json protection block. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.config.get. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics).
+- **store.config.set_declared** [write] [write] Propose a change to the declared c3-store settings of a VM as a normal source commit on main (nixhm-sudo-<vm>/src/build.json, protection block). Never edits a live host; the change takes effect through the usual home-manager deploy. Keys: c3_store_enabled, c3_store_predownload (bool), c3_store_poll_interval_s, c3_store_max_download_mb, c3_store_min_free_gb. Access: WRITE (changes fleet or app state). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.config.set_declared. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); changes (object, required): Keys to set in the protection block; dry_run (boolean, default false): Validate and return the plan and gate decision without acting; idempotency_key (string): Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again.
+### store.download
+
+- **store.download.prefetch** [write] [write] Pre-pull the newest build of the named items on a host by digest (DOWNLOAD). The size cap and the disk headroom gate apply and cannot be bypassed; the :latest tag is not moved, nothing is recreated. Progress shows in store.item.get. Access: WRITE (changes fleet or app state). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.download.prefetch. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); items (array of string, required): Item ids (container names, 'home-manager', release ids); dry_run (boolean, default false): Validate and return the plan and gate decision without acting; idempotency_key (string): Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again.
+### store.events
+
+- **store.events.since** [read] [read] Cursor-based change feed of item state transitions across hosts. Call with cursor 0, keep the returned cursor, call again later: cheap polling for changes. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.events.since. Params: cursor (integer, default 0); host (string): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); limit (integer, default 200).
+### store.fetch
+
+- **store.fetch.now** [write] [write] Force a registry check now (FETCH) on a host, optionally for some items only. Queued for the host daemon, which picks it up within its command poll (about 15 s) and reports. Never downloads or installs. Access: WRITE (changes fleet or app state). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.fetch.now. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); items (array of string): Item ids (container names, 'home-manager', release ids); dry_run (boolean, default false): Validate and return the plan and gate decision without acting; idempotency_key (string): Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again.
+### store.generation
+
+- **store.generation.diff** [read] [read] Compare two home-manager generations on a host by store path and date. A closure-level diff needs nix, which never runs on VMs, so this reports whether the generations differ and by how much time. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.generation.diff. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); from (integer, required); to (integer, required).
+### store.generations
+
+- **store.generations.list** [read] [read] Home-manager generations on a host (number, store path, date), newest first, from the daemon's last report; the current one is marked. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.generations.list. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics).
+### store
+
+- **store.health** [read] [read] Daemon self-health per host: report age, staleness, resident memory, uptime, cycle duration, etag hits, plus the API's queue and audit sizes. Use it to spot a silent or oversized daemon. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.health. Params: host (string): Host name as declared in the fleet (e.g. oci-apps, oci-analytics).
+### store.host
+
+- **store.host.status** [read] [read] Catalog vs installed vs latest for one host: every item with its state and the six factory stages (Build, Registry, Fetch, Download, Install, Verify) with real timestamps. Build is CI's and is reported as not_reported. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.host.status. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); state (string enum current\|behind\|downloading\|ready\|unknown\|error): Only items in this state.
+### store.hosts
+
+- **store.hosts.list** [read] [read] List every declared fleet host with whether its c3-stored daemon is reporting: report age, staleness, daemon version, item counts per state (current, behind, downloading, ready, unknown, error). Start here. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.hosts.list. Params: none.
+### store.install
+
+- **store.install.request** [write] [write] Request INSTALL of a behind or ready item through the existing CI-gated deploy path: containers dispatch ship.yml for the service on the host, home-manager dispatches ship-home-manager.yml and needs consent=true. Returns the gate decision and the run. Disk headroom, consent, provenance and newest-wins lanes are enforced by CI; this tool cannot skip them. Access: WRITE (changes fleet or app state). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.install.request. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); item (string, required); consent (boolean): Explicit consent for a home-manager fleet deploy; dry_run (boolean, default false): Validate and return the plan and gate decision without acting; idempotency_key (string): Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again.
+### store.item
+
+- **store.item.get** [read] [read] One container, release or home-manager generation on a host: digests, state, full stages, image ref, previous running digests (history) and the events that touched it. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.item.get. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); item (string, required): Item id.
+### store.logs
+
+- **store.logs.tail** [read] [read] The last lines of the daemon log from its latest report (bounded, at most 100). Each line starts with a unix timestamp. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.logs.tail. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); lines (integer, default 40).
+### store.rollback
+
+- **store.rollback.request** [write] [write] Roll back an item to its previous running version. The Ship workflows cannot pin an earlier digest, so this returns the previous digest and the declared path (revert the source commit, then ship) as a structured error; it never acts around the gates. Access: WRITE (changes fleet or app state). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.rollback.request. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics); item (string, required); dry_run (boolean, default false): Validate and return the plan and gate decision without acting; idempotency_key (string): Required unless dry_run: the same key within 10 minutes returns the first result instead of acting again.
 ### svc.authelia
 
 - **svc.authelia.config** [read] Get Authelia OIDC discovery configuration. Access: READ-ONLY (changes nothing). Runs as: the per-service API credentials held by cloud-services-mcp. Backend: services tool infra.authelia.config. Params: none.
