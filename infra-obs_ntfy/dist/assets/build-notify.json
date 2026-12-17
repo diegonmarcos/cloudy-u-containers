@@ -59,6 +59,7 @@
     "logs_alerts-api",
     "logs_am-api",
     "logs_cloudy-ai-api",
+    "logs_cloudy-ai-embeddings-front",
     "logs_cloudy-ai-embeddings-api",
     "logs_jev-sidecar",
     "logs_jev-sidecar-go",
