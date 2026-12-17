@@ -20,6 +20,10 @@ function problems(j, compose = nix) {
   const names = s.registrations.flatMap((r) => Array.from({ length: r.replicas }, (_, i) => `${r.runner_prefix}-${i + 1}`));
   if (new Set(names).size !== names.length) p.push("runner names repeat");
   if (j.gha.registrations.some((r) => names.includes(r.runner_name))) p.push("a ship runner reuses a persistent runner name");
+  // every container the compose creates is declared (Ship's foreign-container gate #1886 fails a deploy that declares a name the compose does not create)
+  const created = [...j.gha.registrations.map((r) => r.runner_name), ...names].sort();
+  const declared = Object.values(j.containers ?? {}).map((c) => c.container_name).sort();
+  if (JSON.stringify(created) !== JSON.stringify(declared)) p.push(`containers{} declares ${declared} but compose.nix creates ${created}`);
   if (!/EPHEMERAL\s*=\s*if ship\.ephemeral then "true"/.test(compose)) p.push("compose.nix does not derive EPHEMERAL from gha.ship.ephemeral");
   if (!/dockerfile_inline\s*=\s*shipDockerfile/.test(compose)) p.push("compose.nix does not build the toolchain image in CI (dockerfile_inline)");
   if (!/replaceStrings\s*\[\s*"\$"\s*\]\s*\[\s*"\$\$"\s*\]\s*shipDockerfileRaw/.test(compose)) p.push("compose.nix must double every $ of the dockerfile_inline (docker compose interpolates it; the first CI build failed on that)");
@@ -33,6 +37,7 @@ assert.ok(mut((c) => { c.gha.ship.labels += ",oci-apps"; }).length, "sharing the
 assert.ok(mut((c) => { c.gha.ship.registrations[0].replicas = 2; }).length, "wrong replica count is refused");
 assert.ok(mut((c) => { c.gha.ship.registrations[1].runner_prefix = c.gha.ship.registrations[0].runner_prefix; c.gha.ship.registrations[1].replicas = 1; }).length, "repeated names are refused");
 assert.ok(problems(b, nix.replace('EPHEMERAL      = if ship.ephemeral then "true" else "false";', 'EPHEMERAL      = "false";')).length, "a compose that ignores ephemeral is refused");
+assert.ok(mut((c) => { c.containers.app.container_name = "gha-runner"; }).length, "a declared container the compose does not create is refused (the Ship gate failure)");
 assert.ok(problems(b, nix.replace(/\bsops\b/g, "x")).length, "a toolchain without sops is refused");
 assert.ok(problems(b, nix.replace("builtins.replaceStrings", "id")).length, "an undoubled $ in the dockerfile_inline is refused");
 console.log("PASS test-ship-runners");

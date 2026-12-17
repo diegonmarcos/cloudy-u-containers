@@ -1,6 +1,9 @@
 {
   "name": "gha-runner",
-  "taxonomy": {"group": "Infra Apps", "category": "Dev-Builders"},
+  "taxonomy": {
+    "group": "Infra Apps",
+    "category": "Dev-Builders"
+  },
   "description": "GitHub Actions self-hosted runner on oci-apps — ARM64, no 6h timeout cap",
   "category": "tools",
   "deploy": {
@@ -30,24 +33,36 @@
       }
     ],
     "ship": {
-    "_doc": "#2166 step 4: EPHEMERAL ship runners (one job each, then the container restarts and registers afresh). They carry the label oci-apps-ship, run on the toolchain image gha-runner-ship (built in CI from the dockerfile_inline in compose.nix: node, sops, age, jq, rsync, zstd, gh, ssh), share the host network (so the wg0 mesh is reachable directly: no WireGuard key in CI) and mount docker.sock, i.e. they are root-equivalent on oci-apps. Therefore a CI guard (cloudy-t-infra test_selfhosted_triggers.sh) fails when a job that can land on them can be triggered by a pull request or anything but push to main, workflow_dispatch, schedule, workflow_run from main or repository_dispatch. Only Deploy and mesh-probe jobs move here; builds stay on GitHub-hosted runners. Same ACCESS_TOKEN flow as the persistent runners above, never printed. The old persistent runners (label oci-apps) are untouched.",
-    "image": "ghcr.io/diegonmarcos/gha-runner-ship:latest",
-    "labels": "self-hosted,linux,arm64,oci-apps-ship",
-    "ephemeral": true,
-    "runner_root": "/tmp/runner",
-    "mem_limit": "2G",
-    "cpus": "1.0",
-    "registrations": [
-      { "repo_url": "https://github.com/diegonmarcos/cloudy-t-infra", "runner_prefix": "oci-apps-ship-infra", "replicas": 3 },
-      { "repo_url": "https://github.com/diegonmarcos/cloud-me-pvt-vault", "runner_prefix": "oci-apps-ship-vault", "replicas": 1 },
-      { "repo_url": "https://github.com/diegonmarcos/cloud-me-pvt-data", "runner_prefix": "oci-apps-ship-data", "replicas": 1 }
-    ]
-  },
-  "_secret_comment": "secrets.yaml must contain ACCESS_TOKEN (GitHub classic PAT, repo scope) — used only for runner registration/deregistration. Each job token is auto-issued by GitHub."
+      "_doc": "#2166 step 4: EPHEMERAL ship runners (one job each, then the container restarts and registers afresh). They carry the label oci-apps-ship, run on the toolchain image gha-runner-ship (built in CI from the dockerfile_inline in compose.nix: node, sops, age, jq, rsync, zstd, gh, ssh), share the host network (so the wg0 mesh is reachable directly: no WireGuard key in CI) and mount docker.sock, i.e. they are root-equivalent on oci-apps. Therefore a CI guard (cloudy-t-infra test_selfhosted_triggers.sh) fails when a job that can land on them can be triggered by a pull request or anything but push to main, workflow_dispatch, schedule, workflow_run from main or repository_dispatch. Only Deploy and mesh-probe jobs move here; builds stay on GitHub-hosted runners. Same ACCESS_TOKEN flow as the persistent runners above, never printed. The old persistent runners (label oci-apps) are untouched.",
+      "image": "ghcr.io/diegonmarcos/gha-runner-ship:latest",
+      "labels": "self-hosted,linux,arm64,oci-apps-ship",
+      "ephemeral": true,
+      "runner_root": "/tmp/runner",
+      "mem_limit": "2G",
+      "cpus": "1.0",
+      "registrations": [
+        {
+          "repo_url": "https://github.com/diegonmarcos/cloudy-t-infra",
+          "runner_prefix": "oci-apps-ship-infra",
+          "replicas": 3
+        },
+        {
+          "repo_url": "https://github.com/diegonmarcos/cloud-me-pvt-vault",
+          "runner_prefix": "oci-apps-ship-vault",
+          "replicas": 1
+        },
+        {
+          "repo_url": "https://github.com/diegonmarcos/cloud-me-pvt-data",
+          "runner_prefix": "oci-apps-ship-data",
+          "replicas": 1
+        }
+      ]
+    },
+    "_secret_comment": "secrets.yaml must contain ACCESS_TOKEN (GitHub classic PAT, repo scope) — used only for runner registration/deregistration. Each job token is auto-issued by GitHub."
   },
   "containers": {
     "app": {
-      "container_name": "gha-runner",
+      "container_name": "oci-apps-arm64",
       "image": "myoung34/github-runner:ubuntu-noble",
       "port": null,
       "port_env": null,
@@ -66,6 +81,119 @@
           "memory": "256M"
         }
       },
+      "read_only": false,
+      "protocol": null,
+      "_doc": "#2166 container_name is the first persistent runner. The old value 'gha-runner' was never created by compose.nix, so Ship's foreign-container gate (#1886) failed every deploy of this service. Every runner container the compose creates is declared below (guarded by src/test-ship-runners.mjs)."
+    },
+    "runner-arm64-unix": {
+      "container_name": "oci-apps-arm64-unix",
+      "image": "myoung34/github-runner:ubuntu-noble",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
+      "read_only": false,
+      "protocol": null
+    },
+    "runner-arm64-data": {
+      "container_name": "oci-apps-arm64-data",
+      "image": "myoung34/github-runner:ubuntu-noble",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
+      "read_only": false,
+      "protocol": null
+    },
+    "runner-arm64-cgc": {
+      "container_name": "oci-apps-arm64-cgc",
+      "image": "myoung34/github-runner:ubuntu-noble",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
+      "read_only": false,
+      "protocol": null
+    },
+    "runner-ship-infra-1": {
+      "container_name": "oci-apps-ship-infra-1",
+      "image": "ghcr.io/diegonmarcos/gha-runner-ship:latest",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
+      "read_only": false,
+      "protocol": null
+    },
+    "runner-ship-infra-2": {
+      "container_name": "oci-apps-ship-infra-2",
+      "image": "ghcr.io/diegonmarcos/gha-runner-ship:latest",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
+      "read_only": false,
+      "protocol": null
+    },
+    "runner-ship-infra-3": {
+      "container_name": "oci-apps-ship-infra-3",
+      "image": "ghcr.io/diegonmarcos/gha-runner-ship:latest",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
+      "read_only": false,
+      "protocol": null
+    },
+    "runner-ship-vault-1": {
+      "container_name": "oci-apps-ship-vault-1",
+      "image": "ghcr.io/diegonmarcos/gha-runner-ship:latest",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
+      "read_only": false,
+      "protocol": null
+    },
+    "runner-ship-data-1": {
+      "container_name": "oci-apps-ship-data-1",
+      "image": "ghcr.io/diegonmarcos/gha-runner-ship:latest",
+      "port": null,
+      "port_env": null,
+      "dns": null,
+      "public": false,
+      "proxy": null,
+      "healthcheck": null,
+      "env_file": true,
+      "depends_on": [],
       "read_only": false,
       "protocol": null
     }
