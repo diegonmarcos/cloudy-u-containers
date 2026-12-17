@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "888c634d855f270b0440391e5604d8c9284cf89fd57c936115fa521506412c69";
+const HIERARCHY_SHA256 = "1fdb6a7507a3e5a0028fe2baf0eae34a1b189dffe56e6d1787e81091b07d5779";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -84,9 +84,9 @@ t("the tree of the owner: Infra, Containers, Ops, and the other top sections, wi
   assert.equal(canonicalPath(h, "/security/wireguard"), "/network/vpn/net/wgmesh/security/wireguard");
   assert.equal(canonicalPath(h, "/services"), "/containers/all/table/services");
   assert.equal(canonicalPath(h, "/alerts/rules"), "/ops/alerts/infra/alerts/rules");
-  assert.equal(canonicalPath(h, "/health/status"), "/ops/ops_health/health/health/status");
-  assert.equal(canonicalPath(h, "/health/tier1"), "/ops/ops_health/health/health/tier1");
-  assert.equal(canonicalPath(h, "/health/db"), "/ops/ops_health/uptime/health/db");
+  assert.equal(canonicalPath(h, "/health/status"), "/ops/ops_health/summary/health/status");
+  assert.equal(canonicalPath(h, "/health/tier1"), "/ops/ops_health/summary/health/tier1");
+  assert.equal(canonicalPath(h, "/health/db"), "/ops/ops_health/infra/health/db");
   assert.equal(canonicalPath(h, "/fleet/profile"), "/configs/general/fleet/profile");
   assert.equal(canonicalPath(h, "/cloud/summary"), "/home/cloud/summary");
   // #2149 a nested page (Stores > Factory > By host > Catalog / Installed / History) and a deep Projects leaf keep their routes under the full tree path

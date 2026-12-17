@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "888c634d855f270b0440391e5604d8c9284cf89fd57c936115fa521506412c69";
+const HIERARCHY_SHA256 = "1fdb6a7507a3e5a0028fe2baf0eae34a1b189dffe56e6d1787e81091b07d5779";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -58,8 +58,8 @@ t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.finops.oci_costs"), "infra/bare/providers");
   assert.equal(ownerOfTool(h, "obs.health.mail_up"), "projects/prj-unix/prj-unix-cloudy/services/svc_mail/mail/tables");
   assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
-  assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/health");
-  assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/uptime");
+  assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/summary");
+  assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/infra");
   assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/stores_workflow/stores_dagu");
   assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/stores_workflow/stores_home");
   assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "network/vpn/net/security");
