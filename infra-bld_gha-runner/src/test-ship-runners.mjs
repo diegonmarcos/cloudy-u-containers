@@ -27,6 +27,7 @@ function problems(j, compose = nix) {
   if (!/EPHEMERAL\s*=\s*if ship\.ephemeral then "true"/.test(compose)) p.push("compose.nix does not derive EPHEMERAL from gha.ship.ephemeral");
   if (!/dockerfile_inline\s*=\s*shipDockerfile/.test(compose)) p.push("compose.nix does not build the toolchain image in CI (dockerfile_inline)");
   if (!/replaceStrings\s*\[\s*"\$"\s*\]\s*\[\s*"\$\$"\s*\]\s*shipDockerfileRaw/.test(compose)) p.push("compose.nix must double every $ of the dockerfile_inline (docker compose interpolates it; the first CI build failed on that)");
+  if (/--version\s*\|\s*head/.test(compose.split("shipDockerfileRaw")[1] ?? "")) p.push("the Dockerfile smoke test pipes a --version into head: under pipefail the SIGPIPE fails the image build (run 50069891582)");
   for (const tool of ["jq", "rsync", "zstd", "age", "sops", "node", "gh"]) if (!new RegExp("\\b" + tool + "\\b").test(compose.split("shipDockerfile")[1] ?? "")) p.push(`toolchain image lacks ${tool}`);
   return p;
 }
@@ -37,6 +38,7 @@ assert.ok(mut((c) => { c.gha.ship.labels += ",oci-apps"; }).length, "sharing the
 assert.ok(mut((c) => { c.gha.ship.registrations[0].replicas = 2; }).length, "wrong replica count is refused");
 assert.ok(mut((c) => { c.gha.ship.registrations[1].runner_prefix = c.gha.ship.registrations[0].runner_prefix; c.gha.ship.registrations[1].replicas = 1; }).length, "repeated names are refused");
 assert.ok(problems(b, nix.replace('EPHEMERAL      = if ship.ephemeral then "true" else "false";', 'EPHEMERAL      = "false";')).length, "a compose that ignores ephemeral is refused");
+assert.ok(problems(b, nix.replace("rsync --version >/dev/null", "rsync --version | head -1")).length, "a --version piped into head is refused");
 assert.ok(mut((c) => { c.containers.app.container_name = "gha-runner"; }).length, "a declared container the compose does not create is refused (the Ship gate failure)");
 assert.ok(problems(b, nix.replace(/\bsops\b/g, "x")).length, "a toolchain without sops is refused");
 assert.ok(problems(b, nix.replace("builtins.replaceStrings", "id")).length, "an undoubled $ in the dockerfile_inline is refused");

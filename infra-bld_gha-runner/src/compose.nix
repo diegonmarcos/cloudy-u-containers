@@ -61,7 +61,7 @@ let
         curl -fsSL -o /usr/local/bin/sops "https://github.com/getsops/sops/releases/download/v''${SOPS_VERSION}/sops-v''${SOPS_VERSION}.linux.$a"; chmod +x /usr/local/bin/sops; \
         mkdir -p /opt/gh-extract; curl -fsSL "https://github.com/cli/cli/releases/download/v''${GH_VERSION}/gh_''${GH_VERSION}_linux_$a.tar.gz" | tar -xz -C /opt/gh-extract --strip-components=1; \
         install -m 0755 /opt/gh-extract/bin/gh /usr/local/bin/gh; rm -rf /opt/gh-extract; \
-        node --version; sops --version; gh --version | head -1; age --version; jq --version; rsync --version | head -1; zstd --version
+        node --version; sops --version; gh --version >/dev/null; age --version; jq --version; rsync --version >/dev/null; zstd --version
   '';
   # docker compose interpolates $VAR / ${VAR} in every value, including dockerfile_inline: every $ is doubled so the shell and
   # ARG references reach the Dockerfile intact.
