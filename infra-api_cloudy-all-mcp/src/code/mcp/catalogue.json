@@ -989,6 +989,8 @@
   "cloudy-android-mcp/c3_network",
   "cloudy-android-mcp/c3_ops",
   "cloudy-android-mcp/c3_orch",
+  "cloudy-android-mcp/c3_projects",
+  "cloudy-android-mcp/c3_stores",
   "cloudy-android-mcp/c3_tree",
   "cloudy-android-mcp/infra_browser",
   "cloudy-android-mcp/infra_devops",
@@ -1010,6 +1012,8 @@
   "cloudy-c3-mcp/c3_network",
   "cloudy-c3-mcp/c3_ops",
   "cloudy-c3-mcp/c3_orch",
+  "cloudy-c3-mcp/c3_projects",
+  "cloudy-c3-mcp/c3_stores",
   "cloudy-c3-mcp/c3_tree",
   "cloudy-c3-mcp/infra_help",
   "services/cgc.codegraph.dependencies",
@@ -1078,7 +1082,9 @@
    "c3_tree",
    "c3_help",
    "superapp",
-   "superapp_help"
+   "superapp_help",
+   "c3_projects",
+   "c3_stores"
   ],
   "cloudy-apps-communication-mcp": [
    "mail",
@@ -1107,7 +1113,9 @@
    "c3_network",
    "c3_configs",
    "c3_tree",
-   "c3_help"
+   "c3_help",
+   "c3_projects",
+   "c3_stores"
   ],
   "cloudy-cgc-pub-mcp": [
    "knowledge.spec",

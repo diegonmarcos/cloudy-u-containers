@@ -992,6 +992,8 @@ Tools: 593 in 114 groups. Access: read = changes nothing; write = changes fleet/
 - cloudy-android-mcp/c3_network
 - cloudy-android-mcp/c3_ops
 - cloudy-android-mcp/c3_orch
+- cloudy-android-mcp/c3_projects
+- cloudy-android-mcp/c3_stores
 - cloudy-android-mcp/c3_tree
 - cloudy-android-mcp/infra_browser
 - cloudy-android-mcp/infra_devops
@@ -1013,6 +1015,8 @@ Tools: 593 in 114 groups. Access: read = changes nothing; write = changes fleet/
 - cloudy-c3-mcp/c3_network
 - cloudy-c3-mcp/c3_ops
 - cloudy-c3-mcp/c3_orch
+- cloudy-c3-mcp/c3_projects
+- cloudy-c3-mcp/c3_stores
 - cloudy-c3-mcp/c3_tree
 - cloudy-c3-mcp/infra_help
 - services/cgc.codegraph.dependencies

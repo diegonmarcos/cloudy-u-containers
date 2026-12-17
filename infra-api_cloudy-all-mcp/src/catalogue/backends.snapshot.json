@@ -1253,6 +1253,48 @@
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
      }
+    },
+    {
+     "name": "c3_projects",
+     "description": "Projects tools of the Cloud-C3 hierarchy; method \"<group>.<page>.<tool>\", list with c3_tree {section:\"projects\"}; pages: prj-unix/prj-unix-cloudy/services/svc_mail/mail/tables",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "method": {
+        "type": "string"
+       },
+       "params": {
+        "type": "object",
+        "additionalProperties": {}
+       }
+      },
+      "required": [
+       "method"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "c3_stores",
+     "description": "Stores tools of the Cloud-C3 hierarchy; method \"<group>.<page>.<tool>\", list with c3_tree {section:\"stores\"}; pages: stores_workflow/stores_home stores_releases/stores_gh_releases stores_workflow/stores_dagu",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "method": {
+        "type": "string"
+       },
+       "params": {
+        "type": "object",
+        "additionalProperties": {}
+       }
+      },
+      "required": [
+       "method"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
     }
    ],
    "methods": {}
@@ -2215,6 +2257,48 @@
       "properties": {
        "method": {
         "type": "string"
+       }
+      },
+      "required": [
+       "method"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "c3_projects",
+     "description": "Projects tools of the Cloud-C3 hierarchy; method \"<group>.<page>.<tool>\", list with c3_tree {section:\"projects\"}; pages: prj-unix/prj-unix-cloudy/services/svc_mail/mail/tables",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "method": {
+        "type": "string"
+       },
+       "params": {
+        "type": "object",
+        "additionalProperties": {}
+       }
+      },
+      "required": [
+       "method"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+     }
+    },
+    {
+     "name": "c3_stores",
+     "description": "Stores tools of the Cloud-C3 hierarchy; method \"<group>.<page>.<tool>\", list with c3_tree {section:\"stores\"}; pages: stores_workflow/stores_home stores_releases/stores_gh_releases stores_workflow/stores_dagu",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "method": {
+        "type": "string"
+       },
+       "params": {
+        "type": "object",
+        "additionalProperties": {}
        }
       },
       "required": [
