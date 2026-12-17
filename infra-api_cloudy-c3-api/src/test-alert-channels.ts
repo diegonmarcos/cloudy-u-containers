@@ -327,9 +327,9 @@ coreSuite(chM, catM);
     assert.match(r, /channelRows\(Date\.now\(\), req\.query\.posts !== "0"\)/);
     assert.match(r, /NtfyRateLimited/); assert.match(r, /\.header\("retry-after"/);
   });
-  ok("W7 ntfy exempts the WireGuard mesh and loopback from its request limit", () => {
+  ok("W7 ntfy exempts the WireGuard mesh, loopback and the docker bridge gateway (the source of a published-port read) from its request limit", () => {
     const t = readFileSync(new URL("../../infra-obs_ntfy/src/templates/server.yml.tpl", import.meta.url), "utf8");
-    assert.match(t, /^visitor-request-limit-exempt-hosts: "127\.0\.0\.1,10\.0\.0\.0\/24,10\.1\.0\.0\/24"$/m);
+    assert.match(t, /^visitor-request-limit-exempt-hosts: "127\.0\.0\.1,10\.0\.0\.0\/24,10\.1\.0\.0\/24,172\.16\.0\.0\/12"$/m);
   });
   ok("W4 every post goes through redact() and the gate; probes post only on a state change", () => {
     const e = src("./code/shared/libs/alert-engine.ts");
