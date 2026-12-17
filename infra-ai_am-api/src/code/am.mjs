@@ -984,8 +984,12 @@ export function commitPush(repo, files, msg, opts = {}) {
   // push means the mirror is behind: re-base on the PUSH url (the upstream), fetched without the insteadOf rules that
   // would route that fetch back to the stale mirror. Falls back to origin when the push url cannot be fetched.
   const up = g('remote', 'get-url', '--push', 'origin').stdout.trim();
+  // Push the BRANCH, not HEAD: a pull --rebase can leave HEAD detached at the upstream tip on a newer git (runner git 2.56.1
+  // pushed the stale-base test's HEAD, i.e. the upstream commit, and reported pushed with the write unpushed), while the
+  // branch carries the rebased write. HEAD:main stays for a repo that was detached when called.
+  const ref = br === 'main' ? 'main' : 'HEAD';
   for (let i = 0; i < (opts.retries || 4); i++) {
-    if (g('push', '-q', 'origin', 'HEAD:main').status === 0) return { committed: true, sha: g('rev-parse', 'HEAD').stdout.trim(), pushed: true };
+    if (g('push', '-q', 'origin', `${ref}:main`).status === 0) return { committed: true, sha: g('rev-parse', ref).stdout.trim(), pushed: true };
     const viaUp = up && spawnSync('git', ['-C', repo, 'pull', '-q', '--rebase', up, 'main'], { encoding: 'utf8', env: upstreamGitEnv() }).status === 0;
     if (!viaUp) g('pull', '-q', '--rebase', 'origin', 'main');
   }
