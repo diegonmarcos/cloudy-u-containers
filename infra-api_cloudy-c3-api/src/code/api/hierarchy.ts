@@ -75,17 +75,38 @@ export interface Rewrite { url: string; scope?: { project: string } }
  * Rewrite a tree URL to its legacy URL (query kept). A URL that is not under a tree prefix, or whose remainder the page does not own,
  * is returned unchanged. A Containers project page other than the base adds `project=<id>` to the query.
  */
-/** #2151 Stores became Releases | Workflow | Deployments: a page of the old groups (progress, pipeline, registries, cicd, factory) now sits under its new top page, so a tree path written the old way keeps serving. */
+/**
+ * #2168 Stores is Workflows | Releases | Deployments (two rows: groups `workflows`, `releases`, `deployments`, each holding its pages, e.g.
+ * stores/workflows/stores_builds). A tree path written the OLD way keeps serving: the pre-#2151 groups (progress, pipeline, registries, cicd), the
+ * #2151 top page `stores_workflow` and its nested leaves (stores/stores_workflow/commits, stores/stores_deployments/drift, ...) are rewritten to the page's new place.
+ */
 const STORES_TOP: Record<string, string> = {
-  stores_builds: "stores_workflow", stores_home: "stores_workflow", stores_workflows: "stores_workflow", stores_dagu: "stores_workflow", stores_agents: "stores_workflow",
-  stores_installs: "stores_deployments", stores_deploys: "stores_deployments", stores_gh_releases: "stores_releases", stores_ghcr: "stores_releases",
+  stores_workflows: "workflows", stores_commits: "workflows", stores_queues: "workflows", stores_builds: "workflows", stores_containers: "workflows",
+  stores_releases: "releases", stores_images: "releases", stores_release_topology: "releases",
+  stores_deployments: "deployments", stores_deploy_history: "deployments",
 };
-const OLD_STORES_GROUPS = new Set(["progress", "pipeline", "registries", "cicd"]);
+/** old page id -> the page that took its place */
+const OLD_STORES_PAGE: Record<string, string> = {
+  stores_home: "stores_workflows", stores_workflows: "stores_workflows", stores_dagu: "stores_workflows", stores_agents: "stores_workflows", stores_builds: "stores_builds",
+  stores_installs: "stores_deployments", stores_deployments_drift: "stores_deployments", stores_deploys: "stores_deploy_history",
+  stores_gh_releases: "stores_releases", stores_releases_binaries: "stores_releases", stores_ghcr: "stores_images",
+  stores_workflow_commits: "stores_commits", stores_workflow_queue: "stores_queues", stores_workflow_apps: "stores_containers",
+};
+const OLD_STORES_GROUPS = new Set(["progress", "pipeline", "registries", "cicd", "stores_workflow"]);
+/** #2151 nested leaves, `<top page>/<leaf>` */
+const OLD_STORES_LEAF: Record<string, string> = {
+  "stores_deployments/drift": "stores_deployments", "stores_releases/binaries": "stores_releases",
+  "stores_workflow/commits": "stores_commits", "stores_workflow/queue": "stores_queues", "stores_workflow/apps": "stores_containers",
+};
 
 /** #2137 the Orch section was renamed Stores (ids `orch` -> `stores`, `orch_<page>` -> `stores_<page>`): a tree path written with the old names keeps serving. */
 export function renamedSegs(s: string[]): string[] {
   const r = s[0] !== "orch" ? s : s.map((x, i) => (i === 0 ? "stores" : i === 2 && x.startsWith("orch_") ? "stores_" + x.slice(5) : x));
-  if (r[0] === "stores" && r.length > 2 && OLD_STORES_GROUPS.has(r[1]) && STORES_TOP[r[2]]) return [r[0], STORES_TOP[r[2]], ...r.slice(2)];
+  if (r[0] !== "stores" || r.length < 3) return r;
+  const leaf = OLD_STORES_LEAF[`${r[1]}/${r[2]}`];
+  if (leaf) return [r[0], STORES_TOP[leaf], leaf, ...r.slice(3)];
+  const page = OLD_STORES_GROUPS.has(r[1]) ? OLD_STORES_PAGE[r[2]] : undefined;
+  if (page) return [r[0], STORES_TOP[page], page, ...r.slice(3)];
   return r;
 }
 

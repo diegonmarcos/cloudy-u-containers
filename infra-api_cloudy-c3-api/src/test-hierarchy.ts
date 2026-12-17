@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "15982a94f1adef493b6c106c421ea2acb3be0f2c607f992b68446432a03ef20f";
+const HIERARCHY_SHA256 = "f279b6a13e7052dbf65b7192ae1e61f068ac7bb64be22cf87f4942001f9d60ee";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -76,8 +76,8 @@ t("every route is also served under its tree path: tree -> legacy round-trips fo
 });
 
 t("the tree of the owner: Infra, Containers, Ops, and the other top sections, with example canonical paths", () => {
-  assert.equal(canonicalPath(h, "/workflows/gha"), "/stores/stores_workflow/stores_home/workflows/gha");
-  assert.equal(canonicalPath(h, "/workflows/dagu"), "/stores/stores_workflow/stores_dagu/workflows/dagu");
+  assert.equal(canonicalPath(h, "/workflows/gha"), "/stores/workflows/stores_workflows/workflows/gha");
+  assert.equal(canonicalPath(h, "/workflows/dagu"), "/stores/workflows/stores_workflows/workflows/dagu");
   assert.equal(canonicalPath(h, "/cloud/oci/costs"), "/infra/bare/providers/cloud/oci/costs");
   assert.equal(canonicalPath(h, "/ai/usage"), "/infra/apis/api_ai/ai/usage");
   assert.equal(canonicalPath(h, "/security/scan"), "/network/vpn/net/security/security/scan");
@@ -96,10 +96,10 @@ t("the tree of the owner: Infra, Containers, Ops, and the other top sections, wi
 
 t("#2149 the factory pages own the per-host endpoints, the c3-store routes and the phone reports, and every tree path round-trips", () => {
   const own: [string, string][] = [
-    ["/hosts/oci-apps/catalog", "stores/stores_deployments/drift"], ["/hosts/oci-apps/installed", "stores/stores_deployments/drift"],
-    ["/hosts/oci-apps/registry", "stores/stores_releases/binaries"], ["/hosts/oci-apps/history", "stores/stores_deployments/drift"],
-    ["/fleet/resources", "stores/stores_deployments/drift"], ["/stores", "stores/stores_deployments/drift"], ["/stores/oci-apps/state", "stores/stores_deployments/drift"],
-    ["/stores/phone/samsung-a37/state", "stores/stores_deployments/drift"], ["/stores/phone", "stores/stores_deployments/drift"], ["/mcp/stores", "stores/stores_deployments/drift"],
+    ["/hosts/oci-apps/catalog", "stores/deployments/stores_deployments"], ["/hosts/oci-apps/installed", "stores/deployments/stores_deployments"],
+    ["/hosts/oci-apps/registry", "stores/releases/stores_images"], ["/hosts/oci-apps/history", "stores/deployments/stores_deployments"],
+    ["/fleet/resources", "stores/deployments/stores_deployments"], ["/stores", "stores/deployments/stores_deployments"], ["/stores/oci-apps/state", "stores/deployments/stores_deployments"],
+    ["/stores/phone/samsung-a37/state", "stores/deployments/stores_deployments"], ["/stores/phone", "stores/deployments/stores_deployments"], ["/mcp/stores", "stores/deployments/stores_deployments"],
   ];
   for (const [route, owner] of own) {
     assert.equal(ownerOfRoute(h, route), owner, route);
@@ -148,15 +148,32 @@ t("the sections are the Cloud-C3 app's, in the app's order", () => {
   assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "stores", "ops", "configs"]  /* #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab */);
   assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
   assert.deepEqual(h.sections[7].children!.map((g) => g.id), ["ops_health", "obs", "analytics", "alerts"]);
-  assert.deepEqual(h.sections.find((s) => s.id === "stores")!.children!.map((g) => g.id), ["stores_releases", "stores_workflow", "stores_deployments"]);
+  assert.deepEqual(h.sections.find((s) => s.id === "stores")!.children!.map((g) => g.id), ["workflows", "releases", "deployments"]);
 });
 
 t("#2137 Orch became Stores: the old tree path and the old page ids keep serving, the new ship route is owned by Stores > Progress > Builds", () => {
-  assert.deepEqual(renamedSegs(["orch", "pipeline", "orch_home", "workflows", "gha"]), ["stores", "stores_workflow", "stores_home", "workflows", "gha"]);
+  assert.deepEqual(renamedSegs(["orch", "pipeline", "orch_home", "workflows", "gha"]), ["stores", "workflows", "stores_workflows", "workflows", "gha"]);
   assert.deepEqual(renamedSegs(["ops", "x"]), ["ops", "x"]);
   assert.equal(rewriteTreeUrl(h, "/orch/pipeline/orch_home/workflows/gha?x=1", L), "/workflows/gha?x=1");
-  assert.equal(ownerOfRoute(h, "/ship/progress"), "stores/stores_workflow/stores_builds");
-  assert.equal(h.sections.find((s) => s.id === "stores")!.children![1].id, "stores_workflow");
+  assert.equal(ownerOfRoute(h, "/ship/progress"), "stores/workflows/stores_builds");
+  assert.equal(h.sections.find((s) => s.id === "stores")!.children![0].id, "workflows");
+});
+
+t("#2168 Stores pins: Workflows | Releases | Deployments with their pages, and every old Stores tree path still serves the page that took its place", () => {
+  const st = h.sections.find((s) => s.id === "stores")!;
+  assert.deepEqual(st.children!.map((g) => [g.id, g.children!.map((c) => c.id)]), [
+    ["workflows", ["stores_workflows", "stores_commits", "stores_queues", "stores_builds", "stores_containers"]],
+    ["releases", ["stores_releases", "stores_images", "stores_release_topology"]],
+    ["deployments", ["stores_deployments", "stores_deploy_history"]],
+  ]);
+  // every old way of writing a Stores page path resolves, through the rename, to the route the page owns today
+  const old: [string, string][] = [
+    ["/orch/pipeline/orch_home/workflows/gha", "/workflows/gha"], ["/stores/pipeline/stores_dagu/workflows/dagu", "/workflows/dagu"],
+    ["/stores/progress/stores_builds/ship/progress", "/ship/progress"], ["/stores/registries/stores_ghcr/hosts/oci-apps/registry", "/hosts/oci-apps/registry"],
+    ["/stores/stores_deployments/drift/hosts/oci-apps/catalog", "/hosts/oci-apps/catalog"], ["/stores/stores_releases/binaries/updates", "/updates"],
+    ["/stores/stores_workflow/stores_home/workflows/gha", "/workflows/gha"], ["/stores/cicd/stores_installs/stores/oci-apps/state", "/stores/oci-apps/state"],
+  ];
+  for (const [tree, legacy] of old) assert.equal(rewriteTreeUrl(h, tree, L), legacy, tree);
 });
 
 console.log(`${n} passed`);

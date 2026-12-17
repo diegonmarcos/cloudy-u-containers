@@ -77,4 +77,17 @@ export const dispatcherOf = (section: string) => `c3_${section}`;
 /** #2137 the dispatcher of the renamed Orch section stays callable under its old name. */
 export const LEGACY_ORCH_DISPATCHER = "c3_orch";
 /** An old method id ("pipeline.orch_home.devops_workflows_gha_trigger") in the Stores tree's naming ("pipeline.stores_home...."). */
-export const legacyOrchMethod = (m: string): string => m.replace(/(^|\.)orch_/g, "$1stores_");
+const OLD_STORES_GROUPS = new Set(["progress", "pipeline", "registries", "cicd", "stores_workflow"]);
+/** #2168 Stores is Workflows | Releases | Deployments: an old page id and the group (top page) of the page that took its place (kept in step with c3-api hierarchy.ts). */
+const OLD_STORES_PAGE: Record<string, [string, string]> = {
+  stores_home: ["workflows", "stores_workflows"], stores_workflows: ["workflows", "stores_workflows"], stores_dagu: ["workflows", "stores_workflows"], stores_agents: ["workflows", "stores_workflows"],
+  stores_builds: ["workflows", "stores_builds"], stores_workflow_commits: ["workflows", "stores_commits"], stores_workflow_queue: ["workflows", "stores_queues"], stores_workflow_apps: ["workflows", "stores_containers"],
+  stores_gh_releases: ["releases", "stores_releases"], stores_releases_binaries: ["releases", "stores_releases"], stores_ghcr: ["releases", "stores_images"],
+  stores_installs: ["deployments", "stores_deployments"], stores_deployments_drift: ["deployments", "stores_deployments"], stores_deploys: ["deployments", "stores_deploy_history"],
+};
+export const legacyOrchMethod = (m: string): string => {
+  const r = m.replace(/(^|\.)orch_/g, "$1stores_");
+  const [g, p, ...rest] = r.split(".");
+  const to = OLD_STORES_GROUPS.has(g) ? OLD_STORES_PAGE[p] : undefined;
+  return to ? [to[0], to[1], ...rest].join(".") : r;
+};
