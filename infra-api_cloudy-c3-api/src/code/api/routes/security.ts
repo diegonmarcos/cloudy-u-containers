@@ -7,6 +7,7 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import { securityScan, securityDocker, securitySshKeys, securityTokens } from "../../shared/libs/security.js";
 import { sshExec } from "../../shared/libs/ssh.js";
 import { getConfig, getVmSshAlias, resolveVmId } from "../../shared/libs/config.js";
+import { meshMemberVms } from "../../shared/libs/mesh-scope.js";
 import { getSecretsStatus } from "../../shared/libs/files.js";
 import { getConfigPath } from "../../shared/libs/paths.js";
 import { readFileSync } from "fs";
@@ -145,7 +146,13 @@ export const registerSecurityRoutes: FastifyPluginAsync = async (app) => {
         /** #2015 each interface's own public key, short form */
         interface_keys: WgInterfaceKey[];
       }> = [];
-      for (const vmId of Object.keys(config.vms)) {
+      // #2166 only SoT members are read: a VM that is not in mesh.json (gcp-gpu-embed, vast-ollama) has no peers to show,
+      // and a member declared standby (gcp-proxy) is out of path, so it is reported as declared, not probed.
+      const scope = meshMemberVms(config);
+      for (const vmId of scope.standby) {
+        results.push({ vm: getVmSshAlias(vmId), ok: false, error: "declared standby in mesh.json (out of path); not probed", interface: null, interfaces: [], peers: [], interface_keys: [] });
+      }
+      for (const vmId of scope.members) {
         const alias = getVmSshAlias(vmId);
         const r = sshExec(vmId, "sudo wg show all 2>/dev/null || echo 'no-wg'", 8_000);
         if (!r.ok || r.stdout.includes("no-wg")) {
@@ -159,6 +166,43 @@ export const registerSecurityRoutes: FastifyPluginAsync = async (app) => {
         results.push({ vm: alias, ok: true, error: null, interface: interfaces[0] ?? null, interfaces, peers, interface_keys: interfaceKeys });
       }
       return results;
+    }
+  );
+
+  // ── #2166 Declared view: the mesh.json peers (class, status, aliases) and the SoT sha, from the generated consolidated ──
+  app.get(
+    "/security/wireguard/declared",
+    { schema: { tags: ["Security"], summary: "Declared WireGuard peers (mesh.json): class, status, aliases, SoT sha. No private data." } },
+    async () => {
+      const mp = (getConfig() as any)?.native?.mesh_peers;
+      if (!mp) return { ok: false, error: "native.mesh_peers missing from the consolidated data", sot: null, groups: null, peers: [] };
+      const peers = (mp.peers ?? []).map((p: any) => ({
+        id: p.id, class: p.class, status: p.status, aliases: p.aliases, vm_id: p.vm_id, retire_step: p.retire_step, note: p.note,
+        meshes: Object.fromEntries(Object.entries<any>(p.meshes ?? {}).map(([m, b]) => [m, { role: b.role, ip4: b.ip4, ip6: b.ip6, key_fingerprint: b.key_fingerprint, allowed_ips: b.allowed_ips }])),
+      }));
+      return { ok: true, error: null, schema: mp.schema, sot: mp.sot, rule: mp.rule, groups: mp.groups, meshes: mp.meshes, peers };
+    }
+  );
+
+  // ── #2166 Reconciler report per mesh member (the timer on each VM writes /var/lib/wg-peer-reconcile/report.json) ──
+  app.get(
+    "/security/wireguard/reconcile",
+    { schema: { tags: ["Security"], summary: "Per-VM peer reconciler report: undeclared live keys, AllowedIPs mismatches, mode, as-of" } },
+    async () => {
+      const config = getConfig();
+      const mp = (config as any)?.native?.mesh_peers;
+      const scope = meshMemberVms(config);
+      const hosts: Array<Record<string, unknown>> = [];
+      for (const vmId of scope.members) {
+        const r = sshExec(vmId, "sudo cat /var/lib/wg-peer-reconcile/report.json 2>/dev/null || echo no-report", 8_000);
+        const alias = getVmSshAlias(vmId);
+        if (!r.ok) { hosts.push({ vm: alias, ok: false, error: r.stderr?.trim().slice(0, 300) || "ssh failed", report: null }); continue; }
+        if (r.stdout.trim() === "no-report") { hosts.push({ vm: alias, ok: false, error: "no report yet (reconciler timer not deployed or not run)", report: null }); continue; }
+        try { hosts.push({ vm: alias, ok: true, error: null, report: JSON.parse(r.stdout) }); }
+        catch { hosts.push({ vm: alias, ok: false, error: "report.json does not parse", report: null }); }
+      }
+      const undeclared = hosts.reduce((n, h) => n + (Number((h.report as any)?.undeclared_total) || 0), 0);
+      return { sot: mp?.sot ?? null, standby: scope.standby.map(getVmSshAlias), undeclared_total: undeclared, all_read: hosts.every((h) => h.ok), hosts };
     }
   );
 

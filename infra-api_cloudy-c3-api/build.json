@@ -103,6 +103,10 @@
       "cmd": "node test-health-mesh-trust.ts",
       "cwd": "src"
     },
+    "mesh-scope": {
+      "cmd": "node test-mesh-scope.ts",
+      "cwd": "src"
+    },
     "ai-tokens": {
       "cmd": "node test-ai-tokens.ts",
       "cwd": "src"

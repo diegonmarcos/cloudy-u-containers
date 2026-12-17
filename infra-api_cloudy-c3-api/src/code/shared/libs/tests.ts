@@ -1,5 +1,6 @@
 import { sshExec, checkVmReachable } from "./ssh.js";
 import { getConfig, resolveVmId, getVmSshAlias, getServiceDir } from "./config.js";
+import { meshMemberVms } from "./mesh-scope.js";
 import { exec } from "./exec.js";
 import { listContainers } from "./docker.js";
 import { listServices, getService } from "./discovery.js";
@@ -434,7 +435,8 @@ function runContainersSuite(target?: string): TestSuiteResult {
 function runWireguardSuite(): TestSuiteResult {
   const start = Date.now();
   const config = getConfig();
-  const vmIds = Object.keys(config.vms);
+  // #2166 only SoT members (mesh.json) are pinged and read; retired inventory VMs are not mesh peers
+  const vmIds = meshMemberVms(config).members;
   const tests: TestResult[] = [];
 
   // Ping all VMs over WireGuard
@@ -447,10 +449,10 @@ function runWireguardSuite(): TestSuiteResult {
     const alias = getVmSshAlias(vmId);
     tests.push(
       runTest("wg-show", alias, () => {
-        const result = sshExec(vmId, "wg show all dump 2>/dev/null | head -20", 15_000);
+        const result = sshExec(vmId, "sudo wg show all peers 2>/dev/null | head -40", 15_000);
         if (result.ok && result.stdout.trim().length > 0) {
           const lines = result.stdout.trim().split("\n");
-          const peerCount = lines.length > 1 ? lines.length - 1 : 0;
+          const peerCount = lines.length;
           return { passed: true, details: `WireGuard active, ${peerCount} peer(s)` };
         }
         if (result.ok && result.stdout.trim().length === 0) {
