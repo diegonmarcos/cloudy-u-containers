@@ -40,13 +40,16 @@ const hdr = (h: Record<string, string | string[] | undefined>, k: string): strin
 
 /**
  * Who may read: a request the edge gate stamped (X-Auth-User from the bearer path, Remote-User from the cookie path), or a request
- * from the mesh that carries a bearer (the mesh is the trust boundary: rules/addressing.md mesh first; the bearer is required so a
- * stray mesh client without credentials still reads nothing, and the same app code path works on both routes). null = refuse.
+ * from the mesh that carries a bearer (the mesh is the trust boundary: rules/addressing.md mesh first; #2200 no bearer is required on a direct
+ * mesh request, a bearer is still accepted so the same app code path works on both routes). null = refuse.
  */
 export function feedWho(headers: Record<string, string | string[] | undefined>, ip: string): string | null {
   const u = hdr(headers, "x-auth-user") || hdr(headers, "remote-user");
   if (u) return u;
   if (MESH.test(ip) && /^Bearer\s+\S+/.test(hdr(headers, "authorization"))) return "mesh";
+  // #2200 the private mesh is token-free ("all private, no need token"): a DIRECT mesh client (peer on the mesh, no proxy hop header, so
+  // not a request the edge or the hub forwarded) reads with no bearer. Only the public route needs the bearer / edge login.
+  if (MESH.test(ip) && !hdr(headers, "x-forwarded-for") && !hdr(headers, "forwarded") && !hdr(headers, "x-real-ip")) return "mesh";
   return null;
 }
 

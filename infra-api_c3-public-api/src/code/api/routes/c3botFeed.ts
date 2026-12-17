@@ -9,7 +9,7 @@ import { feedAnswer, feedCfg, feedDelete, feedEdit, feedFile, feedMarkRead, feed
 export async function registerC3botFeed(app: FastifyInstance) {
   const gate = (req: FastifyRequest, reply: FastifyReply): boolean => {
     if (!feedWho(req.headers, req.socket.remoteAddress ?? "")) {
-      reply.code(401).send({ error: "unauthorized", detail: "fleet bearer required (edge: X-Auth-User; mesh: Authorization: Bearer)" });
+      reply.code(401).send({ error: "unauthorized", detail: "fleet bearer required (edge: X-Auth-User; mesh: a direct mesh request, no bearer)" });
       return false;
     }
     return true;

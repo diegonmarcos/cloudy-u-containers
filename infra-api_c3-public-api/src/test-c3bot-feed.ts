@@ -22,9 +22,16 @@ t("A2 no stamp from a public address: refused, bearer or not", () => {
 });
 t("A3 mesh needs a bearer; a bare mesh request reads nothing", () => {
   assert.equal(feedWho({ authorization: "Bearer abc" }, "10.0.0.6"), "mesh");
-  assert.equal(feedWho({}, "10.0.0.6"), null);
-  assert.equal(feedWho({ authorization: "Basic abc" }, "10.0.0.6"), null);
-  assert.equal(feedWho({ authorization: "Bearer " }, "10.0.0.6"), null);
+  // #2200 the private mesh is token-free: a direct mesh request reads with no bearer, or with a bad Authorization scheme
+  assert.equal(feedWho({}, "10.0.0.6"), "mesh");
+  assert.equal(feedWho({}, "10.0.0.10"), "mesh");
+  assert.equal(feedWho({ authorization: "Basic abc" }, "10.0.0.6"), "mesh");
+  assert.equal(feedWho({ authorization: "Bearer " }, "10.0.0.6"), "mesh");
+});
+t("A3b #2200 planted defect: a request a proxy forwarded (edge or hub hop) from a mesh address is NOT token-free; the public route needs the bearer/login", () => {
+  for (const h of ["x-forwarded-for", "forwarded", "x-real-ip"]) assert.equal(feedWho({ [h]: "203.0.113.9" }, "10.0.0.6"), null, h);
+  assert.equal(feedWho({}, "203.0.113.9"), null);
+  assert.equal(feedWho({ "x-forwarded-for": "203.0.113.9", authorization: "Bearer abc" }, "10.0.0.6"), "mesh");
 });
 t("A4 the route decides on the socket address, not on req.ip (forwarded-for is spoofable)", () => {
   const src = readFileSync("./code/api/routes/c3botFeed.ts", "utf8");
