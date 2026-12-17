@@ -460,9 +460,10 @@ export type HttpLike = (url: string, init: { method: string; headers: Record<str
 
 /** One request to one phone's mesh gateway with the fleet bearer. Throws with an error that never carries the token. */
 export async function meshFetch(origin: string, req: MeshReq, token: string, http: HttpLike, timeoutSec: number): Promise<string> {
-  if (!token) throw new Error("no fleet bearer (SUPERAPP_FLEET_TOKEN): the mesh gateway refuses every path without it");
-  const clean = (s: string) => s.split(token).join("***");
-  const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: "application/json" };
+  // #2156 the private mesh needs no token (the phone's mesh listener trusts mesh peers); a token, when one is set, is still sent
+  const clean = (s: string) => (token ? s.split(token).join("***") : s);
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (token) headers.authorization = `Bearer ${token}`;
   if (req.body !== undefined) headers["content-type"] = "application/json";
   let r: { status: number; text(): Promise<string> };
   try {

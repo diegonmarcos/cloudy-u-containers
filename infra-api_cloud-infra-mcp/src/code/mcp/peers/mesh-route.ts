@@ -103,7 +103,7 @@ function guard(p: Peer, d: Deps, url: string | undefined = p.mcp?.url): string {
   if (!url) throw new Error(`${NOT_DECLARED}: ${p.id} declares no such mesh route`);
   const base = phoneBase({ PHONE_MESH_URL: url });
   if (!base.ok) throw new Error(base.error);
-  if (!d.token) throw new Error("no fleet bearer in the environment (SUPERAPP_FLEET_TOKEN): refusing to call the mesh API without it");
+  // #2156 the private mesh needs no token: the phone's mesh listener trusts mesh peers (bound to the mesh only), so a missing bearer is not an error
   return base.value;
 }
 const clean = (e: unknown, d: Deps) => String((e as Error)?.message ?? e).split(d.token || "\u0000").join("***");
@@ -112,7 +112,8 @@ const clean = (e: unknown, d: Deps) => String((e as Error)?.message ?? e).split(
 const mcpSession = new Map<string, string>();
 async function httpText(p: Peer, d: Deps, method: string, path: string, body?: string, origin?: string, initialize = false): Promise<string> {
   const base = guard(p, d, origin ?? p.mcp?.url);
-  const headers: Record<string, string> = { authorization: `Bearer ${d.token}`, accept: "application/json, text/event-stream" };
+  const headers: Record<string, string> = { accept: "application/json, text/event-stream" };
+  if (d.token) headers.authorization = `Bearer ${d.token}`;
   if (body !== undefined) headers["content-type"] = "application/json";
   const isMcp = path === "/mcp";
   if (isMcp && initialize) mcpSession.delete(base);
@@ -169,7 +170,9 @@ export async function peerTools(p: Peer, d: Deps): Promise<{ name: string; descr
 
 async function viaSshd(p: Peer, d: Deps, path: string): Promise<string> {
   const base = guard(p, d);
-  const script = `T=${shq(d.token)}\ncurl -sS -m 20 --fail-with-body -H "Authorization: Bearer $T" ${shq(base + path)}\n`;
+  const script = d.token
+    ? `T=${shq(d.token)}\ncurl -sS -m 20 --fail-with-body -H "Authorization: Bearer $T" ${shq(base + path)}\n`
+    : `curl -sS -m 20 --fail-with-body ${shq(base + path)}\n`;
   const errs: string[] = [];
   for (const h of p.ssh.hosts) {
     try { return await d.ssh(h, script); } catch (e) { errs.push(`${h}: ${clean(e, d)}`); }

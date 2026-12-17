@@ -87,10 +87,10 @@ await t("O sshd tries each door of a phone in order", async () => {
   assert.deepEqual(seen, one.ssh.hosts.slice(0, 2));
 });
 
-await t("B bearer required: no token sends nothing; the token is only an Authorization header, never in an error, argv or the ssh host", async () => {
+await t("B no bearer needed on the mesh (#2156): no token still calls, with no Authorization header; a token is only an Authorization header, never in an error, argv or the ssh host", async () => {
   const calls: Call[] = []; let sshCalled = false;
-  await assert.rejects(callPeer(one, "ipc_index", {}, { ...deps({ calls, ssh: async () => { sshCalled = true; return ""; } }), token: "" }), /no fleet bearer/);
-  assert.equal(calls.length, 0); assert.equal(sshCalled, false);
+  await callPeer(one, "ipc_index", {}, { ...deps({ calls, ssh: async () => { sshCalled = true; return ""; } }), token: "" });
+  assert.ok(calls.length > 0 && calls.every((c) => c.headers.authorization === undefined), "no token: no Authorization header is sent"); assert.equal(sshCalled, false);
   const c2: Call[] = [];
   await callPeer(one, "ipc_index", {}, deps({ calls: c2 }));
   assert.ok(c2.every((c) => c.headers.authorization === `Bearer ${TOKEN}` && !c.url.includes(TOKEN) && !(c.body ?? "").includes(TOKEN)));
@@ -227,6 +227,15 @@ await t("findPeer by id or mesh address; unknown lists the declared", () => {
   assert.equal(findPeer(peers, "SAMSUNG-A37").id, "samsung-a37");
   assert.equal(findPeer(peers, "10.0.0.10").id, "samsung-a37");
   assert.throws(() => findPeer(peers, "nope"), /declared peers are/);
+});
+
+await t("#2156 every phone tool the router sends (peers.*) is one the phone's mesh MCP serves (mirror of ac_cloud-c3-webserver server/src/peers.rs ROUTER_TOOLS, held by its cargo test)", async () => {
+  const PHONE_SERVES = ["peers.apps", "peers.logcat", "peers.crashes", "peers.docs", "peers.wake", "peers.call", "peers.shell", "peers.logcat_full",
+    "peers.grant", "peers.force_stop", "peers.input", "peers.screencap", "peers.adb_pair", "peers.adb_autoconnect", "peers.adb_status"];
+  const src = readFileSync(new URL("./mcp/tools/peers-control.ts", import.meta.url), "utf8");
+  const sent = [...src.matchAll(/^\s{2}tool\(\s*\n\s*"(peers\.[a-z_]+)"/gm)].map((m) => m[1]);
+  assert.ok(sent.length >= 15, `found the router's phone tools: ${sent.length}`);
+  assert.deepEqual([...sent].sort(), [...PHONE_SERVES].sort(), "the router's phone tools and the phone's served tools are the same set");
 });
 
 console.log(`${n} passed`);
