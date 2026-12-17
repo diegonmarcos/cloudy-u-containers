@@ -10,7 +10,7 @@ import { getConfig, getVmSshAlias, resolveVmId } from "../../shared/libs/config.
 import { getSecretsStatus } from "../../shared/libs/files.js";
 import { getConfigPath } from "../../shared/libs/paths.js";
 import { readFileSync } from "fs";
-import { parseWgShow, type WgInterfaceKey, type WgPeer } from "../../shared/libs/health-history.js";
+import { declaredWgPeers, nameWgPeers, parseWgShow, type WgInterfaceKey, type WgPeer } from "../../shared/libs/health-history.js";
 
 const securityScanSchema = z.object({
   vm: z.string().optional(),
@@ -134,6 +134,7 @@ export const registerSecurityRoutes: FastifyPluginAsync = async (app) => {
     async () => {
       const config = getConfig();
       // #1977 add-only: every VM row also says ok / error / interface(s), every peer its interface and handshake_age_s.
+      const declared = declaredWgPeers(config);
       const results: Array<{
         vm: string;
         ok: boolean;
@@ -152,7 +153,9 @@ export const registerSecurityRoutes: FastifyPluginAsync = async (app) => {
           results.push({ vm: alias, ok: false, error, interface: null, interfaces: [], peers: [], interface_keys: [] });
           continue;
         }
-        const { interfaces, peers, interfaceKeys } = parseWgShow(r.stdout);
+        const parsed = parseWgShow(r.stdout);
+        const { interfaces, interfaceKeys } = parsed;
+        const peers = nameWgPeers(parsed.peers, declared);
         results.push({ vm: alias, ok: true, error: null, interface: interfaces[0] ?? null, interfaces, peers, interface_keys: interfaceKeys });
       }
       return results;

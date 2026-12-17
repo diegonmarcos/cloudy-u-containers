@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  handshakeAgeSeconds, healthRecordFor, shortKeyFp, latencySeries, latestPerVm, memFromStored, parseFreeMem, parseWgShow, uptimeWindowHours,
+  handshakeAgeSeconds, healthRecordFor, shortKeyFp, latencySeries, latestPerVm, memFromStored, parseFreeMem, parseWgShow, uptimeWindowHours, declaredWgPeers, nameWgPeers,
   type HistRow,
 } from "./code/shared/libs/health-history.ts";
 
@@ -143,6 +143,21 @@ t("/security/wireguard keeps vm + peers and adds ok, error, interface, interface
   assert.match(s, /parseWgShow\(r\.stdout\)/);
   assert.match(s, /results\.push\(\{ vm: alias, ok: true, error: null, interface: interfaces\[0\] \?\? null, interfaces, peers, interface_keys: interfaceKeys \}\)/);
   assert.match(s, /results\.push\(\{ vm: alias, ok: false, error, interface: null, interfaces: \[\], peers: \[\], interface_keys: \[\] \}\)/);
+});
+
+t("#2155 /security/wireguard names every peer from the declaration (key, else address); an undeclared peer has no name and is not declared", () => {
+  const K1 = Buffer.alloc(32, 7).toString("base64"), K2 = Buffer.alloc(32, 200).toString("base64"), K3 = Buffer.alloc(32, 90).toString("base64");
+  const cfg = { native: { wireguard: { peers: [{ name: "oci-apps", wg_ip: "10.0.0.6", wg_public_key: K1 }], clients: { phone: { wg_ip: "10.0.0.9", wg_public_key: K2, extra_allowed_ips: ["10.0.0.19/32"] } } } },
+    wireguard_public: { peers: [], clients: { surface: { wg_ip: "10.1.0.5" } } } };
+  const d = declaredWgPeers(cfg);
+  assert.deepEqual(d.map((x) => x.name), ["oci-apps", "phone", "surface"]);
+  const mk = (fp: string, ips: string) => ({ interface: "wg0", endpoint: "", allowedIps: ips, latestHandshake: "", transfer: "", handshake_age_s: null, public_key_fp: fp });
+  const named = nameWgPeers([mk(d[0].fp, "10.9.9.9/32"), mk("", "10.1.0.5/32"), mk(d[1].fp, "10.0.0.19/32"), mk(`${K3.slice(0, 5)}\u2026${K3.slice(-4)}`, "10.7.7.7/32")], d);
+  assert.deepEqual(named.map((p) => p.name), ["oci-apps", "surface", "phone", ""]);
+  assert.deepEqual(named.map((p) => p.declared), [true, true, true, false]);
+  assert.ok(!JSON.stringify(named).includes(K1), "no full key leaves the route");
+  const s = src("./code/api/routes/security.ts");
+  assert.match(s, /nameWgPeers\(parsed\.peers, declared\)/);
 });
 
 t("#2015 wg show all: each peer and each interface carry the public key in the fleet's short form, never the private key", () => {

@@ -154,6 +154,10 @@ export interface WgPeer {
   handshake_age_s: number | null;
   /** #2015 the peer's public key in the fleet's short form (first 5, an ellipsis, last 4: data/mesh.json public_key_fp); "" when the line held no key */
   public_key_fp: string;
+  /** #2155 the peer's declared name (cloud-data native.wireguard / wireguard_public peers and clients), "" when no declaration matches */
+  name?: string;
+  /** #2155 true when a declaration matched (by public key, else by its declared mesh address); an undeclared peer is only a key and an address */
+  declared?: boolean;
 }
 
 /** #2015 one interface's own public key, short form only (a public key is not a secret; the private key is never read). */
@@ -214,4 +218,39 @@ export function parseWgShow(text: string): { interfaces: string[]; peers: WgPeer
   }
   flush();
   return { interfaces, peers, interfaceKeys };
+}
+
+// ── #2155 declared peer names ────────────────────────────────────────────
+
+/** One declared WireGuard member: [name] its declared name, [ips] the mesh addresses declared for it, [fp] its public key in the short form ("" when none declared). */
+export interface DeclaredWgPeer { name: string; ips: string[]; fp: string }
+
+/**
+ * The declared peers, read only from the consolidated cloud-data (native.wireguard and wireguard_public: `peers` list and `clients` map). This is the
+ * one place the route reads the declaration; nothing here is a hand-kept list. Full keys are shortened here and never leave this function.
+ */
+export function declaredWgPeers(cfg: unknown): DeclaredWgPeer[] {
+  const c = (cfg ?? {}) as Record<string, any>;
+  const out: DeclaredWgPeer[] = [];
+  const add = (name: string, m: any) => {
+    if (!name || !m || typeof m !== "object") return;
+    const ips = [m.wg_ip, ...(Array.isArray(m.extra_allowed_ips) ? m.extra_allowed_ips : [])]
+      .filter((x): x is string => typeof x === "string" && x !== "").map((x) => x.split("/")[0]);
+    out.push({ name, ips, fp: shortKeyFp(m.wg_public_key) });
+  };
+  for (const mesh of [c.native?.wireguard, c.wireguard_public ?? c.native?.wireguard_public]) {
+    if (!mesh) continue;
+    for (const p of Array.isArray(mesh.peers) ? mesh.peers : []) add(p?.name, p);
+    for (const [n, m] of Object.entries(mesh.clients ?? {})) add(n, m);
+  }
+  return out;
+}
+
+/** Name every peer by its declaration: by public key first, else by a declared mesh address in its allowed IPs. No match = name "" and declared false. */
+export function nameWgPeers(peers: WgPeer[], declared: DeclaredWgPeer[]): WgPeer[] {
+  return peers.map((p) => {
+    const ips = p.allowedIps.split(",").map((x) => x.trim().split("/")[0]).filter(Boolean);
+    const d = (p.public_key_fp && declared.find((x) => x.fp === p.public_key_fp)) || declared.find((x) => ips.some((ip) => x.ips.includes(ip)));
+    return { ...p, name: d ? d.name : "", declared: !!d };
+  });
 }
