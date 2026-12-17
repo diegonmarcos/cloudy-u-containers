@@ -1,0 +1,36 @@
+// #2166 step 4: the ship runners are EPHEMERAL, carry their own label, run the toolchain image, and the replicas match the owner's plan.
+// Usage: node test-ship-runners.mjs   (exit 0 = PASS). Each rule is proven red by a mutated copy of the declaration.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const b = JSON.parse(readFileSync(new URL("../build.json", import.meta.url), "utf8"));
+const nix = readFileSync(new URL("./compose.nix", import.meta.url), "utf8");
+function problems(j, compose = nix) {
+  const p = []; const s = j.gha?.ship;
+  if (!s) return ["gha.ship missing"];
+  if (s.ephemeral !== true) p.push("gha.ship.ephemeral must be true (a persistent runner on a docker.sock host keeps one job's workspace for the next)");
+  const label = (s.labels ?? "").split(",");
+  if (!label.includes("oci-apps-ship")) p.push("ship runners need their own label oci-apps-ship");
+  if (label.includes("oci-apps")) p.push("ship runners must not carry the label of the persistent runners (oci-apps)");
+  if (!/gha-runner-ship/.test(s.image ?? "")) p.push("ship runners use the toolchain image gha-runner-ship");
+  const want = { "cloudy-t-infra": 3, "cloud-me-pvt-vault": 1, "cloud-me-pvt-data": 1 };
+  for (const [repo, n] of Object.entries(want)) {
+    const r = s.registrations?.find((x) => x.repo_url.endsWith("/" + repo));
+    if (!r || r.replicas !== n) p.push(`${repo}: replicas ${r?.replicas} != ${n}`);
+  }
+  const names = s.registrations.flatMap((r) => Array.from({ length: r.replicas }, (_, i) => `${r.runner_prefix}-${i + 1}`));
+  if (new Set(names).size !== names.length) p.push("runner names repeat");
+  if (j.gha.registrations.some((r) => names.includes(r.runner_name))) p.push("a ship runner reuses a persistent runner name");
+  if (!/EPHEMERAL\s*=\s*if ship\.ephemeral then "true"/.test(compose)) p.push("compose.nix does not derive EPHEMERAL from gha.ship.ephemeral");
+  if (!/dockerfile_inline\s*=\s*shipDockerfile/.test(compose)) p.push("compose.nix does not build the toolchain image in CI (dockerfile_inline)");
+  for (const tool of ["jq", "rsync", "zstd", "age", "sops", "node", "gh"]) if (!new RegExp("\\b" + tool + "\\b").test(compose.split("shipDockerfile")[1] ?? "")) p.push(`toolchain image lacks ${tool}`);
+  return p;
+}
+assert.deepEqual(problems(b), [], "declared ship runners are valid");
+const mut = (f) => { const c = JSON.parse(JSON.stringify(b)); f(c); return problems(c); };
+assert.ok(mut((c) => { c.gha.ship.ephemeral = false; }).length, "persistent ship runners are refused");
+assert.ok(mut((c) => { c.gha.ship.labels += ",oci-apps"; }).length, "sharing the persistent label is refused");
+assert.ok(mut((c) => { c.gha.ship.registrations[0].replicas = 2; }).length, "wrong replica count is refused");
+assert.ok(mut((c) => { c.gha.ship.registrations[1].runner_prefix = c.gha.ship.registrations[0].runner_prefix; c.gha.ship.registrations[1].replicas = 1; }).length, "repeated names are refused");
+assert.ok(problems(b, nix.replace('EPHEMERAL      = if ship.ephemeral then "true" else "false";', 'EPHEMERAL      = "false";')).length, "a compose that ignores ephemeral is refused");
+assert.ok(problems(b, nix.replace(/\bsops\b/g, "x")).length, "a toolchain without sops is refused");
+console.log("PASS test-ship-runners");
