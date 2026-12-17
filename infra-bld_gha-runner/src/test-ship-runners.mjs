@@ -22,6 +22,7 @@ function problems(j, compose = nix) {
   if (j.gha.registrations.some((r) => names.includes(r.runner_name))) p.push("a ship runner reuses a persistent runner name");
   if (!/EPHEMERAL\s*=\s*if ship\.ephemeral then "true"/.test(compose)) p.push("compose.nix does not derive EPHEMERAL from gha.ship.ephemeral");
   if (!/dockerfile_inline\s*=\s*shipDockerfile/.test(compose)) p.push("compose.nix does not build the toolchain image in CI (dockerfile_inline)");
+  if (!/replaceStrings\s*\[\s*"\$"\s*\]\s*\[\s*"\$\$"\s*\]\s*shipDockerfileRaw/.test(compose)) p.push("compose.nix must double every $ of the dockerfile_inline (docker compose interpolates it; the first CI build failed on that)");
   for (const tool of ["jq", "rsync", "zstd", "age", "sops", "node", "gh"]) if (!new RegExp("\\b" + tool + "\\b").test(compose.split("shipDockerfile")[1] ?? "")) p.push(`toolchain image lacks ${tool}`);
   return p;
 }
@@ -33,4 +34,5 @@ assert.ok(mut((c) => { c.gha.ship.registrations[0].replicas = 2; }).length, "wro
 assert.ok(mut((c) => { c.gha.ship.registrations[1].runner_prefix = c.gha.ship.registrations[0].runner_prefix; c.gha.ship.registrations[1].replicas = 1; }).length, "repeated names are refused");
 assert.ok(problems(b, nix.replace('EPHEMERAL      = if ship.ephemeral then "true" else "false";', 'EPHEMERAL      = "false";')).length, "a compose that ignores ephemeral is refused");
 assert.ok(problems(b, nix.replace(/\bsops\b/g, "x")).length, "a toolchain without sops is refused");
+assert.ok(problems(b, nix.replace("builtins.replaceStrings", "id")).length, "an undoubled $ in the dockerfile_inline is refused");
 console.log("PASS test-ship-runners");

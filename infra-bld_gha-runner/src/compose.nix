@@ -46,7 +46,7 @@ let
 
   # The toolchain the Deploy / mesh-probe jobs need on the runner itself (the engine's own tools run in the cloud-builder image
   # the job pulls through the host docker socket). No ENTRYPOINT/CMD override: the upstream runner entrypoint stays.
-  shipDockerfile = ''
+  shipDockerfileRaw = ''
     FROM myoung34/github-runner:ubuntu-noble
     USER root
     RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -63,6 +63,9 @@ let
         install -m 0755 /opt/gh-extract/bin/gh /usr/local/bin/gh; rm -rf /opt/gh-extract; \
         node --version; sops --version; gh --version | head -1; age --version; jq --version; rsync --version | head -1; zstd --version
   '';
+  # docker compose interpolates $VAR / ${VAR} in every value, including dockerfile_inline: every $ is doubled so the shell and
+  # ARG references reach the Dockerfile intact.
+  shipDockerfile = builtins.replaceStrings [ "$" ] [ "$$" ] shipDockerfileRaw;
 
   # One ephemeral runner container. HOME and the work dir live under the SAME path on the host and in the container
   # (/tmp/runner/<name>): the deploy job runs `docker run -v $GITHUB_WORKSPACE:... -v $HOME/git/cloud-vault:...` through the host
