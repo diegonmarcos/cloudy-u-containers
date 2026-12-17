@@ -103,7 +103,7 @@ const c3 = cfg.groups.find((g) => g.slug === "c3-bot");
 check("c3-bot topics are summary,questions,approvals,running,waiting,done", c3 && c3.topics.map((t) => t.slug).join() === "summary,questions,approvals,running,waiting,done");
 check("c3-bot forum threads are null,5,27,6,2,7", c3 && JSON.stringify(c3.topics.map((t) => t.telegram_thread)) === "[null,5,27,6,2,7]");
 check("the owner DM (private chat 6431508617) maps the c3-bot to $MM_ADMIN_USERNAME", JSON.stringify(cfg.dms) === JSON.stringify([{ telegram_chat_id: "6431508617", bot: "c3-bot", user: "$MM_ADMIN_USERNAME" }]));
-check("the general group is catch_all with town-square and off-topic", cfg.groups.some((g) => g.slug === "general" && g.catch_all && g.topics.map((t) => t.channel).join() === "town-square,off-topic"));
+check("the General group is gone: town-square and off-topic are hidden by build.json#hidden_channels (#2163), not grouped", !cfg.groups.some((g) => g.slug === "general" || g.catch_all) && JSON.stringify(JSON.parse(readFileSync(join(here, "..", "..", "build.json"), "utf8")).hidden_channels) === JSON.stringify([{ name: "town-square", how: "hide" }, { name: "off-topic", how: "archive" }]));
 check("approvals is order 3, thread 27, icon shield", c3.topics[2].slug === "approvals" && c3.topics[2].order === 3 && c3.topics[2].telegram_thread === 27 && c3.topics[2].icon === "🛡");
 check("orders are 1-based in the owner order (summary 1 .. done 6)", c3.topics.map((t) => t.order).join() === "1,2,3,4,5,6");
 check("marker format is stable", markerFor(c3, c3.topics[3]) === 'cloud-chat-group:{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"running","l":"Running","o":4,"i":"⚡","pin":false,"gen":false,"ca":false}');

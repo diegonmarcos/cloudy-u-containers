@@ -386,12 +386,10 @@ func TestParityEnsureGroups(t *testing.T) {
 	if w := writes(goRun2); w != 0 {
 		t.Fatalf("second run must make zero writes, made %d: %s", w, js(goRun2))
 	}
-	// the General group marks town-square and off-topic, keeping the text; the hand written marker is replaced
+	// #2163 the General group is gone from chat_groups (town-square and off-topic are hidden by mm-provision.py): the bridge marks neither of them; the hand written marker of a topic is replaced
 	want := map[string]string{
 		"c3-bot--summary":   "hand written\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"summary","l":"Summary","o":1,"i":"#","pin":true,"gen":true,"ca":false}`,
 		"c3-bot--approvals": "Safeguard approvals the owner must give\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"approvals","l":"Approvals","o":3,"i":"🛡","pin":false,"gen":false,"ca":false}`,
-		"off-topic":         "Non-work banter\ncloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"off-topic","l":"Off-Topic","o":2,"i":"","pin":false,"gen":false,"ca":true}`,
-		"town-square":       "cloud-chat-group:" + `{"v":1,"g":"general","gn":"General","t":"town-square","l":"Town Square","o":1,"i":"","pin":true,"gen":true,"ca":true}`,
 	}
 	for n, p := range want {
 		if got := goChan[n].(map[string]any)["purpose"]; got != p {

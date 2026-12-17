@@ -214,6 +214,25 @@ func (b *Bridge) mm(method, path string, h Headers, body any) (Resp, error) {
 	return b.do(method, b.Cfg.MMURL+"/api/v4"+path, h, body, 30*time.Second)
 }
 
+// moreChannelPages (#2163) reads the further pages of the team channel list when page 0 (the request every caller already makes)
+// was full: with the per-app and per-website channels the team holds more than 200 channels. Same as more_channel_pages in the
+// Python bridge: nothing is requested when page 0 is short, so the transcript of a small team is unchanged.
+func (b *Bridge) moreChannelPages(h Headers, teamID string, v any) any {
+	items := list(v)
+	for page := 1; len(items) >= 200*page; page++ {
+		r, err := b.mm("GET", "/teams/"+teamID+"/channels?per_page=200&page="+strconv.Itoa(page), h, nil)
+		if err != nil || !r.OK() {
+			break
+		}
+		next, err := r.JSON()
+		if err != nil {
+			break
+		}
+		items = append(items, list(next)...)
+	}
+	return items
+}
+
 // ---- helpers over generic JSON ---------------------------------------------------------------------------------
 
 type obj = map[string]any
@@ -363,7 +382,7 @@ func (b *Bridge) SyncChannels(h Headers, teamID string) (string, []string, error
 	var order []string
 	defaultID := ""
 	const oldPrefix = "ntfy: "
-	for _, c := range list(v) {
+	for _, c := range list(b.moreChannelPages(h, teamID, v)) {
 		ch := o(c)
 		purpose := s(ch["purpose"])
 		dn := s(ch["display_name"])

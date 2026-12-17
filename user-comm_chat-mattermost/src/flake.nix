@@ -41,6 +41,7 @@
         # Marker-gated → no-op after first successful run.
         extraAssets = [
           ./code/ntfy-bridge.py
+          ./code/mm-provision.py
           ./code/requirements-bridge.txt
           ./code/migrate-from-mattermost-bots.sh
           ./code/fetch-mcp-bearer.sh

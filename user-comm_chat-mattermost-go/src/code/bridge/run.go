@@ -99,7 +99,7 @@ func (b *Bridge) Bootstrap(startServer func()) (*State, error) {
 	}
 	if r.OK() {
 		if v, err := r.JSON(); err == nil {
-			for _, c := range list(v) {
+			for _, c := range list(b.moreChannelPages(h, teamID, v)) {
 				allIDs = append(allIDs, s(o(c)["id"]))
 			}
 		}

@@ -197,7 +197,7 @@ func (b *Bridge) EnsureGroups(h Headers, userID, teamID string) error {
 		return err
 	}
 	existing := map[string]obj{}
-	for _, c := range list(v) {
+	for _, c := range list(b.moreChannelPages(h, teamID, v)) {
 		existing[s(o(c)["name"])] = o(c)
 	}
 	accounts := []string{userID}

@@ -10,8 +10,9 @@ let
   bind   = buildJson.bind_host;
   port   = buildJson.ports.c3_shadow;
   live   = builtins.fromJSON (builtins.readFile ../../user-comm_chat-mattermost/build.json);
-  ntfyB  = builtins.fromJSON (builtins.readFile ../../infra-obs_ntfy/build.json);
-  topics = builtins.concatStringsSep "," (map (t: t.name) ntfyB.topics);
+  # #2163 the same one list as the live bridge: the infra topics of the generated alert catalogue (Cloud C3 > Obsv > Alerts reads it too).
+  cat    = builtins.fromJSON (builtins.readFile ../../infra-api_cloudy-c3-api/src/code/api/alert-channels.json);
+  topics = builtins.concatStringsSep "," (map (c: c.topic) (builtins.filter (c: c.section == "infra" && (c ? topic)) cat.channels));
 in
 {
   services = {

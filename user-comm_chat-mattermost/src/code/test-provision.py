@@ -1,0 +1,269 @@
+"""#2163 mm-provision.py against a stateful fake Mattermost: alert channels (create, restore archived, three categories, legacy NTFY
+removed), hidden channels (General group out: town-square marked, off-topic archived), the retired bot, the agent bots (bot, DM, group
+channel, Agents category, the reply through the Telegram backend), and idempotence (a settled system gets zero writes).
+Self-contained: requests and websocket are stubbed, nothing is installed, no network. Run: python3 -I test-provision.py"""
+import importlib.util, json, os, re, sys, types, unittest
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.modules.setdefault("requests", types.ModuleType("requests"))
+spec = importlib.util.spec_from_file_location("provision", os.path.join(HERE, "mm-provision.py"))
+P = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(P)
+
+CHAT = json.load(open(os.path.join(HERE, "..", "..", "build.json")))
+CFG = {"alert_groups": CHAT["alert_groups"], "hidden_channels": CHAT["hidden_channels"], "agent_bots": CHAT["agent_bots"],
+       "chat_groups": CHAT["chat_groups"], "sidebar": CHAT["sidebar_categories"], "alert_url": "", "bridge_topics": ["deploy_dagu", "health_targets"]}
+ROWS = [
+    {"id": "infra:deploy_dagu", "section": "infra", "kind": "infra", "name": "deploy_dagu", "label": "Dagu", "topic": "deploy_dagu"},
+    {"id": "infra:health_targets", "section": "infra", "kind": "infra", "name": "health_targets", "label": "Targets", "topic": "health_targets"},
+    {"id": "infra:dev_commits", "section": "infra", "kind": "infra", "name": "dev_commits", "label": "Commits", "topic": "dev_commits"},
+    {"id": "site:example-com", "section": "websites", "kind": "website", "name": "example-com", "label": "example.com", "topic": "al-web-example-com-0123456789abcdef0123"},
+    {"id": "svc:alerts-api", "section": "websites", "kind": "web-service", "name": "alerts-api", "label": "alerts-api", "topic": "al-svc-alerts-api-aaaaaaaaaaaaaaaaaaaa"},
+    {"id": "app:cloud-chat", "section": "apps", "kind": "app", "name": "cloud-chat", "label": "cloud-chat", "topic": "al-app-cloud-chat-bbbbbbbbbbbbbbbbbbbb"},
+]
+OWNER = "u-owner"
+
+
+class R:
+    def __init__(self, code, body=None, headers=None):
+        self.status_code, self.ok, self._b, self.headers, self.text = code, code < 400, body, headers or {}, json.dumps(body)[:200] if body is not None else ""
+    def json(self): return self._b
+    def raise_for_status(self):
+        if not self.ok: raise RuntimeError(self.status_code)
+
+
+class FakeMM:
+    def __init__(self):
+        self.n = 0
+        self.users = {"diego": OWNER, "claude-haiku-ai": "u-haiku", "ollama-14bq8-ai": "u-ollama", "c3-bot": "u-c3"}
+        self.bots = {"u-ollama": {"delete_at": 0}, "u-c3": {"delete_at": 0}}
+        self.channels = {}
+        self.by_name = {}
+        self.cats = {OWNER: [], "u-haiku": []}
+        self.order = {OWNER: [], "u-haiku": []}
+        self.prefs = {}
+        self.tokens = {}
+        self.posts = []
+        self.calls = []
+        self.members = {}
+        self.add_channel("town-square", "Town Square", "x\ncloud-chat-group:" + json.dumps({"v": 1, "g": "general", "gn": "General", "t": "town-square", "l": "Town Square", "o": 1, "i": "", "pin": True, "gen": True, "ca": True}))
+        self.add_channel("off-topic", "Off-Topic", "Non-work banter")
+        for t in ("deploy_dagu", "health_targets"):
+            self.add_channel(t, t, "Mirrored from ntfy topic: " + t)
+        self.add_channel("dev_commits", "dev_commits", "Mirrored from ntfy topic: dev_commits", deleted=True)     # archived by hand earlier
+        for uid in (OWNER, "u-haiku"):
+            self.cats[uid] = [self.cat(uid, "Favorites", "favorites", []), self.cat(uid, "AGENTS", "custom", []),
+                              self.cat(uid, "NTFY", "custom", [self.by_name["deploy_dagu"]["id"], self.by_name["health_targets"]["id"]]),
+                              self.cat(uid, "Channels", "channels", [self.by_name["town-square"]["id"], self.by_name["off-topic"]["id"]]),
+                              self.cat(uid, "Direct Messages", "direct_messages", [])]
+            self.order[uid] = [c["id"] for c in self.cats[uid]]
+
+    def nid(self, p): self.n += 1; return f"{p}{self.n}"
+    def cat(self, uid, name, typ, ids): return {"id": self.nid("cat"), "user_id": uid, "team_id": "t1", "display_name": name, "type": typ, "channel_ids": list(ids), "sorting": "alpha" if typ == "custom" else ""}
+    def add_channel(self, name, display, purpose, deleted=False, typ="O"):
+        c = {"id": self.nid("ch"), "name": name, "display_name": display, "purpose": purpose, "delete_at": 1 if deleted else 0, "type": typ}
+        self.channels[c["id"]] = c
+        self.by_name[name] = c
+        return c
+
+    def writes(self): return [c for c in self.calls if c[0] != "GET"]
+
+    def __call__(self, method, path, headers, timeout=30, **kw):
+        self.calls.append((method, path))
+        j = kw.get("json")
+        path_only = path.split("?")[0]
+        m = lambda rx: re.fullmatch(rx, path_only)
+        if method == "GET" and path_only == "/users/me": return R(200, {"id": OWNER})
+        if method == "GET" and path_only == "/teams": return R(200, [{"id": "t1"}])
+        if method == "GET" and (x := m(r"/users/username/(.+)")): return R(200, {"id": self.users[x.group(1)]}) if x.group(1) in self.users else R(404)
+        if method == "GET" and path_only == "/teams/t1/channels":
+            return R(200, [c for c in self.channels.values() if not c["delete_at"] and c["type"] == "O"] if "page=0" in path else [])
+        if method == "GET" and path_only == "/teams/t1/channels/deleted":
+            return R(200, [c for c in self.channels.values() if c["delete_at"]] if "page=0" in path else [])
+        if method == "GET" and (x := m(r"/teams/t1/channels/name/(.+)")):
+            c = self.by_name.get(x.group(1)); return R(200, c) if c else R(404)
+        if method == "POST" and (x := m(r"/channels/(.+)/restore")): self.channels[x.group(1)]["delete_at"] = 0; return R(200, self.channels[x.group(1)])
+        if method == "POST" and path_only == "/channels":
+            if j["name"] in self.by_name: return R(400)
+            return R(201, self.add_channel(j["name"], j["display_name"], j["purpose"]))
+        if method == "POST" and (x := m(r"/channels/(.+)/members")): self.members.setdefault(x.group(1), set()).add(j["user_id"]); return R(201, {})
+        if method == "PUT" and (x := m(r"/channels/(.+)/patch")): self.channels[x.group(1)]["purpose"] = j["purpose"]; return R(200, self.channels[x.group(1)])
+        if method == "DELETE" and (x := m(r"/channels/(.+)")): self.channels[x.group(1)]["delete_at"] = 5; return R(200, {})
+        if method == "GET" and (x := m(r"/bots/(.+)")): return R(200, self.bots[x.group(1)]) if x.group(1) in self.bots else R(404)
+        if method == "POST" and (x := m(r"/bots/(.+)/disable")): self.bots[x.group(1)]["delete_at"] = 9; return R(200, {})
+        if method == "POST" and (x := m(r"/bots/(.+)/enable")): self.bots[x.group(1)]["delete_at"] = 0; return R(200, {})
+        if method == "POST" and path_only == "/bots":
+            uid = self.nid("ub"); self.users[j["username"]] = uid; self.bots[uid] = {"delete_at": 0}; return R(201, {"user_id": uid})
+        if method == "POST" and (x := m(r"/teams/t1/members")): return R(201, {})
+        if method == "POST" and path_only == "/channels/direct":
+            name = "__".join(sorted(j)); c = self.by_name.get(name) or self.add_channel(name, name, "", typ="D"); return R(201, c)
+        if method == "GET" and (x := m(r"/users/(.+)/preferences/direct_channel_show/name/(.+)")):
+            v = self.prefs.get(x.group(2)); return R(200, {"value": v}) if v else R(404)
+        if method == "PUT" and (x := m(r"/users/(.+)/preferences")):
+            for p in j: self.prefs[p["name"]] = p["value"]
+            return R(200, {})
+        if method == "GET" and (x := m(r"/users/(.+)/tokens")): return R(200, [{"id": t, "description": d} for t, d in self.tokens.items()])
+        if method == "POST" and (x := m(r"/users/(.+)/tokens")): t = self.nid("tok"); self.tokens[t] = j["description"]; return R(200, {"token": "secret-" + t, "id": t})
+        if method == "POST" and path_only == "/users/tokens/revoke": self.tokens.pop(j["token_id"], None); return R(200, {})
+        if method == "GET" and (x := m(r"/channels/(.+)/posts")): return R(200, {"order": [p for p in self.posts if p["channel_id"] == x.group(1)]})
+        if method == "POST" and path_only == "/posts": self.posts.append(j); return R(201, {})
+        if method == "GET" and (x := m(r"/users/(.+)/teams/t1/channels/categories")):
+            uid = x.group(1); return R(200, {"order": self.order[uid], "categories": self.cats[uid]})
+        if method == "PUT" and (x := m(r"/users/(.+)/teams/t1/channels/categories")):
+            for c in j:
+                for i, cur in enumerate(self.cats[x.group(1)]):
+                    if cur["id"] == c["id"]: self.cats[x.group(1)][i] = c
+            return R(200, j)
+        if method == "PUT" and (x := m(r"/users/(.+)/teams/t1/channels/categories/order")): self.order[x.group(1)] = j; return R(200, j)
+        if method == "PUT" and (x := m(r"/users/(.+)/teams/t1/channels/categories/(.+)")):
+            for i, cur in enumerate(self.cats[x.group(1)]):
+                if cur["id"] == x.group(2): self.cats[x.group(1)][i] = j
+            return R(200, j)
+        if method == "POST" and (x := m(r"/users/(.+)/teams/t1/channels/categories")):
+            c = self.cat(x.group(1), j["display_name"], j.get("type", "custom"), j["channel_ids"]); self.cats[x.group(1)].append(c); self.order[x.group(1)].append(c["id"]); return R(201, c)
+        if method == "DELETE" and (x := m(r"/users/(.+)/teams/t1/channels/categories/(.+)")):
+            self.cats[x.group(1)] = [c for c in self.cats[x.group(1)] if c["id"] != x.group(2)]
+            self.order[x.group(1)] = [i for i in self.order[x.group(1)] if i != x.group(2)]; return R(200, {})
+        if method == "POST" and (x := m(r"/users/(.+)/typing")): return R(200, {})
+        raise AssertionError(f"unexpected {method} {path}")
+
+
+def build():
+    fake = FakeMM()
+    mm = P.MM("http://mm", "diego", "pw", call=fake)
+    mm.token = "t"
+    prov = P.Provisioner(mm, CFG)
+    prov.bootstrap()
+    agents = P.AgentBots(prov, CFG, None)
+    return fake, prov, agents
+
+
+class Provision(unittest.TestCase):
+    def test_first_pass_and_idempotence(self):
+        fake, prov, agents = build()
+        w1 = P.run_once(prov, CFG, ROWS, agents)
+        self.assertGreater(w1, 5)
+        for uid in (OWNER, "u-haiku"):
+            names = [c["display_name"] for c in fake.cats[uid]]
+            self.assertNotIn("NTFY", names, "the flat NTFY category is gone")
+            for g in ("Infra", "Websites", "Apps"):
+                self.assertIn(g, names)
+            ids = {c["display_name"]: [fake.channels[i]["name"] for i in c["channel_ids"]] for c in fake.cats[uid]}
+            self.assertEqual(sorted(ids["Infra"]), ["deploy_dagu", "dev_commits", "health_targets"])
+            self.assertEqual(sorted(ids["Websites"]), ["site-example-com", "svc-alerts-api"])
+            self.assertEqual(ids["Apps"], ["app-cloud-chat"])
+            # the flat group order: Favorites, AGENTS, Infra, Websites, Apps, Channels, Direct Messages
+            self.assertEqual([next(c["display_name"] for c in fake.cats[uid] if c["id"] == i) for i in fake.order[uid]],
+                             ["Favorites", "AGENTS", "Infra", "Websites", "Apps", "Channels", "Direct Messages"])
+        self.assertEqual(fake.by_name["dev_commits"]["delete_at"], 0, "an archived declared channel is restored, not recreated")
+        self.assertEqual(len([c for c in fake.channels.values() if c["name"] == "dev_commits"]), 1)
+        self.assertIn("Alert channel (website)", fake.by_name["site-example-com"]["purpose"])
+        self.assertNotIn("al-web-example-com-0123456789abcdef0123", json.dumps(fake.channels), "a keyed topic never lands in a channel")
+        w2 = P.run_once(prov, CFG, ROWS, agents)
+        self.assertEqual(w2, 0, f"a settled system gets zero writes, got {[c for c in fake.writes()][-w2:]}")
+
+    def test_topics_owned_by_the_mirror_exclude_the_bridge_topics(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, None)
+        self.assertEqual(sorted(prov.topic_to_channel.values()), ["app-cloud-chat", "dev_commits", "site-example-com", "svc-alerts-api"])
+        self.assertNotIn("deploy_dagu", prov.topic_to_channel, "the bridge keeps its own topics, nothing is posted twice")
+
+    def test_no_catalogue_changes_no_channel_or_category(self):
+        fake, prov, agents = build()
+        before = json.dumps([fake.cats, fake.order], sort_keys=True)
+        P.run_once(prov, CFG, None, None)
+        self.assertEqual(before.count("Infra"), 0)
+        self.assertEqual(json.dumps([fake.cats, fake.order], sort_keys=True).count("Websites"), 0, "an unreachable catalogue never archives or reshuffles")
+
+    def test_general_group_hidden(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, None)
+        ts = fake.by_name["town-square"]
+        self.assertEqual(ts["delete_at"], 0, "town-square is never archived")
+        self.assertTrue(ts["purpose"].endswith("cloud-chat-hidden:1"))
+        self.assertNotIn("cloud-chat-group:", ts["purpose"], "the stale catch-all General marker is stripped")
+        self.assertTrue(ts["purpose"].startswith("x"), "the purpose text is kept")
+        off = fake.by_name["off-topic"]
+        self.assertNotEqual(off["delete_at"], 0, "off-topic is archived (history stays)")
+
+    def test_retired_bot_disabled_never_deleted_and_dm_closed(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        self.assertNotEqual(fake.bots["u-ollama"]["delete_at"], 0)
+        self.assertIn("u-ollama", fake.users.values(), "the account is kept")
+        self.assertEqual(fake.prefs.get("u-ollama"), "false", "the DM is closed (history kept)")
+        self.assertEqual(fake.bots["u-c3"]["delete_at"], 0, "c3-bot stays")
+
+    def test_agents_in_the_agents_category(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        self.assertEqual(sorted(agents.bots), ["claude", "goose", "hermes"])
+        cat = next(c for c in fake.cats[OWNER] if c["display_name"] == "AGENTS")
+        names = sorted(fake.channels[i]["name"] for i in cat["channel_ids"])
+        self.assertEqual(sum(1 for n in names if "__" in n), 3, "one DM per agent")
+        self.assertEqual([n for n in names if n.startswith("agent-")], ["agent-claude", "agent-goose", "agent-hermes"])
+        self.assertEqual(len(fake.tokens), 3, "one runtime token per bot, previous ones revoked")
+        w = P.run_once(prov, CFG, ROWS, agents)
+        self.assertEqual(len(fake.tokens), 3, "a second pass mints nothing")
+        self.assertEqual(w, 0)
+        self.assertNotIn("secret-", json.dumps(fake.posts), "no token is ever posted")
+
+    def test_agent_turn_goes_to_the_telegram_backend(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        seen = {}
+
+        def fake_post(url, headers=None, json=None, timeout=0):
+            seen.update(url=url, headers=headers, body=json, timeout=timeout)
+            return types.SimpleNamespace(status_code=200, text="", json=lambda: {"choices": [{"message": {"content": "pong"}}]})
+        b = agents.bots["claude"]
+        post = {"user_id": OWNER, "channel_id": b["dm"], "message": "ping"}
+        agents.ask = (lambda orig: (lambda spec, cid, text: orig(spec, cid, text, post=fake_post)))(agents.ask)
+        self.assertEqual(agents.handle_post("claude", post, "D"), "pong")
+        self.assertEqual(seen["url"], "http://cloudy-ai-agents-api.mesh.diegonmarcos.com:3217/v1/chat/completions")
+        self.assertEqual(seen["headers"]["x-agent-mode"], "claude")
+        self.assertEqual(seen["body"]["model"], "claude-opus-5")
+        self.assertEqual(seen["body"]["messages"][-1], {"role": "user", "content": "ping"})
+        # not the owner, not its channel, empty text, /new
+        self.assertIsNone(agents.handle_post("claude", {**post, "user_id": "someone"}, "D"))
+        self.assertIsNone(agents.handle_post("claude", {**post, "channel_id": "elsewhere"}, "D"))
+        self.assertIsNone(agents.handle_post("claude", {**post, "message": "  "}, "D"))
+        self.assertEqual(agents.handle_post("claude", {**post, "message": "/new"}, "D"), "Started a new conversation.")
+        self.assertNotIn(b["dm"], agents.history)
+
+
+class Pure(unittest.TestCase):
+    def test_plan_never_drops_and_names_are_unique(self):
+        rows = [{"id": "app:a b", "section": "apps", "kind": "app", "name": "a b", "label": "A"}, {"id": "app:a-b", "section": "apps", "kind": "app", "name": "a-b", "label": "B"},
+                {"id": "x:z", "section": "brandnew", "kind": "x", "name": "z", "label": "Z"}]
+        plan = P.plan_channels(rows, CHAT["alert_groups"])
+        self.assertEqual(len(plan), 3)
+        self.assertEqual(len({p["name"] for p in plan}), 3)
+        self.assertEqual(plan[2]["category"], "Brandnew", "an undeclared section is never dropped")
+
+    def test_display_names_never_read_the_same(self):
+        rows = [{"id": "svc:a", "section": "websites", "kind": "web-service", "name": "a", "label": "same"}, {"id": "site:a", "section": "websites", "kind": "website", "name": "a", "label": "same"}]
+        plan = P.disambiguate_display(P.plan_channels(rows, CHAT["alert_groups"]))
+        self.assertEqual(len({p["display"] for p in plan}), 2)
+
+    def test_hidden_purpose_is_stable_and_keeps_text(self):
+        once = P.hidden_purpose("hello", set())
+        self.assertEqual(once, "hello\ncloud-chat-hidden:1")
+        self.assertEqual(P.hidden_purpose(once, set()), once)
+        self.assertEqual(P.hidden_purpose("", set()), "cloud-chat-hidden:1")
+        user_group = 'cloud-chat-group:{"v":1,"g":"mine","gn":"M","t":"a","l":"A","o":1,"i":"","pin":false,"gen":false,"ca":false}'
+        self.assertIn(user_group, P.hidden_purpose(user_group, {"mine"}), "a group the app made is never stripped")
+
+    def test_chunking(self):
+        self.assertEqual(P.chunk_text(""), [""])
+        self.assertEqual("".join(P.chunk_text("x" * 40000)), "x" * 40000)
+        self.assertTrue(all(len(c) <= P.POST_MAX_RUNES for c in P.chunk_text("y" * 40000)))
+
+    def test_format_message_matches_the_bridge(self):
+        self.assertEqual(P.format_message({"title": "T", "message": "M", "priority": 4, "tags": ["a"]}), "**ALERT**\n**T**\nM\n_Tags: a_")
+        self.assertEqual(P.format_message({}), "(empty notification)")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

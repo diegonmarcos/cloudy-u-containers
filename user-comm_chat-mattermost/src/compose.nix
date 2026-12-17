@@ -46,7 +46,11 @@ let
   # here failed the whole nix build with `attribute 'ollama-arm' missing`.
   # Agents run on claude-superset-api (below) — that is the only LLM backend.
   ntfyUrl    = "http://${svc.ntfy.ip}:${toString svc.ntfy.ports.app}";
-  topicsCsv  = builtins.concatStringsSep "," (container.ntfy_topics or []);
+  # #2163 ONE channel list: the infra topics ntfy-bridge.py mirrors come from the generated alert catalogue of cloudy-c3-api (the
+  # same file Cloud C3 > Obsv > Alerts reads through GET /alerts/channels), not from a second copy of the ntfy topic list. The
+  # catalogue also carries the per-app / per-website channels, which mm-provision.py reads from alert_channels_url at run time.
+  alertCatalogue = builtins.fromJSON (builtins.readFile ../../infra-api_cloudy-c3-api/src/code/api/alert-channels.json);
+  topicsCsv  = builtins.concatStringsSep "," (map (c: c.topic) (builtins.filter (c: c.section == "infra" && (c ? topic)) alertCatalogue.channels));
   # claude-superset-api: OpenAI-compat sidecar on the same host (localhost:3117).
   # Declared in build.json#agents so the URL/model are data-driven.
   # agentsLlmBackends is used both as an env-var override attempt on the mattermost
@@ -291,21 +295,30 @@ in
       # them there via extraAssets in flake.nix).
       volumes = [
         "./assets/ntfy-bridge.py:/app/ntfy-bridge.py:ro"
+        "./assets/mm-provision.py:/app/mm-provision.py:ro"
         "./assets/requirements-bridge.txt:/app/requirements.txt:ro"
       ];
+      # #2163 mm-provision.py (alert channel groups, hidden channels, retired and agent bots) runs beside the bridge: same env,
+      # same admin account; it waits for the bridge's own bootstrap, then reconciles every MM_PROVISION_INTERVAL seconds.
       entrypoint = [
         "/bin/sh" "-c"
-        "pip install --quiet -r /app/requirements.txt && python /app/ntfy-bridge.py"
+        "pip install --quiet -r /app/requirements.txt && (python /app/mm-provision.py &) && exec python /app/ntfy-bridge.py"
       ];
       environment = {
         NTFY_URL                        = ntfyUrl;
         TOPICS                          = topicsCsv;
         # Sidebar category display names (data-driven, build.json#sidebar_categories).
         # ntfy-bridge.py reconciles existing categories to these on bootstrap:
-        #   ntfy → NTFY, C3 → AGENTS, default "Channels" → "Projects".
+        #   ntfy → Infra (#2163, the flat NTFY category is replaced by Infra / Websites / Apps), C3 → AGENTS, default "Channels" → "Projects".
         MM_SIDEBAR_CATEGORIES           = builtins.toJSON buildJson.sidebar_categories;
         # #2082 Cloud Chat Groups (data-driven, build.json#chat_groups): ensure_groups() bootstrap + /c3/publish routing.
         MM_CHAT_GROUPS                  = builtins.toJSON buildJson.chat_groups;
+        # #2163 mm-provision.py (data-driven, build.json): the Infra / Websites / Apps categories, the hidden channels (General
+        # group removed), the retired and the agent bots, and where the one alert channel list is read from.
+        MM_ALERT_GROUPS                 = builtins.toJSON buildJson.alert_groups;
+        MM_ALERT_CHANNELS_URL           = buildJson.alert_channels_url;
+        MM_HIDDEN_CHANNELS              = builtins.toJSON buildJson.hidden_channels;
+        MM_AGENT_BOTS                   = builtins.toJSON buildJson.agent_bots;
         # Mattermost now listens on ${selfWgIp}:${appPort} (WG-bind ONLY), so
         # the bots service must reach it via the WG IP too — localhost no
         # longer carries an mm listener.
