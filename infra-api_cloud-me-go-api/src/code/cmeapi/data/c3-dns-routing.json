@@ -693,6 +693,10 @@
       "dns": "am-api.mesh.diegonmarcos.com"
     },
     {
+      "service": "user-ai_antigravity",
+      "dns": "antigravity.mesh.diegonmarcos.com"
+    },
+    {
       "service": "infra-sec_auth-broker",
       "dns": "auth-broker.mesh.diegonmarcos.com"
     },
