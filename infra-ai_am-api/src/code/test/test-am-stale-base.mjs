@@ -22,7 +22,7 @@ try {
   const r = am.commitPush(me, ['c.md'], 'memory: stale-base write', { name: 'am-api' });
   check('SB1 the write is pushed although the mirror is behind', r.pushed === true, JSON.stringify(r));
   const log = git(gh, 'log', '--format=%s', 'main');
-  check('SB2 GitHub holds both the newer commit and the write (no force, no loss)', log.includes('newer on github') && log.includes('stale-base write'), log);
+  check('SB2 GitHub holds both the newer commit and the write (no force, no loss)', log.includes('newer on github') && log.includes('stale-base write'), log + ' | diag: ' + (() => { try { return JSON.stringify({ git: git(T, '--version').trim(), node: process.version, gh_all: git(gh, 'log', '--all', '--format=%h %s %D').trim(), me_log: git(me, 'log', '--all', '--format=%h %s %D').trim(), me_cfg: git(me, 'config', '--local', '--list').trim(), mirror: git(mirror, 'log', '--all', '--format=%s').trim() }); } catch (e) { return String(e); } })());
   const env = { GIT_CONFIG_COUNT: '4', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*', GIT_CONFIG_KEY_1: 'url.http://m/.insteadOf', GIT_CONFIG_VALUE_1: 'https://github.com/x/', GIT_CONFIG_KEY_2: 'url.https://github.com/x/.pushInsteadOf', GIT_CONFIG_VALUE_2: 'http://m/', GIT_CONFIG_KEY_3: 'credential.x.helper', GIT_CONFIG_VALUE_3: 'h' };
   const u = am.upstreamGitEnv(env);
   check('SB3 insteadOf rules are dropped, pushInsteadOf and others kept, re-indexed',
