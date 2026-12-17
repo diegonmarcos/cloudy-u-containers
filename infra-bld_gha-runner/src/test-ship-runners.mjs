@@ -27,6 +27,8 @@ function problems(j, compose = nix) {
   if (!/EPHEMERAL\s*=\s*if ship\.ephemeral then "true"/.test(compose)) p.push("compose.nix does not derive EPHEMERAL from gha.ship.ephemeral");
   if (!/dockerfile_inline\s*=\s*shipDockerfile/.test(compose)) p.push("compose.nix does not build the toolchain image in CI (dockerfile_inline)");
   if (!/replaceStrings\s*\[\s*"\$"\s*\]\s*\[\s*"\$\$"\s*\]\s*shipDockerfileRaw/.test(compose)) p.push("compose.nix must double every $ of the dockerfile_inline (docker compose interpolates it; the first CI build failed on that)");
+  if (!/ship-runner-start\.sh/.test(compose) || !/find "\$d" -mindepth 1/.test(compose)) p.push("ship runners must wipe HOME and the workspace at every restart (ship-runner-start.sh): the deploy ssh key, the age key and the vault checkout stay on disk otherwise");
+  if (!/entrypoint\s*=\s*\[ "\/usr\/local\/bin\/ship-runner-start\.sh" \]/.test(compose) || !/command\s*=\s*\[ "\.\/bin\/Runner\.Listener"/.test(compose)) p.push("the ship runner service must set entrypoint AND command (an entrypoint override resets the image CMD)");
   if (/--version\s*\|\s*head/.test(compose.split("shipDockerfileRaw")[1] ?? "")) p.push("the Dockerfile smoke test pipes a --version into head: under pipefail the SIGPIPE fails the image build (run 50069891582)");
   for (const tool of ["jq", "rsync", "zstd", "age", "sops", "node", "gh"]) if (!new RegExp("\\b" + tool + "\\b").test(compose.split("shipDockerfile")[1] ?? "")) p.push(`toolchain image lacks ${tool}`);
   return p;
@@ -41,6 +43,8 @@ assert.ok(problems(b, nix.replace('EPHEMERAL      = if ship.ephemeral then "true
 assert.ok(problems(b, nix.replace("rsync --version >/dev/null", "rsync --version | head -1")).length, "a --version piped into head is refused");
 assert.ok(mut((c) => { c.containers.app.container_name = "gha-runner-x"; }).length, "a declared container the compose does not create is refused (the Ship gate failure)");
 assert.ok(mut((c) => { delete c.gha.registrations[0].container_name; }).length, "dropping the gha-runner container name is refused (build-gha-runner.json links and the gate depend on it)");
+assert.ok(problems(b, nix.replace(/ship-runner-start\.sh/g, "x")).length, "a runner that does not wipe its HOME is refused");
+assert.ok(problems(b, nix.replace('command = [ "./bin/Runner.Listener" "run" "--startuptype" "service" ];', "")).length, "an entrypoint without command is refused");
 assert.ok(problems(b, nix.replace(/\bsops\b/g, "x")).length, "a toolchain without sops is refused");
 assert.ok(problems(b, nix.replace("builtins.replaceStrings", "id")).length, "an undoubled $ in the dockerfile_inline is refused");
 console.log("PASS test-ship-runners");

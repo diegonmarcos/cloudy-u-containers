@@ -62,6 +62,14 @@ let
         mkdir -p /opt/gh-extract; curl -fsSL "https://github.com/cli/cli/releases/download/v''${GH_VERSION}/gh_''${GH_VERSION}_linux_$a.tar.gz" | tar -xz -C /opt/gh-extract --strip-components=1; \
         install -m 0755 /opt/gh-extract/bin/gh /usr/local/bin/gh; rm -rf /opt/gh-extract; \
         node --version; sops --version; gh --version >/dev/null; age --version; jq --version; rsync --version >/dev/null; zstd --version
+    # Every job leaves its HOME (deploy ssh key, sops age key, vault checkout) and its workspace on the host path the runner shares
+    # with the docker daemon. An ephemeral runner exits after one job and the container restarts, so the start script wipes both
+    # BEFORE the runner registers again (no glob: find -mindepth 1). Without it each job left ~800 MB on a 96% full disk.
+    RUN printf '%s\n' '#!/bin/sh' \
+          'for d in "$HOME" "$RUNNER_WORKDIR"; do [ -n "$d" ] && [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf {} + ; done' \
+          'mkdir -p "$HOME" "$RUNNER_WORKDIR"' \
+          'exec /entrypoint.sh "$@"' > /usr/local/bin/ship-runner-start.sh \
+        && chmod +x /usr/local/bin/ship-runner-start.sh
   '';
   # docker compose interpolates $VAR / ${VAR} in every value, including dockerfile_inline: every $ is doubled so the shell and
   # ARG references reach the Dockerfile intact.
@@ -82,6 +90,9 @@ let
         restart = "always";
         network_mode = "host";
         env_file = [ ".secrets" ];
+        # wipe HOME + workspace at every (re)start, then the upstream entrypoint; overriding entrypoint resets the image CMD
+        entrypoint = [ "/usr/local/bin/ship-runner-start.sh" ];
+        command = [ "./bin/Runner.Listener" "run" "--startuptype" "service" ];
         environment = {
           REPO_URL       = reg.repo_url;
           RUNNER_NAME    = name;
