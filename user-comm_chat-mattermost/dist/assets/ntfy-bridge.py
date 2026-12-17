@@ -92,6 +92,19 @@ def mm_api(method, path, headers, timeout=30, **kwargs):
     return requests.request(method, f"{MM_URL}/api/v4{path}", headers=headers, timeout=timeout, **kwargs)
 
 
+def more_channel_pages(headers, team_id, items):
+    """#2163: the team channel list is paged at 200; with the per-app and per-website channels the team holds more than one page.
+    `items` is page 0 (the request every caller already makes, unchanged); further pages are read only when that one was full."""
+    page = 0
+    while len(items) >= 200 * (page + 1):
+        page += 1
+        r = mm_api("GET", f"/teams/{team_id}/channels?per_page=200&page={page}", headers)
+        if not r.ok:
+            break
+        items = items + r.json()
+    return items
+
+
 def wait_for_mattermost():
     log.info("Waiting for Mattermost at %s ...", MM_URL)
     for _ in range(120):
@@ -167,7 +180,7 @@ def sync_channels(headers, team_id):
     existing = {}
     default_channel_id = ""
     old_prefix = "ntfy: "
-    for ch in r.json():
+    for ch in more_channel_pages(headers, team_id, r.json()):
         is_ntfy = ntfy_marker in (ch.get("purpose") or "") or ch.get("display_name", "").startswith(old_prefix)
         if is_ntfy:
             existing[ch["name"]] = ch["id"]
@@ -1234,7 +1247,7 @@ def create_hai_ai(admin_headers, team_id):
         log.error("Failed to create %s token: %s", HAI_AI_USERNAME, r.text[:200])
         return bot_user_id, None
     bot_token = r.json()["token"]
-    log.info("Created %s access token: %s", HAI_AI_USERNAME, bot_token)
+    log.info("Created %s access token (value not logged)", HAI_AI_USERNAME)
     return bot_user_id, bot_token
 
 
@@ -1397,7 +1410,7 @@ def ensure_groups(headers, user_id, team_id):
     if not r.ok:
         log.warning("ensure_groups: cannot list channels: %s", r.text[:100])
         return
-    existing = {ch["name"]: ch for ch in r.json()}
+    existing = {ch["name"]: ch for ch in more_channel_pages(headers, team_id, r.json())}
     accounts = [user_id]
     for info in CLAUDE_USERS:
         r = mm_api("GET", f"/users/username/{info['username']}", headers)
@@ -1513,7 +1526,7 @@ def main():
 
     # Get ALL channels (public + private) for bot membership
     r = mm_api("GET", f"/teams/{team_id}/channels?per_page=200", headers)
-    all_channel_ids = [ch["id"] for ch in r.json()] if r.ok else []
+    all_channel_ids = [ch["id"] for ch in more_channel_pages(headers, team_id, r.json())] if r.ok else []
 
     # Also add bot to group DMs the admin is in
     r = mm_api("GET", f"/users/{user_id}/channels", headers)
@@ -1546,7 +1559,7 @@ def main():
     hai_user_id, hai_token = create_hai_ai(headers, team_id)
     if hai_user_id:
         add_bot_to_channels(headers, hai_user_id, all_channel_ids)
-        log.info("%s ready — token logged above, add to rig-agentic-hai secrets.yaml", HAI_AI_USERNAME)
+        log.info("%s ready (its token is never logged)", HAI_AI_USERNAME)
     else:
         log.warning("%s creation failed", HAI_AI_USERNAME)
 
