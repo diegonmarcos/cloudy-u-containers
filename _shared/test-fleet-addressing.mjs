@@ -215,8 +215,11 @@ if (cfg.tiers && existsSync(CF)) {
 const CFP = join(root, "infra-sec_caddy-public/dist/configs/Caddyfile");
 const HUB_WGP = (() => {
   const host = JSON.parse(readFileSync(join(root, "infra-sec_caddy/build.json"), "utf8")).deploy?.host;
-  const peers = JSON.parse(readFileSync(join(root, "infra-net_wireguard-public/build.json"), "utf8")).wireguard_public?.peers ?? [];
-  const ip = peers.find((p) => p.name === host)?.wg_ip;
+  // #2166 the wg-public membership is declared in cloudy-t-infra mesh.json; this repo carries a generated, byte-equal mirror of its
+  // flat view (_shared/sync-mesh-peers.sh). build.json wireguard_public is only a pointer now.
+  const mp = JSON.parse(readFileSync(join(root, "_shared/mesh-peers.mirror.json"), "utf8"));
+  if (mp.schema !== "wg-mesh-peers/v2" || !/^[0-9a-f]{64}$/.test(mp.sot?.sha256 ?? "")) throw new Error("edge-hub-host: _shared/mesh-peers.mirror.json is not a stamped wg-mesh-peers/v2 mirror");
+  const ip = mp.peers.find((p) => p.id === host && p.status !== "retired")?.meshes?.["wg-public"]?.ip4;
   if (!ip) throw new Error(`edge-hub-host: no wireguard-public peer row for the hub Caddy host ${host}`);
   return ip;
 })();
