@@ -150,6 +150,18 @@ async fn main() -> Result<()> {
     )?;
     println!("Wrote cloud_sec_data.json");
 
+    // Merge into the shared run-state snapshot (the vacuity guard in build.sh reads
+    // what the run RECORDED: this slice carries the per-check `passed` outcomes).
+    {
+        use reports_common::run_state::{RunState, RUN_STATE_FILENAME};
+        let path = std::path::PathBuf::from(RUN_STATE_FILENAME);
+        if let Err(e) = RunState::merge_section(&path, |s| s.sec_data = Some(json_out.clone())) {
+            eprintln!("[run_state] sec-data merge failed: {e}");
+        } else {
+            println!("[run_state] merged sec_data slice into {}", path.display());
+        }
+    }
+
     // Cleanup temp dirs
     export::cleanup(&exports);
     export::cleanup_evidence(&evidence_dirs);
