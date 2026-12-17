@@ -81,7 +81,8 @@ echo "== mutants (each must be killed by the suite)"
 mut() {  # $1 name, $2 sed program applied to the block
   sed "$2" "$W/block.sh" > "$W/mut.sh"
   if cmp -s "$W/block.sh" "$W/mut.sh"; then bad "mutant '$1' did not apply"; return; fi
-  if suite "$W/mut.sh" >/dev/null 2>&1; then bad "mutant '$1' SURVIVED"; else ok "mutant '$1' killed"; fi
+  # A subshell: a killed mutant makes the suite call bad(), which sets the global fail; that must not leak out.
+  if (suite "$W/mut.sh") >/dev/null 2>&1; then bad "mutant '$1' SURVIVED"; else ok "mutant '$1' killed"; fi
 }
 mut "delete before a failed import" 's#^    authelia storage user totp import#    authelia storage user totp delete me@example.com --config /config/configuration.yml >/dev/null 2>\&1 || true; authelia storage user totp import#'
 mut "seed not from the vault file" 's#^  SEED_B32=.*#  SEED_B32=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA#'
