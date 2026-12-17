@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "15982a94f1adef493b6c106c421ea2acb3be0f2c607f992b68446432a03ef20f";
+const HIERARCHY_SHA256 = "f279b6a13e7052dbf65b7192ae1e61f068ac7bb64be22cf87f4942001f9d60ee";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -60,10 +60,10 @@ t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/summary");
   assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/infra");
-  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/stores_workflow/stores_dagu");
-  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/stores_workflow/stores_home");
+  assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/workflows/stores_workflows");
+  assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/workflows/stores_workflows");
   assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "network/vpn/net/security");
-  assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/stores_releases/stores_gh_releases");
+  assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/releases/stores_releases");
   assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/bare/storage");
   assert.equal(ownerOfTool(h, "devops.docker.ps"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.debug.docker_logs_search"), "ops/obs/logs");
@@ -80,13 +80,18 @@ t("tree method ids are unique per section and round-trip the legacy name", () =>
     seen.add(k);
     assert.equal(x.method.endsWith(x.name.replaceAll(".", "_")), true);
   }
-  assert.equal(treeMethod("stores/stores_workflow/stores_home", "devops.workflows.gha_trigger"), "stores_workflow.stores_home.devops_workflows_gha_trigger");
+  assert.equal(treeMethod("stores/workflows/stores_workflows", "devops.workflows.gha_trigger"), "workflows.stores_workflows.devops_workflows_gha_trigger");
   assert.equal(treeMethod("home", "obs.finops.cloud_summary"), "obs_finops_cloud_summary");
   assert.equal(dispatcherOf("ops"), "c3_ops");
   assert.equal(dispatcherOf("stores"), "c3_stores");
   assert.equal(LEGACY_ORCH_DISPATCHER, "c3_orch");
-  assert.equal(legacyOrchMethod("pipeline.orch_home.devops_workflows_gha_trigger"), "pipeline.stores_home.devops_workflows_gha_trigger");
-  assert.equal(legacyOrchMethod("registries.stores_ghcr.x"), "registries.stores_ghcr.x");
+  assert.equal(legacyOrchMethod("pipeline.orch_home.devops_workflows_gha_trigger"), "workflows.stores_workflows.devops_workflows_gha_trigger");
+  assert.equal(legacyOrchMethod("registries.stores_ghcr.x"), "releases.stores_images.x");
+  // #2168 every old Stores group/page id of a method keeps serving the page that took its place; a method already in the new tree is untouched
+  assert.equal(legacyOrchMethod("progress.stores_builds.x"), "workflows.stores_builds.x");
+  assert.equal(legacyOrchMethod("cicd.stores_installs.x"), "deployments.stores_deployments.x");
+  assert.equal(legacyOrchMethod("stores_workflow.stores_workflow_queue.x"), "workflows.stores_queues.x");
+  assert.equal(legacyOrchMethod("workflows.stores_commits.x"), "workflows.stores_commits.x");
 });
 
 t("peers-control: the merged cloudy-android-mcp tools are all in the registry and in Infra > Personal > Control", () => {
