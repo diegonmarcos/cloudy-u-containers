@@ -18,7 +18,7 @@ let
     name = reg.runner_name;
     value = {
       image = app.image;
-      container_name = reg.runner_name;
+      container_name = reg.container_name or reg.runner_name;
       restart = "always";
       network_mode = "host";
       env_file = [ ".secrets" ];

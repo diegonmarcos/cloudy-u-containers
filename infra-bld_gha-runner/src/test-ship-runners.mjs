@@ -21,7 +21,7 @@ function problems(j, compose = nix) {
   if (new Set(names).size !== names.length) p.push("runner names repeat");
   if (j.gha.registrations.some((r) => names.includes(r.runner_name))) p.push("a ship runner reuses a persistent runner name");
   // every container the compose creates is declared (Ship's foreign-container gate #1886 fails a deploy that declares a name the compose does not create)
-  const created = [...j.gha.registrations.map((r) => r.runner_name), ...names].sort();
+  const created = [...j.gha.registrations.map((r) => r.container_name ?? r.runner_name), ...names].sort();
   const declared = Object.values(j.containers ?? {}).map((c) => c.container_name).sort();
   if (JSON.stringify(created) !== JSON.stringify(declared)) p.push(`containers{} declares ${declared} but compose.nix creates ${created}`);
   if (!/EPHEMERAL\s*=\s*if ship\.ephemeral then "true"/.test(compose)) p.push("compose.nix does not derive EPHEMERAL from gha.ship.ephemeral");
@@ -39,7 +39,8 @@ assert.ok(mut((c) => { c.gha.ship.registrations[0].replicas = 2; }).length, "wro
 assert.ok(mut((c) => { c.gha.ship.registrations[1].runner_prefix = c.gha.ship.registrations[0].runner_prefix; c.gha.ship.registrations[1].replicas = 1; }).length, "repeated names are refused");
 assert.ok(problems(b, nix.replace('EPHEMERAL      = if ship.ephemeral then "true" else "false";', 'EPHEMERAL      = "false";')).length, "a compose that ignores ephemeral is refused");
 assert.ok(problems(b, nix.replace("rsync --version >/dev/null", "rsync --version | head -1")).length, "a --version piped into head is refused");
-assert.ok(mut((c) => { c.containers.app.container_name = "gha-runner"; }).length, "a declared container the compose does not create is refused (the Ship gate failure)");
+assert.ok(mut((c) => { c.containers.app.container_name = "gha-runner-x"; }).length, "a declared container the compose does not create is refused (the Ship gate failure)");
+assert.ok(mut((c) => { delete c.gha.registrations[0].container_name; }).length, "dropping the gha-runner container name is refused (build-gha-runner.json links and the gate depend on it)");
 assert.ok(problems(b, nix.replace(/\bsops\b/g, "x")).length, "a toolchain without sops is refused");
 assert.ok(problems(b, nix.replace("builtins.replaceStrings", "id")).length, "an undoubled $ in the dockerfile_inline is refused");
 console.log("PASS test-ship-runners");
