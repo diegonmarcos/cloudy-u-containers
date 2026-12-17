@@ -92,6 +92,10 @@ let
         volumes = [
           "/var/run/docker.sock:/var/run/docker.sock"
           "${root}:${root}"
+          # the ship engine mounts the sops-decrypted secrets of every service with an env_file; declared here too so the public
+          # render in CI (render-dist) and the engine's fresh render are the same (Ship's committed-dist drift guard)
+          "./.secrets.d:/run/secrets:ro"
+          "./.secrets.json:/run/secrets.json:ro"
         ];
         deploy.resources = {
           limits       = { memory = ship.mem_limit; cpus = ship.cpus; };
