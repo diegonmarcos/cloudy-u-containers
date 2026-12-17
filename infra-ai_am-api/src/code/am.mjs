@@ -984,14 +984,16 @@ export function commitPush(repo, files, msg, opts = {}) {
   // push means the mirror is behind: re-base on the PUSH url (the upstream), fetched without the insteadOf rules that
   // would route that fetch back to the stale mirror. Falls back to origin when the push url cannot be fetched.
   const up = g('remote', 'get-url', '--push', 'origin').stdout.trim();
-  // Push the BRANCH, not HEAD: a pull --rebase can leave HEAD detached at the upstream tip on a newer git (runner git 2.56.1
-  // pushed the stale-base test's HEAD, i.e. the upstream commit, and reported pushed with the write unpushed), while the
-  // branch carries the rebased write. HEAD:main stays for a repo that was detached when called.
+  // Push the BRANCH, not HEAD: when the re-base below stops (no committer identity, a conflict) HEAD sits detached at the
+  // upstream tip while the branch still holds the write, so HEAD:main pushes the upstream commit (a no-op) and reports success.
+  // The re-base needs a committer identity of its own: -c on the commit above does not reach `git pull --rebase` (the runner
+  // has no global identity, the container none either), so it is passed here too. A stopped re-base is aborted, never left.
   const ref = br === 'main' ? 'main' : 'HEAD';
+  const ident = ['-c', `user.name=${opts.name || process.env.GIT_AUTHOR_NAME || 'am'}`, '-c', `user.email=${opts.email || process.env.GIT_AUTHOR_EMAIL || 'noreply@anthropic.com'}`];
   for (let i = 0; i < (opts.retries || 4); i++) {
     if (g('push', '-q', 'origin', `${ref}:main`).status === 0) return { committed: true, sha: g('rev-parse', ref).stdout.trim(), pushed: true };
-    const viaUp = up && spawnSync('git', ['-C', repo, 'pull', '-q', '--rebase', up, 'main'], { encoding: 'utf8', env: upstreamGitEnv() }).status === 0;
-    if (!viaUp) g('pull', '-q', '--rebase', 'origin', 'main');
+    const viaUp = up && spawnSync('git', ['-C', repo, ...ident, 'pull', '-q', '--rebase', up, 'main'], { encoding: 'utf8', env: upstreamGitEnv() }).status === 0;
+    if (!viaUp) { g('rebase', '--abort'); if (g(...ident, 'pull', '-q', '--rebase', 'origin', 'main').status !== 0) g('rebase', '--abort'); }
   }
   return { committed: true, sha, pushed: false };
 }
