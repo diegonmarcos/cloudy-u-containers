@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "1fdb6a7507a3e5a0028fe2baf0eae34a1b189dffe56e6d1787e81091b07d5779";
+const HIERARCHY_SHA256 = "15982a94f1adef493b6c106c421ea2acb3be0f2c607f992b68446432a03ef20f";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -33,9 +33,9 @@ t("the hierarchy file is the pinned one (same bytes as cloudy-c3-api, generated 
 });
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
-  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "home", "stores", "ops", "configs"]);
+  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "stores", "ops", "configs"]); // #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab
   assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
-  assert.deepEqual(h.sections[6].children!.map((g) => g.id), ["ops_health", "obs", "analytics", "alerts"]);
+  assert.deepEqual(h.sections.find((s) => s.id === "ops")!.children!.map((g) => g.id), ["ops_health", "obs", "analytics", "alerts"]);
   assert.deepEqual(h.containers.filters.map((f: any) => f.id), ["mcp", "api", "apps", "db", "repo"]);
 });
 

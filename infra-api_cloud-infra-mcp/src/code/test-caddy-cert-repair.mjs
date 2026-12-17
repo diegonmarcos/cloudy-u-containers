@@ -305,5 +305,6 @@ t("formatReport: live run lists moves, restart, remaining lines and errors", () 
   assert.equal(certDomain("mesh/filebrowser.mesh.diegonmarcos.com"), "filebrowser.mesh.diegonmarcos.com");
 });
 
-rmSync(tmp, { recursive: true, force: true });
+// Teardown retries: a runner can still hold a file in the tree for a moment (run 50055076143, ENOTEMPTY on the last line after every assertion passed).
+rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 console.log(`${n} passed`);
