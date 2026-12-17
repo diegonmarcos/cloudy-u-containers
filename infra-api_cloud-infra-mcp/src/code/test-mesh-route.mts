@@ -44,7 +44,7 @@ await t("G declared peers == peers configured on the sshd route AND the MCP rout
   assert.ok(declaredFile, "the declared mesh membership (cloudy-t-infra consolidated dist) must be reachable: set MESH_MEMBERSHIP_JSON");
   const cfg = JSON.parse(readFileSync(declaredFile!, "utf8"));
   const wg = cfg.native.wireguard;
-  const declared = [...wg.peers.map((p: any) => p.name), ...Object.keys(wg.clients)].sort();
+  const declared = [...wg.peers.filter((p: any) => p.role !== "standby" && p.wg_ip).map((p: any) => p.name), ...Object.keys(wg.clients)].sort(); // #2166 a standby member has no mesh address and is not a route target
   assert.ok(declared.length >= 8, "the mesh has VMs and clients");
   assert.deepEqual(peers.map((p) => p.id).sort(), declared, "mesh-peers.json drifted from the declared membership: node gen-mesh-peers.mjs <consolidated>");
   const readBuild = (dir: string) => { try { return JSON.parse(readFileSync(here(`../../../${dir}/build.json`), "utf8")); } catch { return null; } };

@@ -27,6 +27,9 @@ export function derive(config, build, hubs = {}) {
   const hosts = build.ssh.extra_hosts.filter((h) => (h.family ?? "v4") === "v4");
   const peers = [];
   for (const p of wg.peers) {
+    // #2166 a member declared standby (gcp-proxy) is out of path and has no mesh address: it is not a peer to route to, and its
+    // alias must never resolve to the hub's floating address 10.0.0.1.
+    if (p.role === "standby" || !p.wg_ip) continue;
     const h = hubs[p.name] ?? {};
     peers.push({ id: p.name, kind: "vm", wg_ip: p.wg_ip, ssh: { hosts: [p.name] },
       mcp: h.mcp ? { url: `http://${p.wg_ip}:${h.mcp.port}` } : null,
