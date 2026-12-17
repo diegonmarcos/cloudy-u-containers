@@ -316,6 +316,21 @@ coreSuite(chM, catM);
     assert.match(e, /p\.kind === "http" && p\.url && p\.held\) return \{ ok: null/); assert.match(e, /!p\.held && isMeshUrl\(p\.url\)/);
     assert.match(e, /p\.owned === false && p\.vm/); assert.match(e, /u\.hostname = ip/);
   });
+  ok("W6 the channel read cannot drain ntfy's request limit: 429 honours Retry-After and serves the posts read earlier, the read is incremental (since=<unix> per topic), one request per 25 topics, and ?posts=0 answers the list with no ntfy read", () => {
+    const e = src("./code/shared/libs/alert-engine.ts");
+    assert.match(e, /if \(r\.status === 429\) throw new NtfyRateLimited\(retryAfterSeconds\(r\.headers\.get\("retry-after"\)\)\)/);
+    assert.match(e, /if \(nowMs < _blockedUntil\) return \{ by: _acc/); assert.match(e, /_blockedUntil = nowMs \+ e\.retryAfterS \* 1000/);
+    assert.match(e, /\? "168h" : String\(Math\.max\(0, Math\.floor\(Math\.min\(\.\.\.\(seen as number\[\]\)\) - CURSOR_OVERLAP_S\)\)\)/);
+    assert.match(e, /const POLL_BATCH = 25;/); assert.match(e, /STATS_FLOOR_MS = 90_000/);
+    assert.match(e, /withPosts \? await stats\(nowMs\)/);
+    const r = src("./code/api/routes/alertChannels.ts");
+    assert.match(r, /channelRows\(Date\.now\(\), req\.query\.posts !== "0"\)/);
+    assert.match(r, /NtfyRateLimited/); assert.match(r, /\.header\("retry-after"/);
+  });
+  ok("W7 ntfy exempts the WireGuard mesh and loopback from its request limit", () => {
+    const t = readFileSync(new URL("../../infra-obs_ntfy/src/templates/server.yml.tpl", import.meta.url), "utf8");
+    assert.match(t, /^visitor-request-limit-exempt-hosts: "127\.0\.0\.1,10\.0\.0\.0\/24,10\.1\.0\.0\/24"$/m);
+  });
   ok("W4 every post goes through redact() and the gate; probes post only on a state change", () => {
     const e = src("./code/shared/libs/alert-engine.ts");
     assert.match(e, /const d = gate\.decide\(/); assert.match(e, /const body = redact\(/);

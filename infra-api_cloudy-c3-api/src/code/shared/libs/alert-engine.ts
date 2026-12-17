@@ -335,9 +335,23 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
 
 // ── what Cloud C3 reads ──────────────────────────────────────────────────────────────────────────────────────────
 interface NtfyMsg { id: string; time: number; topic: string; title?: string; message?: string; priority?: number; tags?: string[] }
+/** ntfy answered 429 (its per-visitor request limit): [retryAfterS] is its Retry-After, or a default when it sent none. */
+export class NtfyRateLimited extends Error {
+  retryAfterS: number;
+  constructor(retryAfterS: number) { super("ntfy HTTP 429"); this.retryAfterS = retryAfterS; }
+}
+/** Retry-After as seconds: a number, or an HTTP date relative to [nowMs]; 60 s when absent or unreadable, never under 5 s or over an hour. */
+export function retryAfterSeconds(header: string | null | undefined, nowMs = Date.now()): number {
+  const h = (header ?? "").trim();
+  let s = Number.NaN;
+  if (/^\d+$/.test(h)) s = Number(h);
+  else if (h) { const t = Date.parse(h); if (!Number.isNaN(t)) s = Math.ceil((t - nowMs) / 1000); }
+  return Math.min(3600, Math.max(5, Number.isFinite(s) ? s : 60));
+}
 async function poll(topics: string[], since: string): Promise<NtfyMsg[]> {
   if (!topics.length) return [];
   const r = await fetch(`${await chooseBase()}/${topics.join(",")}/json?poll=1&since=${encodeURIComponent(since)}`, { signal: AbortSignal.timeout(20_000) });
+  if (r.status === 429) throw new NtfyRateLimited(retryAfterSeconds(r.headers.get("retry-after")));
   if (!r.ok) throw new Error(`ntfy HTTP ${r.status}`);
   const out: NtfyMsg[] = [];
   for (const line of (await r.text()).split("\n")) {
@@ -349,17 +363,41 @@ async function poll(topics: string[], since: string): Promise<NtfyMsg[]> {
 
 /** Topics per poll: below ntfy's default visitor-subscription-limit (30), which answered 429 to a 40-topic poll in production. */
 const POLL_BATCH = 25;
-let _stats: { at: number; by: Map<string, NtfyMsg[]>; err: string | null } | null = null;
+const WINDOW_S = 7 * 86_400;
+/** Floor between two reads of ntfy for the channel rows, and the overlap of the incremental cursor (clock skew, same-second posts). */
+const STATS_FLOOR_MS = 90_000;
+const CURSOR_OVERLAP_S = 120;
+type Stats = { at: number; by: Map<string, NtfyMsg[]>; err: string | null };
+let _stats: Stats | null = null;
+// what the API has read so far, per topic, and when each topic was last read: the next read asks only for what is newer (since=<unix>), the first for the week
+const _acc = new Map<string, NtfyMsg[]>();
+const _syncedAt = new Map<string, number>();
+let _blockedUntil = 0;
+function foldIn(msgs: NtfyMsg[], nowMs: number): void {
+  const horizon = nowMs / 1000 - WINDOW_S;
+  for (const m of msgs) {
+    const have = _acc.get(m.topic) ?? _acc.set(m.topic, []).get(m.topic)!;
+    if (!have.some((x) => x.id === m.id)) have.push(m);
+  }
+  for (const [t, ms] of _acc) _acc.set(t, ms.filter((m) => m.time >= horizon).sort((a, b) => b.time - a.time).slice(0, 300));
+}
 async function stats(nowMs: number): Promise<{ by: Map<string, NtfyMsg[]>; err: string | null }> {
-  if (_stats && nowMs - _stats.at < 60_000) return _stats;
+  if (_stats && nowMs - _stats.at < STATS_FLOOR_MS) return _stats;
+  // inside a 429 back-off nothing is sent: the posts read so far are served, with the reason
+  if (nowMs < _blockedUntil) return { by: _acc, err: `ntfy read failed: ntfy HTTP 429 (back-off, next read in ${Math.ceil((_blockedUntil - nowMs) / 1000)}s; showing the posts read earlier)` };
   const topics = catalogue().channels.map(channelTopic).filter((t): t is string => !!t);
-  const by = new Map<string, NtfyMsg[]>();
   let err: string | null = null;
   for (let i = 0; i < topics.length; i += POLL_BATCH) {
-    try { for (const m of await poll(topics.slice(i, i + POLL_BATCH), "168h")) (by.get(m.topic) ?? by.set(m.topic, []).get(m.topic)!).push(m); }
-    catch (e) { err = `ntfy read failed: ${e instanceof Error ? e.message : String(e)}`; }
+    const batch = topics.slice(i, i + POLL_BATCH);
+    const seen = batch.map((t) => _syncedAt.get(t));
+    const since = seen.some((x) => x === undefined) ? "168h" : String(Math.max(0, Math.floor(Math.min(...(seen as number[])) - CURSOR_OVERLAP_S)));
+    try { foldIn(await poll(batch, since), nowMs); for (const t of batch) _syncedAt.set(t, nowMs / 1000); }
+    catch (e) {
+      if (e instanceof NtfyRateLimited) { _blockedUntil = nowMs + e.retryAfterS * 1000; err = `ntfy read failed: ntfy HTTP 429 (Retry-After ${e.retryAfterS}s; showing the posts read earlier)`; break; }
+      err = `ntfy read failed: ${e instanceof Error ? e.message : String(e)}`;
+    }
   }
-  _stats = { at: nowMs, by, err };
+  _stats = { at: nowMs, by: _acc, err };
   return _stats;
 }
 
@@ -371,9 +409,10 @@ export function infraStatus(msgs: Array<{ time: number; priority?: number; tags?
   return (last.priority ?? 3) >= 4 && !resolved ? { status: "down", reason: "newest post is priority " + (last.priority ?? 3) } : { status: "up", reason: null };
 }
 
-export async function channelRows(nowMs = Date.now()) {
+/** [withPosts] false = the channel list only (the phone reads ntfy itself): no ntfy read here, so the answer never waits on, or adds to, ntfy's rate limit. */
+export async function channelRows(nowMs = Date.now(), withPosts = true) {
   const cat = catalogue();
-  const { by, err } = await stats(nowMs);
+  const { by, err } = withPosts ? await stats(nowMs) : { by: new Map<string, NtfyMsg[]>(), err: null as string | null };
   const st = state();
   const rows = cat.channels.map((c) => {
     const topic = channelTopic(c);
@@ -392,7 +431,7 @@ export async function channelRows(nowMs = Date.now()) {
       times: msgs.slice(0, 200).map((m) => m.time),
     };
   });
-  return { generated_at: new Date(nowMs).toISOString(), key_held: keyHeld(), read_error: err, ntfy: ntfyBaseInfo()?.tried ?? null, last_probe_run: st.last_run || null, last_report: st.last_report || null, counts: cat.counts, skipped: cat.skipped, rows };
+  return { generated_at: new Date(nowMs).toISOString(), key_held: keyHeld(), posts_included: withPosts, read_error: err, ntfy: ntfyBaseInfo()?.tried ?? null, last_probe_run: st.last_run || null, last_report: st.last_report || null, counts: cat.counts, skipped: cat.skipped, rows };
 }
 
 export async function channelMessages(id: string, since = "168h", limit = 200) {

@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { channelRows, channelMessages, channelById, forceDown, runAlertProbes, catalogue } from "../../shared/libs/alert-engine.js";
+import { channelRows, channelMessages, channelById, forceDown, runAlertProbes, catalogue, NtfyRateLimited } from "../../shared/libs/alert-engine.js";
 
 // ── #2119 /alerts/channels (owned by Obsv > Logs > Alerts `/alerts/*` in the vendored hierarchy) — Cloud C3 > Obsv > Alerts (Channels Apps | Channels Websites | Channels Infra) ──────────
-//   GET  /alerts/channels                      every channel of the GENERATED catalogue (api/alert-channels.json): name,
+//   GET  /alerts/channels[?posts=0]            (posts=0: the list only, no ntfy read: the phone reads ntfy itself) every channel of the GENERATED catalogue (api/alert-channels.json): name,
 //                                             section, topic, RSS feed, status (up/down/unknown + reason, from the probe
 //                                             state machine; infra channels from their newest post), probe figures, and
 //                                             the post times of the last 7 days (the phone counts unread from them)
@@ -14,14 +14,17 @@ import { channelRows, channelMessages, channelById, forceDown, runAlertProbes, c
 //   POST /alerts/channels/probe                one full probe run now (and the consolidated report with ?report=1)
 // AUTH is plugins/auth.ts, unchanged: the mesh is trusted, the public c3-pvt path needs the bearer or the cookie.
 export async function registerAlertChannelsRoutes(app: FastifyInstance) {
-  app.get("/alerts/channels", async () => channelRows());
+  app.get<{ Querystring: { posts?: string } }>("/alerts/channels", async (req) => channelRows(Date.now(), req.query.posts !== "0"));
 
   app.get<{ Params: { id: string }; Querystring: { since?: string; limit?: string } }>("/alerts/channels/:id/messages", async (req, reply) => {
     const since = /^(\d{1,4}[smh]|all|\d{9,11})$/.test(req.query.since ?? "") ? req.query.since! : "168h";
     try {
       const r = await channelMessages(req.params.id, since, Number(req.query.limit ?? 200) || 200);
       return r ?? reply.code(404).send({ error: `${req.params.id} is not a catalogue channel` });
-    } catch (e) { return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) }); }
+    } catch (e) {
+      if (e instanceof NtfyRateLimited) return reply.code(429).header("retry-after", String(e.retryAfterS)).send({ error: e.message, retry_after_s: e.retryAfterS });
+      return reply.code(502).send({ error: e instanceof Error ? e.message : String(e) });
+    }
   });
 
   app.post<{ Params: { id: string }; Body: { action?: string } }>("/alerts/channels/:id/synthetic", async (req, reply) => {
