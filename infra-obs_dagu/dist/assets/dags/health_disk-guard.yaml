@@ -23,6 +23,9 @@ env:
   - NTFY_URL: http://10.0.0.6:8090
   - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
   - VM_LIST: 10.0.0.6:oci-apps:ubuntu 10.0.0.3:oci-mail:ubuntu 10.0.0.4:oci-analytics:ubuntu 10.0.0.1:gcp-proxy:diego
+  # #2184: a VM that is stopped on purpose is HELD: skipped (one "held" post, never an UNREACHABLE alert). Reversible by
+  # emptying HELD_VMS. gcp-proxy: TERMINATED (stopped, not deleted) in us-central1-a, GCP project reinstated 2026-12-18.
+  - HELD_VMS: gcp-proxy
   - WARN_PCT: "85"
   - CRIT_PCT: "92"
   - MIN_FREE_GB: "15"
@@ -39,6 +42,11 @@ steps:
         IP=$(echo "$entry" | cut -d: -f1)
         NAME=$(echo "$entry" | cut -d: -f2)
         USER=$(echo "$entry" | cut -d: -f3)
+        case " $HELD_VMS " in *" $NAME "*)
+          echo "$NAME: HELD (stopped on purpose), not measured"
+          alert_fire "disk-guard-held-$NAME" health_resources 2 "Disk guard: $NAME is held" "$NAME is declared HELD (stopped on purpose): the disk guard skips it until HELD_VMS no longer lists it." "pause_button"
+          continue ;;
+        esac
         LINE=$($SSH "$USER@$IP" "df -Pk / | awk 'NR==2{gsub(\"%\",\"\",\$5); printf \"%d %d\", \$5, \$4/1048576}'" 2>/dev/null || true)
         PCT=$(echo "$LINE" | cut -d' ' -f1)
         FREE=$(echo "$LINE" | cut -d' ' -f2)

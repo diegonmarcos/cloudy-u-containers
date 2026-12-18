@@ -2,6 +2,9 @@ schedule: "*/5 * * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
   - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
+  # #2184: HELD = stopped on purpose (gcp-proxy: TERMINATED, GCP project reinstated 2026-12-18). Skipped, one "held" post,
+  # reversible by emptying the list.
+  - HELD_VMS: gcp-proxy
   - MON_TARGETS: /var/lib/dagu/data/cloud-data/_cloud-data-consolidated.json
 mail_on:
   failure: false
@@ -35,6 +38,14 @@ steps:
       PEERS=$(if [ -f "$MON_TARGETS" ]; then jq -r '.vms[] | "\(.ip):\(.name):22"' "$MON_TARGETS"; else echo -e "10.0.0.1:gcp-proxy:22\n10.0.0.3:oci-mail:25\n10.0.0.4:oci-analytics:22"; fi)
       echo "$PEERS" | while IFS=: read -r ip name port; do
         [ -z "$ip" ] && continue
+        case " $HELD_VMS " in *" $name "*)
+          if [ ! -f "/var/lib/dagu/data/mesh-held-$name" ]; then
+            : > "/var/lib/dagu/data/mesh-held-$name"
+            curl -s -X POST "$NTFY_URL/health_mesh" -H "Title: Mesh peer $name is held" -H "Priority: 2" -H "Tags: pause_button" \
+              -d "$name is declared HELD (stopped on purpose): not probed, not paged. Reversible by emptying HELD_VMS." || true
+          fi
+          continue ;;
+        esac
         if ! echo QUIT | timeout 3 bash -c "cat > /dev/tcp/$ip/$port" 2>/dev/null; then
           echo "  - $name ($ip) port $port UNREACHABLE" >> /tmp/mesh-failed.$$
         fi
