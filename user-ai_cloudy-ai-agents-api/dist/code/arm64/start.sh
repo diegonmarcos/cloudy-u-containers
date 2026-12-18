@@ -17,6 +17,11 @@
 # background jobs — their failure is logged but never takes the container down.
 set -euo pipefail
 
+# #2170 / #359: the fine-grained GH_FLEET_TOKEN wins; the classic GH_TOKEN stays only as the fallback while
+# GH_FLEET_TOKEN is absent (the cut-over is a secret change, no code change). git already prefers it through the
+# engine's credential helper; this line is for `gh` and every other tool that reads GH_TOKEN by name.
+if [ -n "${GH_FLEET_TOKEN:-}" ]; then export GH_TOKEN="${GH_FLEET_TOKEN}"; fi
+
 # respawn — run a long-lived service and restart it whenever it exits, so a
 # crash never leaves a daemon dead inside a live container (ticket #545: the
 # container stays green while the bot is silently down). $1 is a label for the
