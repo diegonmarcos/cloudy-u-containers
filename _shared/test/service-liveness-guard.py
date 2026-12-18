@@ -7,9 +7,12 @@ deployed on a real VM (deploy.host is not "local"/"all"). For each active servic
   R1 its app container (containers.app.container_name, else name) must be in the running set of its deploy VM;
   R2 its alert channel (svc:<name> / site:<name>) must not be "down" in the live catalogue (GET /alerts/channels): "unknown" is
      judged elsewhere (held / not probed with a stated reason), "down" is a real failure and is never excused here.
+  R3 (#2178, mesh IPv6) a mesh name that has an AAAA record must ANSWER on IPv6 at its declared port, not only on IPv4: a client that
+     tries IPv6 first (the owner's phone, whose VPN routes the mesh /64) gets "connection refused" otherwise. Any HTTP answer is up.
 The live inputs come from CI over the mesh transport (fleet-liveness-guard.yml in cloudy-t-infra); this script is the pure judge.
 
-  service-liveness-guard.py --declared ROOT --running running.json --channels channels.json
+  service-liveness-guard.py --declared ROOT --running running.json --channels channels.json [--v6 v6.json]
+        v6.json       {"<dns name>:<port>": {"aaaa": "fd0c:..."|"", "http6": <status, 0 = no answer>}, ...}
         running.json  {"<deploy.host>": ["container", ...], ...}   channels.json  the /alerts/channels answer
   service-liveness-guard.py --self-test     the judge on planted services: every mutation must turn it red
 """
@@ -84,6 +87,32 @@ def judge(services, running, channels):
     return bad
 
 
+def mesh_targets(services):
+    """{"dns:port": service} of every active service's HTTP mesh endpoint: containers.*.dns+port, else the top-level dns + port."""
+    out = {}
+    for d, b in services.items():
+        if not is_active(b):
+            continue
+        c = b.get("containers")
+        for v in (c.values() if isinstance(c, dict) else []):
+            if isinstance(v, dict) and v.get("dns") and str(v.get("port", "")).isdigit() and v.get("protocol") not in ("none", "tcp", "udp", "smtp", "imap", "dns"):
+                out[f"{v['dns']}:{v['port']}"] = b.get("name") or d
+        port = b.get("port") or (b.get("ports") or {}).get("app")
+        if b.get("dns") and str(port or "").isdigit():
+            out.setdefault(f"{b['dns']}:{port}", b.get("name") or d)
+    return out
+
+
+def judge_v6(services, v6):
+    """R3: every active mesh endpoint whose name has an AAAA must answer over IPv6. A name with no AAAA is v4-only by declaration."""
+    bad = []
+    for key, name in sorted(mesh_targets(services).items()):
+        r = (v6 or {}).get(key)
+        if r and r.get("aaaa") and not r.get("http6"):
+            bad.append(f"{name}: {key} has AAAA {r['aaaa']} but nothing answers on IPv6; bind or publish the port on the VM's ULA too, or drop the AAAA")
+    return bad
+
+
 def self_test():
     svc = {"a": {"name": "a", "deploy": {"host": "vm1"}, "containers": {"app": {"container_name": "a-c"}}}}
     run = {"vm1": ["a-c"]}
@@ -103,6 +132,11 @@ def self_test():
     assert len(judge(four, {"vm1": ["ab"]}, {"rows": []})) == 4, "a container named after the service does not satisfy a multi-container service"
     skip = {"ab": {**four["ab"], "containers": {**four["ab"]["containers"], "w": {"container_name": "ab-w", "on_demand": True}}}}
     assert judge(skip, {"vm1": ["ab-x", "ab-y", "ab-z"]}, {"rows": []}) == [], "an on_demand container is not required"
+    v6svc = {"a": {**svc["a"], "dns": "a.mesh.x", "port": 80}}
+    assert judge_v6(v6svc, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 200}}) == [], "an answering AAAA name must pass"
+    assert judge_v6(v6svc, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 0}}), "mutation not caught: AAAA name refusing IPv6"
+    assert judge_v6(v6svc, {"a.mesh.x:80": {"aaaa": "", "http6": 0}}) == [], "a name without AAAA is v4-only by declaration"
+    assert judge_v6({"a": {**v6svc["a"], "enabled": False}}, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 0}}) == [], "inactive service exempt from R3"
     for m, f in muts.items():
         assert f(), f"mutation not caught: {m}"
     exempt = {
@@ -122,6 +156,8 @@ def main(argv):
     a = dict(zip(argv[::2], argv[1::2]))
     services = active_services(a.get("--declared", "."))
     bad = judge(services, json.load(open(a["--running"])), json.load(open(a["--channels"])))
+    if "--v6" in a:
+        bad += judge_v6(services, json.load(open(a["--v6"])))
     for m in bad:
         print("FAIL", m)
     n = sum(1 for b in services.values() if is_active(b))
