@@ -24,6 +24,8 @@ pass() {
   if [ "${MODE:-full}" = full ]; then
     clone "$INFRA_REPO" "$W/infra" || { log "clone infra failed"; return 1; }
     # the derive reads the APK manifest of the Android repo as a sibling of the checkout: /work/cloud-u-android
+    # the repo-map deriver reads I_cloud/repos.json (a public submodule of the infra repo)
+    git -C "$W/infra" submodule update -q --init --depth 1 I_cloud || { log "submodule I_cloud failed"; return 1; }
     clone "${ANDROID_REPO:-diegonmarcos/cloudy-u-android}" "$W/cloud-u-android" || { log "clone android failed"; return 1; }
     rm -rf "$W/infra/a_solutions"; ln -s "$W/containers" "$W/infra/a_solutions"
     # the derive code is ESM (tsx): it resolves `yaml`, `ajv`, `nunjucks` by walking UP from its own directory, and ESM ignores
