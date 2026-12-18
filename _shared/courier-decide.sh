@@ -17,6 +17,10 @@
 #   push, no render inputs     -> ship <before>..<after>  (dist-only, _shared/, docs, ... — as before)
 #   push, render inputs of S   -> render S                (no Ship dispatch from this event)
 #   push, S has nothing to render (no dist/, no src/flake.nix) -> not a render input (#1978)
+#   push, a <svc>/build.json changed -> the fleet-derived services render too (#2178): a service whose
+#                                  src symlinks to 1_cloud-configs/dist/build-caddy*.json renders from
+#                                  EVERY service's declaration, so its dist drifts on any build.json change
+#                                  (code-server protocol -> caddy routes: Build red on caddy, Ships 50261529899 ...)
 #   push, range not diffable   -> ship                    (new branch / purged before: old behaviour)
 set -euo pipefail
 
@@ -43,5 +47,20 @@ while IFS= read -r p; do
   git -C "$repo" cat-file -e "$after:$top/dist" 2>/dev/null || git -C "$repo" cat-file -e "$after:$top/src/flake.nix" 2>/dev/null || continue
   case " $services " in *" $top "*) ;; *) services="${services:+$services }$top";; esac
 done < <(git -C "$repo" diff --no-renames --name-only "$before" "$after")
+
+# Fleet-derived services: a symlink under <svc>/src pointing at 1_cloud-configs/dist/build-caddy*.json (the Caddy
+# routes generated from every service's build.json; the other dist links are per-service slices). Any build.json change re-renders them too.
+if git -C "$repo" diff --no-renames --name-only "$before" "$after" | grep -Eq '^[^/]+/build\.json$'; then
+  while read -r mode _ sha path; do
+    [ "$mode" = 120000 ] || continue
+    case "$path" in */src/*) ;; *) continue;; esac
+    git -C "$repo" cat-file -p "$sha" | grep -Eq '1_cloud-configs/dist/build-caddy[a-z0-9-]*\.json' || continue
+    top=${path%%/*}
+    case "$top" in infra-sec_caddy*) ;; *) continue;; esac   # the services that render a Caddyfile (the others only read a route slice)
+    git -C "$repo" cat-file -e "$after:$top/build.sh" 2>/dev/null || continue
+    git -C "$repo" cat-file -e "$after:$top/dist" 2>/dev/null || continue
+    case " $services " in *" $top "*) ;; *) services="${services:+$services }$top";; esac
+  done < <(git -C "$repo" ls-tree -r "$after")
+fi
 
 if [ -n "$services" ]; then emit render "$services"; else emit ship ""; fi

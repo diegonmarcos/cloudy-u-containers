@@ -56,4 +56,15 @@ check "flake without dist -> render" render svc-docker "$dkf" "$(bash "$decide" 
 echo v9 > "$t/svc-a/src/app.conf"; rm "$t/svc-docker/src/flake.nix"; echo 'FROM z' > "$t/svc-docker/src/Dockerfile"; g add -A; g commit -qm mixed; mx=$(g rev-parse HEAD)
 check "mixed push -> render the dist service only" render svc-a "$mx" "$(bash "$decide" push "$dkf" "$mx" "$t")"
 
+# #2178: a fleet-derived service (src symlink into 1_cloud-configs/dist, like caddy) re-renders on any build.json change
+mkdir -p "$t/infra-sec_caddy-t/src" "$t/infra-sec_caddy-t/dist"; echo '{}' > "$t/infra-sec_caddy-t/build.json"; echo '#!/bin/sh' > "$t/infra-sec_caddy-t/build.sh"
+ln -s ../../../1_cloud-configs/dist/build-caddy.json "$t/infra-sec_caddy-t/src/build-caddy.json"; echo c > "$t/infra-sec_caddy-t/dist/c"
+g add -A; g commit -qm "infra-sec_caddy-t: new"; fl0=$(g rev-parse HEAD)
+echo '{"p":2}' > "$t/svc-a/build.json"; g commit -qam "svc-a: build.json again"; fl1=$(g rev-parse HEAD)
+check "build.json change renders the fleet-derived service too" render "svc-a infra-sec_caddy-t" "$fl1" "$(bash "$decide" push "$fl0" "$fl1" "$t")"
+echo z > "$t/svc-a/src/app.conf"; g commit -qam "svc-a: src only"; fl2=$(g rev-parse HEAD)
+check "src-only change does not render the fleet-derived service" render svc-a "$fl2" "$(bash "$decide" push "$fl1" "$fl2" "$t")"
+echo '{"q":1}' > "$t/svc-docker/build.json"; g commit -qam "svc-docker: build.json"; fl3=$(g rev-parse HEAD)
+check "build.json of a docker-only service still renders the fleet-derived one" render infra-sec_caddy-t "$fl3" "$(bash "$decide" push "$fl2" "$fl3" "$t")"
+
 [ "$fail" = 0 ] && echo "courier-decide: all cases pass" || { echo "courier-decide: FAILED"; exit 1; }
