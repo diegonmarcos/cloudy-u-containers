@@ -17,14 +17,16 @@ ENC = "k: ENC[AES256_GCM,data:abc,iv:x]\nsops:\n  version: 3.9.0\n"
 def sh(cmd, cwd=None, env=None):
     return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
 
-def world(files=None, engine=True):
+def world(files=None, engine=True, sources=0):
     w = tempfile.mkdtemp()
     src = os.path.join(w, "src"); b = os.path.join(src, "2_secrets/src/builds"); e = os.path.join(src, "2_secrets/src/engines")
     os.makedirs(b); os.makedirs(e)
     for n, c in (files if files is not None else {"a-secrets.yaml": ENC, "b-secrets.yaml": ENC}).items():
         open(os.path.join(b, n), "w").write(c)
     if engine:
-        open(os.path.join(e, "secrets.sh"), "w").write("#!/bin/sh\nexit 0\n"); os.chmod(os.path.join(e, "secrets.sh"), 0o755)
+        open(os.path.join(e, "secrets.sh"), "w").write('#!/bin/sh\ntouch "$2/ENGINE_RAN"\nexit 0\n'); os.chmod(os.path.join(e, "secrets.sh"), 0o755)
+    for i in range(sources):
+        os.makedirs(os.path.join(src, "b_infra/vm%d" % i)); open(os.path.join(src, "b_infra/vm%d/secrets.yaml" % i), "w").write(ENC)
     sh(["git", "init", "-q", "-b", "main"], cwd=src); sh(["git", "-c", "user.email=a@b", "-c", "user.name=t", "add", "-A"], cwd=src)
     sh(["git", "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "i"], cwd=src)
     bare = os.path.join(w, "mirror.git"); sh(["git", "init", "-q", "--bare", "-b", "main", bare])
@@ -54,6 +56,10 @@ def checks(script):
     for f in ("b-secrets.yaml",): os.remove(os.path.join(s, "2_secrets/src/builds", f))
     n0 = commits(b); r = run(w, s, b, script)
     out["S"] = r.returncode == 1 and "would shrink" in r.stderr and commits(b) == n0
+    # E: the engine runs only when the sources cover the tracked set (fewer sources would make it wipe the tracked files)
+    w, s, b = world(sources=1); run(w, s, b, script); few = os.path.exists(os.path.join(s, "ENGINE_RAN"))
+    w, s, b = world(sources=2); run(w, s, b, script); enough = os.path.exists(os.path.join(s, "ENGINE_RAN"))
+    out["E"] = (not few) and enough
     return out
 
 def dag_ok():
@@ -68,12 +74,13 @@ MUT = {
  "V1": lambda s: s.replace("bad=$((bad+1))", "bad=0"),
  "V2": lambda s: s.replace("bad=$((bad+1))", "bad=0"),
  "S": lambda s: s.replace('if [ "$total" -lt "$existing" ]', 'if false'),
+ "E": lambda s: s.replace('if [ "$sources" -ge "$tracked" ] && [ "$sources" -gt 0 ]', 'if true'),
  "N": lambda s: s.replace('echo "verified $total', 'cat "$BUILDS"/*.yaml; echo "verified $total'),
 }
 bad = 0
 real = checks(SCRIPT)
 real["D"] = dag_ok()
-for k in ("P", "C", "V1", "V2", "S", "N", "D"):
+for k in ("P", "C", "V1", "V2", "S", "E", "N", "D"):
     print(("ok   " if real[k] else "FAIL ") + k); bad += 0 if real[k] else 1
 for k, m in MUT.items():
     caught = not checks(m(SCRIPT))[k]

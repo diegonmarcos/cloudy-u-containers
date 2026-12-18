@@ -30,17 +30,14 @@ fi
 count() { find "$1" -maxdepth 1 -name '*.yaml' -type f 2>/dev/null | wc -l | tr -d ' '; }
 tracked=$(count "$BUILDS")
 
-# 2. collect. The engine rebuilds BUILDS from every secrets*.yaml under a_solutions + b_infra; since #1064 the public containers
-#    repo carries none, so a sync there would empty the tracked set. Run it only when sources exist, and never accept a shrink.
-if find "$SRC/a_solutions" "$SRC/b_infra" -name 'secrets*.yaml' -not -path '*/dist/*' -not -path '*/node_modules/*' -type f 2>/dev/null | grep -q .; then
+# 2. collect. The engine rebuilds BUILDS from every secrets*.yaml under a_solutions + b_infra (and wipes BUILDS first). Since #1064
+#    the public containers repo carries none, so on 2026-12-18 a sync found 2 sources for 33 tracked files and added a template.
+#    Run the engine only when the sources cover the whole tracked set; otherwise leave BUILDS (the tracked, collected set) alone.
+sources=$(find "$SRC/a_solutions" "$SRC/b_infra" -name 'secrets*.yaml' -not -path '*/dist/*' -not -path '*/node_modules/*' -type f 2>/dev/null | wc -l | tr -d ' ')
+if [ "$sources" -ge "$tracked" ] && [ "$sources" -gt 0 ]; then
   "$ENGINE" sync "$SRC" >/dev/null
-  after=$(count "$BUILDS")
-  if [ "$after" -lt "$tracked" ]; then
-    echo "NOTE: engine sync collected $after files, fewer than the $tracked tracked in the repo: keeping the tracked set"
-    git -C "$SRC" checkout -q -- "$BUILDS_REL"
-  fi
 else
-  echo "NOTE: no secrets*.yaml under a_solutions/b_infra: mirroring the tracked $tracked-file set of $BUILDS_REL"
+  echo "NOTE: $sources secrets*.yaml under a_solutions/b_infra for $tracked tracked files: not running the engine sync, mirroring the tracked set of $BUILDS_REL"
 fi
 total=$(count "$BUILDS")
 [ "$total" -gt 0 ] || { echo "ERROR: no encrypted secrets found in $BUILDS_REL" >&2; exit 1; }
