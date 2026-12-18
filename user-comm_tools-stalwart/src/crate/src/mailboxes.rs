@@ -204,6 +204,27 @@ pub fn ensure_mailboxes(
             }
         }
         let id = plan.pick_or_create(name, parent.as_deref(), "mbox", sort_order);
+        // #2180 live: Stalwart answers invalidResultReference for a "#ref" parent inside
+        // one batch (create refs in creates and in reparent updates), so each missing
+        // mailbox is created NOW, one Mailbox/set, and its real id is the parent of the
+        // next. Planned shallowest-first, so the parent always exists by then.
+        let id = match id.strip_prefix('#') {
+            Some(r) => {
+                let r = r.to_string();
+                let obj = plan.creates.remove(&r).expect("planned create");
+                let mut one = Map::new();
+                one.insert(r.clone(), obj);
+                let res = client.mailbox_set(Some(one), None, None, false)?;
+                match res.created.get(&r).and_then(|v| v.get("id")).and_then(|v| v.as_str()) {
+                    Some(real) => {
+                        tracing::info!("Created mailbox {name:?}");
+                        real.to_string()
+                    }
+                    None => anyhow::bail!("could not create mailbox {name:?}: {:?}", res.not_created),
+                }
+            }
+            None => id,
+        };
         planned.insert(name, id);
     }
 
