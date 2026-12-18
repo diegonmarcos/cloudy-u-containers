@@ -68,6 +68,9 @@ def app_containers(b):
     return [b.get("name")]
 
 
+app_container = app_containers  # #2178: the name the owner spec uses; always a list
+
+
 def judge(services, running, channels):
     """Return the list of failures (empty = green): one per missing container, one per down channel."""
     bad = []
