@@ -329,6 +329,18 @@ func mainRequests() []reqSpec {
 		reqSpec{Path: "/releases/diegonmarcos/cloudy-u-android/latest/assets/App.apk", Headers: map[string]string{"Via": "1.1 caddy"}},
 		reqSpec{Path: "/releases/diegonmarcos/cloudy-u-android/latest/assets/App.apk.sha256"},
 		reqSpec{Path: "/repos"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
 	)
 	return rs
 }

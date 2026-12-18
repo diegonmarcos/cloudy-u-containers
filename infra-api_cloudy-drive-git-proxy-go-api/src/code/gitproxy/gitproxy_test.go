@@ -435,3 +435,50 @@ func TestLiveReleaseAssetsAndMesh(t *testing.T) {
 		}
 	}
 }
+
+// #2140: read-only feeds on a direct mesh dial need no token; the public route and any write still do.
+func TestLiveMeshReadsNeedNoToken(t *testing.T) {
+	l := newLive(t, "127.0.0.0/8")
+	const cti = "/repos/diegonmarcos/cloudy-t-infra"
+	for _, p := range []string{cti + "/runs", cti + "/runs/4242/jobs", cti + "/jobs/777/logs", cti + "/tree", cti + "/contents", cti + "/commits"} {
+		if st, b, _ := l.mkReq(p, ""); st != 200 {
+			t.Errorf("mesh, no token: %s want 200, got %d %s", p, st, b)
+		}
+		req, _ := http.NewRequest("GET", l.srv.URL+p, nil)
+		req.Header.Set("X-Forwarded-For", "203.0.113.9")
+		res, _ := http.DefaultClient.Do(req)
+		if res.StatusCode != 401 {
+			t.Errorf("public (relayed) %s with no token want 401, got %d", p, res.StatusCode)
+		}
+		res.Body.Close()
+	}
+	off := newLive(t, "")
+	for _, p := range []string{cti + "/runs", cti + "/runs/4242/jobs", cti + "/jobs/777/logs", cti + "/tree", cti + "/contents"} {
+		if st, b, _ := off.mkReq(p, ""); st != 401 || code(b) != "missing_authorization" {
+			t.Errorf("off-mesh, no token: %s want 401, got %d %s", p, st, b)
+		}
+	}
+	// a write over the mesh still needs auth: upload-pack is the only non-GET route; a write verb never reaches a read route
+	res, _ := http.Post(l.srv.URL+"/clone/diegonmarcos/cloudy-t-infra/git-upload-pack", "application/octet-stream", strings.NewReader("0000"))
+	if res.StatusCode != 401 {
+		t.Errorf("mesh, no token: POST upload-pack want 401, got %d", res.StatusCode)
+	}
+	res.Body.Close()
+	for _, m := range []string{"POST", "PUT", "DELETE", "PATCH"} {
+		req, _ := http.NewRequest(m, l.srv.URL+cti+"/runs", strings.NewReader("{}"))
+		res, _ := http.DefaultClient.Do(req)
+		if res.StatusCode != 405 {
+			t.Errorf("mesh, no token: %s on a read route want 405, got %d", m, res.StatusCode)
+		}
+		res.Body.Close()
+	}
+	rt, _ := RuntimeBlock()
+	for _, e := range rt.Endpoints {
+		if e.Auth == "mesh" && e.Method != "GET" {
+			t.Errorf("%s: a non-GET endpoint must never be auth mesh", e.Path)
+		}
+	}
+	if got := strings.Join(rt.Mesh.Cidrs, " "); got != "10.0.0.0/24 10.1.0.0/24 fd0c:1d00::/64 fd0c:1d01::/64" {
+		t.Errorf("mesh cidrs: %s", got)
+	}
+}

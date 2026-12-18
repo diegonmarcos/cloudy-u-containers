@@ -117,12 +117,12 @@ func TestP6RuntimeRefusals(t *testing.T) {
 		rt, _ := RuntimeBlock()
 		found := false
 		for _, e := range rt.Endpoints {
-			if e.Path == p && e.Method == "GET" && e.Auth == "authelia" {
+			if e.Path == p && e.Method == "GET" && e.Auth == "mesh" {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("%s must be declared GET, authelia", p)
+			t.Errorf("%s must be declared GET, mesh (read-only)", p)
 		}
 	}
 }

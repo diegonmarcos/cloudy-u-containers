@@ -216,13 +216,16 @@ function testContract() {
   eq(raw.proxy.primary.public_paths, open,
     'proxy public_paths is exactly the set of auth:none endpoints');
   eq(raw.containers.app.proxy.public_paths, open, 'the container proxy copy agrees');
-  // #837 exactly one endpoint is `mesh` (credential-free ONLY on a direct wg0
-  // dial), it is the release-asset mirror, and it is NOT a public_path, so the
-  // edge's forward_auth still gates it off-mesh.
+  // #837/#2140 `mesh` is credential-free ONLY on a direct mesh dial, and ONLY for read-only GETs: the release-asset mirror and the
+  // read feeds. The clone pair (info/refs, git-upload-pack) and any non-GET stay Authelia-gated; none is a public_path.
   const mesh = RT.endpoints.filter((e) => e.auth === 'mesh').map((e) => e.path);
-  eq(mesh, ['/git/releases/:owner/:repo/:tag/assets/:name'], 'exactly one endpoint is auth:mesh, the release-asset mirror');
-  ok(!raw.proxy.primary.public_paths.some((p) => p.startsWith('/git/releases')), 'the mesh route is not an edge public_path');
-  eq(RT.mesh?.cidrs, ['10.0.0.0/24', 'fd0c:1d00::/64'], 'runtime.mesh.cidrs mirrors the Caddy wg_cidrs (both families)');
+  eq(mesh, ['/git/endpoints', '/git/repos', '/git/repos/:owner/:repo/tarball', '/git/repos/:owner/:repo/commits', '/git/repos/:owner/:repo/runs',
+    '/git/repos/:owner/:repo/runs/:run_id/jobs', '/git/repos/:owner/:repo/jobs/:job_id/logs', '/git/repos/:owner/:repo/tree',
+    '/git/repos/:owner/:repo/contents', '/git/releases/:owner/:repo/:tag/assets/:name'], 'the auth:mesh endpoints are exactly the read-only GET routes');
+  ok(RT.endpoints.filter((e) => e.auth === 'mesh').every((e) => e.method === 'GET'), 'every auth:mesh endpoint is a GET (a write never rides the mesh exemption)');
+  ok(RT.endpoints.filter((e) => e.method !== 'GET').every((e) => e.auth === 'authelia'), 'every non-GET endpoint (the clone upload-pack) keeps authelia');
+  ok(!raw.proxy.primary.public_paths.some((p) => mesh.includes(p)), 'no mesh route is an edge public_path');
+  eq(RT.mesh?.cidrs, ['10.0.0.0/24', '10.1.0.0/24', 'fd0c:1d00::/64', 'fd0c:1d01::/64'], 'runtime.mesh.cidrs: wg0 and wg-public, both families');
   for (const e of RT.endpoints.filter((x) => x.auth !== 'none' && x.auth !== 'mesh')) {
     ok(e.auth === 'authelia', `${e.path} requires authelia (bearer or session)`, `declares ${e.auth}`);
   }
@@ -384,7 +387,7 @@ function testP6Unit() {
   for (const path of ['/git/repos/:owner/:repo/runs/:run_id/jobs', '/git/repos/:owner/:repo/jobs/:job_id/logs',
     '/git/repos/:owner/:repo/tree', '/git/repos/:owner/:repo/contents']) {
     const e = RT.endpoints.find((x) => x.path === path);
-    ok(e && e.method === 'GET' && e.auth === 'authelia', `${path} is declared GET, authelia`);
+    ok(e && e.method === 'GET' && e.auth === 'mesh', `${path} is declared GET, mesh (read-only; the public route still needs a bearer)`);
   }
 }
 
@@ -396,7 +399,9 @@ function testReleaseUnit() {
   ok(isDirectMesh('::ffff:10.0.0.7', {}, C), 'the v4-mapped form of a wg0 peer is the mesh');
   ok(isDirectMesh('fd0c:1d00::5', {}, C), 'a wg0 IPv6 peer is the mesh');
   ok(!isDirectMesh('10.0.1.7', {}, C), '10.0.1.x is outside 10.0.0.0/24');
-  ok(!isDirectMesh('fd0c:1d01::5', {}, C), 'fd0c:1d01:: is outside fd0c:1d00::/64');
+  ok(isDirectMesh('fd0c:1d01::5', {}, C), 'a wg-public IPv6 peer (fd0c:1d01::/64) is the mesh');
+  ok(isDirectMesh('10.1.0.9', {}, C), 'a wg-public IPv4 peer (10.1.0.0/24) is the mesh');
+  ok(!isDirectMesh('10.2.0.9', {}, C) && !isDirectMesh('fd0c:1d02::5', {}, C), 'other 10.x / fd0c ranges are outside the mesh');
   ok(!isDirectMesh('203.0.113.9', {}, C), 'a public address is not the mesh');
   for (const h of ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'via']) {
     ok(!isDirectMesh('10.0.0.1', { [h]: '1.2.3.4' }, C), `a request relayed by a proxy (${h}) is never the mesh, even from a wg0 hop`);
@@ -1026,8 +1031,36 @@ async function testLive() {
     ok(badName.status === 400 && badName.json?.code === 'bad_asset', 'a traversal asset name is 400 bad_asset');
     const badOwner = await bin('/releases/-x/cloudy-u-android/latest/assets/App.apk', {}, mbase);
     ok(badOwner.status === 400 && badOwner.json?.code === 'bad_repo', 'a malformed owner is 400 bad_repo');
-    const otherMesh = await bin('/repos', {}, mbase);
-    ok(otherMesh.status === 401, 'the mesh exemption is ONLY the asset route: /repos on the mesh still 401s');
+    // #2140 read-only feeds on a direct mesh dial need NO token, and answer with the server-side credential's data
+    const CT = '/repos/diegonmarcos/cloudy-t-infra';
+    const mrun = await bin(`${CT}/runs`, {}, mbase);
+    ok(mrun.status === 200 && mrun.json?.runs?.[0]?.conclusion === 'success', 'mesh, no token: runs is 200 with data', `got ${mrun.status} ${mrun.buf.toString().slice(0, 120)}`);
+    const mjob = await bin(`${CT}/runs/4242/jobs`, {}, mbase);
+    ok(mjob.status === 200 && Array.isArray(mjob.json?.jobs), 'mesh, no token: jobs is 200 with data', `got ${mjob.status}`);
+    const mlog = await bin(`${CT}/jobs/777/logs`, {}, mbase);
+    ok(mlog.status === 200, 'mesh, no token: job logs is 200', `got ${mlog.status}`);
+    const mtree = await bin(`${CT}/tree`, {}, mbase);
+    ok(mtree.status === 200, 'mesh, no token: tree is 200', `got ${mtree.status}`);
+    const mcont = await bin(`${CT}/contents`, {}, mbase);
+    ok(mcont.status === 200, 'mesh, no token: contents is 200', `got ${mcont.status}`);
+    const mcom = await bin(`${CT}/commits`, {}, mbase);
+    ok(mcom.status === 200, 'mesh, no token: commits is 200', `got ${mcom.status}`);
+    // a relayed (public edge) read and an off-mesh read still need the bearer
+    for (const p of ['/runs', '/runs/4242/jobs', '/jobs/777/logs', '/tree', '/contents', '/commits']) {
+      const rel = await bin(`${CT}${p}`, { 'x-forwarded-for': '203.0.113.9' }, mbase);
+      ok(rel.status === 401 && rel.json?.code === 'missing_authorization', `public (relayed) ${p} with no token is 401`, `got ${rel.status}`);
+      const off = await bin(`${CT}${p}`, {}, base);
+      ok(off.status === 401 && off.json?.code === 'missing_authorization', `off-mesh ${p} with no token is 401`, `got ${off.status}`);
+    }
+    // a write over the mesh still needs auth: the only non-GET route (git-upload-pack) is 401 without a credential, and a write verb never matches a read route
+    const upl = await fetch(`${mbase}/clone/diegonmarcos/cloudy-t-infra/git-upload-pack`, { method: 'POST', body: '0000' });
+    ok(upl.status === 401, 'mesh, no token: the POST upload-pack route still needs auth', `got ${upl.status}`);
+    for (const m of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+      const w = await fetch(`${mbase}${CT}/runs`, { method: m, body: m === 'DELETE' ? undefined : '{}' });
+      ok(w.status === 405, `mesh, no token: ${m} on a read route is refused 405, never served`, `got ${w.status}`);
+    }
+    const noFeed = await bin('/repos/torvalds/linux/runs', {}, mbase);
+    ok(noFeed.status === 403 && noFeed.json?.code === 'repo_not_declared', 'mesh, no token: an undeclared repo is still 403 repo_not_declared');
     ok(cdnHits.every((h) => h.authz === ''), 'the credential never reached the object store on any request');
   } catch (e) {
     ok(false, 'the mesh server ran the release checks', `${e.message} ${childLog.slice(-600)}`);
