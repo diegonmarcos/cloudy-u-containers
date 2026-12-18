@@ -4018,6 +4018,26 @@ error @not_wg "Forbidden" 403
       import edge_errors
   }
 
+  # c3 container code-server (mesh-only; code-server-http-8443.mesh.diegonmarcos.com)
+  c3-code-server.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+
+
+@not_wg not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+error @not_wg "Forbidden" 403
+
+
+
+    handle {
+  reverse_proxy 10.0.0.6:8443 {
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
+      import edge_errors
+  }
+
   # c3 container contacts-radicale (mesh-only; contacts-radicale-http-5233.mesh.diegonmarcos.com)
   c3-contacts-radicale.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
@@ -7336,6 +7356,11 @@ import request_limits
       }
       handle_path /cloudy-drive-git-proxy-api/* {
         reverse_proxy 10.0.0.4:8123 {
+          header_up X-Real-IP {http.request.remote.host}
+        }
+      }
+      handle_path /code-server/* {
+        reverse_proxy 10.0.0.6:8443 {
           header_up X-Real-IP {http.request.remote.host}
         }
       }
@@ -17505,6 +17530,43 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
+  c3-code-server.mesh.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+    # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
+    @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
+    error @not_mesh "Forbidden" 403
+    handle {
+      reverse_proxy 10.0.0.6:8443 {
+        # Empty-body guard: an upstream that answers 200 with Content-Length 0
+        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
+        # handle_errors renders the diagnostic page instead of a silent blank.
+        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
+        #
+        # CRITICAL: once ANY named handle_response matcher exists on a
+        # reverse_proxy, Caddy defers writing the response entirely — a
+        # response that matches NO handle_response block writes NOTHING
+        # (not "pass through unmodified"). Confirmed via production incident
+        # 2026-07-09: this guard alone silently emptied every real response
+        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
+        # a worse outage than the bug it fixed. The bare fallback block below
+        # is MANDATORY and MUST come after @empty_ok — it copies through every
+        # response that isn't the empty-200 false-green.
+        @empty_ok {
+          status 200
+          header Content-Length 0
+        }
+        handle_response @empty_ok {
+          @get method GET
+          error @get 502
+        }
+        handle_response {
+          copy_response
+        }
+      }
+    }
+  import edge_errors
+  }
+
   c3-contacts-radicale.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
@@ -20067,7 +20129,7 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  code-server-https-8443.mesh.diegonmarcos.com {
+  code-server-http-8443.mesh.diegonmarcos.com {
     # Bind must byte-match public routes: see 30-internal-route.caddy.tpl.
     # 2026-07-09.
   bind 0.0.0.0 10.0.0.6
