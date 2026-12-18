@@ -6,8 +6,9 @@
 //    extracted from the file, never compared by regex alone.
 // 2. The vault repo is not on the agent token: not in runtime.repos, and the distribution workflow refuses a
 //    token that can reach it.
-// 3. The distribution workflow (.github/workflows/fleet-token-distribute.yml): its gate step and its sops edit
-//    step are RUN against stub curl / sops / git. The stub sops "encrypts" (base64) so a plaintext leak shows.
+// 3. The distribution workflow (.github/workflows/fleet-token-distribute.yml, stage 1): its gate step and its
+//    encrypt-and-dispatch step are RUN against stub curl / age / gh. Stage 2 (the sops edit of the vault files) lives in
+//    cloudy-t-infra fleet-token-apply and is tested there (test_fleet_token_apply.sh).
 //
 // Run: node _shared/test-fleet-token.mjs   (needs bash, jq, node). Prints PASS/FAIL, never a token.
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, readdirSync, chmodSync, rmSync } from "node:fs";
@@ -132,31 +133,6 @@ esac
   printf 'content-type: application/json\\r\\n\\r\\n'; } > "$D"
 printf '%s' "$body" > "$O"
 `);
-// stub sops: file = "sops: stub" line + a JSON object whose string leaves are "enc:<base64>"
-put("sops", `#!/usr/bin/env bash
-case "$1" in --version|--help) exit 0;; unset) [ "$2" = "--help" ] && exit 0;; esac
-rd() { tail -n +2 "$1"; }
-wr() { { echo "sops: stub"; cat; } > "$1.new" && mv "$1.new" "$1"; }
-case "$1" in
-  filestatus) echo '{"encrypted":true}';;
-  set) [ "$2" = "--value-stdin" ] || exit 2; f="$3"; idx="$4"
-       v="$(cat | jq -r .)"; e="enc:$(printf '%s' "$v" | base64 -w0)"
-       rd "$f" | jq --arg e "$e" ".$idx = \\$e" | wr "$f";;
-  unset) f="$2"; idx="$3"; rd "$f" | jq "del(.$idx)" | wr "$f";;
-  -d) [ "$2" = "--extract" ] || exit 2; idx="$3"; f="$4"
-      v="$(rd "$f" | jq -er ".$idx")" || exit 1; printf '%s' "\${v#enc:}" | base64 -d;;
-  *) exit 2;;
-esac
-`);
-put("git", `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$STUB_GIT_LOG"
-case "$1" in
-  clone) cp -r "$STUB_VAULT_FIXTURE" "\${@: -1}";;
-  diff) exit "\${STUB_GIT_DIFF_RC:-1}";;
-  *) exit 0;;
-esac
-`);
-put("ssh-keyscan", "#!/bin/sh\nexit 0\n");
 
 // 3a. the gate
 const gate = stepBody("Gate the token");
@@ -191,60 +167,43 @@ check("F7 gate: the missing diegonmarcos/cloud submodule repo is refused", g5.rc
 const g6 = runGate({ STUB_USER_CODE: "401" });
 check("F8 gate: a rejected token is refused", g6.rc !== 0 && /rejected the token/.test(g6.out));
 
-// 3b. the sops edit step
-const edit = stepBody("Edit the three holders' vault secrets");
-check("G0 the edit step body was found", edit.includes("sops unset"), `${edit.length} chars`);
-const b64 = (s) => "enc:" + Buffer.from(s).toString("base64");
-const mkFixture = (dir, { withCred = true } = {}) => {
-  for (const h of holders) {
-    const d = join(dir, "pvt", "Linux-Containers", h, "src"); mkdirSync(d, { recursive: true });
-    const o = { OPENAI_API_KEY: b64("other-secret-" + h), GH_TOKEN: b64(CLASSIC) };
-    if (withCred) o._credentials = { github: { type: b64("token"), token: b64(CLASSIC), note: b64("classic") } };
-    writeFileSync(join(d, "secrets.yaml"), "sops: stub\n" + JSON.stringify(o));
-  }
+// 3b. encrypt + dispatch + wait
+put("age", `#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_AGE_LOG"
+[ "$1" = "-r" ] || exit 2
+cat > /dev/null; printf 'age-encryption.org/v1 -> X25519 recipient=%s\nSTUBCIPHER' "$2"
+`);
+put("gh", `#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_GH_LOG"
+printf 'GH_TOKEN=%s\n' "\${GH_TOKEN:-}" >> "$STUB_GH_ENV"
+case "$*" in
+  *"/dispatches"*) [ -n "\${STUB_DISPATCH_FAIL:-}" ] && exit 1; exit 0;;
+  *"/runs?event=workflow_dispatch"*) [ -n "\${STUB_NO_RUN:-}" ] && exit 0; echo 777;;
+  *"/actions/runs/777"*) echo "completed \${STUB_CONCLUSION:-success}";;
+esac
+`);
+put("sudo", "#!/bin/sh\nexit 0\n"); put("sleep", "#!/bin/sh\nexit 0\n");
+const disp = stepBody("Encrypt to the fleet recipient");
+check("H0 the dispatch step body was found", disp.includes("fleet-token-apply.yml/dispatches"), `${disp.length} chars`);
+let dn = 0;
+const runDisp = (env = {}) => {
+  const d = join(T, `disp-${++dn}`); mkdirSync(d);
+  const f = (n) => join(d, n); for (const n of ["age.log", "gh.log", "gh.env"]) writeFileSync(f(n), "");
+  const r = sh(disp, { PATH: `${stub}:${process.env.PATH}`, GH_FLEET_TOKEN: FLEET, DISPATCH_TOKEN: "dispatch-tok-2170", DRY_RUN: "false",
+    AGE_RECIPIENT: wfEnv.AGE_RECIPIENT, APPLY_REPO: wfEnv.APPLY_REPO, STUB_AGE_LOG: f("age.log"), STUB_GH_LOG: f("gh.log"), STUB_GH_ENV: f("gh.env"), ...env });
+  return { rc: r.status, out: visible(r), gh: readFileSync(f("gh.log"), "utf8"), age: readFileSync(f("age.log"), "utf8"), ghenv: readFileSync(f("gh.env"), "utf8") };
 };
-let en = 0;
-const runEdit = (env = {}, fx = {}) => {
-  const dir = join(T, `edit-${++en}`); mkdirSync(dir, { recursive: true });
-  mkFixture(dir, fx);
-  const git = join(dir, "git.log"), ws = join(dir, "ws"); mkdirSync(ws); writeFileSync(git, "");
-  const r = sh(edit, { PATH: `${stub}:${process.env.PATH}`, GH_FLEET_TOKEN: FLEET, SOPS_AGE_KEY: "age-secret-stub", VAULT_WRITE_DEPLOY_KEY: "wk", VAULT_DEPLOY_KEY: "rk",
-    DRY_RUN: "false", HOLDERS: wfEnv.HOLDERS, GITHUB_WORKSPACE: ws, STUB_GIT_LOG: git, STUB_VAULT_FIXTURE: join(dir, "pvt"), ...env });
-  // Where did the vault clone go? The stub copied the fixture to $W/pvt, a tmpfs dir the script shreds on exit,
-  // so read the result from the artifact dir (read-key path) or the git log (push path) instead.
-  return { rc: r.status, out: r.stdout + r.stderr, git: readFileSync(git, "utf8"), ws, leak: leaks(r) || r.stdout.includes("age-secret-stub") };
-};
-const dec = (file, key) => { const o = JSON.parse(readFileSync(file, "utf8").split("\n").slice(1).join("\n")); return o; };
-const unb = (v) => Buffer.from(String(v).replace(/^enc:/, ""), "base64").toString();
-
-const e1 = runEdit({ VAULT_WRITE_DEPLOY_KEY: "wk" });
-check("G1 write key: exits 0, one push to main, one commit", e1.rc === 0 && /push -q origin HEAD:main/.test(e1.git) && /^commit /m.test(e1.git), e1.out.slice(-300));
-check("G2 write key: no token, no age key, in any output", !e1.leak);
-check("G3 write key: all three holders verified", holders.every((h) => e1.out.includes(`${h}: GH_FLEET_TOKEN set, GH_TOKEN deleted, verified`)));
-check("G4 write key: only the three holder files are staged", (() => { const l = e1.git.split("\n").find((x) => x.startsWith("add ")) ?? "";
-  return holders.every((h) => l.includes(`Linux-Containers/${h}/src/secrets.yaml`)) && (l.match(/secrets\.yaml/g) || []).length === 3; })());
-
-const e2 = runEdit({ VAULT_WRITE_DEPLOY_KEY: "" });
-const art = (h) => join(e2.ws, "vault-out/Linux-Containers", h, "src/secrets.yaml");
-check("G5 read key only: no push, three encrypted files handed back", e2.rc === 0 && !/push/.test(e2.git) && holders.every((h) => existsSync(art(h))), e2.out.slice(-300));
-if (holders.every((h) => existsSync(art(h)))) {
-  const docs = holders.map((h) => dec(art(h)));
-  check("G6 result: GH_FLEET_TOKEN decodes to the token in every file", docs.every((o) => unb(o.GH_FLEET_TOKEN) === FLEET));
-  check("G7 result: the classic GH_TOKEN key is deleted from every file", docs.every((o) => !("GH_TOKEN" in o)));
-  check("G8 result: other secrets are untouched", holders.every((h, i) => unb(docs[i].OPENAI_API_KEY) === "other-secret-" + h));
-  check("G9 result: the old classic token survives nowhere, not even in _credentials.github.token",
-    holders.every((h) => !readFileSync(art(h), "utf8").includes(Buffer.from(CLASSIC).toString("base64"))) && docs.every((o) => unb(o._credentials.github.token) === FLEET));
-  check("G10 result: no plaintext token in any handed-back file", holders.every((h) => !readFileSync(art(h), "utf8").includes(FLEET)));
-}
-const e3 = runEdit({ DRY_RUN: "true" });
-check("G11 dry run: verified, but no commit, no push, no artifact", e3.rc === 0 && !/^commit |push/m.test(e3.git) && !existsSync(join(e3.ws, "vault-out")) && /dry run/.test(e3.out));
-const e4 = runEdit({}, { withCred: false });
-check("G12 a holder without a _credentials.github record still works", e4.rc === 0 && !e4.leak, e4.out.slice(-300));
-const e5 = runEdit({ HOLDERS: wfEnv.HOLDERS + " user-ai_not-a-holder" });
-check("G13 a holder file missing in the vault stops the run red before any commit", e5.rc !== 0 && !/^commit /m.test(e5.git) && /not found in the vault/.test(e5.out));
-check("G14 the workflow gates before it edits (step order)", wf.indexOf("Gate the token") > 0 && wf.indexOf("Gate the token") < wf.indexOf("Edit the three holders"));
-
-check("G15 every step that holds the token masks it first", [gate, edit].every((b) => b.includes('echo "::add-mask::$GH_FLEET_TOKEN"')));
+const d0 = runDisp();
+check("H1 dispatch: success -> exit 0, one dispatch of fleet-token-apply.yml on main", d0.rc === 0 && (d0.gh.match(/fleet-token-apply\.yml\/dispatches/g) || []).length === 1 && /ref=main/.test(d0.gh), d0.out.slice(-300));
+check("H2 dispatch: the fleet age recipient encrypts, the input is the ciphertext, never the token",
+  d0.age.includes(`-r ${wfEnv.AGE_RECIPIENT}`) && /inputs\[cipher\]=\S+/.test(d0.gh) && !d0.gh.includes(FLEET) && !d0.age.includes(FLEET) && !d0.out.includes(FLEET));
+check("H3 dispatch: it uses the dispatch token, not the fleet token, as gh credential", d0.ghenv.includes("GH_TOKEN=dispatch-tok-2170") && !d0.ghenv.includes(FLEET));
+check("H4 dispatch: dry_run is passed through", /inputs\[dry_run\]=false/.test(d0.gh) && /inputs\[dry_run\]=true/.test(runDisp({ DRY_RUN: "true" }).gh));
+check("H5 dispatch: a failed apply run fails this run, and says the keys are unchanged", (() => { const r = runDisp({ STUB_CONCLUSION: "failure" }); return r.rc !== 0 && /did not succeed/.test(r.out); })());
+check("H6 dispatch: an apply run that never shows up fails this run", runDisp({ STUB_NO_RUN: "1" }).rc !== 0);
+check("H7 the dispatch step masks the token first", disp.includes('echo "::add-mask::$GH_FLEET_TOKEN"'));
+check("H8 this workflow holds no vault or sops key (stage 2 does)", !/SOPS_AGE_KEY|VAULT_WRITE_DEPLOY_KEY|VAULT_DEPLOY_KEY/.test(wf.replace(/^#.*$/gm, "")));
+check("H9 gate runs before the dispatch (step order)", wf.indexOf("Gate the token") > 0 && wf.indexOf("Gate the token") < wf.indexOf("Encrypt to the fleet recipient"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
