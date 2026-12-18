@@ -305,7 +305,7 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
     for (const u of mesh) http1.set(u, meshAll.then((m) => m.get(u)!));
     await pool(targets, 16, async (c) => {
       const j = await judge(c, nowMs, http1);
-      const { next, post } = nextProbe(st.targets[c.id], j.ok, j.reason, nowMs, { down_after: P.down_after, up_after: P.up_after });
+      const { next, post } = nextProbe(st.targets[c.id], j.ok, j.reason, nowMs, { down_after: P.down_after, up_after: P.up_after }, c.probes.length > 0 && c.probes.every((p) => p.kind === "http" && p.held === true));
       st.targets[c.id] = next;
       st.outcomes[c.id] = { ...j.o, state: next.state, reason: next.reason };
       if (next.state !== "unknown") observations.push({ kind: "alert-target", target: c.id, failing: next.state === "down", severity: "warning", title: `DOWN: ${c.label}`, detail: next.reason ?? undefined, source: "alert-probes" });

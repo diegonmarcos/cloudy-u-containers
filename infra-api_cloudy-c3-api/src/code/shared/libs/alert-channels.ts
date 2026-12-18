@@ -102,10 +102,13 @@ export class PostGate {
 export type ProbeState = "up" | "down" | "unknown";
 export interface TargetState { state: ProbeState; since: number; fails: number; oks: number; reason: string | null; last_check: number }
 /** ok: true = good, false = failing, null = could not be judged (unknown: never a post). */
-export function nextProbe(prev: TargetState | undefined, ok: boolean | null, reason: string | null, nowMs: number, cfg: { down_after?: number; up_after?: number } = {}):
+export function nextProbe(prev: TargetState | undefined, ok: boolean | null, reason: string | null, nowMs: number, cfg: { down_after?: number; up_after?: number } = {}, held = false):
   { next: TargetState; post: "down" | "recovered" | null } {
   const downAfter = Math.max(1, cfg.down_after ?? 2), upAfter = Math.max(1, cfg.up_after ?? 1);
   const p: TargetState = prev ?? { state: "unknown", since: nowMs, fails: 0, oks: 0, reason: null, last_check: 0 };
+  // #2178: a channel held on purpose (build.ship_hold) is never probed. A down carried over from before the hold must not outlive it:
+  // the hold resets the target to unknown (no post), because a held service is neither up nor down.
+  if (held) return { next: { state: "unknown", since: p.state === "unknown" ? p.since : nowMs, fails: 0, oks: 0, reason, last_check: nowMs }, post: null };
   if (ok === null) {
     // Unknown never posts and never resets a down: a target that is down stays down until it is seen good.
     return { next: { ...p, reason: p.state === "down" ? p.reason : reason, last_check: nowMs, state: p.state === "down" ? "down" : "unknown", since: p.state === "down" || p.state === "unknown" ? p.since : nowMs }, post: null };

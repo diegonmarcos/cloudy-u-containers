@@ -160,6 +160,13 @@ function coreSuite(m: ChM, cat: CatM, quiet = false): number {
     oks.forEach((ok, i) => { const r = m.nextProbe(st, ok, ok === false ? "HTTP 503" : ok === null ? "dns" : null, T0 + i * H, cfg); st = r.next; posts.push(r.post); });
     return { st, posts };
   };
+  c("S10 #2178 a held channel resets a carried-over down to unknown, never posts; a non-held null keeps the down", () => {
+    const down = seq([false, false]).st;
+    const h = m.nextProbe(down, null, "held on purpose", T0 + 3 * H, { down_after: 2, up_after: 1 }, true);
+    assert.equal(h.next.state, "unknown"); assert.equal(h.post, null);
+    const k = m.nextProbe(down, null, "dns", T0 + 3 * H, { down_after: 2, up_after: 1 }, false);
+    assert.equal(k.next.state, "down");
+  });
   c("S1 first good observation: up, no post; steady up: never a post", () => {
     assert.deepEqual(seq([true, true, true, true]).posts, [null, null, null, null]);
   });
