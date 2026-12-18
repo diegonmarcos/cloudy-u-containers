@@ -345,18 +345,11 @@ for PAIR in 42=MAIL_DEFAULT_PASSWORD me=ME_PASSWORD admin=ADMIN_PASSWORD no-repl
   }
   refresh_existing
 
-  printf '%s\n' '10 _ ADMIN|
-20 _ INFORMS|
-40 _ C3|
-90 _ OTHERS|
-11    🛡️ Admin|10 _ ADMIN
-92    📥 Archive|90 _ OTHERS
-21    💼 Career & Network|20 _ INFORMS
-12    💰 Finance|10 _ ADMIN
-23    🧻 Government|20 _ INFORMS
-93    🚫 Junk|90 _ OTHERS
-91    📬 Others (fallback)|90 _ OTHERS
-22    📰 Social & General|20 _ INFORMS' | while IFS='|' read -r FNAME FPARENT; do
+  printf '%s\n' '92    📥 Archive|
+93    🚫 Junk|
+91    📬 Others (fallback)|
+10    👤 Me|
+20    💼 Work|' | while IFS='|' read -r FNAME FPARENT; do
     [ -z "$FNAME" ] && continue
 
     # Skip if already exists.
