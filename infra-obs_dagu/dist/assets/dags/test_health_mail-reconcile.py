@@ -439,6 +439,24 @@ with tempfile.TemporaryDirectory() as td:
     check(r.returncode == 0 and "REACHED-DIFF" in r.stdout,
           "with the maddy hand-off present the Stalwart diff runs")
 
+# ---- #2180: the Stalwart legs target Stalwart's DECLARED host, not oci-mail ----
+import json as _json
+_root = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+def _deploy_host(d):
+    return _json.load(open(os.path.join(_root, d, "build.json")))["deploy"]["host"]
+_sw_host = _deploy_host("user-comm_tools-stalwart")
+# the SSH hop of the Stalwart step is the host of google-workspace-mcp; it must be Stalwart's host
+check(_sw_host == _deploy_host("infra-api_google-workspace-mcp"),
+      "Stalwart's declared host (%s) is the host the Stalwart step SSHes to (google-workspace-mcp's)" % _sw_host)
+_sw_step = sw_cmd
+_hops = set(re.findall(r"\$SSH ubuntu@(10\.0\.0\.\d+)", _sw_step))
+_base = re.findall(r'BASE = "https://(10\.0\.0\.\d+):', _sw_step)
+_smtp = re.findall(r'SMTP_HOST, SMTP_PORT, RCPT = "(10\.0\.0\.\d+)", 2025', _sw_step)
+check(len(_hops) == 1 and _base and _smtp and {_base[0], _smtp[0]} == _hops,
+      "Stalwart step: JMAP base, SMTP ingest and SSH hop are one host (%s)" % sorted(_hops))
+check("Stalwart JMAP store on oci-mail" not in cmd_all if "cmd_all" in globals() else "Stalwart JMAP store on oci-mail" not in open(DAG).read(),
+      "the Stalwart alert no longer names oci-mail")
+
 print()
 if failures:
     print("FAILED (%d)" % len(failures))

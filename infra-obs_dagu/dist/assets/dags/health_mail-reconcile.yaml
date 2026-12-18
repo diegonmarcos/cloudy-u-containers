@@ -538,7 +538,7 @@ steps:
   #   * fingerprints just repaired into maddy by the step above are skipped
   #     (maddy's queue delivers them to Stalwart);
   #   * everything else is re-injected straight into Stalwart's MX-style SMTP
-  #     ingest (10.0.0.3:2025), NOT via maddy: maddy already holds these and
+  #     ingest (10.0.0.6:2025 on oci-apps), NOT via maddy: maddy already holds these and
   #     has no Message-ID dedup, so going through it would duplicate in maddy.
   # Neither Stalwart nor maddy dedups on Message-ID, so presence is always
   # checked first (the diff) and a failure during/after DATA is never retried
@@ -645,7 +645,7 @@ steps:
         curl -s -X POST "$NTFY_URL/infra_mail-health" \
           -H "Title: Mail reconciliation could not read Stalwart" \
           -H "Priority: 4" -H "Tags: warning,email" \
-          -d "The reconciliation DAG could not fingerprint the Stalwart JMAP store on oci-mail. Silent loss of the Stalwart copy is undetectable while this is failing."
+          -d "The reconciliation DAG could not fingerprint the Stalwart JMAP store on oci-apps (10.0.0.6:2443). Silent loss of the Stalwart copy is undetectable while this is failing."
         exit 1
       fi
       sort -u "$TMP/stalwart.fps" -o "$TMP/stalwart.fps"
