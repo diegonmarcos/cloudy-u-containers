@@ -267,6 +267,7 @@ class Provisioner:
         self.mm, self.cfg = mm, cfg
         self.team_id = ""
         self.owner_id = ""
+        self.gone_ids = set()           # archived hidden channels (ids), taken out of the owner's sidebar
         self.channels_by_name = {}      # name -> channel dict (active)
         self.topic_to_channel = {}      # ntfy topic -> channel name (the mirror this process owns)
         self.topic_version = 0
@@ -406,11 +407,14 @@ class Provisioner:
         declared = {g["slug"] for g in (self.cfg.get("chat_groups") or {}).get("groups", [])}
         writes = 0
         for h in self.cfg.get("hidden_channels") or []:
-            r = self.mm.api("GET", f"/teams/{self.team_id}/channels/name/{h['name']}")
+            r = self.mm.api("GET", f"/teams/{self.team_id}/channels/name/{h['name']}?include_deleted=true")
             if not r.ok:
-                continue                                    # not there (or already archived): nothing to hide
+                continue                                    # not there: nothing to hide
             ch = r.json()
             if ch.get("delete_at"):
+                if h.get("how") == "archive":               # already archived: the owner still leaves it (declarative, idempotent)
+                    self.gone_ids.add(ch["id"])
+                    writes += self.leave_channel(ch)
                 continue
             how = h.get("how")
             if how == "hide":
@@ -425,7 +429,38 @@ class Provisioner:
                 rr = self.mm.api("DELETE", f"/channels/{ch['id']}")
                 writes += 1
                 log.info("Archived channel %s (history kept): %s", h["name"], "ok" if rr.ok else rr.text[:80])
+                if rr.ok:
+                    self.gone_ids.add(ch["id"])
+                    writes += self.leave_channel(ch)
         return writes
+
+    def leave_channel(self, ch):
+        """Remove the owner's membership of an archived channel (the channel stays archived, its history is kept). Idempotent: a write
+        only while the owner is still a member. Returns the number of write calls."""
+        cur = self.mm.api("GET", f"/channels/{ch['id']}/members/{self.owner_id}")
+        if not cur.ok:
+            return 0
+        rr = self.mm.api("DELETE", f"/channels/{ch['id']}/members/{self.owner_id}")
+        log.info("Owner left archived channel %s (history kept): %s", ch.get("name"), "ok" if rr.ok else rr.text[:80])
+        return 1
+
+    def drop_from_categories(self, user_id, channel_ids):
+        """Take channel ids (archived channels, the retired bots' DMs) out of the user's sidebar categories so the list is right in any
+        client. Only those ids move; categories, their order, collapse and mute state stay. Idempotent: a write only while one is listed."""
+        ids = set(channel_ids)
+        if not ids:
+            return 0
+        base = f"/users/{user_id}/teams/{self.team_id}/channels/categories"
+        r = self.mm.api("GET", base)
+        if not r.ok:
+            return 0
+        touched = [{**c, "channel_ids": [i for i in c.get("channel_ids") or [] if i not in ids]}
+                   for c in r.json().get("categories", []) if ids & set(c.get("channel_ids") or [])]
+        if not touched:
+            return 0
+        rr = self.mm.api("PUT", base, json=touched)
+        log.info("Took %d retired/archived channel(s) out of the sidebar of %s: %s", len(ids), user_id, "ok" if rr.ok else rr.text[:80])
+        return 1
 
     # -- 3. retired bots ----------------------------------------------------------------------------------------------
     def retire_bots(self, agents_category_ids):
@@ -753,7 +788,8 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
             if mine != prov.topic_to_channel:
                 prov.topic_to_channel = mine
                 prov.topic_version += 1
-    prov.retire_bots(None)
+    retired_dm = prov.retire_bots(None)
+    writes += prov.drop_from_categories(prov.owner_id, set(retired_dm) | prov.gone_ids)
     agent_ids = agents.setup() if agents else []
     mode = reset_mode(cfg.get("sidebar_reset"), state)
     for uid in prov.accounts():
