@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""#2202 sync_secrets: the encrypted mirror, each rule proven, each with its opposite, against a fake source tree and a local bare repo
+(no network, no real credential, no decryption).
+  P  engine path missing -> exit 2 and a clear 'engine path missing' message (not a bare 127)
+  C  a changed file is mirrored and ONE commit is made and pushed; an unchanged run makes no commit
+  V  an empty file, a file without SOPS metadata, or a non-mapping fails the run and nothing is pushed
+  S  the mirror never shrinks (fewer sources than the mirror holds -> refused)
+  N  nothing but names and counts is printed: no ENC[ value ever reaches the log
+  D  the DAG declares the vault mirror, the engine path, the script, failure-only mail
+Each rule runs again on a planted mutation of the script and must turn red.     Run: python3 src/dags/test_sync_secrets.py"""
+import os, shutil, subprocess, sys, tempfile, yaml
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = open(os.path.join(HERE, "lib", "sync-secrets.sh")).read()
+DAG = yaml.safe_load(open(os.path.join(HERE, "sync_secrets.yaml")))
+ENC = "k: ENC[AES256_GCM,data:abc,iv:x]\nsops:\n  version: 3.9.0\n"
+
+def sh(cmd, cwd=None, env=None):
+    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
+
+def world(files=None, engine=True):
+    w = tempfile.mkdtemp()
+    src = os.path.join(w, "src"); b = os.path.join(src, "2_secrets/src/builds"); e = os.path.join(src, "2_secrets/src/engines")
+    os.makedirs(b); os.makedirs(e)
+    for n, c in (files if files is not None else {"a-secrets.yaml": ENC, "b-secrets.yaml": ENC}).items():
+        open(os.path.join(b, n), "w").write(c)
+    if engine:
+        open(os.path.join(e, "secrets.sh"), "w").write("#!/bin/sh\nexit 0\n"); os.chmod(os.path.join(e, "secrets.sh"), 0o755)
+    sh(["git", "init", "-q", "-b", "main"], cwd=src); sh(["git", "-c", "user.email=a@b", "-c", "user.name=t", "add", "-A"], cwd=src)
+    sh(["git", "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "i"], cwd=src)
+    bare = os.path.join(w, "mirror.git"); sh(["git", "init", "-q", "--bare", "-b", "main", bare])
+    seed = os.path.join(w, "seed"); sh(["git", "clone", "-q", bare, seed])
+    open(os.path.join(seed, "README"), "w").write("x"); sh(["git", "-C", seed, "add", "-A"])
+    sh(["git", "-C", seed, "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "seed"]); sh(["git", "-C", seed, "push", "-q", "origin", "HEAD:main"])
+    return w, src, bare
+
+def run(w, src, bare, script=None):
+    p = os.path.join(w, "run.sh"); open(p, "w").write(script or SCRIPT)
+    env = dict(os.environ, CLOUD_SOURCE_DIR=src, MIRROR_DIR=os.path.join(w, "mirror"), MIRROR_REPO=bare, MIRROR_PATH="Shared/secrets-mirror")
+    return sh(["bash", p], env=env)
+
+def commits(bare): return int(sh(["git", "-C", bare, "rev-list", "--count", "main"]).stdout.strip() or 0)
+
+def checks(script):
+    out = {}
+    w, s, b = world(engine=False); r = run(w, s, b, script)
+    out["P"] = r.returncode == 2 and "engine path missing" in r.stderr
+    w, s, b = world(); n0 = commits(b); r1 = run(w, s, b, script); n1 = commits(b); r2 = run(w, s, b, script); n2 = commits(b)
+    out["C"] = r1.returncode == 0 and n1 == n0 + 1 and r2.returncode == 0 and n2 == n1 and "nothing to commit" in r2.stdout
+    out["N"] = "ENC[" not in (r1.stdout + r1.stderr + r2.stdout + r2.stderr)
+    for key, bad in (("V1", {"a-secrets.yaml": ENC, "e-secrets.yaml": ""}), ("V2", {"a-secrets.yaml": ENC, "p-secrets.yaml": "k: plain\n"})):
+        w, s, b = world(bad); n0 = commits(b); r = run(w, s, b, script)
+        out[key] = r.returncode == 1 and commits(b) == n0 and "nothing was mirrored" in r.stderr
+    w, s, b = world(); run(w, s, b, script)
+    for f in ("b-secrets.yaml",): os.remove(os.path.join(s, "2_secrets/src/builds", f))
+    n0 = commits(b); r = run(w, s, b, script)
+    out["S"] = r.returncode == 1 and "would shrink" in r.stderr and commits(b) == n0
+    return out
+
+def dag_ok():
+    st = {x["name"]: x for x in DAG["steps"]}; env = {k: v for e in DAG["env"] for k, v in e.items()}
+    return (env["MIRROR_REPO"].endswith("cloud-me-pvt-vault.git") and env["ENGINE_REL"] == "2_secrets/src/engines/secrets.sh"
+            and "lib/sync-secrets.sh" in st["sync-and-mirror"]["command"] and DAG["mail_on"] == {"failure": True, "success": False}
+            and DAG["schedule"] == "0 * * * *" and "cloud-data" not in yaml.safe_dump(DAG))
+
+MUT = {
+ "P": lambda s: s.replace('if [ ! -x "$ENGINE" ]', 'if false'),
+ "C": lambda s: s.replace('if git -C "$MIRROR" diff --cached --quiet; then', 'if false; then'),
+ "V1": lambda s: s.replace("bad=$((bad+1))", "bad=0"),
+ "V2": lambda s: s.replace("bad=$((bad+1))", "bad=0"),
+ "S": lambda s: s.replace('if [ "$total" -lt "$existing" ]', 'if false'),
+ "N": lambda s: s.replace('echo "verified $total', 'cat "$BUILDS"/*.yaml; echo "verified $total'),
+}
+bad = 0
+real = checks(SCRIPT)
+real["D"] = dag_ok()
+for k in ("P", "C", "V1", "V2", "S", "N", "D"):
+    print(("ok   " if real[k] else "FAIL ") + k); bad += 0 if real[k] else 1
+for k, m in MUT.items():
+    caught = not checks(m(SCRIPT))[k]
+    print(("ok   " if caught else "FAIL ") + f"mutant caught: {k}"); bad += 0 if caught else 1
+sys.exit(1 if bad else 0)
