@@ -137,36 +137,10 @@ def unmarked_purpose(purpose, declared_group_slugs):
     return "\n".join(keep).strip()
 
 
-def desired_category_writes(categories, targets, order_hint):
-    """categories: the server's category list of one user/team; targets: {display name: [channel ids]}.
-    Returns (updates, creates, order_wish): the category bodies to PUT (targets that differ, and every other category that still
-    holds one of their channels), the targets to POST, and the wanted category order. Pure."""
-    by_name = {}
-    for c in categories:      # a name held by several categories (a live sidebar had two "Infra"): the fullest one is the one kept
-        cur = by_name.get(c.get("display_name"))
-        if cur is None or len(c.get("channel_ids") or []) > len(cur.get("channel_ids") or []):
-            by_name[c.get("display_name")] = c
-    want_ids = {cid for ids in targets.values() for cid in ids}
-    updates, creates = [], []
-    for name, ids in targets.items():
-        cur = by_name.get(name)
-        if cur is None:
-            creates.append({"display_name": name, "channel_ids": list(ids)})
-        elif sorted(cur.get("channel_ids") or []) != sorted(ids) or cur.get("sorting") != "alpha":
-            updates.append({**cur, "channel_ids": list(ids), "sorting": "alpha"})
-    for c in categories:
-        if c.get("display_name") in targets:
-            continue
-        held = [cid for cid in (c.get("channel_ids") or []) if cid in want_ids]
-        if held:
-            updates.append({**c, "channel_ids": [cid for cid in c["channel_ids"] if cid not in want_ids]})
-    return updates, creates, order_hint
-
-
 def redundant_categories(categories, targets, legacy_names):
-    """Ids of the custom categories to delete once the targets are written. Pure. Mattermost moves the channels of a deleted
-    category back to Channels, so nothing is lost: (1) a second category with the name of a target (the fullest one is kept, the
-    first on a tie), (2) an empty legacy category, matched case-insensitively (the flat NTFY one, 'ntfy' on other accounts)."""
+    """Ids of the EMPTY custom categories to delete (nothing is in them, so no channel moves and nothing the owner filed is touched):
+    a second category carrying the name of a target (the fullest one is kept) and the empty legacy categories, matched
+    case-insensitively (the flat NTFY one, the 'ntfy' pile the bridge once added). Pure."""
     legacy = {n.lower() for n in legacy_names}
     drop, seen = [], {}
     for c in categories:
@@ -179,18 +153,44 @@ def redundant_categories(categories, targets, legacy_names):
             drop.append(c["id"])
     for dups in seen.values():
         keep = max(dups, key=lambda c: len(c.get("channel_ids") or []))      # max() keeps the first of equals
-        drop.extend(c["id"] for c in dups if c is not keep)
+        drop.extend(c["id"] for c in dups if c is not keep and not c.get("channel_ids"))
     return drop
 
 
-def wanted_order(order, categories, targets, anchor_name):
-    """Category id order with the target categories right after the anchor (the Agents category). Pure."""
-    name_of = {c["id"]: c.get("display_name") for c in categories}
-    tids = [c["id"] for c in categories if c.get("display_name") in targets]
-    tids.sort(key=lambda i: list(targets).index(name_of[i]))
-    base = [i for i in order if i not in tids]
-    at = next((n + 1 for n, i in enumerate(base) if name_of.get(i) == anchor_name), min(1, len(base)))
-    return base[:at] + tids + base[at:]
+def fullest_by_name(categories):
+    by_name = {}
+    for c in categories:
+        cur = by_name.get(c.get("display_name"))
+        if cur is None or len(c.get("channel_ids") or []) > len(cur.get("channel_ids") or []):
+            by_name[c.get("display_name")] = c
+    return by_name
+
+
+def plan_filing(categories, want, last, reset=False):
+    """The filing rule (#2163). categories: the user's categories; want: {channel id: declared category name}; last: {channel id:
+    the category the provisioner last put it in}. Returns (moves, new_last): moves {channel id: (from name or None, to name)}.
+      1. a declared channel that is unfiled (in no category, the default Channels or Direct Messages) is filed;
+      2. a channel still where the provisioner last put it, whose declared category changed, follows the declaration;
+      3. everything else stays: a channel the owner moved (a custom category, Favorites), custom categories, their order, collapse
+         and mute state are never touched. `reset` (explicit, previewed first) moves every declared channel to its category. Pure."""
+    where = {}
+    for c in categories:
+        for cid in c.get("channel_ids") or []:
+            where.setdefault(cid, c)
+    moves, new_last = {}, dict(last)
+    for cid, target in want.items():
+        cur = where.get(cid)
+        if cur is None or cur.get("type") in ("channels", "direct_messages"):
+            moves[cid] = (cur.get("display_name") if cur else None, target)
+        elif cur.get("display_name") == target:
+            new_last[cid] = target
+        elif reset:
+            moves[cid] = (cur.get("display_name"), target)
+        elif last.get(cid) == cur.get("display_name") and cur.get("type") == "custom":
+            moves[cid] = (cur.get("display_name"), target)
+    for cid, (_, to) in moves.items():
+        new_last[cid] = to
+    return moves, new_last
 
 
 def ws_origin(site_url, dial_url):
@@ -271,6 +271,7 @@ class Provisioner:
         self.topic_to_channel = {}      # ntfy topic -> channel name (the mirror this process owns)
         self.topic_version = 0
         self.lock = threading.Lock()
+        self.state = {}                 # last-applied filing + reset ledger (volume-backed, see main)
 
     # -- lookups ------------------------------------------------------------------------------------------------------
     def bootstrap(self):
@@ -337,48 +338,67 @@ class Provisioner:
             for uid in accounts:
                 self.mm.api("POST", f"/channels/{cid}/members", json={"user_id": uid})
 
-    def sync_categories(self, user_id, targets, anchor):
-        """Make the user's sidebar hold exactly `targets` {category: [channel ids]}; drop the legacy empty categories; order them."""
+    def sync_categories(self, user_id, want, anchor, state, reset=None):
+        """File the declared channels `want` {channel id: category name} for one user under the filing rule (plan_filing). The target
+        categories are created when missing; empty duplicates and empty legacy categories are removed. reset: None | "preview"
+        (log the moves, write nothing) | "apply". Returns the number of write calls."""
         base = f"/users/{user_id}/teams/{self.team_id}/channels/categories"
         r = self.mm.api("GET", base)
         if not r.ok:
             log.warning("categories of %s: %s", user_id, r.status_code)
             return 0
-        body = r.json()
-        cats = body.get("categories", [])
-        updates, creates, _ = desired_category_writes(cats, targets, None)
-        writes = 0
-        if updates:
-            rr = self.mm.api("PUT", base, json=updates)
-            writes += 1
-            if not rr.ok:
-                log.warning("category update failed: %s %s", rr.status_code, rr.text[:100])
-        for c in creates:
-            rr = self.mm.api("POST", base, json={"user_id": user_id, "team_id": self.team_id, "type": "custom", "sorting": "alpha", **c})
-            writes += 1
-            if not rr.ok:
-                log.warning("category create %s failed: %s", c["display_name"], rr.text[:100])
-        if updates or creates:
-            r = self.mm.api("GET", base)
-            body = r.json() if r.ok else body
-            cats = body.get("categories", cats)
-        # duplicates of a target and the empty legacy categories (the flat NTFY one, any case) are removed; Mattermost moves the
-        # channels of a deleted category back to Channels, and every channel was already written into its target above.
+        cats = [dict(c) for c in r.json().get("categories", [])]
+        names = list(OrderedDict.fromkeys(want.values()))
         legacy = self.cfg.get("alert_groups", {}).get("legacy_categories") or []
-        for cid in redundant_categories(cats, targets, legacy):
+        writes = 0
+        gone = redundant_categories(cats, set(names), legacy)
+        for cid in gone:
             self.mm.api("DELETE", f"{base}/{cid}")
             writes += 1
-            log.info("Removed the redundant category %s for %s", cid, user_id)
-        r = self.mm.api("GET", base)
-        if r.ok:
-            body = r.json()
-            cats, order = body.get("categories", []), body.get("order", [])
-            want = wanted_order(order, cats, targets, anchor)
-            if want != order:
-                rr = self.mm.api("PUT", f"{base}/order", json=want)
+            log.info("Removed the empty redundant category %s for %s", cid, user_id)
+        if gone:
+            cats = [c for c in cats if c["id"] not in set(gone)]
+        by_name = fullest_by_name(cats)
+        for name in names:
+            if name not in by_name:
+                rr = self.mm.api("POST", base, json={"user_id": user_id, "team_id": self.team_id, "display_name": name, "type": "custom",
+                                                     "sorting": "alpha", "channel_ids": []})
+                writes += 1
+                if rr.ok:
+                    cats.append(rr.json())
+                    by_name[name] = rr.json()
+                else:
+                    log.warning("category create %s failed: %s", name, rr.text[:100])
+        last = state.setdefault("last", {}).setdefault(user_id, {})
+        moves, new_last = plan_filing(cats, want, last, reset=reset in ("preview", "apply"))
+        if reset == "preview":
+            log.info("RESET PREVIEW for %s: %d moves", user_id, len(moves))
+            for cid, (frm, to) in sorted(moves.items(), key=lambda kv: kv[1][1]):
+                log.info("RESET PREVIEW move %s: %s -> %s", cid, frm or "(unfiled)", to)
+            state.setdefault("preview", {})[user_id] = {cid: [frm, to] for cid, (frm, to) in moves.items()}
+            return writes
+        if moves:
+            touched = {}
+            for cid, (frm, to) in moves.items():
+                dst = by_name.get(to)
+                if dst is None:
+                    continue
+                for c in cats:
+                    if cid in (c.get("channel_ids") or []) and c["id"] != dst["id"]:
+                        touched.setdefault(c["id"], {**c, "channel_ids": list(c.get("channel_ids") or [])})
+                        touched[c["id"]]["channel_ids"].remove(cid)
+                d = touched.setdefault(dst["id"], {**dst, "channel_ids": list(dst.get("channel_ids") or [])})
+                if cid not in d["channel_ids"]:
+                    d["channel_ids"].append(cid)
+            if touched:
+                rr = self.mm.api("PUT", base, json=list(touched.values()))
                 writes += 1
                 if not rr.ok:
-                    log.warning("category order failed: %s", rr.text[:100])
+                    log.warning("category update failed: %s %s", rr.status_code, rr.text[:100])
+                    new_last = dict(last)
+                else:
+                    log.info("Filed %d channels for %s", len(moves), user_id)
+        state["last"][user_id] = new_last
         return writes
 
     # -- 2. hidden channels -------------------------------------------------------------------------------------------
@@ -673,48 +693,83 @@ def load_cfg(env=os.environ):
     j = lambda k: json.loads(env.get(k) or "{}")
     return {"alert_groups": j("MM_ALERT_GROUPS"), "hidden_channels": json.loads(env.get("MM_HIDDEN_CHANNELS") or "[]"),
             "agent_bots": j("MM_AGENT_BOTS"), "chat_groups": j("MM_CHAT_GROUPS"), "sidebar": j("MM_SIDEBAR_CATEGORIES"),
-            "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t]}
+            "sidebar_reset": j("MM_SIDEBAR_RESET"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t]}
 
 
-def run_once(prov, cfg, rows, agents=None):
+def load_state(path):
+    """The last-applied map ({user: {channel id: category name}}) and the reset ledger, from the provisioner's volume."""
+    try:
+        with open(path) as f:
+            st = json.load(f)
+        return st if isinstance(st, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, state):
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(state, f, sort_keys=True, indent=1)
+        os.replace(tmp, path)
+    except OSError as e:
+        log.warning("state not saved (%s): the filing rule falls back to 'unfiled only' until the volume is writable", e)
+
+
+def reset_mode(cfg_reset, state):
+    """None | "preview" | "apply" from build.json#sidebar_reset {mode, id}. A full reset applies only after the same id was previewed
+    (an apply asked without a preview of its id previews first), and once per id. Pure."""
+    mode, rid = (cfg_reset or {}).get("mode"), (cfg_reset or {}).get("id")
+    ledger = state.get("reset") or {}
+    if mode not in ("preview", "apply") or not rid or ledger.get("applied") == rid:
+        return None
+    if mode == "apply" and ledger.get("previewed") == rid:
+        return "apply"
+    return None if ledger.get("previewed") == rid else "preview"
+
+
+def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
     """One reconciliation pass. Returns the number of write calls (0 on a settled system) for the idempotence test."""
     writes = 0
     groups_cfg = cfg["alert_groups"]
+    state = state if state is not None else prov.state
     prov.refresh_channels()
     writes += prov.apply_hidden()
     anchor = cfg["sidebar"].get("agents", "AGENTS")
-    targets_by_user = {}
+    want = OrderedDict()                       # channel id -> declared category name
     if rows:
         plan = disambiguate_display(plan_channels(rows, groups_cfg))
         ids, touched = prov.reconcile_channels(plan)
         writes += len(touched)
         if touched:
             prov.add_members([ids[n] for n in touched], prov.accounts()[1:])
-        cats = plan_categories(plan, groups_cfg)
-        targets = OrderedDict((c, [ids[n] for n in names if n in ids]) for c, names in cats.items())
+        for p in plan:
+            if p["name"] in ids:
+                want[ids[p["name"]]] = p["category"]
         bridge = set(cfg["bridge_topics"])
         with prov.lock:
             mine = {p["topic"]: p["name"] for p in plan if p["topic"] and p["topic"] not in bridge and p["name"] in ids}
             if mine != prov.topic_to_channel:
                 prov.topic_to_channel = mine
                 prov.topic_version += 1
-        for uid in prov.accounts():
-            writes += prov.sync_categories(uid, targets, anchor)
-    retired_dm = prov.retire_bots(None)
+    prov.retire_bots(None)
     agent_ids = agents.setup() if agents else []
-    cat = prov.mm.api("GET", f"/users/{prov.owner_id}/teams/{prov.team_id}/channels/categories")
-    if cat.ok:
-        cur = next((c for c in cat.json().get("categories", []) if c.get("display_name") == anchor), None)
-        keep = [i for i in (cur or {}).get("channel_ids", []) if i not in retired_dm]
-        want = keep + [i for i in agent_ids if i not in keep]
-        if cur is not None and want != cur.get("channel_ids"):
-            cur = {**cur, "channel_ids": want}
-            prov.mm.api("PUT", f"/users/{prov.owner_id}/teams/{prov.team_id}/channels/categories/{cur['id']}", json=cur)
-            writes += 1
-        elif cur is None and agent_ids:
-            prov.mm.api("POST", f"/users/{prov.owner_id}/teams/{prov.team_id}/channels/categories",
-                        json={"user_id": prov.owner_id, "team_id": prov.team_id, "display_name": anchor, "type": "custom", "channel_ids": agent_ids})
-            writes += 1
+    mode = reset_mode(cfg.get("sidebar_reset"), state)
+    for uid in prov.accounts():
+        mine = OrderedDict(want)
+        if uid == prov.owner_id:
+            for i in agent_ids:
+                mine[i] = anchor
+        if not mine:
+            continue
+        writes += prov.sync_categories(uid, mine, anchor, state, reset=mode if uid == prov.owner_id else None)
+    if mode:
+        led = state.setdefault("reset", {})
+        led["previewed" if mode == "preview" else "applied"] = cfg["sidebar_reset"]["id"]
+        log.info("Sidebar reset %s done for id %s", mode, cfg["sidebar_reset"]["id"])
+    if state_path:
+        save_state(state_path, state)
     return writes
 
 
@@ -723,6 +778,8 @@ def main():
     time.sleep(int(os.environ.get("MM_PROVISION_DELAY", "60")))         # let ntfy-bridge.py finish its own bootstrap first
     mm = MM(os.environ["MM_URL"], os.environ["MM_ADMIN_USERNAME"], os.environ["MM_ADMIN_PASSWORD"])
     prov = Provisioner(mm, cfg)
+    state_path = os.path.join(os.environ.get("MM_STATE_DIR", "/state"), "sidebar.json")
+    prov.state = load_state(state_path)
     while True:
         try:
             prov.bootstrap()
@@ -747,7 +804,7 @@ def main():
     while True:
         try:
             rows = fetch_catalogue(cfg["alert_url"]) if cfg["alert_url"] else None
-            run_once(prov, cfg, rows, agents)
+            run_once(prov, cfg, rows, agents, state_path=state_path)
             if agents:
                 for slug, b in agents.bots.items():
                     if slug not in started and b.get("token"):

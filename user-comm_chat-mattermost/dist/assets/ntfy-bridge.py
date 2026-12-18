@@ -250,8 +250,8 @@ def sync_sidebar_category(headers, user_id, team_id, ntfy_channel_ids):
 
     sorted_ids = sorted(ntfy_channel_ids)
 
-    # Remove ntfy channels from default "Channels" category
-    if channels_cat:
+    # Remove ntfy channels from default "Channels" category (only while the category is created here, never over a sidebar that exists)
+    if channels_cat and not ntfy_cat:
         cleaned = [cid for cid in channels_cat.get("channel_ids", []) if cid not in ntfy_set]
         if len(cleaned) != len(channels_cat.get("channel_ids", [])):
             mm_api("PUT", f"/users/{user_id}/teams/{team_id}/channels/categories/{channels_cat['id']}", headers, json={
@@ -265,22 +265,9 @@ def sync_sidebar_category(headers, user_id, team_id, ntfy_channel_ids):
             log.info("Removed %d ntfy channels from default Channels category", len(channels_cat["channel_ids"]) - len(cleaned))
 
     if ntfy_cat:
-        if set(ntfy_cat.get("channel_ids", [])) != set(sorted_ids):
-            r = mm_api("PUT", f"/users/{user_id}/teams/{team_id}/channels/categories/{ntfy_cat['id']}", headers, json={
-                "id": ntfy_cat["id"],
-                "user_id": user_id,
-                "team_id": team_id,
-                "display_name": CAT_NTFY,
-                "type": "custom",
-                "sorting": "alpha",
-                "channel_ids": sorted_ids,
-            })
-            if r.ok:
-                log.info("Updated ntfy sidebar category with %d channels", len(sorted_ids))
-            else:
-                log.warning("Failed to update ntfy category: %s", r.text[:100])
-        else:
-            log.info("ntfy sidebar category already up to date")
+        # #2163: the provisioner (mm-provision.py) owns the filing of channels in the sidebar, and a channel the owner moved stays
+        # where the owner put it: an existing category is never rewritten here.
+        log.info("ntfy sidebar category exists: left as is")
     else:
         r = mm_api("POST", f"/users/{user_id}/teams/{team_id}/channels/categories", headers, json={
             "user_id": user_id,
