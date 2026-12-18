@@ -1,0 +1,24 @@
+name: ghcr public guard (every declared image is anonymously pullable)
+
+# #2178, permanent owner rule: every container image built from a PUBLIC repo is PUBLIC on ghcr.io and pulled with no credential.
+# Live: each ghcr.io/diegonmarcos/<package> an active declaration names must answer 200 to an anonymous manifest GET. Self-test:
+# the judge goes red on every planted mutation (private 401/403, missing 404, unreachable, one of two private).
+on:
+  push:
+    branches: [main]
+    paths: ['*/build.json', '_shared/test/ghcr-public-guard.py', '.github/workflows/ghcr-public-guard.yml']
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 _shared/test/ghcr-public-guard.py --self-test
+      - run: python3 _shared/test/ghcr-public-guard.py --declared .
