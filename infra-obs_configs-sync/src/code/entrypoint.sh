@@ -23,6 +23,8 @@ pass() {
   node "$APP/containers-guard.mjs" "$W/containers" "$OUT/containers-declared.json" || { log "guard failed; nothing published"; return 1; }
   if [ "${MODE:-full}" = full ]; then
     clone "$INFRA_REPO" "$W/infra" || { log "clone infra failed"; return 1; }
+    # the derive reads the APK manifest of the Android repo as a sibling of the checkout: /work/cloud-u-android
+    clone "${ANDROID_REPO:-diegonmarcos/cloudy-u-android}" "$W/cloud-u-android" || { log "clone android failed"; return 1; }
     rm -rf "$W/infra/a_solutions"; ln -s "$W/containers" "$W/infra/a_solutions"
     # the derive code is ESM (tsx): it resolves `yaml`, `ajv`, `nunjucks` by walking UP from its own directory, and ESM ignores
     # NODE_PATH, so the globally installed packages are made visible at the checkout root (#2178: the full pass died with
