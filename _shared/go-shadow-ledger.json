@@ -19,12 +19,16 @@
     "2026-12-17": {
      "result": "pass",
      "run": "50044763113"
+    },
+    "2026-12-18": {
+     "result": "fail",
+     "run": "50284854903"
     }
    },
-   "clean_since": "2026-12-16",
-   "clean_days": 2,
+   "clean_since": null,
+   "clean_days": 0,
    "eligible": false,
-   "eligible_on": "2026-12-23"
+   "eligible_on": null
   },
   "user-comm_chat-mattermost-go": {
    "ticket": "#1880",
@@ -43,10 +47,14 @@
     "2026-12-17": {
      "result": "pass",
      "run": "50044763113"
+    },
+    "2026-12-18": {
+     "result": "pass",
+     "run": "50284854903"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 2,
+   "clean_days": 3,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -66,10 +74,14 @@
     "2026-12-17": {
      "result": "pass",
      "run": "50044763113"
+    },
+    "2026-12-18": {
+     "result": "pass",
+     "run": "50284854903"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 2,
+   "clean_days": 3,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -89,6 +101,10 @@
     "2026-12-17": {
      "result": "fail",
      "run": "50044763113"
+    },
+    "2026-12-18": {
+     "result": "fail",
+     "run": "50284854903"
     }
    },
    "clean_since": null,
@@ -112,10 +128,14 @@
     "2026-12-17": {
      "result": "pass",
      "run": "50044763113"
+    },
+    "2026-12-18": {
+     "result": "pass",
+     "run": "50284854903"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 2,
+   "clean_days": 3,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -135,10 +155,14 @@
     "2026-12-17": {
      "result": "pass",
      "run": "50044763113"
+    },
+    "2026-12-18": {
+     "result": "pass",
+     "run": "50284854903"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 2,
+   "clean_days": 3,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -159,10 +183,14 @@
     "2026-12-17": {
      "result": "pass",
      "run": "50044763113"
+    },
+    "2026-12-18": {
+     "result": "pass",
+     "run": "50284854903"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 2,
+   "clean_days": 3,
    "eligible": false,
    "eligible_on": "2026-12-23"
   }
