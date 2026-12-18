@@ -23,12 +23,14 @@ def check_e(src):
 
 def check_t(src):
     cmd = yaml.safe_load(src)["steps"][0]["command"]
-    return "${GHA_POLL_PAT:-$GITHUB_TOKEN}" in cmd  # GHA_POLL_PAT is empty in the container (every call was 401)
+    envnames = [k for e in yaml.safe_load(src)["env"] for k in e]
+    # no env entry may shadow the fallback with the literal "${GHA_POLL_PAT}" text
+    return "${GHA_POLL_PAT:-$GITHUB_TOKEN}" in cmd and "GHA_POLL_PAT" not in envnames
 
 fails = 0
 for name, fn, mut in [
     ("R current repo names", check_r, lambda s: s.replace("cloudy-t-infra,cloudy-u-containers", "cloud,unix,cloudy-u-containers")),
-    ("T the container GITHUB_TOKEN is the fallback when GHA_POLL_PAT is empty", check_t, lambda s: s.replace("${GHA_POLL_PAT:-$GITHUB_TOKEN}", "$GHA_POLL_PAT")),
+    ("T the container GITHUB_TOKEN is the fallback when GHA_POLL_PAT is empty", check_t, lambda s: s.replace("env:\n", "env:\n  - GHA_POLL_PAT: ${GHA_POLL_PAT}\n", 1)),
     ("E a repo with no answer fails the run loudly", check_e, lambda s: s.replace('[ "$BAD" = 0 ]', "true")),
 ]:
     ok = fn(SRC); red = not fn(mut(SRC))
