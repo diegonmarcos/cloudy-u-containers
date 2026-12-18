@@ -445,7 +445,7 @@ class Provisioner:
         return 1
 
     def drop_from_categories(self, user_id, channel_ids):
-        """Take channel ids (archived channels, the retired bots' DMs) out of the user's sidebar categories so the list is right in any
+        """Take channel ids (the archived hidden channels) out of the user's sidebar categories so the list is right in any
         client. Only those ids move; categories, their order, collapse and mute state stay. Idempotent: a write only while one is listed."""
         ids = set(channel_ids)
         if not ids:
@@ -788,8 +788,8 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
             if mine != prov.topic_to_channel:
                 prov.topic_to_channel = mine
                 prov.topic_version += 1
-    retired_dm = prov.retire_bots(None)
-    writes += prov.drop_from_categories(prov.owner_id, set(retired_dm) | prov.gone_ids)
+    prov.retire_bots(None)       # a retired bot's DM is hidden by the direct_channel_show preference: the server always lists a DM in the DM category
+    writes += prov.drop_from_categories(prov.owner_id, prov.gone_ids)
     agent_ids = agents.setup() if agents else []
     mode = reset_mode(cfg.get("sidebar_reset"), state)
     for uid in prov.accounts():
