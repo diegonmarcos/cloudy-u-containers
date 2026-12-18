@@ -19,7 +19,7 @@
    "LicenseRef-NoLicenseGranted": 1
   },
   "dir": {
-   "LicenseRef-NoLicenseGranted": 132,
+   "LicenseRef-NoLicenseGranted": 134,
    "AGPL-3.0-or-later OR LicenseRef-Fincept-Commercial": 1
   },
   "docker": {
@@ -2781,6 +2781,22 @@
    "licence": "LicenseRef-NoLicenseGranted",
    "licence_source": "licenses/curated.json::directories"
   },
+  "dir:infra-net_mesh-v6-shim-analytics": {
+   "kind": "dir",
+   "declared_in": [
+    "(tree)"
+   ],
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::directories"
+  },
+  "dir:infra-net_mesh-v6-shim-mail": {
+   "kind": "dir",
+   "declared_in": [
+    "(tree)"
+   ],
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::directories"
+  },
   "dir:infra-net_unbound-dns64": {
    "kind": "dir",
    "declared_in": [
@@ -3399,6 +3415,10 @@
     "infra-dat_backup-borg/src/build.json",
     "infra-dat_backup-bup/build.json",
     "infra-dat_backup-bup/src/build.json",
+    "infra-net_mesh-v6-shim-analytics/build.json",
+    "infra-net_mesh-v6-shim-analytics/src/build.json",
+    "infra-net_mesh-v6-shim-mail/build.json",
+    "infra-net_mesh-v6-shim-mail/src/build.json",
     "infra-net_mesh-v6-shim/build.json",
     "infra-net_mesh-v6-shim/src/build.json",
     "infra-net_mesh-v6-shim/src/code/Dockerfile",
@@ -5324,6 +5344,8 @@
     "infra-db_redis/src/flake.nix",
     "infra-net_cloudflared/src/flake.nix",
     "infra-net_hickory-dns/src/flake.nix",
+    "infra-net_mesh-v6-shim-analytics/src/flake.nix",
+    "infra-net_mesh-v6-shim-mail/src/flake.nix",
     "infra-net_mesh-v6-shim/src/flake.nix",
     "infra-net_unbound-dns64/src/flake.nix",
     "infra-net_wireguard-mesh-ws-tunnel/src/flake.nix",

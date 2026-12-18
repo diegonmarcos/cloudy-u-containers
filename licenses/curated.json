@@ -210,6 +210,12 @@
   "infra-net_mesh-v6-shim": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
+  "infra-net_mesh-v6-shim-analytics": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
+  "infra-net_mesh-v6-shim-mail": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
   "infra-ops_disk-janitor": {
    "licence": "LicenseRef-NoLicenseGranted"
   },

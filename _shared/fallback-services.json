@@ -436,6 +436,24 @@
       "bearer": false
     },
     {
+      "slug": "mesh-v6-shim-analytics",
+      "dir": "infra-net_mesh-v6-shim-analytics",
+      "description": "Mesh IPv6 shim for oci-analytics (#2178), the same reconciler as infra-net_mesh-v6-shim (its code is linked from there): relays the ports this VM serves only on its mesh IPv4 to its wg0 ULA.",
+      "mesh": null,
+      "hosts": [],
+      "signin": false,
+      "bearer": false
+    },
+    {
+      "slug": "mesh-v6-shim-mail",
+      "dir": "infra-net_mesh-v6-shim-mail",
+      "description": "Mesh IPv6 shim for oci-mail (#2178), the same reconciler as infra-net_mesh-v6-shim (its code is linked from there): relays the ports this VM serves only on its mesh IPv4 to its wg0 ULA.",
+      "mesh": null,
+      "hosts": [],
+      "signin": false,
+      "bearer": false
+    },
+    {
       "slug": "unbound-dns64",
       "dir": "infra-net_unbound-dns64",
       "description": "DNS64 resolver for NAT64 — synthesises AAAA records for IPv4-only names so IPv6-only clients can reach the internet via the Tayga NAT64 translator",

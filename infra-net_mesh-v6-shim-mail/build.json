@@ -1,0 +1,47 @@
+{
+  "name": "mesh-v6-shim-mail",
+  "taxonomy": {
+    "group": "Infra Apps",
+    "category": "Net-Infra"
+  },
+  "description": "Mesh IPv6 shim for oci-mail (#2178), the same reconciler as infra-net_mesh-v6-shim (its code is linked from there): relays the ports this VM serves only on its mesh IPv4 to its wg0 ULA.",
+  "category": "tools",
+  "timezone": "Europe/Berlin",
+  "deploy": {
+    "host": "oci-mail",
+    "remote_path": "/opt/containers/mesh-v6-shim-mail"
+  },
+  "docker": {
+    "registry": "ghcr.io/diegonmarcos",
+    "image": "mesh-v6-shim-mail",
+    "dockerfile": "Dockerfile",
+    "arch": "arm64",
+    "native_build": {
+      "type": "image-wrapper",
+      "cmd": "apk add --no-cache bash socat iproute2 && chmod +x /app/entrypoint.sh",
+      "entrypoint": "/app/entrypoint.sh",
+      "base_image": "alpine:3.19",
+      "app_dir": "code",
+      "user": "root"
+    }
+  },
+  "containers": {
+    "app": {
+      "container_name": "mesh-v6-shim-mail",
+      "public": false,
+      "env_file": false,
+      "read_only": false,
+      "protocol": "none"
+    }
+  },
+  "resources": {
+    "mem_reservation": "32m"
+  },
+  "runtime": {
+    "mesh_v4": "10.0.0.3",
+    "mesh_v6": "fd0c:1d00::3"
+  },
+  "build": {
+    "headers_enforced": true
+  }
+}

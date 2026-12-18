@@ -1,5 +1,5 @@
 {
-  description = "mesh-v6-shim — periodic scrub of agent /tmp on oci-apps (task 442) — dist layout v2 (Type A, own code)";
+  description = "mesh-v6-shim — answer on the mesh IPv6 ULA where a service serves only the mesh IPv4 (#2178) — dist layout v2 (Type A, own code)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.11";
 
@@ -30,7 +30,7 @@
           baseImage = nb.base_image;
           apt       = nb.apt or "";
         };
-        title = "mesh-v6-shim — agent /tmp scrub (task 442)";
+        title = "mesh-v6-shim — mesh IPv6 shim (#2178)";
       };
     });
   };
