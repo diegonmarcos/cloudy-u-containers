@@ -1,0 +1,183 @@
+name: "Fleet token distribute (GH_FLEET_TOKEN into the three agent holders' vault sops files)"
+
+# #2170 / #359. The owner pastes the fine-grained GitHub token ONCE, as the Actions secret GH_FLEET_TOKEN of this
+# repo, and runs this workflow. It then, for each agent holder, in the private vault
+# (cloud-me-pvt-vault, Linux-Containers/<holder>/src/secrets.yaml, the single secrets source since #1064):
+#   - sets GH_FLEET_TOKEN to the token (sops, ciphertext only, the plaintext goes through env and a pipe,
+#     never argv and never a log line),
+#   - replaces the token copy in _credentials.github.token (the old classic PAT is kept there too),
+#   - deletes the classic GH_TOKEN key,
+#   - verifies the result by decrypting, then commits and pushes to main.
+# Re-ship the three holders afterwards (no code change: they read GH_FLEET_TOKEN and fall back to GH_TOKEN only
+# while it is absent), then run lint-agent-credential in cloudy-t-infra, then delete the classic token.
+#
+# Why a new workflow and not cloudy-t-infra's sops-copy: sops-copy reads the vault with the READ-ONLY deploy key
+# and never pushes, its source is a key of another vault file (not an Actions secret), it can only create a NEW
+# fragment under another key name, and it cannot delete a key. sops-set edits sibling repos from an age file in
+# its own repo and cannot delete either. So neither can write in this direction. The push pattern is the one of
+# sso-oidc-deliver (VAULT_WRITE_DEPLOY_KEY pushes; with only the read key the encrypted files are handed back as
+# the artifact vault-out and an operator commits them).
+#
+# Secrets this repo must hold (the preflight names the ones missing, never a value):
+#   GH_FLEET_TOKEN          the token to distribute (fine-grained; a classic ghp_ token is refused)
+#   SOPS_AGE_KEY            the fleet age private key (sops must decrypt each file to edit it)
+#   VAULT_WRITE_DEPLOY_KEY  deploy key with write access to cloud-me-pvt-vault (else VAULT_DEPLOY_KEY and the artifact)
+#
+# Gates before anything is written (the run stops red, nothing is changed): the token is fine-grained (no
+# X-OAuth-Scopes header), it has more than 14 days left (github-authentication-token-expiration), every repo of
+# runtime.repos of user-ai_cloudy-ai-claude-api plus diegonmarcos/cloud is reachable with push, and the vault
+# repo is NOT reachable with it (agents get no write access to key material).
+#
+# Manual sops step, only if no CI path works (run on a trusted machine with the age key; the vault clone is
+# diegonmarcos/cloud-me-pvt-vault; repeat per holder: user-ai_hermes-agent, user-ai_cloudy-ai-agents-api,
+# user-ai_cloudy-ai-claude-api):
+#   read -rs T; f=Linux-Containers/<holder>/src/secrets.yaml
+#   printf '%s' "$T" | jq -Rsc . | sops set --value-stdin "$f" '["GH_FLEET_TOKEN"]'
+#   printf '%s' "$T" | jq -Rsc . | sops set --value-stdin "$f" '["_credentials"]["github"]["token"]'
+#   sops unset "$f" '["GH_TOKEN"]'; unset T
+#   then commit the three files.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true = run every gate and the sops edits on a throwaway clone, push nothing, hand back nothing"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fleet-token-distribute
+  cancel-in-progress: false
+
+jobs:
+  distribute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_FLEET_TOKEN: ${{ secrets.GH_FLEET_TOKEN }}
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+      VAULT_WRITE_DEPLOY_KEY: ${{ secrets.VAULT_WRITE_DEPLOY_KEY }}
+      VAULT_DEPLOY_KEY: ${{ secrets.VAULT_DEPLOY_KEY }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      HOLDERS: user-ai_hermes-agent user-ai_cloudy-ai-agents-api user-ai_cloudy-ai-claude-api
+      EXCLUDED_REPOS: cloud-me-pvt-vault
+      EXTRA_REPOS: diegonmarcos/cloud
+      WARN_DAYS: "14"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: user-ai_cloudy-ai-claude-api/build.json
+          sparse-checkout-cone-mode: false
+      - name: Preflight (which secrets exist; names only)
+        run: |
+          set -eu
+          miss=0
+          for n in GH_FLEET_TOKEN SOPS_AGE_KEY; do
+            if [ -n "$(printenv "$n")" ]; then echo "secret $n: present"; else echo "::error::secret $n is missing in this repo"; miss=1; fi
+          done
+          if [ -n "$VAULT_WRITE_DEPLOY_KEY" ]; then echo "secret VAULT_WRITE_DEPLOY_KEY: present (will push)"
+          elif [ -n "$VAULT_DEPLOY_KEY" ]; then echo "secret VAULT_WRITE_DEPLOY_KEY: missing; VAULT_DEPLOY_KEY present (will hand back the encrypted files as artifact vault-out)"
+          else echo "::error::neither VAULT_WRITE_DEPLOY_KEY nor VAULT_DEPLOY_KEY is available in this repo"; miss=1; fi
+          [ "$miss" -eq 0 ] || exit 1
+          echo "::add-mask::$GH_FLEET_TOKEN"
+      - name: Gate the token (fine-grained, not expiring, right repos, no vault)
+        run: |
+          set -eu
+          echo "::add-mask::$GH_FLEET_TOKEN"
+          T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+          # The header goes in a file so the token never shows up in argv.
+          printf 'Authorization: Bearer %s\n' "$GH_FLEET_TOKEN" > "$T/h"
+          api() { curl -sS -D "$T/resp" -o "$T/body" -H @"$T/h" -H 'Accept: application/vnd.github+json' "https://api.github.com/$1" || true
+                  tr -d '\r' < "$T/resp" | awk 'NR==1{print $2}'; }
+          code="$(api user)"
+          [ "$code" = 200 ] || { echo "::error::GitHub rejected the token (HTTP ${code:-none})"; exit 1; }
+          if tr -d '\r' < "$T/resp" | grep -qi '^x-oauth-scopes:'; then
+            echo "::error::this is a classic token (it has X-OAuth-Scopes); only the fine-grained token may be distributed"; exit 1
+          fi
+          exp="$(tr -d '\r' < "$T/resp" | sed -n 's/^[Gg]ithub-[Aa]uthentication-[Tt]oken-[Ee]xpiration: *//p' | head -1)"
+          [ -n "$exp" ] || { echo "::error::no github-authentication-token-expiration header: mint the token with an expiry (up to 1 year)"; exit 1; }
+          ets="$(date -u -d "$exp" +%s)"; left=$(( (ets - $(date -u +%s)) / 86400 ))
+          echo "token expiry: $exp ($left days left)"
+          [ "$left" -gt "$WARN_DAYS" ] || { echo "::error::the token expires within $WARN_DAYS days; mint a longer one"; exit 1; }
+          repos="$(jq -r '.runtime.repos[].repo' user-ai_cloudy-ai-claude-api/build.json) ${EXTRA_REPOS#diegonmarcos/}"
+          bad=0
+          for r in $repos; do
+            c="$(api "repos/diegonmarcos/$r")"
+            if [ "$c" = 200 ] && [ "$(jq -r '.permissions.push' "$T/body")" = true ]; then echo "repo $r: push ok"
+            else echo "::error::repo diegonmarcos/$r: not writable with this token (HTTP $c); select it on the token"; bad=1; fi
+          done
+          for r in $EXCLUDED_REPOS; do
+            c="$(api "repos/diegonmarcos/$r")"
+            if [ "$c" = 200 ]; then echo "::error::repo diegonmarcos/$r IS reachable with this token; deselect it (agents get no write access to key material)"; bad=1
+            else echo "repo $r: not reachable (HTTP $c), as required"; fi
+          done
+          [ "$bad" -eq 0 ] || exit 1
+      - name: Install sops
+        run: |
+          set -eu
+          curl -fsSL -o /tmp/sops https://github.com/getsops/sops/releases/download/v3.11.0/sops-v3.11.0.linux.amd64
+          sudo install -m 0755 /tmp/sops /usr/local/bin/sops
+          sops --version >/dev/null
+          sops unset --help 2>&1 | head -1 >/dev/null
+      - name: Edit the three holders' vault secrets (ciphertext only) and publish
+        run: |
+          set -eu
+          umask 077
+          echo "::add-mask::$GH_FLEET_TOKEN"
+          VKEY="${VAULT_WRITE_DEPLOY_KEY:-$VAULT_DEPLOY_KEY}"
+          W="$(mktemp -d -p /dev/shm)"; cd "$W"
+          trap 'find "$W" -type f -exec shred -u {} + 2>/dev/null || true; rm -rf "$W" ~/.ssh/id_deploy ~/.config/sops/age || true' EXIT
+          mkdir -p ~/.ssh ~/.config/sops/age && chmod 700 ~/.ssh
+          printf '%s\n' "$VKEY" > ~/.ssh/id_deploy; chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SOPS_AGE_KEY" > ~/.config/sops/age/keys.txt
+          export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_deploy -o IdentitiesOnly=yes"
+          git clone -q --depth 1 git@github.com:diegonmarcos/cloud-me-pvt-vault.git "$W/pvt"
+          jv="$(printf '%s' "$GH_FLEET_TOKEN" | jq -Rsc .)"
+          for h in $HOLDERS; do
+            f="$W/pvt/Linux-Containers/$h/src/secrets.yaml"
+            [ -f "$f" ] || { echo "::error::$h: $f not found in the vault"; exit 1; }
+            sops filestatus "$f" | grep -q '"encrypted":true' || { echo "::error::$h: file is not sops-encrypted"; exit 1; }
+            printf '%s' "$jv" | sops set --value-stdin "$f" '["GH_FLEET_TOKEN"]'
+            # the record that carries the token copy (type/note stay as they are)
+            if sops -d --extract '["_credentials"]["github"]["token"]' "$f" >/dev/null 2>&1; then
+              printf '%s' "$jv" | sops set --value-stdin "$f" '["_credentials"]["github"]["token"]'
+              printf '%s' '"fine-grained token agent-push-359 (GH_FLEET_TOKEN, #2170); the classic GH_TOKEN key is deleted"' | sops set --value-stdin "$f" '["_credentials"]["github"]["note"]'
+            fi
+            if sops -d --extract '["GH_TOKEN"]' "$f" >/dev/null 2>&1; then sops unset "$f" '["GH_TOKEN"]'; fi
+            # verify: new key decrypts to the token, GH_TOKEN is gone, no plaintext in the file
+            [ "$(sops -d --extract '["GH_FLEET_TOKEN"]' "$f")" = "$GH_FLEET_TOKEN" ] || { echo "::error::$h: GH_FLEET_TOKEN did not round-trip"; exit 1; }
+            if sops -d --extract '["GH_TOKEN"]' "$f" >/dev/null 2>&1; then echo "::error::$h: GH_TOKEN still present"; exit 1; fi
+            if grep -qF -- "$GH_FLEET_TOKEN" "$f"; then echo "::error::$h: plaintext token in the file"; exit 1; fi
+            grep -q '^sops:' "$f" || { echo "::error::$h: sops metadata missing"; exit 1; }
+            echo "$h: GH_FLEET_TOKEN set, GH_TOKEN deleted, verified"
+          done
+          if [ "$DRY_RUN" = true ]; then echo "dry run: nothing committed, pushed or handed back"; exit 0; fi
+          cd "$W/pvt"
+          git config user.name "fleet-token-distribute"; git config user.email "noreply@github.com"
+          git add -- $(for h in $HOLDERS; do printf 'Linux-Containers/%s/src/secrets.yaml ' "$h"; done)
+          MSG="vault: GH_FLEET_TOKEN (fine-grained agent token) replaces GH_TOKEN in the three agent holders (#2170)"
+          if git diff --cached --quiet; then echo "vault: nothing changed"; exit 0; fi
+          git commit -q -m "$MSG"
+          if [ -n "$VAULT_WRITE_DEPLOY_KEY" ]; then
+            git push -q origin HEAD:main
+            echo "vault: pushed to cloud-me-pvt-vault main"
+          else
+            OUT="$GITHUB_WORKSPACE/vault-out"; rm -rf "$OUT"
+            for h in $HOLDERS; do p="Linux-Containers/$h/src/secrets.yaml"; mkdir -p "$OUT/$(dirname "$p")"; cp "$p" "$OUT/$p"; done
+            printf '%s\n' "$MSG" > "$OUT/.commit-msg"
+            echo "vault: no write key; the three encrypted files are artifact vault-out for an operator commit"
+          fi
+      - name: Hand back encrypted vault files (only when no write key exists)
+        if: ${{ success() && inputs.dry_run != true && hashFiles('vault-out/**') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-out
+          path: vault-out
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: ignore

@@ -8,6 +8,11 @@
 # and exit non-zero so the container stops (no auto-restart — recovery is a ship).
 set -euo pipefail
 
+# #2170 / #359: the fine-grained GH_FLEET_TOKEN wins; the classic GH_TOKEN stays only as the fallback while
+# GH_FLEET_TOKEN is absent (the cut-over is a secret change, no code change). git already prefers it through the
+# engine's credential helper; this line is for `gh` and every other tool that reads GH_TOKEN by name.
+if [ -n "${GH_FLEET_TOKEN:-}" ]; then export GH_TOKEN="${GH_FLEET_TOKEN}"; fi
+
 HEADROOM_PORT="${HEADROOM_PORT:-8787}"
 
 # Claude parity config: re-sync hooks/skills/CLAUDE.md/ponytail from the image and

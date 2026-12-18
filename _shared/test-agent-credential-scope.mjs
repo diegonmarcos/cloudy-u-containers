@@ -16,7 +16,7 @@
 //
 // Usage: node _shared/test-agent-credential-scope.mjs   (cwd anywhere)
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,11 +50,26 @@ const credExpr = (svc, agentOverride = null) =>
 const composeExpr = (svc) =>
   `(import ./${svc}/src/compose.nix { buildJson = ${bjExpr(svc)}; container = {}; })`;
 
+// ── #2170: the fine-grained token is read first, the classic one only as fallback; the vault is not on it ──
+// Runs the real helper, start.sh lines, hermes bootstrap and the distribution workflow against stubs.
+{
+  const r = spawnSync("node", [join(SHARED, "test-fleet-token.mjs")], { encoding: "utf8" });
+  const tail = (r.stdout + r.stderr).split("\n").filter((l) => /^FAIL|passed/.test(l)).join(" | ");
+  check("H0 test-fleet-token.mjs: GH_FLEET_TOKEN first everywhere, vault excluded, distribution workflow gates + sops edit", r.status === 0, tail);
+}
+const FLEET = nixEval(`(import ./_shared/agent-credential.nix { agentSpec = {}; }).fleetVar`);
+check("H1 fleetVar is GH_FLEET_TOKEN", FLEET === "GH_FLEET_TOKEN");
+check("H2 withhold also blanks the fine-grained token (attr form), so a non-agent service never gets it",
+  nixEval(`(import ./_shared/agent-credential.nix { agentSpec = {}; }).withhold { environment = { X = "1"; }; }`).environment[FLEET] === "");
+check("H3 withhold also blanks the fine-grained token (list form)",
+  nixEval(`(import ./_shared/agent-credential.nix { agentSpec = {}; }).withhold { environment = [ "X=1" ]; }`).environment.includes(`${FLEET}=`));
+
 // ── A. who holds the credential — derived, never listed here ────────────────
 const VAR = nixEval(`(import ./_shared/agent-credential.nix { agentSpec = {}; }).var`);
+// #2170: a holder declares the classic key now and the fine-grained key after the cut-over.
 const holders = readdirSync(ROOT).filter((d) => {
   const f = join(ROOT, d, "src", "secrets.yaml");
-  return existsSync(f) && new RegExp(`^${VAR}:`, "m").test(readFileSync(f, "utf8"));
+  return existsSync(f) && new RegExp(`^(${VAR}|${FLEET}):`, "m").test(readFileSync(f, "utf8"));
 }).sort();
 if (holders.length === 0 && !readdirSync(ROOT).some((d) => existsSync(join(ROOT, d, "src", "secrets.yaml")))) {
   // #1064: the sops files live only in the private vault and are overlaid at ship time; the cloudy-t-infra lint-agent-credential
@@ -86,7 +101,7 @@ for (const svc of holders) {
   for (const n of others) {
     withheldTotal++;
     const env = nixEval(`(${credExpr(svc)}.withhold ${composeExpr(svc)}.services."${n}").environment`);
-    const blanked = Array.isArray(env) ? env.includes(`${VAR}=`) : env[VAR] === "";
+    const blanked = Array.isArray(env) ? env.includes(`${VAR}=`) && env.includes(`${FLEET}=`) : env[VAR] === "" && env[FLEET] === "";
     check(`C1 ${svc}/${n}: rendered environment blanks ${VAR} over the env_file`, blanked,
       JSON.stringify(env[VAR]));
     // Mutation, rendered: drop the declaration and the SAME service must be an

@@ -45,12 +45,12 @@ in
 
   # For a non-agent service that still loads the project's .secrets env_file:
   # compose gives `environment` precedence over `env_file`, so this blanks the
-  # token while the service keeps the keys it does need (TELEGRAM_BOT_TOKEN...).
+  # token (and, #2170, the fine-grained GH_FLEET_TOKEN that replaces it) while the service keeps the keys it does need (TELEGRAM_BOT_TOKEN...).
   withhold = svc:
     let e = svc.environment or {}; in
     svc // {
       environment = if builtins.isAttrs e
-                    then e // { ${var} = ""; ${giteaVar} = ""; }
-                    else e ++ [ "${var}=" "${giteaVar}=" ];
+                    then e // { ${var} = ""; ${fleetVar} = ""; ${giteaVar} = ""; }
+                    else e ++ [ "${var}=" "${fleetVar}=" "${giteaVar}=" ];
     };
 }
