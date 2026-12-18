@@ -56,6 +56,7 @@
     "I___ ⚡ ACTIONS",
     "II___ ℹ️ INFOS",
     "III___ 📦 OTHERS",
+    "IV___ 🤝 CRM",
     "00___ 📁 PROJ"
   ],
   "_folder_children_doc": "#2180 the explicit folder tree (parent -> children), which beats the first-character prefix rule: the I / II / III content sections share a class letter and PROJ nests a whole C3 branch. Section titles: A.___ META (the A0..G0 views, unchanged), a___ SENDER (sender_tags below), I___ ACTIONS, II___ INFOS, III___ OTHERS (the content tags), 00___ PROJ.",
@@ -65,8 +66,9 @@
     "30 ☁️ C3": ["41    ⚙️ CI & CD", "42    📊 Reports", "43    ☁️ VPS"],
     "90 📬 Others": ["91    📬 Others (fallback)", "92    📥 Archive", "93    🚫 Junk"],
     "I___ ⚡ ACTIONS": ["Ia ❓ Questions", "Ib ⏳ Waiting on Me", "Ic ✅ Done"],
-    "II___ ℹ️ INFOS": ["IIa 🚨 Alerts", "IIb 📣 Informs"],
-    "III___ 📦 OTHERS": ["IIIa 📦 Others"]
+    "II___ ℹ️ INFOS": ["IIa 🚨 Alerts", "IIb 📣 Informs", "IIc 📰 Newsletters"],
+    "III___ 📦 OTHERS": ["IIIa 📦 Others", "IIIb 🏷️ Ads"],
+    "IV___ 🤝 CRM": ["IVa 🌱 Lead", "IVb 📨 Proposed", "IVc ⚖️ Neg", "IVd 🏁 Closed"]
   },
   "_apply_mode_doc": "#2180 rollout switch: \"preview\" makes the sorter change NOTHING and log the planned per-folder counts (PREVIEW lines); \"apply\" files for real. Preview first, then flip.",
   "apply_mode": "apply",
@@ -364,14 +366,56 @@
         "axis": "content",
         "volatile": true,
         "_doc": "#2180 II___ INFOS / Informs: bulk, list, notification and receipt mail that needs no answer, and none of the above.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"ref": "ct_informs"}]}
+        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"not": {"ref": "ct_ads"}}, {"not": {"ref": "ct_newsletters"}}, {"ref": "ct_informs"}]}
       },
       {
         "folder": "IIIa 📦 Others",
         "axis": "content",
         "volatile": true,
         "_doc": "#2180 III___ OTHERS / Others: the fallback. Exactly the mail none of the five rules above claims, so every message is in exactly ONE content tag.",
-        "predicate": {"not": {"any_of": [{"ref": "ct_alerts"}, {"ref": "ct_done"}, {"ref": "ct_waiting"}, {"ref": "ct_questions"}, {"ref": "ct_informs"}]}}
+        "predicate": {"not": {"any_of": [{"ref": "ct_alerts"}, {"ref": "ct_done"}, {"ref": "ct_waiting"}, {"ref": "ct_questions"}, {"ref": "ct_ads"}, {"ref": "ct_newsletters"}, {"ref": "ct_informs"}]}}
+      },
+      {
+        "folder": "IIc 📰 Newsletters",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2183 II___ INFOS / Newsletters: list mail (List-Unsubscribe or a newsletter / digest subject) that is not an ad and none of the above.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"not": {"ref": "ct_ads"}}, {"ref": "ct_newsletters"}]}
+      },
+      {
+        "folder": "IIIb 🏷️ Ads",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2183 III___ OTHERS / Ads: bulk mail with promotional wording, and none of the above (it outranks Newsletters and Informs so marketing never reads as information).",
+        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"ref": "ct_ads"}]}
+      },
+      {
+        "folder": "IVa 🌱 Lead",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2183 IV___ CRM / Lead: an inbound enquiry: a person asking about a quote, a demo, a service or a collaboration. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_lead"}]}
+      },
+      {
+        "folder": "IVb 📨 Proposed",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2183 IV___ CRM / Proposed: a proposal, quotation or offer sent or received. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_proposed"}]}
+      },
+      {
+        "folder": "IVc ⚖️ Neg",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2183 IV___ CRM / Neg: negotiation: counter offers, revised terms, pricing discussion. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_neg"}]}
+      },
+      {
+        "folder": "IVd 🏁 Closed",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2183 IV___ CRM / Closed: a deal closed: signed contract, accepted offer, order confirmed, won or lost. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_closed"}]}
       },
       {"folder": "Aa    📏 Large (≥10MB)",       "axis": "size",   "volatile": false, "predicate": {"type": "size_min", "bytes": 10485760}},
       {"folder": "Ab    📏 Medium (1–10MB)",      "axis": "size",   "volatile": false, "predicate": {"type": "size_range", "min": 1048576, "max": 10485760}},
@@ -1342,6 +1386,12 @@
     "ct_waiting": {"_doc": "#2180 content chain 3: needs the owner.", "any_of": [{"type": "has_flag", "flag": "$flagged"}, {"type": "has_flag", "flag": "Action_ReviewRequested"}, {"type": "header_contains", "header": "Subject", "values": ["action required", "action needed", "your response", "awaiting your", "please confirm", "please review", "please reply", "approval", "signature required", "rsvp", "payment due", "overdue", "deadline", "final notice"]}]},
     "ct_questions": {"_doc": "#2180 content chain 4: a question put by a person.", "all_of": [{"not": {"ref": "ct_bulk"}}, {"type": "header_contains", "header": "Subject", "values": ["?", "question", "can you", "could you", "would you", "do you", "are you", "let me know", "feedback"]}]},
     "ct_informs": {"_doc": "#2180 content chain 5: informational mail.", "any_of": [{"ref": "ct_bulk"}, {"ref": "github_any"}, {"type": "header_contains", "header": "Subject", "values": ["receipt", "invoice", "statement", "newsletter", "digest", "summary", "notification", "update", "confirmation", "shipped", "delivered", "your order", "booking", "itinerary", "ticket"]}]},
+    "ct_ads": {"_doc": "#2183 promotional mail: bulk AND a sales word in the subject.", "all_of": [{"ref": "ct_bulk"}, {"type": "header_contains", "header": "Subject", "values": ["% off", "sale", "discount", "deal", "promo", "coupon", "limited time", "offer ends", "special offer", "save up to", "exclusive offer", "black friday", "cyber monday", "free shipping", "flash sale"]}]},
+    "ct_newsletters": {"_doc": "#2183 newsletters: a List-Unsubscribe link or a newsletter wording.", "any_of": [{"type": "header_contains", "header": "List-Unsubscribe", "values": ["http", "mailto", "<"]}, {"type": "header_contains", "header": "Subject", "values": ["newsletter", "digest", "weekly", "monthly", "this week", "roundup", "edition", "issue #"]}]},
+    "ct_crm_lead": {"_doc": "#2183 CRM Lead.", "type": "header_contains", "header": "Subject", "values": ["inquiry", "enquiry", "interested in", "request a quote", "quote request", "request for quote", "demo request", "get in touch", "would like to hire", "collaboration", "partnership"]},
+    "ct_crm_proposed": {"_doc": "#2183 CRM Proposed.", "type": "header_contains", "header": "Subject", "values": ["proposal", "quotation", "our offer", "estimate attached", "statement of work", "sow", "pricing proposal"]},
+    "ct_crm_neg": {"_doc": "#2183 CRM Neg.", "type": "header_contains", "header": "Subject", "values": ["counter offer", "counteroffer", "revised terms", "negotiat", "pricing discussion", "revised proposal", "redline"]},
+    "ct_crm_closed": {"_doc": "#2183 CRM Closed.", "type": "header_contains", "header": "Subject", "values": ["contract signed", "signed contract", "deal closed", "closed won", "closed lost", "accepted your offer", "order confirmed", "agreement executed", "welcome aboard"]},
     "inbox_alerts": {
       "_doc": "What 01 Inbox - Alerts holds and 01 Inbox - noAlerts excludes (ticket #502). GitHub Actions failures (sender is GitHub AND subject carries 'Run failed:'), plus the two flat-hunting alert senders, WG-Gesucht and ImmoScout24 -- the exact from-domains measured live on oci-mail (wg-gesucht.de; immobilienscout24.de and its nachrichten. subdomain). Those senders also stay in Fl House on the sender axis: the inbox axis is a separate partition, not a second copy of the F0 one.",
       "any_of": [

@@ -447,7 +447,7 @@ const ev = (p, m) => {
   if (p.type === "header_contains") { const h = (m.headers[p.header] ?? null); return h !== null && p.values.some((v) => h.toLowerCase().includes(v.toLowerCase())); }
   return false;
 };
-const A = "IIa", Q = "Ia", W = "Ib", D = "Ic", I = "IIb", O = "IIIa";
+const A = "IIa", Q = "Ia", W = "Ib", D = "Ic", I = "IIb", O = "IIIa", N = "IIc", AD = "IIIb";
 const fx = [
   ["wg-gesucht",   "content", A, { from: "x@wg-gesucht.de", headers: { Subject: "Neue Anzeige" } }],
   ["immoscout24",  "content", A, { from: "x@nachrichten.immobilienscout24.de", headers: { Subject: "Suchauftrag" } }],
@@ -458,13 +458,21 @@ const fx = [
   ["starred",      "content", W, { from: "friend@example.org", headers: { Subject: "hi" }, flags: ["$flagged"] }],
   ["asks-reply",   "content", W, { from: "boss@example.org", headers: { Subject: "Action required: sign the contract" } }],
   ["answered",     "content", D, { from: "friend@example.org", headers: { Subject: "can you send the file?" }, flags: ["$answered"] }],
-  ["newsletter-q", "content", I, { from: "news@shop.example", headers: { Subject: "Ready for summer?", "List-Unsubscribe": "<https://x>" } }],
+  ["newsletter-q", "content", N, { from: "news@shop.example", headers: { Subject: "Ready for summer?", "List-Unsubscribe": "<https://x>" } }],
+  ["ad-sale",      "content", AD, { from: "promo@shop.example", headers: { Subject: "Flash sale: 50% off", "List-Unsubscribe": "<https://x>" } }],
+  ["digest",       "content", N, { from: "hello@mag.example", headers: { Subject: "Weekly digest" } }],
   ["receipt",      "content", I, { from: "billing@shop.example", headers: { Subject: "Your receipt" } }],
   ["linkedin",     "sender", null, { from: "x@linkedin.com", headers: { Subject: "new message" } }],
   ["travel-sale",  "sender", null, { from: "x@booking.com", headers: { Subject: "Flash sale" } }],
 ];
 const out = [];
 for (const [name, axis, want, m] of fx) {
+  for (const [c, f, lead] of [["crm-lead", "x@client.example", "Quote request for a website"], ["crm-prop", "x@client.example", "Our proposal attached"], ["crm-neg", "x@client.example", "Revised terms for the contract"], ["crm-closed", "x@client.example", "Contract signed"], ["crm-none", "x@client.example", "lunch?"]])
+    if (name === "friend-hi" && true) {
+      const hits = views.filter((v) => v.axis === "crm" && ev(v.predicate, { from: f, headers: { Subject: lead } })).map((v) => v.folder.slice(0, 3));
+      const want = { "crm-lead": ["IVa"], "crm-prop": ["IVb"], "crm-neg": ["IVc"], "crm-closed": ["IVd"], "crm-none": [] }[c];
+      if (hits.join() !== want.join()) out.push(`${c}=[${hits.join("|")}]`);
+    }
   for (const ax of ["content", "sender"]) {
     const hits = views.filter((v) => v.axis === ax && ev(v.predicate, m)).map((v) => v.folder);
     const ok = hits.length === 1 && (ax !== axis || want === null || hits[0].startsWith(want + " "));
@@ -493,8 +501,9 @@ FAMILY_TREE="$(jq -r '
   .folder_parents as $p
   | { "00___ 📁 PROJ": ["10    👤 Me","20    💼 Work","30 ☁️ C3","90 📬 Others"],
       "I___ ⚡ ACTIONS": ["Ia ❓ Questions","Ib ⏳ Waiting on Me","Ic ✅ Done"],
-      "II___ ℹ️ INFOS": ["IIa 🚨 Alerts","IIb 📣 Informs"],
-      "III___ 📦 OTHERS": ["IIIa 📦 Others"] } as $want
+      "II___ ℹ️ INFOS": ["IIa 🚨 Alerts","IIb 📣 Informs","IIc 📰 Newsletters"],
+      "III___ 📦 OTHERS": ["IIIa 📦 Others","IIIb 🏷️ Ads"],
+      "IV___ 🤝 CRM": ["IVa 🌱 Lead","IVb 📨 Proposed","IVc ⚖️ Neg","IVd 🏁 Closed"] } as $want
   | [ $want | to_entries[] | .key as $k | .value[] | select($p[.] != $k) | "\(.) not under \($k)" ] | join("; ")
 ' "$RULES_JSON")"
 assert "the PROJ / ACTIONS / INFOS / OTHERS families are nested under their section titles (bad: ${FAMILY_TREE:-none})" \
