@@ -1,7 +1,7 @@
 {
   "name": "configs-sync",
   "taxonomy": {"group": "Infra Apps", "category": "Ops-Observability"},
-  "_doc_2152": "#2152 NOT DEPLOYED until now: there was no dist and no container on oci-apps, so the published containers-declared.json (the app's and the c3 API's /configs/containers) went stale (103 of 139 containers, authelia and caddy still on gcp-proxy). This edit makes the courier render the dist and Ship the stack; the container then republishes every SCHEDULE_MIN.",
+  "_doc_2152": "#2152/#2178 configs-sync runs ON DEMAND, not as a container: the data repo's GitHub Actions workflow .github/workflows/configs-sync.yml (cron 4,19,34,49 * * * *, workflow_dispatch) builds src/code on the runner and runs `entrypoint.sh once` with that repo's own GITHUB_TOKEN, so the published containers-declared.json (the app's and the c3 API's /configs/containers) stays fresh without a resident container on oci-apps. The container declaration is kept for the day the ship_hold lifts.",
   "description": "configs-sync engine (#1148): the fleet's configs pipeline as its own container. On a schedule it checks out cloud-u-containers (the declared inputs) and cloud-t-infra (the derive code, 1_cloud-configs), regenerates the consolidated JSON, the per-app build-*.json and the C3 containers-declared.json, runs the containers guard, and commits the result to the public data repo cloud_db_infra-ops-obsv_configs-sync. c3-infra-api and cloud-infra-mcp serve those files from the data repo. CANONICAL: the derivation of containers-declared.json lives HERE (src/code/containers-declared.mjs); the consolidated and per-app derivation stays in cloud-t-infra 1_cloud-configs, which this engine runs. cloud-t-infra keeps generating into its own dist/ as a thin wrapper until this engine is live.",
   "category": "obs",
   "timezone": "Europe/Berlin",
@@ -26,6 +26,7 @@
   "containers": {
     "app": {
       "container_name": "configs-sync",
+      "on_demand": true,
       "public": false,
       "env_file": true,
       "read_only": false,
@@ -35,8 +36,11 @@
   "resources": {
     "mem_reservation": "128m"
   },
+  "on_demand": true,
+  "_doc_on_demand": "#2178 stopped by design: the engine is run every 15 minutes by the data repo workflow configs-sync.yml (GitHub Actions), not by a resident container, so the liveness guard and the health probe do not expect a running container. fleet-liveness-guard checks that the published containers-declared.json is fresh instead.",
   "build": {
-    "headers_enforced": true
+    "headers_enforced": true,
+    "ship_hold": "#2178 on demand (the GitHub Actions workflow configs-sync.yml in the data repo runs the engine). Lift when ALL hold: (1) oci-apps keeps the 12 GB disk floor for self-hosted legs; (2) the env file carries a GH_TOKEN key with contents:write on cloudy_db_infra-ops-obsv_configs-sync; (3) the configs-sync-binaries package on ghcr.io is public, so the oci-apps pull needs no login."
   },
   "tests": {
     "containers-guard": {

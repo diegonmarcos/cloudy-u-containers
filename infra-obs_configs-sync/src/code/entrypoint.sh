@@ -29,8 +29,10 @@ pass() {
     cp "$D"/_cloud-data-consolidated.json "$D"/cloud-fleet-*.json "$D"/mesh-snapshot.json "$D"/watchdog.json "$OUT/" 2>/dev/null
     mkdir -p "$OUT/build"; cp "$D"/build-*.json "$OUT/build/" 2>/dev/null
   fi
-  # replace the published files; keep README and .git
-  rm -rf "$W/data/build"; cp -r "$OUT"/. "$W/data/"
+  # replace the published files; keep README and .git. build/ is only produced by a full pass: a containers-only pass
+  # (the fallback of the GitHub Actions run) must not delete the last full pass's per-app build-*.json
+  [ "${MODE:-full}" = full ] && rm -rf "$W/data/build"
+  cp -r "$OUT"/. "$W/data/"
   cd "$W/data" || return 1
   git add -A
   if git diff --cached --quiet; then log "no change"; touch "$W/last-ok"; return 0; fi

@@ -46,22 +46,37 @@ def is_active(b):
     return True
 
 
-def app_container(b):
+def app_containers(b):
+    """The containers whose absence means the service is down: containers.app when it exists; otherwise every containers.*
+    entry that has a container_name and is neither enabled:false nor on_demand (auth-broker has google/github/cloudflare/email,
+    no app); otherwise the service name."""
     c = b.get("containers")
-    app = c.get("app") if isinstance(c, dict) else None
-    return (app or {}).get("container_name") or b.get("name")
+    if isinstance(c, dict):
+        app = c.get("app")
+        if isinstance(app, dict) and app.get("container_name"):
+            return [app["container_name"]]
+        names = [
+            v["container_name"] for v in c.values()
+            if isinstance(v, dict) and v.get("container_name") and v.get("enabled") is not False
+            and v.get("on_demand") not in (True, "true", "True")
+        ]
+        if names:
+            return names
+    return [b.get("name")]
 
 
 def judge(services, running, channels):
-    """Return the list of failures (empty = green)."""
+    """Return the list of failures (empty = green): one per missing container, one per down channel."""
     bad = []
     rows = {r["id"]: r for r in (channels or {}).get("rows", [])}
     for d, b in sorted(services.items()):
         if not is_active(b):
             continue
-        name, host, cn = b.get("name") or d, b["deploy"]["host"], app_container(b)
-        if host in running and cn not in running[host]:
-            bad.append(f"{name}: declared active on {host} but container '{cn}' is not running there")
+        name, host = b.get("name") or d, b["deploy"]["host"]
+        if host in running:
+            for cn in app_containers(b):
+                if cn not in running[host]:
+                    bad.append(f"{name}: declared active on {host} but container '{cn}' is not running there")
         for rid in (f"svc:{name}", f"site:{name}"):
             r = rows.get(rid)
             if r and r.get("status") == "down":
@@ -80,6 +95,14 @@ def self_test():
         "website channel down": lambda: judge(svc, run, {"rows": [{"id": "site:a", "status": "down", "status_reason": "x"}]}),
         "declared on a VM where it does not run": lambda: judge({"a": {**svc["a"], "deploy": {"host": "vm2"}}}, {"vm1": ["a-c"], "vm2": []}, up),
     }
+    four = {"ab": {"name": "ab", "deploy": {"host": "vm1"}, "containers": {k: {"container_name": f"ab-{k}"} for k in "wxyz"}}}
+    all4 = {"vm1": [f"ab-{k}" for k in "wxyz"]}
+    assert judge(four, all4, {"rows": []}) == [], "multi-container service with every container running must pass"
+    one_missing = judge(four, {"vm1": all4["vm1"][:3]}, {"rows": []})
+    assert len(one_missing) == 1 and "ab-z" in one_missing[0], "one missing container must give exactly one failure"
+    assert len(judge(four, {"vm1": ["ab"]}, {"rows": []})) == 4, "a container named after the service does not satisfy a multi-container service"
+    skip = {"ab": {**four["ab"], "containers": {**four["ab"]["containers"], "w": {"container_name": "ab-w", "on_demand": True}}}}
+    assert judge(skip, {"vm1": ["ab-x", "ab-y", "ab-z"]}, {"rows": []}) == [], "an on_demand container is not required"
     for m, f in muts.items():
         assert f(), f"mutation not caught: {m}"
     exempt = {
@@ -90,7 +113,7 @@ def self_test():
     }
     for m, b in exempt.items():
         assert judge({"a": b}, {"vm1": []}, {"rows": [{"id": "svc:a", "status": "down"}]}) == [], f"exempt wrongly judged: {m}"
-    print(f"service-liveness-guard self-test: baseline green, {len(muts)} mutations caught, {len(exempt)} exemptions honoured")
+    print(f"service-liveness-guard self-test: baseline green, multi-container cases ok, {len(muts)} mutations caught, {len(exempt)} exemptions honoured")
 
 
 def main(argv):
