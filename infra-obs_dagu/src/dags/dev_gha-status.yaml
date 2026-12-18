@@ -25,11 +25,14 @@ steps:
       # line and fails the run once; the names must be current (test_gha_status_repos.py).
       BAD=0
       for repo in $(printf '%s' "$GH_REPOS" | tr ',' ' '); do
-        RUN=$(curl -sf \
+        # -f made the assignment itself exit 22 under the step's `sh -e` (live run 2026-12-18 15:50Z: the step died
+        # at the first repo with an empty stderr). Capture the HTTP code instead, so the failure is named.
+        HTTP=$(curl -s -o "/tmp/gha.$$" -w '%{http_code}' \
           -H "Authorization: Bearer $GHA_POLL_PAT" \
           -H "Accept: application/vnd.github+json" \
-          "https://api.github.com/repos/${GH_ORG}/${repo}/actions/runs?per_page=1")
-        if [ -z "$RUN" ]; then echo "ERROR: ${GH_ORG}/${repo}: no workflow run returned (renamed repo, no access or API down)" >&2; BAD=1; continue; fi
+          "https://api.github.com/repos/${GH_ORG}/${repo}/actions/runs?per_page=1" || true)
+        RUN=$(cat "/tmp/gha.$$" 2>/dev/null || true); rm -f "/tmp/gha.$$"
+        if [ "$HTTP" != "200" ] || [ -z "$RUN" ]; then echo "ERROR: ${GH_ORG}/${repo}: HTTP ${HTTP:-none} from the GitHub runs API (renamed repo, token without access, or API down)" >&2; BAD=1; continue; fi
 
         WF_NAME=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].name // "unknown"')
         CONCLUSION=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].conclusion // "in_progress"')
