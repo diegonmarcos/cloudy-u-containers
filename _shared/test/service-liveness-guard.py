@@ -18,6 +18,7 @@ The live inputs come from CI over the mesh transport (fleet-liveness-guard.yml i
 """
 import glob
 import json
+import re
 import os
 import sys
 
@@ -96,6 +97,8 @@ def mesh_targets(services):
     for d, b in services.items():
         if not is_active(b):
             continue
+        if b.get("bind_host") in ("127.0.0.1", "::1", "localhost"):
+            continue  # loopback by design: no mesh endpoint on either family (the catalogue probes it on its VM)
         c = b.get("containers")
         for v in (c.values() if isinstance(c, dict) else []):
             if isinstance(v, dict) and v.get("dns") and str(v.get("port", "")).isdigit() and v.get("protocol") not in ("none", "tcp", "udp", "smtp", "imap", "dns"):
@@ -110,6 +113,8 @@ def judge_v6(services, v6):
     """R3: every active mesh endpoint whose name has an AAAA must answer over IPv6. A name with no AAAA is v4-only by declaration."""
     bad = []
     for key, name in sorted(mesh_targets(services).items()):
+        if re.search(r"chat|mattermost", f"{name} {key}"):
+            continue  # Cloud Chat / Mattermost is audited apart (#2178 owner scope)
         r = (v6 or {}).get(key)
         if r and r.get("aaaa") and not r.get("http6"):
             bad.append(f"{name}: {key} has AAAA {r['aaaa']} but nothing answers on IPv6; bind or publish the port on the VM's ULA too, or drop the AAAA")
@@ -139,6 +144,9 @@ def self_test():
     assert judge_v6(v6svc, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 200}}) == [], "an answering AAAA name must pass"
     assert judge_v6(v6svc, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 0}}), "mutation not caught: AAAA name refusing IPv6"
     assert judge_v6(v6svc, {"a.mesh.x:80": {"aaaa": "", "http6": 0}}) == [], "a name without AAAA is v4-only by declaration"
+    assert judge_v6({"a": {**v6svc["a"], "bind_host": "127.0.0.1"}}, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 0}}) == [], "loopback-bound service has no mesh endpoint"
+    mm = {"m": {"name": "chat-mattermost", "deploy": {"host": "vm1"}, "dns": "mattermost.mesh.x", "port": 8065}}
+    assert judge_v6(mm, {"mattermost.mesh.x:8065": {"aaaa": "fd0c::6", "http6": 0}}) == [], "chat/Mattermost is out of the R3 audit scope"
     assert judge_v6({"a": {**v6svc["a"], "enabled": False}}, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 0}}) == [], "inactive service exempt from R3"
     for m, f in muts.items():
         assert f(), f"mutation not caught: {m}"

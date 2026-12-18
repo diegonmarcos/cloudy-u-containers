@@ -207,6 +207,9 @@
   "infra-ops_agents-tmp-reaper": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
+  "infra-net_mesh-v6-shim": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
   "infra-ops_disk-janitor": {
    "licence": "LicenseRef-NoLicenseGranted"
   },

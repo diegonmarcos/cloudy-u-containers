@@ -19,7 +19,7 @@
    "LicenseRef-NoLicenseGranted": 1
   },
   "dir": {
-   "LicenseRef-NoLicenseGranted": 131,
+   "LicenseRef-NoLicenseGranted": 132,
    "AGPL-3.0-or-later OR LicenseRef-Fincept-Commercial": 1
   },
   "docker": {
@@ -121,13 +121,14 @@
  "rootfs_packages": {
   "_doc": "Packages installed INTO images by Dockerfile RUN lines (package -> Dockerfiles). Not gated; licences are each distribution's per-package metadata and are not resolved here.",
   "counts": {
-   "apk": 18,
+   "apk": 20,
    "apt": 97,
    "npm-global": 5,
    "pip": 4
   },
   "apk": {
    "bash": [
+    "infra-net_mesh-v6-shim/src/code/Dockerfile",
     "infra-obs_configs-sync/src/code/Dockerfile",
     "infra-obs_dagu/dist/assets/Dockerfile",
     "infra-obs_dagu/dist/code/arm64/Dockerfile",
@@ -170,6 +171,9 @@
     "infra-obs_dagu/dist/code/arm64/Dockerfile",
     "infra-obs_dagu/src/code/Dockerfile"
    ],
+   "iproute2": [
+    "infra-net_mesh-v6-shim/src/code/Dockerfile"
+   ],
    "jq": [
     "infra-obs_configs-sync/src/code/Dockerfile",
     "infra-obs_dagu/dist/assets/Dockerfile",
@@ -201,6 +205,9 @@
    ],
    "redis": [
     "user-ai_db-agent/src/code/Dockerfile"
+   ],
+   "socat": [
+    "infra-net_mesh-v6-shim/src/code/Dockerfile"
    ],
    "sqlite": [
     "user-ai_db-agent/src/code/Dockerfile"
@@ -2766,6 +2773,14 @@
    "licence": "LicenseRef-NoLicenseGranted",
    "licence_source": "licenses/curated.json::directories"
   },
+  "dir:infra-net_mesh-v6-shim": {
+   "kind": "dir",
+   "declared_in": [
+    "(tree)"
+   ],
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::directories"
+  },
   "dir:infra-net_unbound-dns64": {
    "kind": "dir",
    "declared_in": [
@@ -3384,6 +3399,9 @@
     "infra-dat_backup-borg/src/build.json",
     "infra-dat_backup-bup/build.json",
     "infra-dat_backup-bup/src/build.json",
+    "infra-net_mesh-v6-shim/build.json",
+    "infra-net_mesh-v6-shim/src/build.json",
+    "infra-net_mesh-v6-shim/src/code/Dockerfile",
     "infra-obs_configs-sync/build.json",
     "infra-obs_configs-sync/dist/code/arm64/Dockerfile",
     "infra-obs_configs-sync/src/build.json",
@@ -5306,6 +5324,7 @@
     "infra-db_redis/src/flake.nix",
     "infra-net_cloudflared/src/flake.nix",
     "infra-net_hickory-dns/src/flake.nix",
+    "infra-net_mesh-v6-shim/src/flake.nix",
     "infra-net_unbound-dns64/src/flake.nix",
     "infra-net_wireguard-mesh-ws-tunnel/src/flake.nix",
     "infra-net_wireguard-mesh/src/flake.nix",
