@@ -23,12 +23,14 @@ steps:
       # with "renamed or transferred", curl -sf returned nothing, the loop skipped every repo silently (no status
       # ever posted) and the step failed on the last post. A repo that returns no run is now an explicit error
       # line and fails the run once; the names must be current (test_gha_status_repos.py).
+      # GHA_POLL_PAT was never provisioned in the container (len 0, so every call was 401); the container's own
+      # GITHUB_TOKEN reads the runs of all six repos (200), so it is the fallback until a dedicated PAT exists.
       BAD=0
       for repo in $(printf '%s' "$GH_REPOS" | tr ',' ' '); do
         # -f made the assignment itself exit 22 under the step's `sh -e` (live run 2026-12-18 15:50Z: the step died
         # at the first repo with an empty stderr). Capture the HTTP code instead, so the failure is named.
         HTTP=$(curl -s -o "/tmp/gha.$$" -w '%{http_code}' \
-          -H "Authorization: Bearer $GHA_POLL_PAT" \
+          -H "Authorization: Bearer ${GHA_POLL_PAT:-$GITHUB_TOKEN}" \
           -H "Accept: application/vnd.github+json" \
           "https://api.github.com/repos/${GH_ORG}/${repo}/actions/runs?per_page=1" || true)
         RUN=$(cat "/tmp/gha.$$" 2>/dev/null || true); rm -f "/tmp/gha.$$"

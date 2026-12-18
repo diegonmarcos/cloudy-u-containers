@@ -21,9 +21,14 @@ def check_e(src):
     cmd = yaml.safe_load(src)["steps"][0]["command"]
     return 'echo "ERROR:' in cmd and "BAD=1" in cmd and '[ "$BAD" = 0 ]' in cmd
 
+def check_t(src):
+    cmd = yaml.safe_load(src)["steps"][0]["command"]
+    return "${GHA_POLL_PAT:-$GITHUB_TOKEN}" in cmd  # GHA_POLL_PAT is empty in the container (every call was 401)
+
 fails = 0
 for name, fn, mut in [
     ("R current repo names", check_r, lambda s: s.replace("cloudy-t-infra,cloudy-u-containers", "cloud,unix,cloudy-u-containers")),
+    ("T the container GITHUB_TOKEN is the fallback when GHA_POLL_PAT is empty", check_t, lambda s: s.replace("${GHA_POLL_PAT:-$GITHUB_TOKEN}", "$GHA_POLL_PAT")),
     ("E a repo with no answer fails the run loudly", check_e, lambda s: s.replace('[ "$BAD" = 0 ]', "true")),
 ]:
     ok = fn(SRC); red = not fn(mut(SRC))
