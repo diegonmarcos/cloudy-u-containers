@@ -159,6 +159,11 @@ pub fn ensure_mailboxes(
     for (vi, view) in rules.filters.views.iter().enumerate() {
         declared.push((view.folder.as_str(), 300 + vi as u32));
     }
+    // #2180 the sender category folders (`aa Travel` ... the fallback). The
+    // per-sender tags under them are created by `senders.rs`, not declared.
+    for (gi, group) in crate::senders::all_groups(&rules.sender_tags).into_iter().enumerate() {
+        declared.push((group.name.as_str(), 600 + gi as u32));
+    }
 
     // Plan shallowest-first, so a parent always has an id (real, or a `#ref`
     // resolvable inside this same Mailbox/set) before any child asks for it.
@@ -273,15 +278,27 @@ pub fn apply_renames(client: &Client, rules: &Rules, mailboxes: &[Mailbox]) -> R
 
     let mut updates: Map<String, Value> = Map::new();
     let mut merges: Vec<(&str, &str, &str, &str)> = Vec::new();
+    // new name -> the mailbox already being renamed to it in THIS pass. Several
+    // old folders may fold into one new one (#2180: 11/12/23 -> `10 Me`); the
+    // first is renamed in place, every later one is MERGED into it. Without
+    // this each would be renamed to the same name and create duplicates.
+    let mut pending: HashMap<&str, &str> = HashMap::new();
 
     for (old_name, new_name) in renames {
         let Some(old_id) = by_name.get(old_name.as_str()).copied() else {
             continue;
         };
         match by_name.get(new_name.as_str()).copied() {
-            None => {
-                updates.insert(old_id.to_string(), json!({ "name": new_name }));
-            }
+            None => match pending.get(new_name.as_str()).copied() {
+                None => {
+                    updates.insert(old_id.to_string(), json!({ "name": new_name }));
+                    pending.insert(new_name.as_str(), old_id);
+                }
+                Some(target) if target != old_id => {
+                    merges.push((old_name.as_str(), old_id, new_name.as_str(), target));
+                }
+                Some(_) => {}
+            },
             Some(new_id) if new_id != old_id => {
                 merges.push((old_name.as_str(), old_id, new_name.as_str(), new_id));
             }
@@ -341,6 +358,7 @@ fn valid_names(rules: &Rules) -> HashSet<String> {
     valid.extend(rules.root_folders.iter().cloned());
     valid.extend(rules.filters.section_headers.iter().cloned());
     valid.extend(rules.filters.views.iter().map(|v| v.folder.clone()));
+    valid.extend(crate::senders::all_groups(&rules.sender_tags).into_iter().map(|g| g.name.clone()));
     valid.extend(SYSTEM_FOLDERS.iter().map(|s| s.to_string()));
     valid
 }
@@ -354,10 +372,24 @@ pub fn cleanup_stale(
 ) -> Result<()> {
     let valid = valid_names(rules);
 
+    // #2180 sender tags are created at run time (one per sender), so they are
+    // in no declaration. A mailbox whose parent is a sender category folder is
+    // one of them and is never stale, nor a "duplicate" of a same-named tag in
+    // another category.
+    let group_names: HashSet<&str> =
+        crate::senders::all_groups(&rules.sender_tags).into_iter().map(|g| g.name.as_str()).collect();
+    let group_ids: HashSet<&str> = mailboxes
+        .iter()
+        .filter(|m| group_names.contains(m.name.as_str()))
+        .map(|m| m.id.as_str())
+        .collect();
+    let is_sender_tag =
+        |mb: &Mailbox| mb.parent_id.as_deref().is_some_and(|p| group_ids.contains(p));
+
     // Pass 1: names that aren't current valid ones (true orphans).
     let mut stale: Vec<&Mailbox> = mailboxes
         .iter()
-        .filter(|mb| !valid.contains(&mb.name) && mb.role.is_none())
+        .filter(|mb| !valid.contains(&mb.name) && mb.role.is_none() && !is_sender_tag(mb))
         .collect();
 
     // Pass 2: valid-name DUPLICATES. `name_to_id` is keyed by name and holds
@@ -368,6 +400,7 @@ pub fn cleanup_stale(
     stale.extend(mailboxes.iter().filter(|mb| {
         valid.contains(&mb.name)
             && mb.role.is_none()
+            && !is_sender_tag(mb)
             && name_to_id.get(&mb.name).map(String::as_str) != Some(mb.id.as_str())
     }));
 

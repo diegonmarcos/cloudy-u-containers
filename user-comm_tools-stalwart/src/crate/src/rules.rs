@@ -107,6 +107,72 @@ pub struct Rules {
     /// Per-folder client-visibility options. See [`FolderOptions`].
     #[serde(default, deserialize_with = "null_default")]
     pub folder_options: FolderOptions,
+
+    /// #2180 the `a___ SENDER` family: one tag per sender, grouped into
+    /// category folders `aa`..`zz`. See [`SenderTags`] and `senders.rs`.
+    #[serde(default, deserialize_with = "null_default")]
+    pub sender_tags: SenderTags,
+
+    /// `"apply"` (default) or `"preview"`. In preview the sorter changes NOTHING
+    /// on the server: it only logs the planned per-folder counts (`PREVIEW ...`
+    /// lines, see `senders.rs::preview`). The declared two-step rollout for a
+    /// mailbox redesign: ship preview, read the plan, then flip to apply.
+    #[serde(default, deserialize_with = "null_default")]
+    pub apply_mode: String,
+}
+
+impl Rules {
+    /// True when the rules ask for a read-only plan instead of changes.
+    pub fn is_preview(&self) -> bool {
+        self.apply_mode.eq_ignore_ascii_case("preview")
+    }
+}
+
+/// The sender-tag family (#2180): a tag created automatically for every new
+/// sender, filed under a category folder chosen by a declared, editable mapping.
+#[derive(Debug, Default, Deserialize)]
+pub struct SenderTags {
+    /// Section-title folder the category folders hang off (`a___ SENDER`).
+    #[serde(default, deserialize_with = "null_default")]
+    pub section: String,
+    /// Category folders in match order: the first group a sender matches wins.
+    #[serde(default, deserialize_with = "null_default")]
+    pub groups: Vec<SenderGroup>,
+    /// Where a sender no group claims goes.
+    #[serde(default, deserialize_with = "null_default")]
+    pub fallback: Option<SenderGroup>,
+    /// Free-mail domains: the sender tag is the full address there, because the
+    /// domain says nothing about WHO sent it.
+    #[serde(default, deserialize_with = "null_default")]
+    pub personal_domains: Vec<String>,
+    /// Two-label public suffixes (`co.uk`) so `news.shop.co.uk` tags as `shop.co.uk`.
+    #[serde(default, deserialize_with = "null_default")]
+    pub multi_part_suffixes: Vec<String>,
+    /// registrable domain -> display label (`skyscanner.net` -> `Skyscanner`).
+    #[serde(default, deserialize_with = "null_default")]
+    pub label_overrides: BTreeMap<String, String>,
+    /// Whether the auto-created sender tags are IMAP-subscribed.
+    #[serde(default, deserialize_with = "null_default")]
+    pub subscribed: bool,
+    /// Every Nth poll re-evaluates ALL mail (so an edited mapping regroups
+    /// history); the other polls only tag mail that has no sender tag yet.
+    #[serde(default, deserialize_with = "null_default")]
+    pub full_rescan_every: u64,
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct SenderGroup {
+    /// Two letters, `aa`..`zz`: the sort key and the id in tests.
+    #[serde(default, deserialize_with = "null_default")]
+    pub code: String,
+    /// Mailbox display name, emoji included (`aa ✈️ Travel`).
+    pub name: String,
+    /// Sender views (`F0`) whose predicate puts a sender in this group.
+    #[serde(default, deserialize_with = "null_default")]
+    pub from_views: Vec<String>,
+    /// Extra domains (exact or parent-domain suffix) claimed by this group.
+    #[serde(default, deserialize_with = "null_default")]
+    pub domains: Vec<String>,
 }
 
 /// Controls how the mailboxes this sorter manages present themselves to mail

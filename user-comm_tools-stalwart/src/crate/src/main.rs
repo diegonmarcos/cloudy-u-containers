@@ -18,6 +18,7 @@ mod jmap;
 mod mailboxes;
 mod routing;
 mod rules;
+mod senders;
 
 use anyhow::{bail, Result};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -77,7 +78,18 @@ fn one_poll(
     client: &jmap::Client,
     rules: &Rules,
     attach_cache: &mut filters::AttachTypeCache,
+    poll: u64,
 ) -> Result<()> {
+    // #2180 preview: a read-only plan, so the owner sees the per-folder counts
+    // BEFORE anything moves. Nothing below runs (no rename, create, cleanup,
+    // filing or tagging); the plan is logged as `PREVIEW ...` lines.
+    if rules.is_preview() {
+        if poll % 20 == 0 {
+            let mailboxes = client.mailbox_get()?;
+            senders::preview(client, rules, &mailboxes)?;
+        }
+        return Ok(());
+    }
     // One-time in-place renames first (old -> new name), so a renamed folder
     // keeps its emails instead of being recreated empty and the old one reaped
     // by cleanup_stale. Idempotent.
@@ -101,6 +113,9 @@ fn one_poll(
     // message. Re-applying the same rules here is what makes a rule fix reach
     // mail that already arrived -- see routing.rs.
     routing::maintain_routing(client, rules, &name_to_id, &mailboxes)?;
+    // #2180 the sender tags: created and filed after everything else, so the
+    // category folders (declared mailboxes) already exist.
+    senders::maintain_sender_tags(client, rules, &mailboxes, poll)?;
     Ok(())
 }
 
@@ -128,10 +143,12 @@ fn main() -> Result<()> {
         let path = args.iter().find(|a| !a.starts_with("--")).cloned().unwrap_or(rules_path);
         let rules = Rules::load(&path)?;
         println!(
-            "{path}: OK — {} routing folders, {} section headers, {} filter views",
+            "{path}: OK — {} routing folders, {} section headers, {} filter views, {} sender groups, mode {}",
             rules.folders.len(),
             rules.folders_ui.len() + rules.filters.section_headers.len(),
             rules.filters.views.len(),
+            senders::all_groups(&rules.sender_tags).len(),
+            if rules.is_preview() { "preview" } else { "apply" },
         );
         return Ok(());
     }
@@ -167,6 +184,7 @@ fn main() -> Result<()> {
     // Lives across passes AND reconnects: a message's MIME tree never changes.
     let mut attach_cache = filters::AttachTypeCache::default();
 
+    let mut poll: u64 = 0;
     loop {
         match client.discover() {
             Ok(_) => {
@@ -182,7 +200,9 @@ fn main() -> Result<()> {
         }
 
         loop {
-            if let Err(e) = one_poll(&client, &rules, &mut attach_cache) {
+            let this_poll = poll;
+            poll += 1;
+            if let Err(e) = one_poll(&client, &rules, &mut attach_cache, this_poll) {
                 if is_transport_error(&e) {
                     tracing::warn!("Connection lost: {e:#}, reconnecting...");
                     break;

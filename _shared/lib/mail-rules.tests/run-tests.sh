@@ -234,8 +234,8 @@ assert "folders spacing: every leaf matches '^AZ  X…'" \
 assert "folders_ui spacing: every parent matches '^AZ X…'" \
   test "$(jq '[.folders_ui[] | select(test("^[0-9A-Za-z]{2} [^ ]") | not)] | length' "$GENERAL")" = 0
 
-assert "folders_ui: exactly 4 parent UI entries (10 ADMIN, 20 INFORMS, 40 C3, 90 OTHERS; 50/60/70 retired 2026-11-14)" \
-  test "$(jq '.folders_ui | length' "$GENERAL")" = 4
+assert "folders_ui: the four numeric section headers (10 ADMIN, 20 INFORMS, 40 C3, 90 OTHERS) are retired by #2180 and replaced by the explicit folder_children tree" \
+  test "$(jq '(.folders_ui | length) == 0 and (.folder_children | has("00___ 📁 PROJ"))' "$GENERAL")" = true
 
 # Folder taxonomy and rule set are two sources of truth that can drift apart
 # silently (14/23 were declared with zero routing rules for a while and
@@ -312,7 +312,8 @@ assert "every sieve fileinto path matches the folder tree (stale: ${STALE_PATHS:
 # A parent that is not itself a declared mailbox would be created implicitly by
 # Sieve's :create and then reaped by cleanup_stale as an undeclared folder.
 UNDECLARED_PARENTS="$(jq -r '
-  ( (.folders_ui // []) + ((.filters.section_headers) // [])
+  ( (.folders_ui // []) + ((.filters.section_headers) // []) + (.root_folders // [])
+    + ((.sender_tags.groups // []) | map(.name)) + ((.sender_tags.fallback // {}) | [.name // empty])
     + ((.folders // {}) | to_entries | map(.value))
     + ((.folder_groups // []) | map(.name))
     + ((.folder_groups // []) | map((.children // {}) | to_entries | map(.value)) | flatten)
@@ -388,8 +389,11 @@ assert "no two managed mailboxes share a leaf name (dupes: ${DUP_LEAVES:-none})"
 # string-matching a display name, and the de-dup check diffs actual predicate
 # VALUES rather than trusting a comment that says they were removed.
 
-assert "10 _ ADMIN and 20 _ INFORMS are UNCHANGED (#502's destructive half — deleting them — is not authorised)" \
-  test "$(jq -r '(.folders_ui | index("10 _ ADMIN") != null) and (.folders_ui | index("20 _ INFORMS") != null)' "$GENERAL")" = true
+assert "10 _ ADMIN and 20 _ INFORMS are retired by #2180 (owner order): not declared any more, and every folder under them is merged by folder_renames into 10 Me / 20 Work, never dropped" \
+  test "$(jq -r '(.folders_ui | index("10 _ ADMIN") == null) and (.folders_ui | index("20 _ INFORMS") == null)
+    and (.folder_renames.map["11    🛡️ Admin"] == "10    👤 Me") and (.folder_renames.map["12    💰 Finance"] == "10    👤 Me")
+    and (.folder_renames.map["22    📰 Social & General"] == "10    👤 Me") and (.folder_renames.map["23    🧻 Government"] == "10    👤 Me")
+    and (.folder_renames.map["21    💼 Career & Network"] == "20    💼 Work")' "$GENERAL")" = true
 
 assert "'house' (24 House) is retired from the numeric folders map, not left as a second copy of Fl" \
   test "$(jq '.folders | has("house")' "$GENERAL")" = false
@@ -410,21 +414,24 @@ FL_PARENT="$(jq -r '
 assert "Fl House's resolved PARENT (folder_parents, not its name) is the F0 sender header (got: $FL_PARENT)" \
   test "$FL_PARENT" = "F0 _ SENDER"
 
-ALERTS_MATCH="$(jq -n --slurpfile r "$RULES_JSON" '
-  ($r[0].filters.views | map(select(.folder == "01_Alerts"))[0].predicate // "MISSING_ALERTS") as $a
-  | ($r[0].filters.views | map(select(.folder == "01_No-Alerts"))[0].predicate.not // "MISSING_NOALERTS") as $na
-  | $a == $na
+# #2180: 01_Alerts / 01_No-Alerts are retired as folders; the inbox axis became the content tags (axis "content").
+# Alerts is the SAME predicate the old 01_Alerts held (predicates.inbox_alerts), and the six content views must
+# tile the inbox: every message in exactly ONE of Questions / Waiting on Me / Done / Alerts / Informs / Others.
+ALERTS_SAME="$(jq -n --slurpfile r "$RULES_JSON" '
+  ($r[0].filters.views | map(select(.folder | startswith("IIa")))[0].predicate // "MISSING" | tojson) as $a
+  | ($a | contains("wg-gesucht.de")) and ($a | contains("immobilienscout24.de")) and ($a | contains("Run failed:")) and ($a | contains("github.com"))
 ')"
-assert "01_Alerts and 01_No-Alerts split the inbox axis as exact complements" \
-  test "$ALERTS_MATCH" = true
+assert "II Alerts holds exactly the predicate the old 01_Alerts held (inbox_alerts), nothing dropped" \
+  test "$ALERTS_SAME" = true
 
-# Structural identity above proves "complement"; it cannot prove the RIGHT
-# mail is on each side. Feed fixture messages through the derived view
-# predicates with the sorter's own semantics (crate/src/filters.rs
-# email_matches: header_contains = case-insensitive substring, from_domain =
-# exact lowercase, from_domain_suffix = ends_with) and count landings.
-# Every fixture must hit exactly ONE inbox view and exactly ONE F0 folder --
-# a message filed into both, or neither, is the failure.
+assert "01_Alerts and 01_No-Alerts are no longer declared views, and are renamed onto II Alerts / I Questions so their mails stay" \
+  test "$(jq -r '([.filters.views[].folder] | index("01_Alerts") == null and index("01_No-Alerts") == null)
+    and (.folder_renames.map["01_Alerts"] | startswith("IIa")) and (.folder_renames.map["01_No-Alerts"] | startswith("Ia"))' "$GENERAL")" = true
+
+# Feed fixture messages through the derived view predicates with the sorter's own semantics (crate/src/filters.rs
+# email_matches: header_contains = case-insensitive substring, from_domain = exact lowercase, from_domain_suffix =
+# ends_with, has_flag = keyword set). Every fixture must hit exactly ONE content view (the right one) and exactly
+# ONE F0 sender folder -- a message filed into two, or none, is the failure.
 VIEW_LANDINGS="$(node --input-type=module -e '
 import fs from "node:fs";
 const views = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).filters.views;
@@ -435,30 +442,81 @@ const ev = (p, m) => {
   const d = m.from.split("@")[1].toLowerCase();
   if (p.type === "from_domain") return p.values.some((v) => d === v.toLowerCase());
   if (p.type === "from_domain_suffix") return p.values.some((v) => d.endsWith(v.toLowerCase()));
+  if (p.type === "has_flag") return (m.flags ?? []).includes(p.flag);
   if (p.type === "header_contains") { const h = (m.headers[p.header] ?? null); return h !== null && p.values.some((v) => h.toLowerCase().includes(v.toLowerCase())); }
   return false;
 };
+const A = "IIa", Q = "Ia", W = "Ib", D = "Ic", I = "IIb", O = "IIIa";
 const fx = [
-  ["wg-gesucht",  "inbox", "01_Alerts",   { from: "x@wg-gesucht.de", headers: { Subject: "Neue Anzeige" } }],
-  ["immoscout24", "inbox", "01_Alerts",   { from: "x@nachrichten.immobilienscout24.de", headers: { Subject: "Suchauftrag" } }],
-  ["ci-failure",  "inbox", "01_Alerts",   { from: "notifications@github.com", headers: { Subject: "[o/r] Run failed: ci - main" } }],
-  ["github-pr",   "inbox", "01_No-Alerts", { from: "notifications@github.com", headers: { Subject: "[o/r] PR opened" } }],
-  ["normal",      "inbox", "01_No-Alerts", { from: "friend@example.org", headers: { Subject: "hi" } }],
-  ["linkedin",    "sender", null,                  { from: "x@linkedin.com", headers: { Subject: "new message" } }],
-  ["travel-sale", "sender", null,                  { from: "x@booking.com", headers: { Subject: "Flash sale" } }],
+  ["wg-gesucht",   "content", A, { from: "x@wg-gesucht.de", headers: { Subject: "Neue Anzeige" } }],
+  ["immoscout24",  "content", A, { from: "x@nachrichten.immobilienscout24.de", headers: { Subject: "Suchauftrag" } }],
+  ["ci-failure",   "content", A, { from: "notifications@github.com", headers: { Subject: "[o/r] Run failed: ci - main" } }],
+  ["github-pr",    "content", I, { from: "notifications@github.com", headers: { Subject: "[o/r] PR opened" } }],
+  ["friend-q",     "content", Q, { from: "friend@example.org", headers: { Subject: "can you send the file?" } }],
+  ["friend-hi",    "content", O, { from: "friend@example.org", headers: { Subject: "hi" } }],
+  ["starred",      "content", W, { from: "friend@example.org", headers: { Subject: "hi" }, flags: ["$flagged"] }],
+  ["asks-reply",   "content", W, { from: "boss@example.org", headers: { Subject: "Action required: sign the contract" } }],
+  ["answered",     "content", D, { from: "friend@example.org", headers: { Subject: "can you send the file?" }, flags: ["$answered"] }],
+  ["newsletter-q", "content", I, { from: "news@shop.example", headers: { Subject: "Ready for summer?", "List-Unsubscribe": "<https://x>" } }],
+  ["receipt",      "content", I, { from: "billing@shop.example", headers: { Subject: "Your receipt" } }],
+  ["linkedin",     "sender", null, { from: "x@linkedin.com", headers: { Subject: "new message" } }],
+  ["travel-sale",  "sender", null, { from: "x@booking.com", headers: { Subject: "Flash sale" } }],
 ];
 const out = [];
 for (const [name, axis, want, m] of fx) {
-  for (const ax of ["inbox", "sender"]) {
+  for (const ax of ["content", "sender"]) {
     const hits = views.filter((v) => v.axis === ax && ev(v.predicate, m)).map((v) => v.folder);
-    const ok = hits.length === 1 && (ax !== axis || want === null || hits[0] === want);
+    const ok = hits.length === 1 && (ax !== axis || want === null || hits[0].startsWith(want + " "));
     if (!ok) out.push(`${name}/${ax}=[${hits.join("|")}]`);
   }
 }
 console.log(out.join(" "));
 ' "$RULES_JSON")"
-assert "each fixture lands in exactly one inbox view (wg-gesucht/immoscout24/CI-failure -> Alerts, rest -> noAlerts) and exactly one F0 folder (bad: ${VIEW_LANDINGS:-none})" \
+assert "each fixture lands in exactly one content tag (the right one, fallback III Others) and exactly one F0 folder (bad: ${VIEW_LANDINGS:-none})" \
   test -z "$VIEW_LANDINGS"
+
+# #2180 sender tags: the declared mapping is complete and refuses a dangling reference.
+assert "sender_tags: every category borrows a declared F0 view, codes are unique, an unknown sender has a fallback group (zz)" \
+  test "$(jq -r '. as $r | ($r.sender_tags.groups + [$r.sender_tags.fallback]) as $g
+    | ($g | map(.code) | (length == (unique | length)))
+      and ($r.sender_tags.fallback.code == "zz")
+      and ([$g[] | .from_views[]] | all(. as $v | $r.filters.views | map(.folder) | index($v) != null))
+      and ($r.sender_tags.groups | length) >= 10
+      and ([$g[].name | test("^[a-z]{2} ")] | all)' "$RULES_JSON")" = true
+
+assert "sender_tags: the category folders hang off the a___ section title (resolved tree)" \
+  test "$(jq -r '. as $r | [($r.sender_tags.groups + [$r.sender_tags.fallback])[].name | $r.folder_parents[.]] | unique == [$r.sender_tags.section]' "$RULES_JSON")" = true
+
+# #2180 the four families and their section-title folders, resolved in the real tree.
+FAMILY_TREE="$(jq -r '
+  .folder_parents as $p
+  | { "00___ 📁 PROJ": ["10    👤 Me","20    💼 Work","30 ☁️ C3","90 📬 Others"],
+      "I___ ⚡ ACTIONS": ["Ia ❓ Questions","Ib ⏳ Waiting on Me","Ic ✅ Done"],
+      "II___ ℹ️ INFOS": ["IIa 🚨 Alerts","IIb 📣 Informs"],
+      "III___ 📦 OTHERS": ["IIIa 📦 Others"] } as $want
+  | [ $want | to_entries[] | .key as $k | .value[] | select($p[.] != $k) | "\(.) not under \($k)" ] | join("; ")
+' "$RULES_JSON")"
+assert "the PROJ / ACTIONS / INFOS / OTHERS families are nested under their section titles (bad: ${FAMILY_TREE:-none})" \
+  test -z "$FAMILY_TREE"
+
+assert "META is untouched: A.___ title and every A0..G0 header and view still declared (no field lost)" \
+  test "$(jq -r '(.root_folders | index("A.___") != null)
+    and ((.filters.section_headers + ["G0 _ AUTH"]) | length) >= 7
+    and ([.filters.views[] | select(.axis | IN("size","time","state","attach","priority","sender","auth"))] | length) >= 24' "$RULES_JSON")" = true
+
+# #2180 parity: nothing a removed folder held can be dropped. Every removed folder is renamed or merged by
+# folder_renames (in-place keeps its mail, a second old folder is MERGED into the first), and the sorter's own
+# cleanup moves a stale folder's mail to Inbox before destroying it (mailboxes.rs), so the Inbox superset stays.
+PARITY_GAPS="$(jq -r '
+  [ "01_Alerts","01_No-Alerts","11    🛡️ Admin","12    💰 Finance","21    💼 Career & Network",
+    "22    📰 Social & General","23    🧻 Government","40 _ C3","90 _ OTHERS" ] as $removed
+  | . as $r | [ $removed[] | select(. as $f | $r.folder_renames.map | has($f) | not) ] | join(", ")
+' "$GENERAL")"
+assert "re-file parity: every removed folder is renamed/merged by the declared engine (unmapped: ${PARITY_GAPS:-none})" \
+  test -z "$PARITY_GAPS"
+
+assert "apply_mode is a known value (preview | apply)" \
+  test "$(jq -r '.apply_mode | IN("preview","apply")' "$RULES_JSON")" = true
 
 # '/' is the IMAP/Sieve hierarchy separator: a name carrying one is split into
 # extra levels at delivery (41 CI/CD -> 41 CI > CD), which the sorter then
@@ -472,8 +530,8 @@ SLASH_NAMES="$(jq -r '
 assert "no declared folder name contains '/' (got: ${SLASH_NAMES:-none})" \
   test -z "$SLASH_NAMES"
 
-assert "40 _ C3 replaces 30 _ CLOUD in folders_ui" \
-  test "$(jq -r '(.folders_ui | index("40 _ C3") != null) and (.folders_ui | index("30 _ CLOUD") == null)' "$GENERAL")" = true
+assert "40 _ C3 is renamed in place to 30 C3 (mails kept), and 30 _ CLOUD is still not a folder" \
+  test "$(jq -r '(.folder_renames.map["40 _ C3"] == "30 ☁️ C3") and (.root_folders | index("30 ☁️ C3") != null) and (.folders_ui | index("30 _ CLOUD") == null)' "$GENERAL")" = true
 
 C3_PARENTS="$(jq -r '
   [.folder_groups[] | select(.name | test("CI & CD|Reports|VPS")) | .name] as $names
@@ -481,8 +539,8 @@ C3_PARENTS="$(jq -r '
   | [$names[] as $g | .folder_parents[$g] // "MISSING"] | unique
   | if length == 1 and $n == 3 then .[0] else ("MISMATCH:" + (. | tostring)) end
 ' "$RULES_JSON")"
-assert "CI & CD, Reports and VPS (all three) resolve to one real parent, 40 _ C3 (got: $C3_PARENTS)" \
-  test "$C3_PARENTS" = "40 _ C3"
+assert "CI & CD, Reports and VPS (all three) resolve to one real parent, 30 C3 (got: $C3_PARENTS)" \
+  test "$C3_PARENTS" = "30 ☁️ C3"
 
 assert "the stale 50 _ BURO, 60 _ MY-PM and 70 _ SOCIALS containers are no longer declared (retired 2026-11-14, were empty)" \
   test "$(jq -r '

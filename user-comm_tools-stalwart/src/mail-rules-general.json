@@ -14,51 +14,223 @@
     "regex"
   ],
   "folders": {
-    "admin": "11    🛡️ Admin",
-    "finance": "12    💰 Finance",
-    "career": "21    💼 Career & Network",
-    "social": "22    📰 Social & General",
-    "government": "23    🧻 Government",
+    "proj_me": "10    👤 Me",
+    "proj_work": "20    💼 Work",
     "others": "91    📬 Others (fallback)",
     "archive": "92    📥 Archive",
     "junk": "93    🚫 Junk"
   },
+  "_folders_2180": "#2180: the numeric folders are now the 00___ PROJ family: 10 Me, 20 Work, 30 C3 (the old 40 _ C3 header, renamed in place, its mails kept) and 90 Others (the old 90 _ OTHERS header, with 91/92/93 under it). The old routing folders 11 Admin, 12 Finance, 22 Social & General and 23 Government now route to 10 Me, 21 Career & Network routes to 20 Work; folder_renames MERGES the old folders into them so no mail is un-filed, and the 10 _ ADMIN / 20 _ INFORMS headers go.",
   "_folders_doc": "Numeric 1*-9* folders are project-scoped, not sender-scoped -- that's what F0 (filters.views, axis=sender) is for. Logistics (flights/rideshare/postal/food-delivery) and Development (code hosting/SaaS dev tools/learning) were retired as numeric targets: covered by Fh Travel / Fe Dev-Tech in the sender axis instead. The housing-search subset (formerly 24 House) moved to F0 as `Fl House` (ticket #502) -- it duplicated Fi Utilities & Services' own housing domains, so the numeric route folder and its two rules are retired rather than kept as a second copy of the same classification. 40 _ C3's CI/CD, Reports and VPS-Oracle/Google/Git live under `folder_groups` below (three two-level groups: a parent + its children each), not in this flat map. `folders_ui` also carries three new empty containers (50 BURO, 60 MY-PM, 70 SOCIALS, ticket #502) with no children yet -- their member domains are Diego's call, not a guess made here; see 4_reports or the dispatch-502 report for the open question.",
   "folder_groups": [
     {
       "key": "cicd_group",
       "name": "41    ⚙️ CI & CD",
       "children": {
-        "cloud_gh_workflows": "GH Workflows"
+        "cloud_gh_workflows": "🐙 GH Workflows"
       }
     },
     {
       "key": "reports_group",
       "name": "42    📊 Reports",
       "children": {
-        "cloud_reports_child": "Cloud Reports",
-        "cloud_rss_notifications": "Rss Notifications"
+        "cloud_reports_child": "📋 Cloud Reports",
+        "cloud_rss_notifications": "📡 Rss Notifications"
       }
     },
     {
       "key": "vps_group",
       "name": "43    ☁️ VPS",
       "children": {
-        "vps_oracle": "VPS Oracle",
-        "vps_google": "VPS Google",
-        "vps_git": "VPS Git"
+        "vps_oracle": "🔴 VPS Oracle",
+        "vps_google": "🔵 VPS Google",
+        "vps_git": "🟠 VPS Git"
       }
     }
   ],
   "_folders_ui_doc": "Visual section-headers — flat sibling mailboxes (NOT actual parents) that alphabetically sort just before each numeric block (10_ before 11/12/..., 20_ before 21/..., etc). Maddy creates these via the legacy `folders_ui` schema (see flake.nix line 82) and Stalwart's jmap-sorter now mirrors them so the two engines have identical mailbox listings. They are not routing targets — no rule.copy_to references them. 50/60/70 (BURO/MY-PM/SOCIALS, #502) are declared with zero children on purpose: inventing routing domains for them would be exactly the guess FIRE RULE #8 forbids, so they wait for Diego to say what belongs in each before any folder_groups entry targets them.",
-  "folders_ui": [
-    "10 _ ADMIN",
-    "20 _ INFORMS",
-    "40 _ C3",
-    "90 _ OTHERS"
+  "folders_ui": [],
+  "root_folders": [
+    "A.___",
+    "a___ 📇 SENDER",
+    "I___ ⚡ ACTIONS",
+    "II___ ℹ️ INFOS",
+    "III___ 📦 OTHERS",
+    "00___ 📁 PROJ",
+    "30 ☁️ C3",
+    "90 📬 Others"
   ],
-  "root_folders": ["A.___"],
+  "_folder_children_doc": "#2180 the explicit folder tree (parent -> children), which beats the first-character prefix rule: the I / II / III content sections share a class letter and PROJ nests a whole C3 branch. Section titles: A.___ META (the A0..G0 views, unchanged), a___ SENDER (sender_tags below), I___ ACTIONS, II___ INFOS, III___ OTHERS (the content tags), 00___ PROJ.",
+  "folder_children": {
+    "00___ 📁 PROJ": ["10    👤 Me", "20    💼 Work", "30 ☁️ C3", "90 📬 Others"],
+    "30 ☁️ C3": ["41    ⚙️ CI & CD", "42    📊 Reports", "43    ☁️ VPS"],
+    "90 📬 Others": ["91    📬 Others (fallback)", "92    📥 Archive", "93    🚫 Junk"],
+    "I___ ⚡ ACTIONS": ["Ia ❓ Questions", "Ib ⏳ Waiting on Me", "Ic ✅ Done"],
+    "II___ ℹ️ INFOS": ["IIa 🚨 Alerts", "IIb 📣 Informs"],
+    "III___ 📦 OTHERS": ["IIIa 📦 Others"]
+  },
+  "_apply_mode_doc": "#2180 rollout switch: \"preview\" makes the sorter change NOTHING and log the planned per-folder counts (PREVIEW lines); \"apply\" files for real. Preview first, then flip.",
+  "apply_mode": "preview",
   "_root_folders_doc": "Plain ROOT mailboxes created by the jmap-sorter, never section headers (so they take no children by the prefix rule and need not match the 2-char header shape). Declared here so the cleanup does not reap them.",
+  "sender_tags": {
+    "_doc": "#2180 the a___ SENDER family. A tag is auto-created for every sender (the registrable domain, or the full address for free-mail providers) and filed under a category folder a*..z*. A group claims a sender through the F0 sender view it names (from_views: the same domain lists, never restated) and/or its own domains; first group wins; a sender nothing claims goes to the fallback. Edit this block to regroup: every full_rescan_every polls all mail is re-evaluated.",
+    "section": "a___ 📇 SENDER",
+    "groups": [
+      {
+        "code": "aa",
+        "name": "aa ✈️ Travel",
+        "from_views": [
+          "Fh    ✈️ Travel"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ab",
+        "name": "ab 🏛️ Gov & Official",
+        "from_views": [
+          "Fa    🏛️ Gov & Official"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ac",
+        "name": "ac 💬 Socials",
+        "from_views": [
+          "Fb    💬 Socials"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ad",
+        "name": "ad 💰 Finance",
+        "from_views": [
+          "Fc    💰 Finance"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ae",
+        "name": "ae 💼 Work & Professional",
+        "from_views": [
+          "Fd    💼 Work & Professional"
+        ],
+        "domains": []
+      },
+      {
+        "code": "af",
+        "name": "af 💻 Dev & Tech",
+        "from_views": [
+          "Fe    💻 Dev & Tech"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ag",
+        "name": "ag 🛍️ Shopping & Commerce",
+        "from_views": [
+          "Ff    🛍️ Shopping & Commerce"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ah",
+        "name": "ah 📰 Subscriptions & Newsletters",
+        "from_views": [
+          "Fg    📰 Subscriptions & Newsletters"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ai",
+        "name": "ai 🏠 Utilities & Services",
+        "from_views": [
+          "Fi    🏠 Utilities & Services"
+        ],
+        "domains": []
+      },
+      {
+        "code": "aj",
+        "name": "aj 👪 Personal",
+        "from_views": [
+          "Fj    👪 Personal"
+        ],
+        "domains": []
+      },
+      {
+        "code": "ak",
+        "name": "ak 🎓 Education",
+        "from_views": [
+          "Fk    🎓 Education"
+        ],
+        "domains": []
+      },
+      {
+        "code": "al",
+        "name": "al 🏡 House",
+        "from_views": [
+          "Fl    🏠 House"
+        ],
+        "domains": []
+      }
+    ],
+    "fallback": {
+      "code": "zz",
+      "name": "zz 📭 Others (unknown senders)",
+      "from_views": [],
+      "domains": []
+    },
+    "personal_domains": [
+      "gmail.com",
+      "googlemail.com",
+      "outlook.com",
+      "hotmail.com",
+      "live.com",
+      "msn.com",
+      "yahoo.com",
+      "icloud.com",
+      "me.com",
+      "proton.me",
+      "protonmail.com",
+      "gmx.de",
+      "gmx.net",
+      "web.de",
+      "t-online.de",
+      "aol.com",
+      "mail.com",
+      "hotmail.es",
+      "outlook.es"
+    ],
+    "multi_part_suffixes": [
+      "co.uk",
+      "org.uk",
+      "ac.uk",
+      "gov.uk",
+      "com.br",
+      "com.au",
+      "co.jp",
+      "co.nz",
+      "com.mx",
+      "com.ar",
+      "co.in",
+      "com.tr",
+      "com.es",
+      "com.vn"
+    ],
+    "label_overrides": {
+      "skyscanner.net": "Skyscanner",
+      "skyscanner.com": "Skyscanner",
+      "ryanair.com": "Ryanair",
+      "github.com": "GitHub",
+      "linkedin.com": "LinkedIn",
+      "booking.com": "Booking.com",
+      "google.com": "Google",
+      "amazon.com": "Amazon",
+      "amazon.de": "Amazon",
+      "amazon.es": "Amazon"
+    },
+    "subscribed": false,
+    "full_rescan_every": 120
+  },
   "routing_default": "others",
   "inbox_copy": {
     "enabled": false,
@@ -91,7 +263,22 @@
       "41    ⚙️ CI/CD": "41    ⚙️ CI & CD",
       "00 Inbox - Alerts": "01_Alerts",
       "01 Inbox - Alerts": "01_Alerts",
-      "01 Inbox - noAlerts": "01_No-Alerts"
+      "01 Inbox - noAlerts": "01_No-Alerts",
+      "40 _ C3": "30 ☁️ C3",
+      "90 _ OTHERS": "90 📬 Others",
+      "11    🛡️ Admin": "10    👤 Me",
+      "12    💰 Finance": "10    👤 Me",
+      "22    📰 Social & General": "10    👤 Me",
+      "23    🧻 Government": "10    👤 Me",
+      "21    💼 Career & Network": "20    💼 Work",
+      "01_Alerts": "IIa 🚨 Alerts",
+      "01_No-Alerts": "Ia ❓ Questions",
+      "GH Workflows": "🐙 GH Workflows",
+      "Cloud Reports": "📋 Cloud Reports",
+      "Rss Notifications": "📡 Rss Notifications",
+      "VPS Oracle": "🔴 VPS Oracle",
+      "VPS Google": "🔵 VPS Google",
+      "VPS Git": "🟠 VPS Git"
     },
     "_doc_slash": "No managed folder name may contain '/': Sieve fileinto and IMAP read it as the hierarchy separator, so `40 _ C3/41 CI/CD/GH Workflows` created 41 CI > CD > GH Workflows, which the sorter then reaped as stale every poll while re-filing the mail it had just misfiled. Same fix as the F* names before it: '/' becomes '&'. run-tests.sh rejects any declared name carrying one.",
     "_doc_502": "Ticket #502 renumbers 30 CLOUD to 40 C3 and splits its one 'Reports & CI' group into two (41 CI/CD, 42 Reports). 'Cloud Reports' and 'Rss Notifications' keep their own leaf names -- only their PARENT changes (31 -> 42), which is a folder_groups.children move, not a rename, so they need no entry here; the compiler's folderParents() re-derives the new parent from the group declaration and a live run applies it as a Mailbox/set parentId update, same as any other reparent. NOT applied here -- this ticket declares the migration, it does not run it against the live server."
@@ -137,18 +324,46 @@
     "_axis_doc": "Each view declares its axis and whether it is volatile. A volatile view depends on wall-clock time or read state and must be re-evaluated every poll; a static view is a property of the message itself (size, attachments) and is computed once. The size axis is a PARTITION: its buckets are half-open [lo,hi) and must tile the whole range, so every message lands in exactly one. That invariant is what lets the sorter use size-view membership as the sentinel for 'static views already computed' -- guarded by 9_others/test/test_mail_filter_views_partition.sh.",
     "views": [
       {
-        "folder": "01_Alerts",
-        "axis": "inbox",
-        "volatile": false,
-        "_doc": "Ticket #502: everything 01 noAlerts excludes, and nothing else -- `predicates.inbox_alerts` verbatim, while noAlerts is its `not`. One declared tree, two views, so the pair is a partition by construction: no message in both, none in neither. Excluded from `filters.source_folder_regex` (^[1-9]) for the same reason as noAlerts.",
-        "predicate": {"ref": "inbox_alerts"}
+        "folder": "IIa 🚨 Alerts",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2180 II___ INFOS / Alerts: exactly the old 01_Alerts set (predicates.inbox_alerts), first in the content chain. 01_Alerts is renamed onto this folder, so its mails stay.",
+        "predicate": {"ref": "ct_alerts"}
       },
       {
-        "folder": "01_No-Alerts",
-        "axis": "inbox",
-        "volatile": false,
-        "_doc": "The inbox minus `predicates.inbox_alerts` (CI failure notifications, flat-hunting alerts). A view, not a route: membership is recomputed over the whole store every poll, so a change to inbox_alerts backfills existing mail and never deletes any -- the message stays in Inbox, only its label moves. Named with a leading 0 so it sorts above the numeric category folders; `filters.source_folder_regex` is ^[1-9] so this folder is NOT itself a source folder -- otherwise its own members would count as in-scope forever.",
-        "predicate": {"not": {"ref": "inbox_alerts"}}
+        "folder": "Ic ✅ Done",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2180 I___ ACTIONS / Done: answered or forwarded, and not an alert.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"ref": "ct_done"}]}
+      },
+      {
+        "folder": "Ib ⏳ Waiting on Me",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2180 I___ ACTIONS / Waiting on Me: starred or asking for a response, and neither an alert nor done.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"ref": "ct_waiting"}]}
+      },
+      {
+        "folder": "Ia ❓ Questions",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2180 I___ ACTIONS / Questions: a question from a person (not bulk mail), and none of the above. The old 01_No-Alerts is renamed onto this folder so its mails stay, then the content rules re-file them.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"ref": "ct_questions"}]}
+      },
+      {
+        "folder": "IIb 📣 Informs",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2180 II___ INFOS / Informs: bulk, list, notification and receipt mail that needs no answer, and none of the above.",
+        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"ref": "ct_informs"}]}
+      },
+      {
+        "folder": "IIIa 📦 Others",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2180 III___ OTHERS / Others: the fallback. Exactly the mail none of the five rules above claims, so every message is in exactly ONE content tag.",
+        "predicate": {"not": {"any_of": [{"ref": "ct_alerts"}, {"ref": "ct_done"}, {"ref": "ct_waiting"}, {"ref": "ct_questions"}, {"ref": "ct_informs"}]}}
       },
       {"folder": "Aa    📏 Large (≥10MB)",       "axis": "size",   "volatile": false, "predicate": {"type": "size_min", "bytes": 10485760}},
       {"folder": "Ab    📏 Medium (1–10MB)",      "axis": "size",   "volatile": false, "predicate": {"type": "size_range", "min": 1048576, "max": 10485760}},
@@ -1113,6 +1328,12 @@
     "partition_axis": "size"
   },
   "predicates": {
+    "ct_alerts": {"_doc": "#2180 content chain 1: the old 01_Alerts set.", "ref": "inbox_alerts"},
+    "ct_bulk": {"_doc": "#2180 bulk or automated mail: list/bulk headers, an unsubscribe link, or a no-reply style sender. Used to keep person-to-person questions apart from marketing.", "any_of": [{"type": "header_contains", "header": "Precedence", "values": ["bulk", "list", "junk"]}, {"type": "header_contains", "header": "List-Unsubscribe", "values": ["http", "mailto", "<"]}, {"type": "header_contains", "header": "Auto-Submitted", "values": ["auto-"]}, {"type": "header_contains", "header": "From", "values": ["noreply", "no-reply", "donotreply", "do-not-reply", "notifications@", "newsletter", "mailer-daemon", "postmaster"]}]},
+    "ct_done": {"_doc": "#2180 content chain 2: handled mail.", "any_of": [{"type": "has_flag", "flag": "$answered"}, {"type": "has_flag", "flag": "$forwarded"}]},
+    "ct_waiting": {"_doc": "#2180 content chain 3: needs the owner.", "any_of": [{"type": "has_flag", "flag": "$flagged"}, {"type": "has_flag", "flag": "Action_ReviewRequested"}, {"type": "header_contains", "header": "Subject", "values": ["action required", "action needed", "your response", "awaiting your", "please confirm", "please review", "please reply", "approval", "signature required", "rsvp", "payment due", "overdue", "deadline", "final notice"]}]},
+    "ct_questions": {"_doc": "#2180 content chain 4: a question put by a person.", "all_of": [{"not": {"ref": "ct_bulk"}}, {"type": "header_contains", "header": "Subject", "values": ["?", "question", "can you", "could you", "would you", "do you", "are you", "let me know", "feedback"]}]},
+    "ct_informs": {"_doc": "#2180 content chain 5: informational mail.", "any_of": [{"ref": "ct_bulk"}, {"ref": "github_any"}, {"type": "header_contains", "header": "Subject", "values": ["receipt", "invoice", "statement", "newsletter", "digest", "summary", "notification", "update", "confirmation", "shipped", "delivered", "your order", "booking", "itinerary", "ticket"]}]},
     "inbox_alerts": {
       "_doc": "What 01 Inbox - Alerts holds and 01 Inbox - noAlerts excludes (ticket #502). GitHub Actions failures (sender is GitHub AND subject carries 'Run failed:'), plus the two flat-hunting alert senders, WG-Gesucht and ImmoScout24 -- the exact from-domains measured live on oci-mail (wg-gesucht.de; immobilienscout24.de and its nachrichten. subdomain). Those senders also stay in Fl House on the sender axis: the inbox axis is a separate partition, not a second copy of the F0 one.",
       "any_of": [
@@ -1631,7 +1852,7 @@
         ]
       },
       "actions": {
-        "copy_to": "career"
+        "copy_to": "proj_work"
       },
       "engines": {
         "stalwart": "route_only",
@@ -2031,7 +2252,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Lifestyle_Wellness_Sports"
         ]
@@ -2056,7 +2277,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Lifestyle_Leisure"
         ]
@@ -2080,7 +2301,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Social_Dating"
         ]
@@ -2102,7 +2323,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_type:Receipt"
         ]
@@ -2147,7 +2368,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_type:Subscription"
         ]
@@ -2169,7 +2390,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_type:Insurance"
         ]
@@ -2192,7 +2413,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_entity:Bank"
         ]
@@ -2219,7 +2440,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Shopping_Online"
         ]
@@ -2242,7 +2463,7 @@
         ]
       },
       "actions": {
-        "copy_to": "admin",
+        "copy_to": "proj_me",
         "flags": [
           "Sec_type:Login_Alert"
         ]
@@ -2267,7 +2488,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_entity:Bank"
         ]
@@ -2294,7 +2515,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_entity:Bank"
         ]
@@ -2319,7 +2540,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_type:Subscription"
         ]
@@ -2397,7 +2618,7 @@
         ]
       },
       "actions": {
-        "copy_to": "government"
+        "copy_to": "proj_me"
       },
       "engines": {
         "stalwart": "route_only",
@@ -2418,7 +2639,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Read_topic:Tech"
         ]
@@ -2442,7 +2663,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Read_type:News"
         ]
@@ -2466,7 +2687,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Read_type:Magazine"
         ]
@@ -2493,7 +2714,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social"
+        "copy_to": "proj_me"
       },
       "engines": {
         "stalwart": "route_only",
@@ -2519,7 +2740,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social"
+        "copy_to": "proj_me"
       },
       "engines": {
         "stalwart": "route_only",
@@ -2543,7 +2764,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Social_Notification"
         ]
@@ -2568,7 +2789,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Social_Notification"
         ]
@@ -2597,7 +2818,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social"
+        "copy_to": "proj_me"
       },
       "engines": {
         "stalwart": "route_only",

@@ -99,7 +99,7 @@
         ]
       },
       "actions": {
-        "copy_to": "career"
+        "copy_to": "proj_work"
       },
       "engines": {
         "stalwart": "route_only",
@@ -195,7 +195,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Lifestyle_Wellness_Sports"
         ]
@@ -220,7 +220,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_entity:Bank"
         ]
@@ -242,7 +242,7 @@
         ]
       },
       "actions": {
-        "copy_to": "finance",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_type:Insurance"
         ]
@@ -265,7 +265,7 @@
         ]
       },
       "actions": {
-        "copy_to": "government",
+        "copy_to": "proj_me",
         "flags": [
           "Fin_entity:Tax"
         ]
@@ -354,7 +354,7 @@
         ]
       },
       "actions": {
-        "copy_to": "social",
+        "copy_to": "proj_me",
         "flags": [
           "Read_type:News"
         ]

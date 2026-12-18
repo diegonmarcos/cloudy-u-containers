@@ -55,6 +55,12 @@ interface Merged {
   filters: { views?: Json[]; section_headers?: Json[]; [k: string]: Json };
   folder_renames: Json;
   folder_options: Json;
+  /** #2180 explicit tree: parent display name -> child display names. Beats the prefix rule. */
+  folder_children: Record<string, string[]>;
+  /** #2180 the a___ SENDER family: category folders, mapping, label rules. */
+  sender_tags: Json;
+  /** #2180 "apply" (default) or "preview" (the sorter only logs the plan). */
+  apply_mode: string;
   predicates: Record<string, Json>;
   rules: Json[];
 }
@@ -142,6 +148,9 @@ export function merge(general: Json, profile: Json | null): Merged {
     )),
     folder_renames: p.folder_renames ?? general.folder_renames ?? { map: {} },
     folder_options: p.folder_options ?? general.folder_options ?? {},
+    folder_children: { ...(general.folder_children ?? {}), ...(p.folder_children ?? {}) },
+    sender_tags: p.sender_tags ?? general.sender_tags ?? {},
+    apply_mode: p.apply_mode ?? general.apply_mode ?? 'apply',
     predicates: { ...(general.predicates ?? {}), ...(p.predicates ?? {}) },
     rules: [...(general.rules ?? []), ...(p.rules ?? [])],
   };
@@ -356,6 +365,17 @@ export function folderParents(merged: Merged): Record<string, string> {
     for (const child of Object.values(g.children ?? {}) as string[]) out[child] = g.name;
   }
   for (const v of (merged.filters?.views ?? []) as Json[]) attach(v.folder);
+
+  // #2180 the explicit tree (the 00___ PROJ / I___ ACTIONS / II___ INFOS /
+  // III___ OTHERS / a___ SENDER families). It beats the prefix rule: these
+  // section titles share class letters (I, II, III) and the PROJ family nests
+  // a whole group branch, which one character of prefix cannot say.
+  for (const [parent, kids] of Object.entries(merged.folder_children ?? {}))
+    for (const kid of kids) out[kid] = parent;
+  const st = merged.sender_tags ?? {};
+  if (st.section)
+    for (const g of [...(st.groups ?? []), ...(st.fallback ? [st.fallback] : [])] as Json[])
+      out[g.name] = st.section;
 
   return out;
 }
@@ -580,6 +600,25 @@ export function toMaddyJson(merged: Merged): Json {
 
 // ── Legacy schema (what the jmap-sorter binary parses) ──────────────
 
+/**
+ * The sender-tag declaration, refused at BUILD time when it cannot work: a
+ * group that borrows a view that does not exist would tag nothing, silently.
+ */
+export function checkedSenderTags(merged: Merged): Json {
+  const st = merged.sender_tags ?? {};
+  const views = new Set(((merged.filters?.views ?? []) as Json[]).map((v: Json) => v.folder));
+  const codes = new Set<string>();
+  for (const g of [...(st.groups ?? []), ...(st.fallback ? [st.fallback] : [])] as Json[]) {
+    for (const v of g.from_views ?? [])
+      if (!views.has(v)) throw new Error(`sender group ${g.name}: from_views names no declared view: ${v}`);
+    if (codes.has(g.code)) throw new Error(`sender group ${g.name}: duplicate code ${g.code}`);
+    codes.add(g.code);
+  }
+  if ((st.groups ?? []).length > 0 && !st.fallback)
+    throw new Error('sender_tags: a fallback group is required so an unknown sender is never untagged');
+  return st;
+}
+
 export function toLegacyJson(merged: Merged): Json {
   const predicates = merged.predicates;
   const sorted = sortByPriority(merged.rules);
@@ -713,6 +752,8 @@ export function toLegacyJson(merged: Merged): Json {
     filters: junkMirror(curatedCarveOut(senderPartition(withoutAxisDeclarations(merged.filters ?? { views: [], section_headers: [] })))),
     folder_renames: merged.folder_renames ?? { map: {} },
     folder_options: merged.folder_options ?? {},
+    sender_tags: checkedSenderTags(merged),
+    apply_mode: merged.apply_mode ?? 'apply',
     routing,
   };
 }
