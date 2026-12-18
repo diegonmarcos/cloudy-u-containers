@@ -279,11 +279,11 @@ class Provision(unittest.TestCase):
         P.run_once(prov, CFG, ROWS, agents)
         dm = fake.by_name["u-ollama__u-owner"]["id"] if "u-ollama__u-owner" in fake.by_name else fake.by_name["u-owner__u-ollama"]["id"]
         self.assertEqual(fake.prefs.get("u-ollama"), "false")
-        self.assertNotIn(dm, [i for c in fake.cats[OWNER] for i in c["channel_ids"]], "the retired bot's DM is in no category")
+        self.assertIn(dm, self.owner_cat(fake, "direct_messages")["channel_ids"], "Mattermost always lists a DM in its category: the preference hides it")
         self.assertIn("u-ollama", fake.users.values(), "the bot account is kept")
         fake.calls.clear()
         P.run_once(prov, CFG, ROWS, agents)
-        self.assertEqual(self.sidebar_writes(fake), [], "idempotent: no sidebar, membership or preference write")
+        self.assertEqual(self.sidebar_writes(fake), [], "idempotent: no category, membership or preference write")
 
     def test_owner_leaves_the_archived_channel_and_it_stays_archived(self):
         fake, prov, agents = build()
