@@ -409,7 +409,7 @@ pub fn tree_drift(existing: &[Mailbox], rules: &Rules) -> Vec<String> {
         }
     }
     let valid = valid_names(rules);
-    for m in existing.iter().filter(|m| m.parent_id.is_none()) {
+    for m in existing.iter().filter(|m| m.parent_id.is_none() && m.role.is_none()) {
         if !valid.contains(&m.name) || rules.folder_parents.contains_key(&m.name) {
             out.push(format!("undeclared or misplaced top-level mailbox {:?}", m.name));
         }
