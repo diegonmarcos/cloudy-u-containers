@@ -24,6 +24,10 @@ pass() {
   if [ "${MODE:-full}" = full ]; then
     clone "$INFRA_REPO" "$W/infra" || { log "clone infra failed"; return 1; }
     rm -rf "$W/infra/a_solutions"; ln -s "$W/containers" "$W/infra/a_solutions"
+    # the derive code is ESM (tsx): it resolves `yaml`, `ajv`, `nunjucks` by walking UP from its own directory, and ESM ignores
+    # NODE_PATH, so the globally installed packages are made visible at the checkout root (#2178: the full pass died with
+    # ERR_MODULE_NOT_FOUND 'yaml' without this)
+    ln -sfn "$(npm root -g)" "$W/infra/node_modules"
     (cd "$W/infra" && bash 1_cloud-configs/build.sh all) || { log "1_cloud-configs derive failed"; return 1; }
     D="$W/infra/1_cloud-configs/dist"
     cp "$D"/_cloud-data-consolidated.json "$D"/cloud-fleet-*.json "$D"/mesh-snapshot.json "$D"/watchdog.json "$OUT/" 2>/dev/null
