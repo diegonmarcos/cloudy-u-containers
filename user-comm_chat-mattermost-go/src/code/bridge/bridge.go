@@ -505,22 +505,12 @@ func (b *Bridge) SyncSidebarCategory(h Headers, userID, teamID string, ntfyIDs [
 		}
 	}
 	if ntfyCat != nil {
-		if !sameSet(strList(ntfyCat["channel_ids"]), sorted) {
-			r, err := b.mm("PUT", catPath(userID, teamID)+"/"+s(ntfyCat["id"]), h, obj{"id": ntfyCat["id"], "user_id": userID, "team_id": teamID, "display_name": b.Cfg.CatNtfy, "type": "custom", "sorting": "alpha", "channel_ids": sorted})
-			if err != nil {
-				return err
-			}
-			if r.OK() {
-				b.logf("Updated ntfy sidebar category with %d channels", len(sorted))
-			} else {
-				b.logf("Failed to update ntfy category: %s", trunc(r.Text(), 100))
-			}
-		} else {
-			b.logf("ntfy sidebar category already up to date")
-		}
+		// #2163 (as ntfy-bridge.py): the provisioner owns the filing of channels in the sidebar and a channel the owner moved stays
+		// where the owner put it: an existing category is never rewritten here.
+		b.logf("ntfy sidebar category exists: left as is")
 		return nil
 	}
-	r, err = b.mm("POST", catPath(userID, teamID), h, obj{"user_id": userID, "team_id": teamID, "display_name": "ntfy", "type": "custom", "sorting": "alpha", "channel_ids": sorted})
+	r, err = b.mm("POST", catPath(userID, teamID), h, obj{"user_id": userID, "team_id": teamID, "display_name": b.Cfg.CatNtfy, "type": "custom", "sorting": "alpha", "channel_ids": sorted})
 	if err != nil {
 		return err
 	}
