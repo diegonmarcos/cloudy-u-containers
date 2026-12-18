@@ -77,7 +77,10 @@ impl<'a> Planner<'a> {
             None => {
                 // Truly missing — queue a create and hand back the JMAP
                 // back-reference so children can be parented in the same batch.
-                let r = format!("{ref_prefix}_{}", self.counter - 1);
+                // Zero-padded: serde_json::Map iterates sorted by key, and the server
+                // resolves "#ref" parents in that order, so "mbox_10" must not sort before
+                // "mbox_2" (a child ahead of its parent => invalidResultReference).
+                let r = format!("{ref_prefix}_{:05}", self.counter - 1);
                 self.creates.insert(
                     r.clone(),
                     json!({
@@ -528,6 +531,23 @@ mod tests {
     fn unparented_folder_is_root() {
         let p = parents(&[("11    Admin", "10 _ ADMIN")]);
         assert_eq!(parent_depth(&p, "01_No-Alerts"), 0);
+    }
+
+    /// #2180: create refs must sort in planning order (parents first) once serde_json
+    /// sorts the map: 12 creates, "mbox_10" must not precede "mbox_2".
+    #[test]
+    fn create_refs_sort_in_planning_order() {
+        let opts = FolderOptions::default();
+        let mut pl = Planner::new(&[], &opts);
+        for i in 0..12 {
+            pl.pick_or_create(&format!("f{i}"), None, "mbox", 0);
+        }
+        let keys: Vec<String> = pl.creates.keys().cloned().collect();
+        let mut sorted = keys.clone();
+        sorted.sort();
+        assert_eq!(keys, sorted);
+        assert_eq!(keys[2], "mbox_00002");
+        assert_eq!(keys[10], "mbox_00010");
     }
 
     /// A cycle must terminate. Before the visit set this spun forever, and the
