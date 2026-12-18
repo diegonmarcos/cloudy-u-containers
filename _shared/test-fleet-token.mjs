@@ -79,6 +79,18 @@ for (const svc of ["user-ai_cloudy-ai-claude-api", "user-ai_cloudy-ai-agents-api
   check("C5 hermes: no token in output", ![a, b, c, d].some((x) => x.out.includes(FLEET) || x.out.includes(CLASSIC)));
 }
 
+// ── 1d. hermes: the terminal env scrub knows GH_TOKEN by name only; the config seals GH_FLEET_TOKEN too ──
+{
+  const cfg = rd("user-ai_hermes-agent/src/configs/config.yaml");
+  const blk = /^credential_seal:\n((?:  .*\n)+)/m.exec(cfg)?.[1] ?? "";
+  const m = /^  (\w+): "\$\{(\w+)\}"$/m.exec(blk);
+  const fleet = /fleetVar\s*=\s*"(\w+)"/.exec(rd("_shared/agent-credential.nix"))?.[1];
+  check("S1 hermes config.yaml declares a credential_seal block", !!m, blk);
+  check("S2 it references the fine-grained token name from agent-credential.nix", !!m && m[2] === fleet && fleet === "GH_FLEET_TOKEN");
+  check("S3 the field name is one local_env_policy.py reads as a credential (ends _key/_token/_secret/_password)", !!m && /(?:^|_)(?:key|token|secret|password)$/i.test(m[1]));
+  check("S4 the block sits at top level, outside mcp_servers (the scrub skips that block)", !!blk && cfg.indexOf("credential_seal:") < cfg.indexOf("\nmcp_servers:"));
+}
+
 // ── 2. the vault is not on the agent token ──────────────────────────────────
 const bj = JSON.parse(rd("user-ai_cloudy-ai-claude-api/build.json"));
 const repos = bj.runtime.repos;
