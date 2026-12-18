@@ -141,7 +141,11 @@ def desired_category_writes(categories, targets, order_hint):
     """categories: the server's category list of one user/team; targets: {display name: [channel ids]}.
     Returns (updates, creates, order_wish): the category bodies to PUT (targets that differ, and every other category that still
     holds one of their channels), the targets to POST, and the wanted category order. Pure."""
-    by_name = {c.get("display_name"): c for c in categories}
+    by_name = {}
+    for c in categories:      # a name held by several categories (a live sidebar had two "Infra"): the fullest one is the one kept
+        cur = by_name.get(c.get("display_name"))
+        if cur is None or len(c.get("channel_ids") or []) > len(cur.get("channel_ids") or []):
+            by_name[c.get("display_name")] = c
     want_ids = {cid for ids in targets.values() for cid in ids}
     updates, creates = [], []
     for name, ids in targets.items():
@@ -159,6 +163,26 @@ def desired_category_writes(categories, targets, order_hint):
     return updates, creates, order_hint
 
 
+def redundant_categories(categories, targets, legacy_names):
+    """Ids of the custom categories to delete once the targets are written. Pure. Mattermost moves the channels of a deleted
+    category back to Channels, so nothing is lost: (1) a second category with the name of a target (the fullest one is kept, the
+    first on a tie), (2) an empty legacy category, matched case-insensitively (the flat NTFY one, 'ntfy' on other accounts)."""
+    legacy = {n.lower() for n in legacy_names}
+    drop, seen = [], {}
+    for c in categories:
+        name = c.get("display_name")
+        if c.get("type") != "custom":
+            continue
+        if name in targets:
+            seen.setdefault(name, []).append(c)
+        elif (name or "").lower() in legacy and not c.get("channel_ids"):
+            drop.append(c["id"])
+    for dups in seen.values():
+        keep = max(dups, key=lambda c: len(c.get("channel_ids") or []))      # max() keeps the first of equals
+        drop.extend(c["id"] for c in dups if c is not keep)
+    return drop
+
+
 def wanted_order(order, categories, targets, anchor_name):
     """Category id order with the target categories right after the anchor (the Agents category). Pure."""
     name_of = {c["id"]: c.get("display_name") for c in categories}
@@ -167,6 +191,13 @@ def wanted_order(order, categories, targets, anchor_name):
     base = [i for i in order if i not in tids]
     at = next((n + 1 for n, i in enumerate(base) if name_of.get(i) == anchor_name), min(1, len(base)))
     return base[:at] + tids + base[at:]
+
+
+def ws_origin(site_url, dial_url):
+    """The Origin header of the agent sockets. Mattermost refuses a socket whose Origin is not its SiteURL (live: 403 'URL Blocked
+    because of CORS. Url: http://10.0.0.6:8065', the address this process dials), so the public SiteURL is sent; the dialled URL
+    only when the server does not publish one. Pure."""
+    return (site_url or "").rstrip("/") or dial_url
 
 
 def chunk_text(text, size=POST_MAX_RUNES):
@@ -331,12 +362,13 @@ class Provisioner:
             r = self.mm.api("GET", base)
             body = r.json() if r.ok else body
             cats = body.get("categories", cats)
-        # a legacy category (the flat NTFY one) left empty is removed; its channels moved into the three categories above
-        for c in cats:
-            if c.get("display_name") in (self.cfg.get("alert_groups", {}).get("legacy_categories") or []) and c.get("type") == "custom" and not c.get("channel_ids"):
-                self.mm.api("DELETE", f"{base}/{c['id']}")
-                writes += 1
-                log.info("Removed the empty legacy category %r for %s", c.get("display_name"), user_id)
+        # duplicates of a target and the empty legacy categories (the flat NTFY one, any case) are removed; Mattermost moves the
+        # channels of a deleted category back to Channels, and every channel was already written into its target above.
+        legacy = self.cfg.get("alert_groups", {}).get("legacy_categories") or []
+        for cid in redundant_categories(cats, targets, legacy):
+            self.mm.api("DELETE", f"{base}/{cid}")
+            writes += 1
+            log.info("Removed the redundant category %s for %s", cid, user_id)
         r = self.mm.api("GET", base)
         if r.ok:
             body = r.json()
@@ -522,6 +554,12 @@ class AgentBots:
         import websocket
         b = self.bots[slug]
         ws_url = self.p.mm.url.replace("http://", "ws://").replace("https://", "wss://") + "/api/v4/websocket"
+        try:
+            r = self.p.mm._call("GET", "/config/client?format=old", {})
+            site = (r.json() or {}).get("SiteURL", "") if r.ok else ""
+        except Exception:
+            site = ""
+        origin = ws_origin(site, self.p.mm.url)
 
         def on_message(ws, message):
             try:
@@ -562,7 +600,7 @@ class AgentBots:
             try:
                 websocket.WebSocketApp(ws_url, on_message=on_message, on_open=on_open,
                                        on_error=lambda ws, e: log.warning("agent %s WebSocket error: %s", slug, e),
-                                       on_close=lambda ws, c, m: log.warning("agent %s WebSocket closed", slug)).run_forever(ping_interval=30, ping_timeout=10)
+                                       on_close=lambda ws, c, m: log.warning("agent %s WebSocket closed", slug)).run_forever(ping_interval=30, ping_timeout=10, origin=origin)
             except Exception as e:
                 log.warning("agent %s WebSocket failed: %s", slug, e)
             time.sleep(5)

@@ -233,6 +233,51 @@ class Provision(unittest.TestCase):
         self.assertNotIn(b["dm"], agents.history)
 
 
+    def test_live_shaped_sidebar_is_converged_and_nothing_is_hidden(self):
+        """The live owner/bot sidebars (2026-12-18): a second, empty 'Infra', a pile of empty lowercase 'ntfy' categories (one pass
+        added one per run), a custom 'C3 Bot' category and a lowercase 'ntfy' holding a channel the declaration does not know. The
+        declared categories are enforced; the unknown channel and the C3 Bot category stay where they are."""
+        fake, prov, agents = build()
+        keep = fake.add_channel("c3-bot--summary", "Summary", "x")["id"]
+        odd = fake.add_channel("not-declared", "Not declared", "x")["id"]
+        for uid in (OWNER, "u-haiku"):
+            fake.cats[uid].insert(2, fake.cat(uid, "Infra", "custom", []))
+            for _ in range(40):
+                fake.cats[uid].insert(3, fake.cat(uid, "ntfy", "custom", []))
+            fake.cats[uid].insert(3, fake.cat(uid, "C3 Bot", "custom", [keep]))
+            fake.cats[uid].insert(3, fake.cat(uid, "ntfy", "custom", [odd]))
+            fake.order[uid] = [c["id"] for c in fake.cats[uid]]
+        P.run_once(prov, CFG, ROWS, agents)
+        for uid in (OWNER, "u-haiku"):
+            names = [c["display_name"] for c in fake.cats[uid]]
+            for g in ("Infra", "Websites", "Apps", "AGENTS"):
+                self.assertEqual(names.count(g), 1, f"{uid}: exactly one {g}, got {names.count(g)}")
+            self.assertNotIn("NTFY", names)
+            empty_ntfy = [c for c in fake.cats[uid] if c["display_name"].lower() == "ntfy" and not c["channel_ids"]]
+            self.assertEqual(empty_ntfy, [], f"{uid}: no empty legacy category is left")
+            by = {c["display_name"]: c["channel_ids"] for c in fake.cats[uid]}
+            self.assertEqual(by["C3 Bot"], [keep], "a category the declaration does not know keeps its channels")
+            held = {i for c in fake.cats[uid] for i in c["channel_ids"]}
+            self.assertIn(odd, held, "a channel the declaration does not know is never dropped from the sidebar")
+            self.assertEqual(len([i for c in fake.cats[uid] for i in c["channel_ids"] if i == odd]), 1)
+        self.assertEqual(P.run_once(prov, CFG, ROWS, agents), 0, "converged: zero writes on the next pass")
+
+    def test_agent_websocket_origin_is_the_site_url(self):
+        """Live: the agent sockets were refused (403 'URL Blocked because of CORS. Url: http://10.0.0.6:8065'): the Origin header
+        must be the Mattermost SiteURL, not the in-mesh address the process dials."""
+        fake, prov, agents = build()
+        self.assertEqual(P.ws_origin("https://cloud-chat.example.org", "http://10.0.0.6:8065"), "https://cloud-chat.example.org")
+        self.assertEqual(P.ws_origin("", "http://10.0.0.6:8065"), "http://10.0.0.6:8065")
+
+    def test_bridge_creates_its_category_under_the_name_it_looks_up(self):
+        """Live: ntfy-bridge.py looked its category up as the configured name (Infra) and created it as the literal "ntfy", so every
+        container start added one more empty 'ntfy' category to each account (190 on one). Lookup and create use one name."""
+        src = open(os.path.join(HERE, "ntfy-bridge.py")).read()
+        body = src[src.index("def sync_sidebar_category"):src.index("def ensure_webhook")]
+        self.assertNotIn('"display_name": "ntfy"', body)
+        self.assertEqual(body.count('"display_name": CAT_NTFY'), 2, "update and create both use CAT_NTFY")
+
+
 class Pure(unittest.TestCase):
     def test_plan_never_drops_and_names_are_unique(self):
         rows = [{"id": "app:a b", "section": "apps", "kind": "app", "name": "a b", "label": "A"}, {"id": "app:a-b", "section": "apps", "kind": "app", "name": "a-b", "label": "B"},
