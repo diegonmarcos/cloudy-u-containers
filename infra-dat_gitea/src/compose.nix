@@ -41,6 +41,14 @@ in
         GITEA__mirror__DEFAULT_INTERVAL              = giteaConfig.mirror_interval;
         GITEA__repository__ENABLE_PUSH_CREATE_USER   = "true";
         GITEA__repository__ENABLE_PUSH_CREATE_ORG    = "true";
+        # #2166 owner order 2026-12-18: the repositories are compacted by Gitea itself, once a month, declaratively (Site Administration >
+        # Monitoring > Cron Tasks > "Garbage collect all repositories"). `git gc --prune=2.weeks.ago` per repo: nothing newer than two weeks is
+        # ever pruned, refs are never touched. Section cron.git_gc_repos is written with _0X2E_ for the dot (gitea environment-to-ini).
+        GITEA__cron_0X2E_git_gc_repos__ENABLED       = "true";
+        GITEA__cron_0X2E_git_gc_repos__RUN_AT_START  = "false";
+        GITEA__cron_0X2E_git_gc_repos__SCHEDULE      = "0 30 3 1 * *";
+        GITEA__cron_0X2E_git_gc_repos__TIMEOUT       = "3h";
+        GITEA__git__GC_ARGS                          = "--prune=2.weeks.ago";
         # HTTP only on a unix socket that gitea-gate alone mounts (see
         # build.json gitea.gate._doc): gitea trusts its user header from ANY
         # peer, so no TCP listener may reach it. :3002 is the gate.
