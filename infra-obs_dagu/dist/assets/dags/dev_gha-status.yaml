@@ -4,7 +4,7 @@ env:
   - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
   - GHA_POLL_PAT: ${GHA_POLL_PAT}
   - GH_ORG: diegonmarcos
-  - GH_REPOS: cloud,unix,front,vault,tools
+  - GH_REPOS: cloudy-t-infra,cloudy-u-containers,cloudy-u-android,cloudy-u-desktop,cloudy-h-webapps-mob,cloudy-a-docs
 mail_on:
   failure: false
   success: false
@@ -19,12 +19,17 @@ steps:
       # POSIX sh, not bash: dagu runs this step with the container's /bin/sh,
       # where the `read -ra … <<<` array split was a syntax error ("line 6:
       # unexpected redirection") and failed every run.
+      # #2184/#2199: the list used to be cloud,unix,front,vault,tools, the pre-#1244 names. GitHub answers those
+      # with "renamed or transferred", curl -sf returned nothing, the loop skipped every repo silently (no status
+      # ever posted) and the step failed on the last post. A repo that returns no run is now an explicit error
+      # line and fails the run once; the names must be current (test_gha_status_repos.py).
+      BAD=0
       for repo in $(printf '%s' "$GH_REPOS" | tr ',' ' '); do
         RUN=$(curl -sf \
           -H "Authorization: Bearer $GHA_POLL_PAT" \
           -H "Accept: application/vnd.github+json" \
           "https://api.github.com/repos/${GH_ORG}/${repo}/actions/runs?per_page=1")
-        [ -z "$RUN" ] && continue
+        if [ -z "$RUN" ]; then echo "ERROR: ${GH_ORG}/${repo}: no workflow run returned (renamed repo, no access or API down)" >&2; BAD=1; continue; fi
 
         WF_NAME=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].name // "unknown"')
         CONCLUSION=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].conclusion // "in_progress"')
@@ -49,5 +54,6 @@ steps:
           -H "Priority: ${PRIORITY}" \
           -H "Tags: ${TAG}" \
           -H "Click: ${HTML_URL}" \
-          -d "$MSG"
+          -d "$MSG" || { echo "ERROR: ntfy post for ${repo} failed" >&2; BAD=1; }
       done
+      [ "$BAD" = 0 ]
