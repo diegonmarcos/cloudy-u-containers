@@ -55,7 +55,7 @@
       "depends_on": [],
       "resources": null,
       "read_only": false,
-      "protocol": "https"
+      "protocol": "http"
     }
   },
   "docker": {

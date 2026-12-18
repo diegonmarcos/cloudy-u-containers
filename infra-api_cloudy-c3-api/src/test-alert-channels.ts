@@ -80,6 +80,9 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.ok(!ids.includes("svc:redis"));
     const lo = m.buildCatalogue({ ...FIX, services: [{ dir: "lo", build: { name: "lo", bind_host: "127.0.0.1", deploy: { host: "oci-apps" }, containers: { app: { container_name: "lo", port: 4187, healthcheck: "/health" } } } }] } as any);
     assert.deepEqual(lo.channels.find((x) => x.id === "svc:lo")!.probes, [{ kind: "http", url: "http://127.0.0.1:4187/health", via: "loopback", vm: "oci-apps" }], "a loopback-only service keeps its channel with a host-local probe on its VM");
+    // #2178: a loopback-bound service that ALSO declares a mesh name (hermes-agent, openclaw) is still probed on loopback: the port is not on the mesh address, so the name can never answer it
+    const lod = m.buildCatalogue({ ...FIX, services: [{ dir: "lod", build: { name: "lod", bind_host: "127.0.0.1", dns: "lod.mesh.diegonmarcos.com", deploy: { host: "oci-apps" }, containers: { app: { container_name: "lod", port: 8642, dns: "lod.mesh.diegonmarcos.com" } } } }] } as any);
+    assert.deepEqual(lod.channels.find((x) => x.id === "svc:lod")!.probes, [{ kind: "http", url: "http://127.0.0.1:8642/", via: "loopback", vm: "oci-apps" }], "#2178 loopback bind_host wins over a declared mesh name");
     assert.deepEqual(cat.skipped.find((s) => s.id === "svc:redis")?.why, "no public domain and no HTTP port (not a website or web service)");
     const md = cat.channels.find((x) => x.id === "site:maddy")!;
     assert.ok(!md.probes.some((p) => p.url?.includes(":993")), "IMAPS 993 is never an HTTP probe");

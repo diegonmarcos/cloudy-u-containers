@@ -1,0 +1,20 @@
+name: service-liveness guard (judge self-test)
+
+# #2178: the judge of "a declared active service has a running container and a reachable mesh endpoint" is pure; the live
+# inputs are fetched over the mesh by fleet-liveness-guard.yml in cloudy-t-infra. Here: the judge goes red on every planted mutation.
+on:
+  push:
+    branches: [main]
+    paths: ['*/build.json', '_shared/test/service-liveness-guard.py', '.github/workflows/service-liveness-guard.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 _shared/test/service-liveness-guard.py --self-test

@@ -1558,7 +1558,7 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://alerts-api.mesh.diegonmarcos.com:5050/",
+          "url": "http://alerts-api.mesh.diegonmarcos.com:5000/api/health",
           "via": "mesh-health",
           "owned": false,
           "vm": "oci-analytics"
@@ -2953,9 +2953,8 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://cloud-me-cgc-pvt-graph-api.mesh.diegonmarcos.com:8001/",
-          "via": "derived-mesh-name",
-          "owned": false,
+          "url": "http://127.0.0.1:8001/",
+          "via": "loopback",
           "vm": "oci-apps"
         }
       ]
@@ -3045,9 +3044,8 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://cloudy-cgc-pub-graph-api.mesh.diegonmarcos.com:8002/",
-          "via": "derived-mesh-name",
-          "owned": false,
+          "url": "http://127.0.0.1:8002/",
+          "via": "loopback",
           "vm": "oci-apps"
         }
       ]
@@ -3069,9 +3067,8 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://hermes-agent.mesh.diegonmarcos.com:8642/",
-          "via": "mesh-health",
-          "owned": false,
+          "url": "http://127.0.0.1:8642/",
+          "via": "loopback",
           "vm": "oci-apps"
         }
       ]
@@ -3093,9 +3090,8 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://openclaw.mesh.diegonmarcos.com:18789/",
-          "via": "mesh-health",
-          "owned": false,
+          "url": "http://127.0.0.1:18789/",
+          "via": "loopback",
           "vm": "oci-apps"
         }
       ]
@@ -3658,8 +3654,10 @@
         },
         {
           "kind": "http",
-          "url": "https://code-server.mesh.diegonmarcos.com:8443/",
-          "via": "mesh-health"
+          "url": "http://code-server.mesh.diegonmarcos.com:8443/",
+          "via": "mesh-health",
+          "owned": false,
+          "vm": "oci-apps"
         }
       ]
     },

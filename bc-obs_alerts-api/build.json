@@ -2,7 +2,8 @@
   "name": "alerts-api",
   "taxonomy": {"group": "Infra Apps", "category": "Ops-Observability"},
   "description": "Security Alert Aggregation API",
-  "port": 5050,
+  "port": 5000,
+  "health": {"path": "/api/health"},
   "dns": "alerts-api.mesh.diegonmarcos.com",
   "category": "tools",
   "docker": {

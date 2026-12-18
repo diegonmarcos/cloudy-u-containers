@@ -34,7 +34,7 @@ let
     exec zap.sh -daemon \
       -host ${wgIp} -port ${port} \
       -config api.key="$$ZAP_API_KEY" \
-      -config api.addrs.addr.name=10.0.0.* \
+      -config 'api.addrs.addr.name=(10[.]0[.]0[.].*|zap[.]mesh[.]diegonmarcos[.]com)' \
       -config api.addrs.addr.regex=true \
       -config database.recoverylog=false
   '';

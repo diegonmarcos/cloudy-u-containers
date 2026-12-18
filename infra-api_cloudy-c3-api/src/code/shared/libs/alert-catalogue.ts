@@ -71,9 +71,9 @@ export function meshHealth(b: Record<string, any>): { url: string; via: string }
   const path = healthPathOf(app.healthcheck) ?? healthPathOf(b.health) ?? "/";
   const declared = str(app.dns) ?? str(b.dns);
   const cn = str(app.container_name) ?? str(b.name);
-  // Loopback-only by declaration (bind_host 127.0.0.1, no mesh name, no route; c3-execd): no mesh name answers, so the probe is a
+  // Loopback-only by declaration (bind_host 127.0.0.1; c3-execd, hermes-agent, openclaw, the CGC graph APIs): the port is bound on 127.0.0.1 only, so no mesh name can answer it, declared or not; the probe is a
   // host-local curl of 127.0.0.1 on its deploy VM over ssh (via "loopback", vm set by loopbackProbe); never dropped.
-  if (b.bind_host === "127.0.0.1" && !declared) return { url: `http://127.0.0.1:${port}${path}`, via: "loopback" };
+  if (b.bind_host === "127.0.0.1") return { url: `http://127.0.0.1:${port}${path}`, via: "loopback" };
   const dns = declared ?? (cn ? `${cn}.mesh.diegonmarcos.com` : null);
   if (!dns) return null;
   const scheme = proto === "https" ? "https" : "http";

@@ -10,7 +10,7 @@
 
     config = {
       container_name = "alerts-api";
-      port = 5050;
+      port = 5000;
     };
 
     title = "Alerts API - Security alert aggregation service";

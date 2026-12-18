@@ -1,5 +1,6 @@
 {
   "name": "cloud-me-cgc-pvt-graph-api",
+  "bind_host": "127.0.0.1",
   "taxonomy": {
     "group": "Cloud Apps",
     "category": "AGI"
