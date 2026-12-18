@@ -4400,6 +4400,21 @@
       "why": "no public domain and no HTTP port (not a website or web service)"
     },
     {
+      "id": "svc:mesh-v6-shim",
+      "source": "cloudy-u-containers infra-net_mesh-v6-shim/build.json",
+      "why": "no public domain and no HTTP port (not a website or web service)"
+    },
+    {
+      "id": "svc:mesh-v6-shim-analytics",
+      "source": "cloudy-u-containers infra-net_mesh-v6-shim-analytics/build.json",
+      "why": "no public domain and no HTTP port (not a website or web service)"
+    },
+    {
+      "id": "svc:mesh-v6-shim-mail",
+      "source": "cloudy-u-containers infra-net_mesh-v6-shim-mail/build.json",
+      "why": "no public domain and no HTTP port (not a website or web service)"
+    },
+    {
       "id": "svc:unbound-dns64",
       "source": "cloudy-u-containers infra-net_unbound-dns64/build.json",
       "why": "no public domain and no HTTP port (not a website or web service)"

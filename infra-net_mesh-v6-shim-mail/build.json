@@ -2,7 +2,7 @@
   "name": "mesh-v6-shim-mail",
   "taxonomy": {
     "group": "Infra Apps",
-    "category": "Net-Infra"
+    "category": "Net-Mesh"
   },
   "description": "Mesh IPv6 shim for oci-mail (#2178), the same reconciler as infra-net_mesh-v6-shim (its code is linked from there): relays the ports this VM serves only on its mesh IPv4 to its wg0 ULA.",
   "category": "tools",

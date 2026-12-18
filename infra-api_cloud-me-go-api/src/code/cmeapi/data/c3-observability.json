@@ -13,7 +13,8 @@
       "dns": "alerts-api.mesh.diegonmarcos.com",
       "containers": [],
       "routes": [],
-      "exposure": "wg-only (mesh)"
+      "exposure": "wg-only (mesh)",
+      "health": "/api/health"
     },
     {
       "service": "infra-obs_cloud-spec",
