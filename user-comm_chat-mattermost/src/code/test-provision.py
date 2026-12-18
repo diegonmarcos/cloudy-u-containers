@@ -52,6 +52,7 @@ class FakeMM:
         for t in ("deploy_dagu", "health_targets"):
             self.add_channel(t, t, "Mirrored from ntfy topic: " + t)
         self.add_channel("dev_commits", "dev_commits", "Mirrored from ntfy topic: dev_commits", deleted=True)     # archived by hand earlier
+        self.members[self.by_name["off-topic"]["id"]] = {OWNER, "u-haiku"}
         for uid in (OWNER, "u-haiku"):
             self.cats[uid] = [self.cat(uid, "Favorites", "favorites", []), self.cat(uid, "AGENTS", "custom", []),
                               self.cat(uid, "NTFY", "custom", [self.by_name["deploy_dagu"]["id"], self.by_name["health_targets"]["id"]]),
@@ -89,6 +90,8 @@ class FakeMM:
             return R(201, self.add_channel(j["name"], j["display_name"], j["purpose"]))
         if method == "POST" and (x := m(r"/channels/(.+)/members")): self.members.setdefault(x.group(1), set()).add(j["user_id"]); return R(201, {})
         if method == "PUT" and (x := m(r"/channels/(.+)/patch")): self.channels[x.group(1)]["purpose"] = j["purpose"]; return R(200, self.channels[x.group(1)])
+        if method == "GET" and (x := m(r"/channels/(.+)/members/(.+)")): return R(200, {}) if x.group(2) in self.members.get(x.group(1), set()) else R(404)
+        if method == "DELETE" and (x := m(r"/channels/(.+)/members/(.+)")): self.members.get(x.group(1), set()).discard(x.group(2)); return R(200, {})
         if method == "DELETE" and (x := m(r"/channels/(.+)")): self.channels[x.group(1)]["delete_at"] = 5; return R(200, {})
         if method == "GET" and (x := m(r"/bots/(.+)")): return R(200, self.bots[x.group(1)]) if x.group(1) in self.bots else R(404)
         if method == "POST" and (x := m(r"/bots/(.+)/disable")): self.bots[x.group(1)]["delete_at"] = 9; return R(200, {})
@@ -97,7 +100,12 @@ class FakeMM:
             uid = self.nid("ub"); self.users[j["username"]] = uid; self.bots[uid] = {"delete_at": 0}; return R(201, {"user_id": uid})
         if method == "POST" and (x := m(r"/teams/t1/members")): return R(201, {})
         if method == "POST" and path_only == "/channels/direct":
-            name = "__".join(sorted(j)); c = self.by_name.get(name) or self.add_channel(name, name, "", typ="D"); return R(201, c)
+            name = "__".join(sorted(j)); c = self.by_name.get(name)
+            if c is None:                                    # a new DM lands in the owner's Direct Messages category, like the server does
+                c = self.add_channel(name, name, "", typ="D")
+                for cat in self.cats[OWNER]:
+                    if cat["type"] == "direct_messages": cat["channel_ids"].append(c["id"])
+            return R(201, c)
         if method == "GET" and (x := m(r"/users/(.+)/preferences/direct_channel_show/name/(.+)")):
             v = self.prefs.get(x.group(2)); return R(200, {"value": v}) if v else R(404)
         if method == "PUT" and (x := m(r"/users/(.+)/preferences")):
@@ -154,7 +162,8 @@ class Provision(unittest.TestCase):
             self.assertEqual(ids["Infra"], ["dev_commits"], "the unfiled channel is filed")
             self.assertEqual(sorted(ids["Websites"]), ["site-example-com", "svc-alerts-api"])
             self.assertEqual(ids["Apps"], ["app-cloud-chat"])
-            self.assertEqual(ids["Channels"], ["town-square", "off-topic"], "undeclared channels stay where they are")
+            self.assertEqual(ids["Channels"], ["town-square"] if uid == OWNER else ["town-square", "off-topic"],
+                             "the owner left the archived off-topic; other users and undeclared channels stay where they are")
         self.assertEqual([c["display_name"] for c in fake.cats[OWNER]][:5], ["Favorites", "AGENTS", "NTFY", "Channels", "Direct Messages"], "existing order untouched")
         self.assertEqual(fake.by_name["dev_commits"]["delete_at"], 0, "an archived declared channel is restored, not recreated")
         self.assertEqual(len([c for c in fake.channels.values() if c["name"] == "dev_commits"]), 1)
@@ -258,6 +267,41 @@ class Provision(unittest.TestCase):
         self.assertIn("u-ollama", fake.users.values(), "the account is kept")
         self.assertEqual(fake.prefs.get("u-ollama"), "false", "the DM is closed (history kept)")
         self.assertEqual(fake.bots["u-c3"]["delete_at"], 0, "c3-bot stays")
+
+    def sidebar_writes(self, fake):
+        return [c for c in fake.writes() if c[0] in ("PUT", "DELETE")]
+
+    def owner_cat(self, fake, typ):
+        return next(c for c in fake.cats[OWNER] if c["type"] == typ)
+
+    def test_retired_dm_leaves_the_direct_messages_list(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        dm = fake.by_name["u-ollama__u-owner"]["id"] if "u-ollama__u-owner" in fake.by_name else fake.by_name["u-owner__u-ollama"]["id"]
+        self.assertEqual(fake.prefs.get("u-ollama"), "false")
+        self.assertNotIn(dm, [i for c in fake.cats[OWNER] for i in c["channel_ids"]], "the retired bot's DM is in no category")
+        self.assertIn("u-ollama", fake.users.values(), "the bot account is kept")
+        fake.calls.clear()
+        P.run_once(prov, CFG, ROWS, agents)
+        self.assertEqual(self.sidebar_writes(fake), [], "idempotent: no sidebar, membership or preference write")
+
+    def test_owner_leaves_the_archived_channel_and_it_stays_archived(self):
+        fake, prov, agents = build()
+        off = fake.by_name["off-topic"]["id"]
+        P.run_once(prov, CFG, ROWS, agents)
+        self.assertNotIn(OWNER, fake.members[off], "the owner left off-topic")
+        self.assertIn("u-haiku", fake.members[off], "other members are untouched")
+        self.assertNotEqual(fake.by_name["off-topic"]["delete_at"], 0, "still archived, never deleted")
+        self.assertNotIn(off, self.owner_cat(fake, "channels")["channel_ids"])
+        self.assertIn(fake.by_name["town-square"]["id"], self.owner_cat(fake, "channels")["channel_ids"], "town-square stays (hidden by the marker)")
+        # already archived before the provisioner ever ran (the live case): the owner still leaves it
+        fake2, prov2, agents2 = build()
+        fake2.channels[fake2.by_name["off-topic"]["id"]]["delete_at"] = 7
+        P.run_once(prov2, CFG, ROWS, agents2)
+        self.assertNotIn(OWNER, fake2.members[fake2.by_name["off-topic"]["id"]])
+        fake2.calls.clear()
+        P.run_once(prov2, CFG, ROWS, agents2)
+        self.assertEqual(self.sidebar_writes(fake2), [], "idempotent")
 
     def test_agents_in_the_agents_category(self):
         fake, prov, agents = build()
