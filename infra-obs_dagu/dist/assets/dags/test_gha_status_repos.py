@@ -22,15 +22,15 @@ def check_e(src):
     return 'echo "ERROR:' in cmd and "BAD=1" in cmd and '[ "$BAD" = 0 ]' in cmd
 
 def check_t(src):
+    env = {k: v for e in yaml.safe_load(src)["env"] for k, v in e.items()}
     cmd = yaml.safe_load(src)["steps"][0]["command"]
-    envnames = [k for e in yaml.safe_load(src)["env"] for k in e]
-    # no env entry may shadow the fallback with the literal "${GHA_POLL_PAT}" text
-    return "${GHA_POLL_PAT:-$GITHUB_TOKEN}" in cmd and "GHA_POLL_PAT" not in envnames
+    # the token comes from the dagu process (${GITHUB_TOKEN}), not from a GHA_POLL_PAT nobody provisioned
+    return env.get("GHA_API_TOKEN") == "${GITHUB_TOKEN}" and "Bearer $GHA_API_TOKEN" in cmd and "GHA_POLL_PAT" not in src.replace("GHA_POLL_PAT was never", "")
 
 fails = 0
 for name, fn, mut in [
     ("R current repo names", check_r, lambda s: s.replace("cloudy-t-infra,cloudy-u-containers", "cloud,unix,cloudy-u-containers")),
-    ("T the container GITHUB_TOKEN is the fallback when GHA_POLL_PAT is empty", check_t, lambda s: s.replace("env:\n", "env:\n  - GHA_POLL_PAT: ${GHA_POLL_PAT}\n", 1)),
+    ("T the API token is the dagu process GITHUB_TOKEN (the step env is not the container env)", check_t, lambda s: s.replace("GHA_API_TOKEN: ${GITHUB_TOKEN}", "GHA_API_TOKEN: ${GHA_POLL_PAT}")),
     ("E a repo with no answer fails the run loudly", check_e, lambda s: s.replace('[ "$BAD" = 0 ]', "true")),
 ]:
     ok = fn(SRC); red = not fn(mut(SRC))
