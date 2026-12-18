@@ -156,6 +156,10 @@
     # hands it to apply-security.py, which writes only the declared keys.
     securityJson = builtins.toJSON (buildJson.security or {});
 
+    # #2180 x:Email singleton (maxMailboxes) — build.json#email as configs/email.json;
+    # activate.sh Step F2b hands it to apply-email.py.
+    emailJson = builtins.toJSON (buildJson.email or {});
+
     # #2027 PROXY-protocol listeners (x:NetworkListener) for the hub's layer4
     # SNI routes — build.json#proxy_listeners emitted as
     # configs/proxy-listeners.json; activate.sh Step F3 hands it to
@@ -198,6 +202,9 @@
           # #2027: Stalwart auto-ban settings (x:Security) + their JMAP helper.
           { name = "security.json"; text = securityJson; }
           { name = "apply-security.py"; vars = {}; }
+          # #2180: x:Email maxMailboxes + its JMAP helper.
+          { name = "email.json"; text = emailJson; }
+          { name = "apply-email.py"; vars = {}; }
           # #2027: PROXY-protocol listeners (x:NetworkListener) + their JMAP helper.
           { name = "proxy-listeners.json"; text = proxyListenersJson; }
           { name = "apply-listeners.py"; vars = {}; }
