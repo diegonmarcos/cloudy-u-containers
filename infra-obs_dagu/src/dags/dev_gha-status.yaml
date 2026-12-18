@@ -2,7 +2,8 @@ schedule: "*/10 * * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
   - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
-  - GHA_POLL_PAT: ${GHA_POLL_PAT}
+  # GHA_POLL_PAT is NOT re-declared here: an unset ${GHA_POLL_PAT} stays the literal text in a dagu env entry, which made
+  # ${GHA_POLL_PAT:-$GITHUB_TOKEN} pick the literal and every call 401. A container-level GHA_POLL_PAT is still inherited.
   - GH_ORG: diegonmarcos
   - GH_REPOS: cloudy-t-infra,cloudy-u-containers,cloudy-u-android,cloudy-u-desktop,cloudy-h-webapps-mob,cloudy-a-docs
 mail_on:
