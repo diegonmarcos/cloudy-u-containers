@@ -472,26 +472,39 @@ pub fn cleanup_stale(
     // #2180 the canonical copy of a duplicated name is the one under its DECLARED parent
     // (`name_to_id` is a name -> last-seen-id map, which can pick the stray copy and
     // then reap the real one). Names without a declared parent keep the name_to_id rule.
-    let parent_name_of = |mb: &Mailbox| -> Option<&str> {
-        mb.parent_id
-            .as_deref()
-            .and_then(|pid| mailboxes.iter().find(|m| m.id == pid))
-            .map(|m| m.name.as_str())
+    // Full path of names from the root (bounded, cycle-safe), live and declared.
+    let live_path = |mb: &Mailbox| -> Vec<String> {
+        let mut out = vec![mb.name.clone()];
+        let mut cur = mb.parent_id.clone();
+        for _ in 0..16 {
+            let Some(pid) = cur else { break };
+            let Some(m) = mailboxes.iter().find(|m| m.id == pid) else { break };
+            out.push(m.name.clone());
+            cur = m.parent_id.clone();
+        }
+        out.reverse();
+        out
+    };
+    let declared_path = |name: &str| -> Vec<String> {
+        let mut out = vec![name.to_string()];
+        let mut cur = name.to_string();
+        for _ in 0..16 {
+            let Some(p) = rules.folder_parents.get(&cur) else { break };
+            out.push(p.clone());
+            cur = p.clone();
+        }
+        out.reverse();
+        out
     };
     let is_canonical = |mb: &Mailbox| -> bool {
-        match rules.folder_parents.get(&mb.name) {
-            Some(want) => {
-                let any_right = mailboxes
-                    .iter()
-                    .any(|m| m.name == mb.name && parent_name_of(m) == Some(want.as_str()));
-                if any_right {
-                    parent_name_of(mb) == Some(want.as_str())
-                } else {
-                    name_to_id.get(&mb.name).map(String::as_str) == Some(mb.id.as_str())
-                }
+        if rules.folder_parents.contains_key(&mb.name) {
+            let want = declared_path(&mb.name);
+            let any_right = mailboxes.iter().any(|m| m.name == mb.name && live_path(m) == want);
+            if any_right {
+                return live_path(mb) == want;
             }
-            None => name_to_id.get(&mb.name).map(String::as_str) == Some(mb.id.as_str()),
         }
+        name_to_id.get(&mb.name).map(String::as_str) == Some(mb.id.as_str())
     };
 
     // Pass 2: valid-name DUPLICATES. `name_to_id` is keyed by name and holds
