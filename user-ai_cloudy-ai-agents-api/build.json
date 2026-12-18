@@ -50,7 +50,8 @@
     "app_hub": false
   },
   "runtime": {
-    "model": "deepseek/deepseek-v4-flash-0731",
+    "_model_free_tier_comment": "#2170: the OpenRouter credits are used up (default model answered 402 Insufficient credits) and the fleet is free tier only, so the DEFAULT is a free model. The paid DeepSeek slug stays declared as the non-default alias `deepseek-flash` below; select it per request once credits exist, or flip `model` back here.",
+    "model": "recursive/flint-v1.1:free",
     "claude_model": "claude-opus-5",
     "_model_aliases_comment": "requested-id \u2192 OpenRouter slug. Callers pick a model per request; unknown/absent ids fall back to `model` (passthrough also works \u2014 OpenRouter accepts arbitrary slugs, so goose can send any OpenRouter model id directly). No Claude aliases here: this stack does not route Claude.",
     "model_aliases": {
@@ -59,7 +60,8 @@
       "gpt-4o": "openai/gpt-4o",
       "gemini": "google/gemini-2.5-pro",
       "llama": "meta-llama/llama-3.3-70b-instruct",
-      "deepseek": "deepseek/deepseek-chat"
+      "deepseek": "deepseek/deepseek-chat",
+      "deepseek-flash": "deepseek/deepseek-v4-flash-0731"
     },
     "max_concurrency": 12,
     "call_timeout_ms": 860000,
