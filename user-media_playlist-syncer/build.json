@@ -88,7 +88,8 @@
     }
   },
   "build": {
-    "headers_enforced": true
+    "headers_enforced": true,
+    "ship_hold": "#2178 declared but never buildable: this directory holds only build.json (no build.sh, no src/, no Dockerfile), so ship.yml logs 'SKIP playlist-syncer (no build.sh)' and no playlist-syncer container has ever been shipped from it (the image playlist-syncer-binaries:latest has no CI producer). Lift when ALL hold: (1) a build.sh and src/ (Dockerfile pinned to build_args.SPOTUBE_REF) are committed; (2) a ship builds and pushes the image; (3) the deploy brings a healthy container answering GET /api/health on 10.0.0.6:8101. Owner decision pending: write the build, or retire the service."
   },
   "api": {
     "type": "custom-rest",

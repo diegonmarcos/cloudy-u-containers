@@ -3482,6 +3482,7 @@
           "kind": "http",
           "url": "http://playlist-syncer.mesh.diegonmarcos.com:8101/api/health",
           "via": "mesh-health",
+          "held": true,
           "owned": false,
           "vm": "oci-apps"
         }
