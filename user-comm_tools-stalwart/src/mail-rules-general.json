@@ -70,7 +70,7 @@
     "III___ 📦 OTHERS": ["IIIa 📦 Others"]
   },
   "_apply_mode_doc": "#2180 rollout switch: \"preview\" makes the sorter change NOTHING and log the planned per-folder counts (PREVIEW lines); \"apply\" files for real. Preview first, then flip.",
-  "apply_mode": "preview",
+  "apply_mode": "apply",
   "_root_folders_doc": "Plain ROOT mailboxes created by the jmap-sorter, never section headers (so they take no children by the prefix rule and need not match the 2-char header shape). Declared here so the cleanup does not reap them.",
   "sender_tags": {
     "_doc": "#2180 the a___ SENDER family. A tag is auto-created for every sender (the registrable domain, or the full address for free-mail providers) and filed under a category folder a*..z*. A group claims a sender through the F0 sender view it names (from_views: the same domain lists, never restated) and/or its own domains; first group wins; a sender nothing claims goes to the fallback. Edit this block to regroup: every full_rescan_every polls all mail is re-evaluated.",
