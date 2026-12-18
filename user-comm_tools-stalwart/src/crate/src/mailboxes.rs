@@ -469,6 +469,31 @@ pub fn cleanup_stale(
         .filter(|mb| !valid.contains(&mb.name) && mb.role.is_none() && !is_sender_tag(mb))
         .collect();
 
+    // #2180 the canonical copy of a duplicated name is the one under its DECLARED parent
+    // (`name_to_id` is a name -> last-seen-id map, which can pick the stray copy and
+    // then reap the real one). Names without a declared parent keep the name_to_id rule.
+    let parent_name_of = |mb: &Mailbox| -> Option<&str> {
+        mb.parent_id
+            .as_deref()
+            .and_then(|pid| mailboxes.iter().find(|m| m.id == pid))
+            .map(|m| m.name.as_str())
+    };
+    let is_canonical = |mb: &Mailbox| -> bool {
+        match rules.folder_parents.get(&mb.name) {
+            Some(want) => {
+                let any_right = mailboxes
+                    .iter()
+                    .any(|m| m.name == mb.name && parent_name_of(m) == Some(want.as_str()));
+                if any_right {
+                    parent_name_of(mb) == Some(want.as_str())
+                } else {
+                    name_to_id.get(&mb.name).map(String::as_str) == Some(mb.id.as_str())
+                }
+            }
+            None => name_to_id.get(&mb.name).map(String::as_str) == Some(mb.id.as_str()),
+        }
+    };
+
     // Pass 2: valid-name DUPLICATES. `name_to_id` is keyed by name and holds
     // the *canonical* id (the one at the expected parent). Any other mailbox
     // sharing that name is a duplicate — e.g. the post-rename leftover sitting
@@ -478,7 +503,7 @@ pub fn cleanup_stale(
         valid.contains(&mb.name)
             && mb.role.is_none()
             && !is_sender_tag(mb)
-            && name_to_id.get(&mb.name).map(String::as_str) != Some(mb.id.as_str())
+            && !is_canonical(mb)
     }));
 
     if stale.is_empty() {
@@ -538,6 +563,9 @@ pub fn cleanup_stale(
     ordered.sort_by_key(|(_, d)| std::cmp::Reverse(*d));
 
     for (mb, _) in ordered {
+        for kid in mailboxes.iter().filter(|k| k.parent_id.as_deref() == Some(mb.id.as_str())) {
+            tracing::info!("stale {:?} still has child {:?}", mb.name, kid.name);
+        }
         // Polite destroy only (onDestroyRemoveEmails stays false). If a child
         // relationship is the blocker we surface it and let the next poll
         // pick it up after `ensure_mailboxes` reparents.
