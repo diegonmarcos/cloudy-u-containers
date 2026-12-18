@@ -36,6 +36,16 @@ model:
   # Provider list moved (openrouter | nous | anthropic | gemini | zai | copilot |
   # openai-codex …); "openai" was retired in favor of explicit backend names.
 
+# #2170 seal: hermes's terminal env scrub (terminal_backends/local_env_policy.py) strips
+# credentials by NAME and knows GH_TOKEN but not GH_FLEET_TOKEN, the fine-grained token that
+# replaces it. It also strips every env name that a credential-named field of this config
+# references as ${VAR} (_config_credential_env_refs), so this declaration keeps GH_FLEET_TOKEN
+# out of every tool shell, exactly like GH_TOKEN. bootstrap-git-credentials.sh gives the tools
+# their credential on disk instead. The field is read by the scrub only; nothing else uses it.
+# Proven live on cloud-agi-hermes: with this block GH_FLEET_TOKEN is blocklisted, without it not.
+credential_seal:
+  gh_fleet_token: "${GH_FLEET_TOKEN}"
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # LEAN PROFILE — capabilities stripped to a minimal, low-RAM / low-quota set.
 # Every block below is a toggle; the comment on each says how to turn it back on.
