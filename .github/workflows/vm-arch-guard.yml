@@ -1,0 +1,20 @@
+name: vm-arch guard (image arch matches the deploy VM)
+
+# #2178: docker.arch must match the CPU arch of deploy.host (oci-apps arm64; oci-analytics, oci-mail, gcp-proxy amd64).
+on:
+  push:
+    branches: [main]
+    paths: ['*/build.json', '_shared/test/vm-arch-guard.py', '.github/workflows/vm-arch-guard.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 _shared/test/vm-arch-guard.py --self-test
+      - run: python3 _shared/test/vm-arch-guard.py .

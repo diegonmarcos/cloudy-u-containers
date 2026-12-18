@@ -15,7 +15,7 @@
     "registry": "ghcr.io/diegonmarcos",
     "image": "mesh-v6-shim-analytics",
     "dockerfile": "Dockerfile",
-    "arch": "arm64",
+    "arch": "amd64",
     "native_build": {
       "type": "image-wrapper",
       "cmd": "apk add --no-cache bash socat iproute2 && chmod +x /app/entrypoint.sh",
