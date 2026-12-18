@@ -875,17 +875,17 @@
         {
           "method": "GET",
           "path": "/git/endpoints",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/tarball",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
@@ -900,32 +900,32 @@
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/commits",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/runs",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/runs/:run_id/jobs",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/jobs/:job_id/logs",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/tree",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/contents",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
@@ -971,17 +971,17 @@
         {
           "method": "GET",
           "path": "/git/endpoints",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/tarball",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
@@ -996,32 +996,32 @@
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/commits",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/runs",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/runs/:run_id/jobs",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/jobs/:job_id/logs",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/tree",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/contents",
-          "auth": "authelia"
+          "auth": "mesh"
         },
         {
           "method": "GET",
