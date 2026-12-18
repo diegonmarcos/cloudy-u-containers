@@ -103,7 +103,9 @@ check("R2 the old name is no longer declared as its own repo", !names.has("ffron
 // would delete it from the tree on the next volume recreate, silently.
 for (const r of ["cloud-infra", "cloud-u-containers", "cloud-u-android", "cloud-u-linux",
                  "cloud-me-pvt-data", "cloud-me-pvt-my-ai"]) {
-  check(`C:${r} is declared`, names.has(r), `runtime.repos has no "${r}"`);
+  // #2172: a repo renamed on GitHub is declared under its new name (renamed_from keeps the old one): accept both.
+  const alias = r === "cloud-me-pvt-data" ? "cloud-me_data" : r;
+  check(`C:${r} is declared`, names.has(r) || names.has(alias), `runtime.repos has no "${r}" (nor "${alias}")`);
 }
 // #2134: the vault is NOT bootstrapped into the shared tree. The key audit (#2122) recommended
 // that the claude-api container stop cloning the plaintext-heavy vault, and the Gitea mirror
