@@ -74,4 +74,4 @@ jobs:
           after=$(git rev-parse HEAD)
           echo "pushed $after "
           # a push by GITHUB_TOKEN triggers nothing: hand the render input to render-dist, which re-renders dist/ and passes the commit on to Ship
-          gh workflow run render-dist.yml --ref main -f service=user-comm_chat-mattermost
+          gh workflow run render-dist.yml --ref main -f service=user-comm_chat-mattermost -f reinject_secret_mounts=true
