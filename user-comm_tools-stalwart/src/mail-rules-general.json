@@ -51,17 +51,16 @@
   "_folders_ui_doc": "Visual section-headers — flat sibling mailboxes (NOT actual parents) that alphabetically sort just before each numeric block (10_ before 11/12/..., 20_ before 21/..., etc). Maddy creates these via the legacy `folders_ui` schema (see flake.nix line 82) and Stalwart's jmap-sorter now mirrors them so the two engines have identical mailbox listings. They are not routing targets — no rule.copy_to references them. 50/60/70 (BURO/MY-PM/SOCIALS, #502) are declared with zero children on purpose: inventing routing domains for them would be exactly the guess FIRE RULE #8 forbids, so they wait for Diego to say what belongs in each before any folder_groups entry targets them.",
   "folders_ui": [],
   "root_folders": [
-    "A.___",
+    "A___ 🗂️ META",
     "a___ 📇 SENDER",
     "I___ ⚡ ACTIONS",
     "II___ ℹ️ INFOS",
     "III___ 📦 OTHERS",
-    "00___ 📁 PROJ",
-    "30 ☁️ C3",
-    "90 📬 Others"
+    "00___ 📁 PROJ"
   ],
   "_folder_children_doc": "#2180 the explicit folder tree (parent -> children), which beats the first-character prefix rule: the I / II / III content sections share a class letter and PROJ nests a whole C3 branch. Section titles: A.___ META (the A0..G0 views, unchanged), a___ SENDER (sender_tags below), I___ ACTIONS, II___ INFOS, III___ OTHERS (the content tags), 00___ PROJ.",
   "folder_children": {
+    "A___ 🗂️ META": ["A0 📏 SIZE", "B0 ⏱️ TIME", "C0 📩 STATE", "D0 📎 ATTACH", "E0 ⭐ PRIORITY", "F0 👥 SENDER", "G0 🔑 AUTH"],
     "00___ 📁 PROJ": ["10    👤 Me", "20    💼 Work", "30 ☁️ C3", "90 📬 Others"],
     "30 ☁️ C3": ["41    ⚙️ CI & CD", "42    📊 Reports", "43    ☁️ VPS"],
     "90 📬 Others": ["91    📬 Others (fallback)", "92    📥 Archive", "93    🚫 Junk"],
@@ -273,6 +272,15 @@
       "21    💼 Career & Network": "20    💼 Work",
       "01_Alerts": "IIa 🚨 Alerts",
       "01_No-Alerts": "Ia ❓ Questions",
+      "A0 _ SIZE": "A0 📏 SIZE",
+      "B0 _ TIME": "B0 ⏱️ TIME",
+      "C0 _ STATE": "C0 📩 STATE",
+      "D0 _ ATTACH": "D0 📎 ATTACH",
+      "E0 _ PRIORITY": "E0 ⭐ PRIORITY",
+      "F0 _ SENDER": "F0 👥 SENDER",
+      "G0 _ AUTH": "G0 🔑 AUTH",
+      "A.___": "A___ 🗂️ META",
+      "Sent": "Sent Items",
       "GH Workflows": "🐙 GH Workflows",
       "Cloud Reports": "📋 Cloud Reports",
       "Rss Notifications": "📡 Rss Notifications",
@@ -311,11 +319,11 @@
   "filters": {
     "_doc": "Dynamic cross-cutting filter views (A0-F0 below, plus the pattern-derived G0 _ AUTH from axes_from_patterns) maintained by jmap-sorter each poll over emails in the numeric 1*-9* folders. Multi-mailbox membership only (no copies, no $seen changes); add+remove each poll so time/read windows stay current.",
     "source_folder_regex": "^(Inbox$|[1-9])",
-    "section_headers": ["A0 _ SIZE", "B0 _ TIME", "C0 _ STATE", "D0 _ ATTACH", "E0 _ PRIORITY", "F0 _ SENDER"],
+    "section_headers": ["A0 📏 SIZE", "B0 ⏱️ TIME", "C0 📩 STATE", "D0 📎 ATTACH", "E0 ⭐ PRIORITY", "F0 👥 SENDER"],
     "axes_from_patterns": [
       {
         "axis": "auth",
-        "header": "G0 _ AUTH",
+        "header": "G0 🔑 AUTH",
         "patterns": "_shared/mail-auth-patterns.json",
         "engines": ["maddy", "stalwart"],
         "_doc": "G0 _ AUTH (Cloud Mail rule 'G0 _ Auth'): Ga Code / Gb Link to auth / Gc No Auth. An axis independent of the F0 sender axis, filed by BOTH engines like every other axis: derive-mail-rules.ts::expandPatternAxes turns this declaration into the 'G0 _ AUTH' section header + three filter views (authAxisViews), derived from the declared pattern set in _shared/mail-auth-patterns.json (never restated here). The Stalwart jmap-sorter creates them as JMAP folders under G0 _ AUTH and keeps their membership every poll (new mail included); the Maddy sorter COPIES each INBOX message into one auth folder. engines must name both: a server axis without its JMAP folders and filter views is a build error (PATTERN_AXIS_ENGINES), the gap this axis first shipped with."

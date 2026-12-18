@@ -173,6 +173,17 @@ pub fn ensure_mailboxes(
     //
     // `sort_by_key` is STABLE, so folders at equal depth keep the declaration
     // order above and therefore their sortOrder.
+    // #2180 every name of the explicit tree is declared too (a child listed only in
+    // folder_children, e.g. 30 C3 under 00___ PROJ, must be created under its parent),
+    // and no name is planned twice (a second pick would queue a duplicate create).
+    for (j, (child, parent)) in rules.folder_parents.iter().enumerate() {
+        declared.push((child.as_str(), 700 + j as u32));
+        declared.push((parent.as_str(), 700 + j as u32));
+    }
+    {
+        let mut seen: HashSet<&str> = HashSet::new();
+        declared.retain(|(n, _)| seen.insert(*n));
+    }
     declared.sort_by_key(|(name, _)| parent_depth(&rules.folder_parents, name));
 
     // name -> planned id, so a child can name its parent. Holds `#ref`
@@ -349,6 +360,44 @@ pub fn apply_renames(client: &Client, rules: &Rules, mailboxes: &[Mailbox]) -> R
     Ok(())
 }
 
+/// #2180 compare the live mailbox tree (names and parentIds) with the declaration.
+/// Returns one line per drift; empty = the live tree IS the declared hierarchy.
+/// Checked: every declared child exists and hangs under its declared parent; every
+/// declared root is at the top; nothing undeclared sits at the top (sender tags are
+/// under their category folders, so they never reach the top).
+pub fn tree_drift(existing: &[Mailbox], rules: &Rules) -> Vec<String> {
+    let name_of: HashMap<&str, &str> =
+        existing.iter().map(|m| (m.id.as_str(), m.name.as_str())).collect();
+    let parent_name = |m: &Mailbox| -> Option<&str> {
+        m.parent_id.as_deref().and_then(|p| name_of.get(p).copied())
+    };
+    let mut out = Vec::new();
+    for (child, parent) in &rules.folder_parents {
+        let mut found = false;
+        let mut ok = false;
+        for m in existing.iter().filter(|m| &m.name == child) {
+            found = true;
+            if parent_name(m) == Some(parent.as_str()) {
+                ok = true;
+            }
+        }
+        if !found {
+            out.push(format!("missing {child:?} (declared under {parent:?})"));
+        } else if !ok {
+            out.push(format!("{child:?} is not under {parent:?}"));
+        }
+    }
+    let valid = valid_names(rules);
+    for m in existing.iter().filter(|m| m.parent_id.is_none()) {
+        if !valid.contains(&m.name) || rules.folder_parents.contains_key(&m.name) {
+            out.push(format!("undeclared or misplaced top-level mailbox {:?}", m.name));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// Every mailbox name the rules currently declare, plus the server's own.
 fn valid_names(rules: &Rules) -> HashSet<String> {
     let mut valid: HashSet<String> = HashSet::new();
@@ -359,6 +408,10 @@ fn valid_names(rules: &Rules) -> HashSet<String> {
     }
     valid.extend(rules.folders_ui.iter().cloned());
     valid.extend(rules.root_folders.iter().cloned());
+    for (child, parent) in &rules.folder_parents {
+        valid.insert(child.clone());
+        valid.insert(parent.clone());
+    }
     valid.extend(rules.filters.section_headers.iter().cloned());
     valid.extend(rules.filters.views.iter().map(|v| v.folder.clone()));
     valid.extend(crate::senders::all_groups(&rules.sender_tags).into_iter().map(|g| g.name.clone()));
@@ -548,6 +601,62 @@ mod tests {
         assert_eq!(keys, sorted);
         assert_eq!(keys[2], "mbox_00002");
         assert_eq!(keys[10], "mbox_00010");
+    }
+
+    fn mb(list: &[(&str, &str, Option<&str>)]) -> Vec<Mailbox> {
+        list.iter()
+            .map(|(id, name, parent)| {
+                serde_json::from_value(json!({ "id": id, "name": name, "parentId": parent }))
+                    .unwrap()
+            })
+            .collect()
+    }
+
+    fn tree_rules() -> Rules {
+        serde_json::from_value(json!({
+            "account": "me",
+            "folders": {},
+            "root_folders": ["00___ PROJ", "A___ META"],
+            "folder_parents": {
+                "10 Me": "00___ PROJ",
+                "30 C3": "00___ PROJ",
+                "A0 SIZE": "A___ META"
+            }
+        }))
+        .unwrap()
+    }
+
+    /// #2180 the live tree against the declaration. TODAY's tree (the owner's phone:
+    /// 30 C3 and the A0 headers as top-level siblings, A___ a separate empty folder,
+    /// the retired 10 _ ADMIN still present) must be reported as drift.
+    #[test]
+    fn tree_drift_fails_on_todays_flat_tree() {
+        let flat = mb(&[
+            ("1", "00___ PROJ", None),
+            ("2", "10 Me", Some("1")),
+            ("3", "30 C3", None),
+            ("4", "A___ META", None),
+            ("5", "A0 SIZE", None),
+            ("6", "10 _ ADMIN", None),
+        ]);
+        let d = tree_drift(&flat, &tree_rules());
+        assert!(d.iter().any(|l| l.contains("\"30 C3\" is not under")), "{d:?}");
+        assert!(d.iter().any(|l| l.contains("\"A0 SIZE\" is not under")), "{d:?}");
+        assert!(d.iter().any(|l| l.contains("10 _ ADMIN")), "{d:?}");
+    }
+
+    /// The declared hierarchy, really nested by parentId, has no drift.
+    #[test]
+    fn tree_drift_is_empty_on_the_declared_tree() {
+        let ok = mb(&[
+            ("1", "00___ PROJ", None),
+            ("2", "10 Me", Some("1")),
+            ("3", "30 C3", Some("1")),
+            ("4", "A___ META", None),
+            ("5", "A0 SIZE", Some("4")),
+            ("6", "INBOX", None),
+        ]);
+        assert!(tree_drift(&ok, &tree_rules()).is_empty());
     }
 
     /// A cycle must terminate. Before the visit set this spun forever, and the

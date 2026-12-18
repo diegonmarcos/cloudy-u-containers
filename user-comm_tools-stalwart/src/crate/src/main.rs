@@ -105,6 +105,16 @@ fn one_poll(
     // self-healing. This used to be gated on `first_run`, so a single bad
     // first poll left orphans until the container restarted.
     mailboxes::cleanup_stale(client, rules, &name_to_id, &mailboxes)?;
+    // #2180 the live tree against the declaration, logged every pass (TREE-CHECK).
+    let live = client.mailbox_get()?;
+    let drift = mailboxes::tree_drift(&live, rules);
+    if drift.is_empty() {
+        tracing::info!("TREE-CHECK ok: {} mailboxes match the declared tree", live.len());
+    } else {
+        for d in &drift {
+            tracing::warn!("TREE-CHECK drift: {d}");
+        }
+    }
     // Routing is owned by the Sieve. The sorter only maintains the dynamic
     // A*/B*/C*/D* filter views over the emails in the numeric folders
     // (membership add/remove; no $seen/$Sorted, no copies).

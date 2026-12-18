@@ -317,6 +317,7 @@ UNDECLARED_PARENTS="$(jq -r '
     + ((.folders // {}) | to_entries | map(.value))
     + ((.folder_groups // []) | map(.name))
     + ((.folder_groups // []) | map((.children // {}) | to_entries | map(.value)) | flatten)
+    + ((.folder_parents // {}) | keys)
     + (((.filters.views) // []) | map(.folder)) ) as $declared
   | [ (.folder_parents // {}) | to_entries[] | .value
       | select(. as $v | $declared | index($v) | not) ]
@@ -412,7 +413,7 @@ FL_PARENT="$(jq -r '
   | .folder_parents[$fl] // "MISSING"
 ' "$RULES_JSON")"
 assert "Fl House's resolved PARENT (folder_parents, not its name) is the F0 sender header (got: $FL_PARENT)" \
-  test "$FL_PARENT" = "F0 _ SENDER"
+  test "$FL_PARENT" = "F0 👥 SENDER"
 
 # #2180: 01_Alerts / 01_No-Alerts are retired as folders; the inbox axis became the content tags (axis "content").
 # Alerts is the SAME predicate the old 01_Alerts held (predicates.inbox_alerts), and the six content views must
@@ -499,9 +500,10 @@ FAMILY_TREE="$(jq -r '
 assert "the PROJ / ACTIONS / INFOS / OTHERS families are nested under their section titles (bad: ${FAMILY_TREE:-none})" \
   test -z "$FAMILY_TREE"
 
-assert "META is untouched: A.___ title and every A0..G0 header and view still declared (no field lost)" \
-  test "$(jq -r '(.root_folders | index("A.___") != null)
-    and ((.filters.section_headers + ["G0 _ AUTH"]) | length) >= 7
+assert "META is untouched: A___ META title (nesting the 7 emoji headers) and every A0..G0 header and view still declared (no field lost)" \
+  test "$(jq -r '(.root_folders | index("A___ 🗂️ META") != null)
+    and ([.folder_parents | to_entries[] | select(.value == "A___ 🗂️ META")] | length) == 7
+    and ((.filters.section_headers + ["G0 🔑 AUTH"]) | length) >= 7
     and ([.filters.views[] | select(.axis | IN("size","time","state","attach","priority","sender","auth"))] | length) >= 24' "$RULES_JSON")" = true
 
 # #2180 parity: nothing a removed folder held can be dropped. Every removed folder is renamed or merged by
@@ -531,7 +533,7 @@ assert "no declared folder name contains '/' (got: ${SLASH_NAMES:-none})" \
   test -z "$SLASH_NAMES"
 
 assert "40 _ C3 is renamed in place to 30 C3 (mails kept), and 30 _ CLOUD is still not a folder" \
-  test "$(jq -r '(.folder_renames.map["40 _ C3"] == "30 ☁️ C3") and (.root_folders | index("30 ☁️ C3") != null) and (.folders_ui | index("30 _ CLOUD") == null)' "$GENERAL")" = true
+  test "$(jq -r '(.folder_renames.map["40 _ C3"] == "30 ☁️ C3") and (.folder_children["00___ 📁 PROJ"] | index("30 ☁️ C3") != null) and (.root_folders | index("30 ☁️ C3") == null) and (.folders_ui | index("30 _ CLOUD") == null)' "$GENERAL")" = true
 
 C3_PARENTS="$(jq -r '
   [.folder_groups[] | select(.name | test("CI & CD|Reports|VPS")) | .name] as $names
@@ -548,8 +550,8 @@ assert "the stale 50 _ BURO, 60 _ MY-PM and 70 _ SOCIALS containers are no longe
     | ([.folders_ui[]] | map(. as $f | $gone | index($f)) | map(select(. != null)) | length == 0)
   ' "$GENERAL")" = true
 
-assert "root_folders declares A.___ and the inbox views are renamed 01_Alerts / 01_No-Alerts with renames from the old names" \
-  test "$(jq -r '(.root_folders | index("A.___") != null) and (.folder_renames.map["01 Inbox - Alerts"] == "01_Alerts") and (.folder_renames.map["01 Inbox - noAlerts"] == "01_No-Alerts")' "$GENERAL")" = true
+assert "root_folders declares A___ META and the inbox views are renamed 01_Alerts / 01_No-Alerts with renames from the old names" \
+  test "$(jq -r '(.root_folders | index("A___ 🗂️ META") != null) and (.folder_renames.map["A.___"] == "A___ 🗂️ META") and (.folder_renames.map["01 Inbox - Alerts"] == "01_Alerts") and (.folder_renames.map["01 Inbox - noAlerts"] == "01_No-Alerts")' "$GENERAL")" = true
 
 # ── Priority axis: the star, and the complement that must track it ─
 # `Ea Important` and `Eb Normal` are hand-tiled -- Normal is NOT(Important)
