@@ -16,6 +16,7 @@ import { realProbes } from "../../api/mailLive.js";
 import { LOGS_DIR } from "../../api/routes/publicLogs.js";
 import { getConfig, resolveVmId } from "./config.js";
 import { sshExecAsync } from "./async-ssh.js";
+import { crashCountFromLines } from "./crash-rate.js";
 
 let _cat: Catalogue | null = null;
 export function catalogue(): Catalogue {
@@ -168,13 +169,7 @@ function crashCount(app: string, windowH: number, nowMs: number): number {
     const size = fstatSync(fd).size, len = Math.min(size, 512 * 1024);
     const buf = Buffer.alloc(len);
     readSync(fd, buf, 0, len, size - len);
-    const since = nowMs - windowH * 3_600_000;
-    let n = 0;
-    for (const line of buf.toString("utf8").split("\n")) {
-      if (!line.includes('"crash"')) continue;
-      try { const e = JSON.parse(line); if (e.kind === "crash" && Date.parse(e.ts) >= since) n++; } catch { /* a cut first line */ }
-    }
-    return n;
+    return crashCountFromLines(buf.toString("utf8").split("\n"), windowH, nowMs);
   } catch { return 0; } finally { if (fd >= 0) closeSync(fd); }
 }
 
