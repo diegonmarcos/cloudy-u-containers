@@ -4158,27 +4158,6 @@ error @not_wg "Forbidden" 403
       import edge_errors
   }
 
-  # APK cloud-account: web target wasm bundle cloud-account (Authelia-gated)
-  cloud-account.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
-    handle {
-  rewrite * /cloud-web/apps/cloud-account{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
-      import edge_errors
-  }
-
   # APK cloud-browser: web target wasm bundle cloud-browser (Authelia-gated)
   cloud-browser.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
