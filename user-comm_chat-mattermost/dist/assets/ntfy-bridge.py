@@ -285,7 +285,7 @@ def sync_sidebar_category(headers, user_id, team_id, ntfy_channel_ids):
         r = mm_api("POST", f"/users/{user_id}/teams/{team_id}/channels/categories", headers, json={
             "user_id": user_id,
             "team_id": team_id,
-            "display_name": "ntfy",
+            "display_name": CAT_NTFY,     # the name the lookup above matches: a literal "ntfy" here was never found again, so every start added one more
             "type": "custom",
             "sorting": "alpha",
             "channel_ids": sorted_ids,
