@@ -180,6 +180,11 @@
       "cwd": "src",
       "_doc": "#2119 alert channel catalogue (generator drift + the guard: every declared app, Pages site, website and web service has a channel), unguessable topics, probe state machine (posts only on a change of state), redaction, de-dup/rate gate, consolidated report, wiring; 20 planted mutants must all be caught."
     },
+    "crash-rate": {
+      "cmd": "node test-crash-rate.ts",
+      "cwd": "src",
+      "_doc": "#2184 crash_rate probe: counts the crash's own time and the worst single build, so a backlog flush of old-build crashes does not page while 5 fresh crashes of the current build still do."
+    },
     "probes": {
       "cmd": "node test-probes.ts",
       "cwd": "src",
