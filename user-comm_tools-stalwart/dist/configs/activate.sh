@@ -44,6 +44,8 @@ LEDGER_FILE="$CONFIGS_DIR/delivery-ledger.json"
 APPLY_LEDGER_PY="$CONFIGS_DIR/apply-delivery-ledger.py"
 SECURITY_FILE="$CONFIGS_DIR/security.json"
 APPLY_SECURITY_PY="$CONFIGS_DIR/apply-security.py"
+EMAIL_FILE="$CONFIGS_DIR/email.json"
+APPLY_EMAIL_PY="$CONFIGS_DIR/apply-email.py"
 LISTENERS_FILE="$CONFIGS_DIR/proxy-listeners.json"
 APPLY_LISTENERS_PY="$CONFIGS_DIR/apply-listeners.py"
 TRACERS_FILE="$CONFIGS_DIR/tracers.json"
@@ -575,6 +577,16 @@ if [ -s "$SECURITY_FILE" ] && [ -f "$APPLY_SECURITY_PY" ]; then
   printf '%s\n' "$SECURITY_OUT"
 fi
 
+# ── Step F2b: declared mailbox limit (#2180, admin scope) ───────────────
+# Data: $EMAIL_FILE (build.json#email). Engine: $APPLY_EMAIL_PY writes only the declared
+# x:Email keys (maxMailboxes 1000: the sorter's sender tags passed the default 250).
+# A failure is reported (tally email_failed, SUMMARY line); mail flows either way.
+if [ -s "$EMAIL_FILE" ] && [ -f "$APPLY_EMAIL_PY" ]; then
+  echo "[activate] Ensuring declared mailbox limit (x:Email)..."
+  EMAIL_OUT=$(ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PW="$ADMIN_PW" python3 "$APPLY_EMAIL_PY" "$EMAIL_FILE" "$BASE" 2>&1) || tally email_failed "apply-email.py rc=$?"
+  printf '%s\n' "$EMAIL_OUT"
+fi
+
 # ── Step F3: PROXY-protocol listeners (#2027, admin scope) ──────────────
 # Data: $LISTENERS_FILE (build.json#proxy_listeners via the flake). Engine:
 # $APPLY_LISTENERS_PY reconciles the declared x:NetworkListener objects by
@@ -798,9 +810,10 @@ SIEVE_OK=$(tally_count sieve_ok)
 SIEVE_FAILED=$(tally_count sieve_failed)
 LEDGER_FAILED=$(tally_count ledger_failed)
 SECURITY_FAILED=$(tally_count security_failed)
+EMAIL_FAILED=$(tally_count email_failed)
 LISTENERS_FAILED=$(tally_count listeners_failed)
 TRACERS_FAILED=$(tally_count tracers_failed)
-echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED security_failed=$SECURITY_FAILED listeners_failed=$LISTENERS_FAILED tracers_failed=$TRACERS_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
+echo "[activate] SUMMARY revision=${SHIP_REVISION:-unknown} ledger_failed=$LEDGER_FAILED security_failed=$SECURITY_FAILED email_failed=$EMAIL_FAILED listeners_failed=$LISTENERS_FAILED tracers_failed=$TRACERS_FAILED accounts_created=$ACCOUNTS_CREATED accounts_failed=$ACCOUNTS_FAILED users_ok=$USERS_OK users_failed=$USERS_FAILED mailboxes_created=$MAILBOXES_CREATED mailboxes_failed=$MAILBOXES_FAILED sieve_ok=$SIEVE_OK sieve_failed=$SIEVE_FAILED"
 
 TOTAL_FAILED=$((ACCOUNTS_FAILED + USERS_FAILED + MAILBOXES_FAILED + SIEVE_FAILED))
 if [ "$TOTAL_FAILED" -gt 0 ]; then
