@@ -43,17 +43,20 @@ type reqCtx struct {
 
 // Server is the HTTP handler.
 type Server struct {
-	cfg      Config
-	rt       *Runtime
-	table    []route
-	bearer   *authz.BearerVerifier
-	session  *authz.SessionVerifier
-	secrets  []string
-	client   *http.Client // follows redirects (fetch's default)
-	feedMu   sync.Mutex
-	feeds    map[string]*feedEntry
-	relMu    sync.Mutex
-	releases map[string]*relEntry
+	cfg       Config
+	rt        *Runtime
+	table     []route
+	bearer    *authz.BearerVerifier
+	session   *authz.SessionVerifier
+	secrets   []string
+	client    *http.Client // follows redirects (fetch's default)
+	feedMu    sync.Mutex
+	feeds     map[string]*feedEntry
+	relMu     sync.Mutex
+	releases  map[string]*relEntry
+	jsonMu    sync.Mutex
+	jsonCache map[string]*jsonEntry
+	jsonSeq   uint64
 }
 
 type feedEntry struct {
@@ -91,7 +94,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("FATAL: GITHUB_TOKEN is not set (expected from the sops-decrypted env_file)")
 	}
 	rt := cfg.Runtime
-	s := &Server{cfg: cfg, rt: rt, feeds: map[string]*feedEntry{}, releases: map[string]*relEntry{}}
+	s := &Server{cfg: cfg, rt: rt, feeds: map[string]*feedEntry{}, releases: map[string]*relEntry{}, jsonCache: map[string]*jsonEntry{}}
 	s.client = cfg.HTTPClient
 	if s.client == nil {
 		s.client = &http.Client{}
@@ -129,6 +132,10 @@ func New(cfg Config) (*Server, error) {
 		},
 		"/git/repos/:owner/:repo/commits":              s.feedHandler("commits"),
 		"/git/repos/:owner/:repo/runs":                 s.feedHandler("runs"),
+		"/git/repos/:owner/:repo/runs/:run_id/jobs":    s.jobsHandler,
+		"/git/repos/:owner/:repo/jobs/:job_id/logs":    s.logsHandler,
+		"/git/repos/:owner/:repo/tree":                 s.treeHandler,
+		"/git/repos/:owner/:repo/contents":             s.contentsHandler,
 		"/git/releases/:owner/:repo/:tag/assets/:name": s.releaseAsset,
 	}
 	t, err := buildTable(rt, handlers)
@@ -466,6 +473,20 @@ func (s *Server) feedHandler(kind string) handler {
 			s.sendError(w, 403, "repo_not_declared", fmt.Sprintf("%s/%s is not in runtime.feeds.repos", owner, repo))
 			return
 		}
+		n := ClampPerPage(c.query.Get("per_page"), int(s.rt.Feeds.MaxPerPage))
+		// P6 (#2140): runs take workflow / branch / status / page filters. With none of them the
+		// answer is the shared max_per_page cache entry, exactly as before.
+		if kind == "runs" {
+			f := parseRunFilters(c.query)
+			if f.errCode != "" {
+				s.sendError(w, 400, f.errCode, f.errMsg)
+				return
+			}
+			if f.active {
+				s.filteredRuns(w, owner, repo, f, n)
+				return
+			}
+		}
 		e, err := s.cachedFeed(r.Context(), owner, repo, kind)
 		if err != nil {
 			var ue *upstreamError
@@ -477,7 +498,6 @@ func (s *Server) feedHandler(kind string) handler {
 			s.sendError(w, st, code, ue.msg)
 			return
 		}
-		n := ClampPerPage(c.query.Get("per_page"), int(s.rt.Feeds.MaxPerPage))
 		items := e.items
 		if n < len(items) {
 			items = items[:n]

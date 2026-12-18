@@ -265,13 +265,32 @@ type runOut struct {
 	CreatedAt    raw `json:"created_at,omitempty"`
 	HTMLURL      raw `json:"html_url,omitempty"`
 	Path         raw `json:"path,omitempty"`
+	// P6 (#2140): the fields a client needs to address and time a run.
+	ID          raw `json:"id,omitempty"`
+	RunNumber   raw `json:"run_number,omitempty"`
+	RunAttempt  raw `json:"run_attempt,omitempty"`
+	WorkflowID  raw `json:"workflow_id,omitempty"`
+	HeadSHA     raw `json:"head_sha,omitempty"`
+	HeadBranch  raw `json:"head_branch,omitempty"`
+	Event       raw `json:"event,omitempty"`
+	StartedAt   raw `json:"started_at,omitempty"`
+	UpdatedAt   raw `json:"updated_at,omitempty"`
+	CompletedAt raw `json:"completed_at,omitempty"`
 }
 
 func ProjectRun(r raw) runOut {
-	return runOut{
+	out := runOut{
 		Name: pick(r, "name"), DisplayTitle: pick(r, "display_title"), Status: pick(r, "status"),
 		Conclusion: pick(r, "conclusion"), CreatedAt: pick(r, "created_at"), HTMLURL: pick(r, "html_url"), Path: pick(r, "path"),
+		ID: pick(r, "id"), RunNumber: pick(r, "run_number"), RunAttempt: pick(r, "run_attempt"), WorkflowID: pick(r, "workflow_id"),
+		HeadSHA: pick(r, "head_sha"), HeadBranch: pick(r, "head_branch"), Event: pick(r, "event"),
+		StartedAt: pick(r, "run_started_at"), UpdatedAt: pick(r, "updated_at"),
 	}
+	// GitHub carries no completed_at on a run: updated_at is the finish time once it is completed.
+	if string(out.Status) == `"completed"` {
+		out.CompletedAt = out.UpdatedAt
+	}
+	return out
 }
 
 // ---- release assets (#837) ----

@@ -39,6 +39,8 @@ import {
   gitUpstreamHeaders, gitUrl,
   repoDeclared, clampPerPage, feedUrl, projectCommit, projectRun,
   inCidr, isDirectMesh, validTag, validRange, releaseByTagUrl, releaseAssetUrl,
+  validStatus, validWorkflow, validNumericId, parsePage, validPath, runsFilteredUrl, jobsUrl, jobLogsUrl,
+  projectJob, tailBytes, redactBytes, treeUrl, projectTreeEntry, contentsUrl, projectContent,
 } from './code/upstream.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -319,6 +321,73 @@ function testFeedsUnit() {
   ok(threw(withRt((rt) => { rt.upstream.git_base = 'http://github.com'; return rt; })), 'loadRuntime THROWS on a non-https git_base');
 }
 
+// ══ H. P6 (#2140): runs filters, jobs, job logs, tree, contents (pure) ═════
+function testP6Unit() {
+  console.log('\nH. P6: run fields, filters, jobs, logs, tree, contents (pure)');
+  const run = projectRun({
+    id: 9, run_number: 3, run_attempt: 2, workflow_id: 5, name: 'ship', display_title: 't', head_sha: 'abc', head_branch: 'main',
+    event: 'push', status: 'completed', conclusion: 'success', created_at: 'c', run_started_at: 's', updated_at: 'u',
+    html_url: 'h', path: '.github/workflows/ship.yml', smuggled: 1,
+  });
+  eq(Object.keys(run).filter((k) => run[k] !== undefined), [
+    'name', 'display_title', 'status', 'conclusion', 'created_at', 'html_url', 'path',
+    'id', 'run_number', 'run_attempt', 'workflow_id', 'head_sha', 'head_branch', 'event', 'started_at', 'updated_at', 'completed_at',
+  ], 'projectRun keeps every earlier field and adds id, attempt, sha, event and the three times');
+  eq([run.started_at, run.completed_at], ['s', 'u'], 'started_at is run_started_at; completed_at is updated_at once completed');
+  ok(projectRun({ status: 'in_progress', updated_at: 'u' }).completed_at === undefined, 'completed_at is absent while a run is not completed');
+  ok(!('smuggled' in run), 'projectRun still drops unknown fields');
+
+  for (const s of ['completed', 'success', 'failure', 'in_progress', 'queued']) ok(validStatus(s), `status ${s} is accepted`);
+  for (const s of ['', 'x', 'success;rm', 'COMPLETED']) ok(!validStatus(s), `status ${JSON.stringify(s)} is refused`);
+  for (const w of ['ship.yml', 'build-x.yaml', '123']) ok(validWorkflow(w), `workflow ${w} is accepted`);
+  for (const w of ['../ship.yml', 'ship', 'a/b.yml', '-x.yml', '1234567890123456', '']) ok(!validWorkflow(w), `workflow ${JSON.stringify(w)} is refused`);
+  eq([parsePage(null), parsePage(''), parsePage('3'), parsePage('0'), parsePage('x'), parsePage('1001'), parsePage('-1')], [1, 1, 3, null, null, null, null], 'parsePage');
+  ok(validNumericId('4242') && !validNumericId('') && !validNumericId('12a') && !validNumericId('1234567890123456'), 'validNumericId');
+  for (const g of ['', 'src', 'src/a.kt', 'a/b/', 'docs/x y.md']) ok(validPath(g), `path ${JSON.stringify(g)} is accepted`);
+  for (const b of ['/x', '../x', 'a/../b', 'a//b', './a', 'a/./b', 'a\\b', 'a?b', 'a#b', 'a\u0000b', 'x'.repeat(1025)]) ok(!validPath(b), `path ${JSON.stringify(b)} is refused`);
+
+  eq(runsFilteredUrl('https://x', 'o', 'r', { perPage: 10, page: 2 }), 'https://x/repos/o/r/actions/runs?per_page=10&page=2', 'unfiltered runs URL with a page');
+  eq(runsFilteredUrl('https://x', 'o', 'r', { workflow: 'ship.yml', branch: 'main', status: 'failure', perPage: 5, page: 1 }),
+    'https://x/repos/o/r/actions/workflows/ship.yml/runs?per_page=5&page=1&branch=main&status=failure', 'the workflow filter moves to the per-workflow endpoint');
+  eq(jobsUrl('https://x', 'o', 'r', '42'), 'https://x/repos/o/r/actions/runs/42/jobs?per_page=100', 'jobs URL');
+  eq(jobLogsUrl('https://x', 'o', 'r', '7'), 'https://x/repos/o/r/actions/jobs/7/logs', 'job log URL');
+  eq(treeUrl('https://x', 'o', 'r', 'main', true), 'https://x/repos/o/r/git/trees/main?recursive=1', 'tree URL, recursive');
+  eq(treeUrl('https://x', 'o', 'r', 'HEAD', false), 'https://x/repos/o/r/git/trees/HEAD', 'tree URL');
+  eq(contentsUrl('https://x', 'o', 'r', 'a b/c.md', 'main'), 'https://x/repos/o/r/contents/a%20b/c.md?ref=main', 'contents URL encodes each segment');
+  eq(contentsUrl('https://x', 'o', 'r', '', ''), 'https://x/repos/o/r/contents', 'contents URL of the root');
+
+  const job = projectJob({ id: 1, run_id: 2, name: 'build', status: 'completed', conclusion: 'failure', started_at: 's', completed_at: 'e',
+    steps: [{ name: 'x', number: 1, conclusion: 'success', smuggled: 1 }], smuggled: 1 });
+  ok(job.name === 'build' && job.conclusion === 'failure' && job.started_at === 's' && job.completed_at === 'e' && job.steps[0].number === 1, 'projectJob keeps name, conclusion, times and steps');
+  ok(!('smuggled' in job) && !('smuggled' in job.steps[0]), 'projectJob drops unknown fields, steps included');
+  ok(projectJob({ id: 1 }).steps === undefined, 'a job with no steps array has no steps field');
+  ok(!('smuggled' in projectTreeEntry({ path: 'a', smuggled: 1 })), 'projectTreeEntry drops unknown fields');
+  const ct = projectContent({ type: 'file', name: 'a', download_url: `https://raw/x?token=${FAKE_TOKEN}`, content: 'QQ==', encoding: 'base64' });
+  ok(!('download_url' in ct) && ct.content === 'QQ==', 'projectContent drops download_url (a private repo puts a token in it)');
+
+  eq(tailBytes(Buffer.from('abcdef'), 3).toString(), 'def', 'tailBytes keeps the last bytes');
+  eq(tailBytes(Buffer.from('é'.repeat(4)), 3).toString(), 'é', 'tailBytes never starts inside a UTF-8 sequence');
+  eq(tailBytes(Buffer.from('ab'), 9).toString(), 'ab', 'tailBytes leaves a short buffer alone');
+  const red = redactBytes(Buffer.from(`a ${FAKE_TOKEN} b ${FAKE_TOKEN}`), [FAKE_TOKEN]).toString();
+  ok(!red.includes(FAKE_TOKEN) && red === `a ${REDACTED} b ${REDACTED}`, 'redactBytes scrubs every occurrence');
+  eq(redactBytes(Buffer.from([0xff, 0xfe, 0x41]), [FAKE_TOKEN]), Buffer.from([0xff, 0xfe, 0x41]), 'redactBytes leaves non-UTF-8 bytes untouched');
+
+  const raw = JSON.parse(readFileSync(BUILD_JSON, 'utf8'));
+  const dir = mkdtempSync(join(tmpdir(), 'gpa6-'));
+  for (const bad of [undefined, 10, 1.5, 99999999999]) {
+    const f = join(dir, `l${checks}.json`);
+    const feeds = { ...raw.runtime.feeds, max_log_bytes: bad };
+    if (bad === undefined) delete feeds.max_log_bytes;
+    writeFileSync(f, JSON.stringify({ ...raw, runtime: { ...raw.runtime, feeds } }));
+    ok(threw(() => loadRuntime(f)), `loadRuntime THROWS on max_log_bytes ${String(bad)}`);
+  }
+  for (const path of ['/git/repos/:owner/:repo/runs/:run_id/jobs', '/git/repos/:owner/:repo/jobs/:job_id/logs',
+    '/git/repos/:owner/:repo/tree', '/git/repos/:owner/:repo/contents']) {
+    const e = RT.endpoints.find((x) => x.path === path);
+    ok(e && e.method === 'GET' && e.auth === 'authelia', `${path} is declared GET, authelia`);
+  }
+}
+
 // ══ G. #837 release-asset mirror: mesh gate + validation (pure) ═══════════
 function testReleaseUnit() {
   console.log('\nG. release assets: mesh gate and validation');
@@ -391,6 +460,12 @@ async function testLive() {
   const cdnHits = [];
   const cdn = createServer((req, res) => {
     const id = req.url.split('/').pop();
+    if (req.url.startsWith('/log/')) {
+      cdnHits.push({ id: `log${id}`, authz: req.headers.authorization || '', range: '' });
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      if (id === '778') return res.end('é'.repeat(1_300_000) + 'END');
+      return res.end(`first line\nsecond line leaks ${FAKE_TOKEN}\nlast line\n`);
+    }
     cdnHits.push({ id, authz: req.headers.authorization || '', range: req.headers.range || '' });
     if (id !== '11') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(SIDECARS[id] || ''); }
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
@@ -425,11 +500,52 @@ async function testLive() {
       return setTimeout(() => {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ total_count: 1, workflow_runs: [{
+          id: 4242, run_number: 7, run_attempt: 2, workflow_id: 99, head_sha: 'f'.repeat(40), head_branch: 'main', event: 'push',
           name: 'ship', display_title: 't', status: 'completed', conclusion: 'success',
-          created_at: '2026-09-29T00:00:00Z', html_url: 'https://github.com/r/1',
+          created_at: '2026-09-29T00:00:00Z', run_started_at: '2026-09-29T00:00:05Z', updated_at: '2026-09-29T00:09:00Z',
+          html_url: 'https://github.com/r/1',
           path: '.github/workflows/ship.yml', smuggled: FAKE_TOKEN,
         }] }));
       }, 150);
+    }
+    // P6 (#2140) the filtered-runs, jobs, log, tree and contents upstream routes.
+    if (bare === '/repos/diegonmarcos/cloudy-t-infra/actions/workflows/ship.yml/runs') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ total_count: 2, workflow_runs: [
+        { id: 5001, name: 'ship', status: 'completed', conclusion: 'failure', head_sha: 'a'.repeat(40), event: 'workflow_dispatch', smuggled: FAKE_TOKEN },
+        { id: 5000, name: 'ship', status: 'in_progress', conclusion: null, head_sha: 'b'.repeat(40), event: 'push' }] }));
+    }
+    if (bare === '/repos/diegonmarcos/cloudy-t-infra/actions/runs/4242/jobs') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ total_count: 2, jobs: [
+        { id: 777, run_id: 4242, run_attempt: 2, name: 'build', status: 'completed', conclusion: 'success',
+          started_at: '2026-09-29T00:00:06Z', completed_at: '2026-09-29T00:05:00Z', html_url: 'https://github.com/j/777',
+          steps: [{ name: 'checkout', status: 'completed', conclusion: 'success', number: 1, started_at: 'a', completed_at: 'b', smuggled: 1 }], smuggled: FAKE_TOKEN },
+        { id: 778, run_id: 4242, name: 'test', status: 'completed', conclusion: 'failure', started_at: 'x', completed_at: 'y' }] }));
+    }
+    const lg = /^\/repos\/diegonmarcos\/cloudy-t-infra\/actions\/jobs\/(\d+)\/logs$/.exec(bare);
+    if (lg) {
+      if (lg[1] === '779') { res.writeHead(410); return res.end('{}'); }
+      res.writeHead(302, { location: `${cdnBase}/log/${lg[1]}` });
+      return res.end();
+    }
+    if (bare === '/repos/diegonmarcos/cloudy-t-infra/git/trees/HEAD' || bare === '/repos/diegonmarcos/cloudy-t-infra/git/trees/main') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ sha: 'c'.repeat(40), truncated: false, url: 'https://x', tree: [
+        { path: 'README.md', mode: '100644', type: 'blob', sha: 'd'.repeat(40), size: 12, url: 'https://x/1', smuggled: FAKE_TOKEN },
+        { path: 'src', mode: '040000', type: 'tree', sha: 'e'.repeat(40), url: 'https://x/2' }] }));
+    }
+    if (bare === '/repos/diegonmarcos/cloudy-t-infra/contents/README.md') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ type: 'file', name: 'README.md', path: 'README.md', sha: 'd'.repeat(40), size: 12,
+        html_url: 'https://github.com/b/README.md', download_url: `https://raw.example/README.md?token=${FAKE_TOKEN}`,
+        encoding: 'base64', content: 'aGVsbG8gd29ybGQK', smuggled: FAKE_TOKEN }));
+    }
+    if (bare === '/repos/diegonmarcos/cloudy-t-infra/contents') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify([
+        { type: 'file', name: 'README.md', path: 'README.md', sha: 'd'.repeat(40), size: 12, html_url: 'https://github.com/b/README.md', download_url: `https://raw.example/x?token=${FAKE_TOKEN}` },
+        { type: 'dir', name: 'src', path: 'src', sha: 'e'.repeat(40), size: 0, html_url: 'https://github.com/b/src' }]));
     }
     // #837 release metadata + asset redirect to a CDN on ANOTHER origin.
     if (bare === '/repos/diegonmarcos/cloudy-u-android/releases/tags/latest') {
@@ -575,7 +691,7 @@ async function testLive() {
     });
     const text = await r.text();
     seen.push({ path, status: r.status, text });
-    return { status: r.status, text, json: safeJson(text) };
+    return { status: r.status, text, json: safeJson(text), headers: r.headers, ctype: r.headers.get('content-type') };
   }
 
   // Pre-auth route.
@@ -597,7 +713,9 @@ async function testLive() {
   ]) {
     for (const path of ['/repos', '/endpoints', '/repos/diegonmarcos/cloudy-t-infra/tarball',
       '/clone/diegonmarcos/cloudy-t-infra/info/refs?service=git-upload-pack',
-      '/repos/diegonmarcos/cloudy-t-infra/commits', '/repos/diegonmarcos/cloudy-t-infra/runs']) {
+      '/repos/diegonmarcos/cloudy-t-infra/commits', '/repos/diegonmarcos/cloudy-t-infra/runs',
+      '/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs', '/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs',
+      '/repos/diegonmarcos/cloudy-t-infra/tree', '/repos/diegonmarcos/cloudy-t-infra/contents']) {
       const r = await req(path, tok);
       ok(r.status === wantStatus && r.json?.code === wantCode,
         `${path} with ${label} -> ${wantStatus} ${wantCode}`, `got ${r.status} ${r.text.slice(0, 120)}`);
@@ -685,6 +803,101 @@ async function testLive() {
   const nf = await req('/repos/diegonmarcos/front-data/runs', good);
   ok(nf.status === 404 && nf.json?.code === 'not_found', 'an upstream 404 on a declared repo is forwarded as 404 not_found',
     `got ${nf.status} ${nf.text.slice(0, 120)}`);
+
+  // ── P6 (#2140): runs fields + filters, jobs, job logs, tree, contents ──
+  const r0 = runs[0].json.runs[0];
+  ok(r0.id === 4242 && r0.run_attempt === 2 && r0.head_sha === 'f'.repeat(40) && r0.event === 'push' && r0.run_number === 7,
+    'GET runs carries id, run_attempt, head_sha, event', JSON.stringify(r0));
+  ok(r0.name === 'ship' && r0.conclusion === 'success' && r0.path === '.github/workflows/ship.yml' && r0.html_url === 'https://github.com/r/1',
+    'GET runs still carries every earlier field');
+  ok(r0.created_at === '2026-09-29T00:00:00Z' && r0.started_at === '2026-09-29T00:00:05Z' && r0.completed_at === '2026-09-29T00:09:00Z',
+    'GET runs carries created, started and completed times');
+
+  const wf = await req('/repos/diegonmarcos/cloudy-t-infra/runs?workflow=ship.yml&branch=main&status=failure&per_page=1&page=2', good);
+  ok(wf.status === 200 && wf.json?.runs?.length === 2 && wf.json.runs[0].id === 5001 && wf.json.runs[0].conclusion === 'failure',
+    'a workflow filter is served from the per-workflow upstream endpoint', `got ${wf.status} ${wf.text.slice(0, 200)}`);
+  ok(!('smuggled' in wf.json.runs[0]), 'a filtered run is projected too');
+  ok(wf.json.runs[1].conclusion === null && !('completed_at' in wf.json.runs[1]), 'an unfinished run keeps conclusion null and has no completed_at');
+  await req('/repos/diegonmarcos/cloudy-t-infra/runs?workflow=ship.yml&branch=main&status=failure&per_page=1&page=2', good);
+  eq(upstreamHits['/repos/diegonmarcos/cloudy-t-infra/actions/workflows/ship.yml/runs'], 1, 'the same filtered query is served from CACHE');
+  await req('/repos/diegonmarcos/cloudy-t-infra/runs?workflow=ship.yml', good);
+  eq(upstreamHits['/repos/diegonmarcos/cloudy-t-infra/actions/workflows/ship.yml/runs'], 2, 'a different filter set is its own cache entry');
+  const hitsBefore = upstreamHits['/repos/diegonmarcos/cloudy-t-infra/actions/runs'];
+  const st = await req('/repos/diegonmarcos/cloudy-t-infra/runs?status=success', good);
+  ok(st.status === 200 && upstreamHits['/repos/diegonmarcos/cloudy-t-infra/actions/runs'] === hitsBefore + 1, 'a status filter dials the runs endpoint once, apart from the shared entry');
+  const plain2 = await req('/repos/diegonmarcos/cloudy-t-infra/runs?per_page=1', good);
+  ok(plain2.status === 200 && plain2.json.runs.length === 1 && upstreamHits['/repos/diegonmarcos/cloudy-t-infra/actions/runs'] === hitsBefore + 1,
+    'an unfiltered per_page request is still the shared cache entry');
+  for (const [q, code] of [['workflow=../x.yml', 'bad_workflow'], ['workflow=ship', 'bad_workflow'], ['branch=..%2Fx', 'bad_branch'],
+    ['status=nope', 'bad_status'], ['page=0', 'bad_page'], ['page=abc', 'bad_page']]) {
+    const b = await req(`/repos/diegonmarcos/cloudy-t-infra/runs?${q}`, good);
+    ok(b.status === 400 && b.json?.code === code, `runs?${q} -> 400 ${code}`, `got ${b.status} ${b.text.slice(0, 100)}`);
+  }
+  const wfUndeclared = await req('/repos/torvalds/linux/runs?workflow=ship.yml', good);
+  ok(wfUndeclared.status === 403 && upstreamHits['/repos/torvalds/linux/actions/workflows/ship.yml/runs'] === undefined, 'a filtered runs request on an undeclared repo is 403 and dials nothing');
+
+  const jb = await Promise.all([1, 2, 3].map(() => req('/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs', good)));
+  const j0 = jb[0].json?.jobs?.[0];
+  ok(jb.every((x) => x.status === 200) && jb[0].json.run_id === 4242 && jb[0].json.total_count === 2 && jb[0].json.jobs.length === 2,
+    'GET jobs returns the run\'s jobs', `got ${jb[0].status} ${jb[0].text.slice(0, 200)}`);
+  ok(j0.id === 777 && j0.name === 'build' && j0.conclusion === 'success' && j0.started_at === '2026-09-29T00:00:06Z' && j0.completed_at === '2026-09-29T00:05:00Z',
+    'a job carries id, name, conclusion and its times', JSON.stringify(j0));
+  ok(j0.steps?.[0]?.name === 'checkout' && !('smuggled' in j0) && !('smuggled' in j0.steps[0]), 'a job carries its steps; unknown fields are dropped');
+  eq(upstreamHits['/repos/diegonmarcos/cloudy-t-infra/actions/runs/4242/jobs'], 1, 'three concurrent jobs requests share ONE upstream call');
+  const jbad = await req('/repos/diegonmarcos/cloudy-t-infra/runs/12x/jobs', good);
+  ok(jbad.status === 400 && jbad.json?.code === 'bad_run', 'a non-numeric run id is 400 bad_run');
+  const jmiss = await req('/repos/diegonmarcos/cloudy-t-infra/runs/9999/jobs', good);
+  ok(jmiss.status === 404 && jmiss.json?.code === 'not_found', 'an upstream 404 on jobs is forwarded as 404 not_found', `got ${jmiss.status}`);
+  const jund = await req('/repos/torvalds/linux/runs/1/jobs', good);
+  ok(jund.status === 403 && jund.json?.code === 'repo_not_declared', 'jobs of an undeclared repo is 403');
+
+  const lgs = await req('/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs', good);
+  ok(lgs.status === 200 && lgs.ctype?.startsWith('text/plain') && lgs.text.startsWith('first line\nsecond line leaks [redacted]\nlast line'),
+    'GET job logs returns the log as text/plain, secret scrubbed', `got ${lgs.status} ${lgs.text.slice(0, 120)}`);
+  ok(!lgs.headers.has('x-log-truncated'), 'a short log is not marked truncated');
+  ok(cdnHits.filter((h) => h.id === 'log777').every((h) => h.authz === ''), 'the GitHub credential did not follow the log redirect to the object store');
+  const big = await req('/repos/diegonmarcos/cloudy-t-infra/jobs/778/logs', good);
+  ok(big.status === 200 && big.headers.get('x-log-truncated') === '1' && big.text.endsWith('END') && Buffer.byteLength(big.text) <= RT.feeds.max_log_bytes
+    && Buffer.byteLength(big.text) > RT.feeds.max_log_bytes - 4 && !big.text.includes('\uFFFD'),
+    'a log over max_log_bytes is cut to its TAIL on a character boundary and marked truncated', `got ${big.status} ${Buffer.byteLength(big.text)} bytes`);
+  const lbad = await req('/repos/diegonmarcos/cloudy-t-infra/jobs/abc/logs', good);
+  ok(lbad.status === 400 && lbad.json?.code === 'bad_job', 'a non-numeric job id is 400 bad_job');
+  const lgone = await req('/repos/diegonmarcos/cloudy-t-infra/jobs/779/logs', good);
+  ok(lgone.status === 404 && lgone.json?.code === 'not_found', 'expired logs (GitHub 410) are 404 not_found', `got ${lgone.status}`);
+  const lund = await req('/repos/torvalds/linux/jobs/1/logs', good);
+  ok(lund.status === 403 && lund.json?.code === 'repo_not_declared', 'logs of an undeclared repo is 403');
+
+  const tr = await req('/repos/diegonmarcos/cloudy-t-infra/tree', good);
+  ok(tr.status === 200 && tr.json?.ref === 'HEAD' && tr.json.sha === 'c'.repeat(40) && tr.json.truncated === false && tr.json.tree.length === 2,
+    'GET tree returns the projected tree', `got ${tr.status} ${tr.text.slice(0, 200)}`);
+  ok(tr.json.tree[0].path === 'README.md' && tr.json.tree[0].type === 'blob' && tr.json.tree[0].size === 12 && !('smuggled' in tr.json.tree[0]) && !('url' in tr.json.tree[0]),
+    'a tree entry carries path, type, mode, sha, size and nothing else');
+  await req('/repos/diegonmarcos/cloudy-t-infra/tree?ref=HEAD', good);
+  eq(upstreamHits['/repos/diegonmarcos/cloudy-t-infra/git/trees/HEAD'], 1, 'the default ref and an explicit HEAD share one cache entry');
+  const trm = await req('/repos/diegonmarcos/cloudy-t-infra/tree?ref=main&recursive=1', good);
+  ok(trm.status === 200 && trm.json.ref === 'main', 'GET tree takes ref and recursive');
+  const trbad = await req('/repos/diegonmarcos/cloudy-t-infra/tree?ref=..%2Fx', good);
+  ok(trbad.status === 400 && trbad.json?.code === 'bad_ref', 'a traversal ref on tree is 400 bad_ref');
+  const trund = await req('/repos/torvalds/linux/tree', good);
+  ok(trund.status === 403 && trund.json?.code === 'repo_not_declared', 'tree of an undeclared repo is 403');
+
+  const cf = await req('/repos/diegonmarcos/cloudy-t-infra/contents?path=README.md', good);
+  ok(cf.status === 200 && cf.json?.type === 'file' && cf.json.path === 'README.md' && cf.json.encoding === 'base64' && cf.json.content === 'aGVsbG8gd29ybGQK' && cf.json.size === 12,
+    'GET contents of a file returns its base64 content', `got ${cf.status} ${cf.text.slice(0, 200)}`);
+  ok(!('download_url' in cf.json) && !('smuggled' in cf.json), 'a file answer drops download_url and unknown fields');
+  const cd = await req('/repos/diegonmarcos/cloudy-t-infra/contents', good);
+  ok(cd.status === 200 && cd.json?.type === 'dir' && cd.json.path === '' && cd.json.entries.length === 2 && cd.json.entries[1].type === 'dir' && !('download_url' in cd.json.entries[0]),
+    'GET contents of the root returns a directory listing', `got ${cd.status} ${cd.text.slice(0, 200)}`);
+  const cmiss = await req('/repos/diegonmarcos/cloudy-t-infra/contents?path=nope/x.md&ref=main', good);
+  ok(cmiss.status === 404 && cmiss.json?.code === 'not_found', 'a missing path is 404 not_found');
+  for (const q of ['path=..%2Fetc', 'path=a%2F..%2Fb', 'path=%2Fabs', 'path=a%3Fb']) {
+    const b = await req(`/repos/diegonmarcos/cloudy-t-infra/contents?${q}`, good);
+    ok(b.status === 400 && b.json?.code === 'bad_path', `contents?${q} -> 400 bad_path`, `got ${b.status}`);
+  }
+  const cbadref = await req('/repos/diegonmarcos/cloudy-t-infra/contents?path=README.md&ref=-x', good);
+  ok(cbadref.status === 400 && cbadref.json?.code === 'bad_ref', 'a bad ref on contents is 400 bad_ref');
+  const cund = await req('/repos/torvalds/linux/contents?path=README.md', good);
+  ok(cund.status === 403 && upstreamHits['/repos/torvalds/linux/contents/README.md'] === undefined, 'contents of an undeclared repo is 403 and dials nothing');
 
   // ── Session (cookie) path ──
   async function reqH(path, headers, init = {}) {
@@ -894,6 +1107,7 @@ testRedactionUnit();
 testContract();
 testFeedsUnit();
 testReleaseUnit();
+testP6Unit();
 await testLive();
 
 console.log(`\n${checks - failures}/${checks} checks passed`);

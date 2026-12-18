@@ -78,6 +78,7 @@ func Tamper(tok string, claims map[string]any) string {
 	return parts[0] + "." + b64(pb) + "." + parts[2]
 }
 
+var logRe = regexp.MustCompile(`^/repos/diegonmarcos/cloudy-t-infra/actions/jobs/(\d+)/logs$`)
 var assetRe = regexp.MustCompile(`^/repos/diegonmarcos/cloudy-u-android/releases/assets/(\d+)$`)
 var rangeRe = regexp.MustCompile(`^bytes=(\d*)-(\d*)$`)
 
@@ -91,6 +92,18 @@ func New(key, impostor *rsa.PrivateKey) *Fake {
 
 	f.CDN = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		if strings.HasPrefix(r.URL.Path, "/log/") {
+			f.mu.Lock()
+			f.CDNHits = append(f.CDNHits, fmt.Sprintf("log%s|%s|", id, r.Header.Get("Authorization")))
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "text/plain")
+			if id == "778" {
+				io.WriteString(w, strings.Repeat("é", 1300000)+"END")
+				return
+			}
+			io.WriteString(w, "first line\nsecond line leaks "+FakeToken+"\nlast line\n")
+			return
+		}
 		f.mu.Lock()
 		f.CDNHits = append(f.CDNHits, fmt.Sprintf("%s|%s|%s", id, r.Header.Get("Authorization"), r.Header.Get("Range")))
 		f.mu.Unlock()
@@ -162,9 +175,42 @@ func New(key, impostor *rsa.PrivateKey) *Fake {
 		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runs":
 			time.Sleep(150 * time.Millisecond) // slow on purpose so concurrent callers overlap the miss
 			js(map[string]any{"total_count": 1, "workflow_runs": []any{map[string]any{
+				"id": 4242, "run_number": 7, "run_attempt": 2, "workflow_id": 99, "head_sha": strings.Repeat("f", 40), "head_branch": "main", "event": "push",
 				"name": "ship", "display_title": "t", "status": "completed", "conclusion": "success",
-				"created_at": "2026-09-29T00:00:00Z", "html_url": "https://github.com/r/1",
-				"path": ".github/workflows/ship.yml", "smuggled": FakeToken}}})
+				"created_at": "2026-09-29T00:00:00Z", "run_started_at": "2026-09-29T00:00:05Z", "updated_at": "2026-09-29T00:09:00Z",
+				"html_url": "https://github.com/r/1",
+				"path":     ".github/workflows/ship.yml", "smuggled": FakeToken}}})
+		// P6 (#2140) the filtered-runs, jobs, log, tree and contents upstream routes.
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/workflows/ship.yml/runs":
+			js(map[string]any{"total_count": 2, "workflow_runs": []any{
+				map[string]any{"id": 5001, "name": "ship", "status": "completed", "conclusion": "failure", "head_sha": strings.Repeat("a", 40), "event": "workflow_dispatch", "smuggled": FakeToken},
+				map[string]any{"id": 5000, "name": "ship", "status": "in_progress", "conclusion": nil, "head_sha": strings.Repeat("b", 40), "event": "push"}}})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runs/4242/jobs":
+			js(map[string]any{"total_count": 2, "jobs": []any{
+				map[string]any{"id": 777, "run_id": 4242, "run_attempt": 2, "name": "build", "status": "completed", "conclusion": "success",
+					"started_at": "2026-09-29T00:00:06Z", "completed_at": "2026-09-29T00:05:00Z", "html_url": "https://github.com/j/777",
+					"steps": []any{map[string]any{"name": "checkout", "status": "completed", "conclusion": "success", "number": 1, "started_at": "a", "completed_at": "b", "smuggled": 1}}, "smuggled": FakeToken},
+				map[string]any{"id": 778, "run_id": 4242, "name": "test", "status": "completed", "conclusion": "failure", "started_at": "x", "completed_at": "y"}}})
+		case logRe.MatchString(bare):
+			id := logRe.FindStringSubmatch(bare)[1]
+			if id == "779" {
+				w.WriteHeader(410)
+				io.WriteString(w, "{}")
+				return
+			}
+			http.Redirect(w, r, cdnBase+"/log/"+id, 302)
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/git/trees/HEAD" || bare == "/repos/diegonmarcos/cloudy-t-infra/git/trees/main":
+			js(map[string]any{"sha": strings.Repeat("c", 40), "truncated": false, "url": "https://x", "tree": []any{
+				map[string]any{"path": "README.md", "mode": "100644", "type": "blob", "sha": strings.Repeat("d", 40), "size": 12, "url": "https://x/1", "smuggled": FakeToken},
+				map[string]any{"path": "src", "mode": "040000", "type": "tree", "sha": strings.Repeat("e", 40), "url": "https://x/2"}}})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/contents/README.md":
+			js(map[string]any{"type": "file", "name": "README.md", "path": "README.md", "sha": strings.Repeat("d", 40), "size": 12,
+				"html_url": "https://github.com/b/README.md", "download_url": "https://raw.example/README.md?token=" + FakeToken,
+				"encoding": "base64", "content": "aGVsbG8gd29ybGQK", "smuggled": FakeToken})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/contents":
+			js([]any{
+				map[string]any{"type": "file", "name": "README.md", "path": "README.md", "sha": strings.Repeat("d", 40), "size": 12, "html_url": "https://github.com/b/README.md", "download_url": "https://raw.example/x?token=" + FakeToken},
+				map[string]any{"type": "dir", "name": "src", "path": "src", "sha": strings.Repeat("e", 40), "size": 0, "html_url": "https://github.com/b/src"}})
 		case bare == "/repos/diegonmarcos/cloudy-u-android/releases/tags/latest":
 			js(map[string]any{"tag_name": "latest", "assets": []any{
 				map[string]any{"id": 11, "name": "App.apk", "size": AssetBytes},

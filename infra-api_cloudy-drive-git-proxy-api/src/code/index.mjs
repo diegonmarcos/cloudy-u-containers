@@ -31,6 +31,9 @@ import {
   projectRepo, validName, validRef, gitUpstreamHeaders, gitUrl,
   repoDeclared, clampPerPage, feedUrl, FEED_KINDS,
   releaseByTagUrl, releaseAssetUrl, validTag, validRange, ASSET_PASS_HEADERS, isDirectMesh,
+  validStatus, validWorkflow, validNumericId, parsePage, validPath, runsFilteredUrl, jobsUrl, jobLogsUrl,
+  projectJob, JSON_CACHE_MAX, JSON_CACHE_ENTRY_MAX, tailBytes, redactBytes, treeUrl, projectTreeEntry,
+  contentsUrl, projectContent,
 } from './upstream.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -230,6 +233,73 @@ function cachedFeed(owner, repo, kind) {
   return p;
 }
 
+// ── Generic read cache (runs filters, jobs, tree, contents) ─────────────────
+// Same contract as the feed cache: the in-flight promise is cached so concurrent
+// misses share ONE upstream call, a failure is evicted, entries live feeds.cache_ttl_s.
+// Bounded besides: at most JSON_CACHE_MAX entries (expired first, then oldest) and an
+// answer over JSON_CACHE_ENTRY_MAX bytes is served but not kept.
+const JSON_CACHE = new Map();
+
+function cachedJson(key, produce) {
+  const hit = JSON_CACHE.get(key);
+  if (hit && Date.now() - hit.at < FEEDS.cache_ttl_s * 1000) return hit.p;
+  JSON_CACHE.delete(key); // a re-set key moves to the end: "oldest" is by (re)insertion, like the Go port
+  if (JSON_CACHE.size >= JSON_CACHE_MAX) {
+    for (const [k, v] of JSON_CACHE) if (Date.now() - v.at >= FEEDS.cache_ttl_s * 1000) JSON_CACHE.delete(k);
+    while (JSON_CACHE.size >= JSON_CACHE_MAX) JSON_CACHE.delete(JSON_CACHE.keys().next().value);
+  }
+  const p = (async () => ({ ...(await produce()), cached_at: new Date().toISOString() }))();
+  const entry = { p, at: Date.now() };
+  JSON_CACHE.set(key, entry);
+  p.then(
+    (v) => { if (Buffer.byteLength(JSON.stringify(v)) > JSON_CACHE_ENTRY_MAX && JSON_CACHE.get(key) === entry) JSON_CACHE.delete(key); },
+    () => { if (JSON_CACHE.get(key) === entry) JSON_CACHE.delete(key); },
+  );
+  return p;
+}
+
+function upstreamError(status, what) {
+  const e = new Error(`GitHub returned ${status} for ${what}`);
+  e.upstreamStatus = status;
+  return e;
+}
+
+/** 404 and 410 (expired logs) are "not found"; every other upstream refusal is a 502; a timeout rethrows to 504. */
+function failUpstream(res, err) {
+  if (err.upstreamStatus === undefined) throw err;
+  const notFound = err.upstreamStatus === 404 || err.upstreamStatus === 410;
+  return sendError(res, notFound ? 404 : 502, notFound ? 'not_found' : 'upstream_error', err.message);
+}
+
+/** The shared preamble of every repo route: valid names, then the allow-list, before anything is dialled. */
+function repoGate(res, owner, repo) {
+  if (!validName(owner) || !validName(repo)) {
+    sendError(res, 400, 'bad_repo', 'owner and repo must be valid GitHub names');
+    return false;
+  }
+  if (!repoDeclared(FEEDS.repos, owner, repo)) {
+    sendError(res, 403, 'repo_not_declared', `${owner}/${repo} is not in runtime.feeds.repos`);
+    return false;
+  }
+  return true;
+}
+
+/** workflow / branch / status / page of the runs route; `active` is false when none narrows the shared feed. */
+function runFilters(query) {
+  const workflow = query.get('workflow') || undefined;
+  const branch = query.get('branch') || undefined;
+  const status = query.get('status') || undefined;
+  const page = parsePage(query.get('page'));
+  const bad = (code, message) => ({ error: { code, message } });
+  if (workflow && !validWorkflow(workflow)) return bad('bad_workflow', 'workflow must be a workflow file name (ship.yml) or id');
+  if (branch && (!validRef(branch))) return bad('bad_branch', 'branch is not a valid git ref');
+  if (status && !validStatus(status)) return bad('bad_status', 'status is not a GitHub run status');
+  if (page === null) return bad('bad_page', 'page must be an integer 1..1000');
+  const active = !!(workflow || branch || status || page > 1);
+  const filter = { workflow, branch, status, page };
+  return { active, filter, key: `workflow=${workflow || ''}&branch=${branch || ''}&status=${status || ''}&page=${page}` };
+}
+
 function feedHandler(kind) {
   return async (_req, res, { params, query }) => {
     const { owner, repo } = params;
@@ -240,6 +310,27 @@ function feedHandler(kind) {
     if (!repoDeclared(FEEDS.repos, owner, repo)) {
       return sendError(res, 403, 'repo_not_declared', `${owner}/${repo} is not in runtime.feeds.repos`);
     }
+    const n = clampPerPage(query.get('per_page'), FEEDS.max_per_page);
+    // P6 (#2140): runs take workflow / branch / status / page filters. With none of
+    // them the answer is the shared max_per_page cache entry, exactly as before.
+    const f = kind === 'runs' ? runFilters(query) : null;
+    if (f && f.error) return sendError(res, 400, f.error.code, f.error.message);
+    if (f && f.active) {
+      const key = `${owner}/${repo}`.toLowerCase() + `:runs?${f.key}&per_page=${n}`;
+      let got;
+      try {
+        got = await cachedJson(key, async () => {
+          const r = await ghFetch(runsFilteredUrl(API_BASE, owner, repo, { ...f.filter, perPage: n }));
+          if (!r.ok) throw upstreamError(r.status, 'runs');
+          const list = (await r.json())?.workflow_runs;
+          if (!Array.isArray(list)) throw new Error('GitHub returned a non-list for runs');
+          return { runs: list.map(FEED_KINDS.runs.project) };
+        });
+      } catch (err) {
+        return failUpstream(res, err);
+      }
+      return sendJson(res, 200, { repo: `${owner}/${repo}`, runs: got.runs, cached_at: got.cached_at });
+    }
     let feed;
     try {
       feed = await cachedFeed(owner, repo, kind);
@@ -248,7 +339,6 @@ function feedHandler(kind) {
       const notFound = err.upstreamStatus === 404;
       return sendError(res, notFound ? 404 : 502, notFound ? 'not_found' : 'upstream_error', err.message);
     }
-    const n = clampPerPage(query.get('per_page'), FEEDS.max_per_page);
     return sendJson(res, 200, { repo: `${owner}/${repo}`, [kind]: feed.items.slice(0, n), cached_at: feed.cached_at });
   };
 }
@@ -479,6 +569,104 @@ const HANDLERS = {
 
   '/git/repos/:owner/:repo/commits': feedHandler('commits'),
   '/git/repos/:owner/:repo/runs': feedHandler('runs'),
+
+  '/git/repos/:owner/:repo/runs/:run_id/jobs': async (_req, res, { params }) => {
+    const { owner, repo, run_id: runId } = params;
+    if (!repoGate(res, owner, repo)) return;
+    if (!validNumericId(runId)) return sendError(res, 400, 'bad_run', 'run_id must be a numeric run id');
+    let got;
+    try {
+      got = await cachedJson(`${owner}/${repo}`.toLowerCase() + `:jobs:${runId}`, async () => {
+        const r = await ghFetch(jobsUrl(API_BASE, owner, repo, runId));
+        if (!r.ok) throw upstreamError(r.status, 'jobs');
+        const body = await r.json();
+        if (!Array.isArray(body?.jobs)) throw new Error('GitHub returned a non-list for jobs');
+        return { total_count: body.total_count, jobs: body.jobs.map(projectJob) };
+      });
+    } catch (err) {
+      return failUpstream(res, err);
+    }
+    return sendJson(res, 200, {
+      repo: `${owner}/${repo}`, run_id: Number(runId), total_count: got.total_count, jobs: got.jobs, cached_at: got.cached_at,
+    });
+  },
+
+  // The log BYTES are never cached or staged (like release assets): only the last
+  // feeds.max_log_bytes are kept in memory while reading, scrubbed of our secrets, and sent.
+  '/git/repos/:owner/:repo/jobs/:job_id/logs': async (_req, res, { params }) => {
+    const { owner, repo, job_id: jobId } = params;
+    if (!repoGate(res, owner, repo)) return;
+    if (!validNumericId(jobId)) return sendError(res, 400, 'bad_job', 'job_id must be a numeric job id');
+    const r = await ghFetch(jobLogsUrl(API_BASE, owner, repo, jobId), 'application/vnd.github+json');
+    if (!r.ok || !r.body) return failUpstream(res, upstreamError(r.status, 'the job log'));
+    const max = FEEDS.max_log_bytes;
+    let chunks = []; let held = 0; let total = 0;
+    for await (const c of Readable.fromWeb(r.body)) {
+      chunks.push(c); held += c.length; total += c.length;
+      if (held > 2 * max) { const t = tailBytes(Buffer.concat(chunks), max); chunks = [t]; held = t.length; }
+    }
+    const all = Buffer.concat(chunks);
+    const body = redactBytes(total > max ? tailBytes(all, max) : all, SECRETS);
+    const head = {
+      'content-type': 'text/plain; charset=utf-8',
+      'content-length': body.length,
+      'cache-control': 'no-store',
+    };
+    if (total > max) head['x-log-truncated'] = '1';
+    res.writeHead(200, head);
+    // Piped, not ended by hand: sendJson stays the only writer that ends a response (pinned by the tester), and the
+    // bytes were scrubbed by redactBytes above.
+    await new Promise((resolve, reject) => {
+      res.on('close', resolve);
+      Readable.from([body]).on('error', reject).pipe(res).on('finish', resolve).on('error', reject);
+    });
+  },
+
+  '/git/repos/:owner/:repo/tree': async (_req, res, { params, query }) => {
+    const { owner, repo } = params;
+    if (!repoGate(res, owner, repo)) return;
+    const ref = query.get('ref') || 'HEAD';
+    if (!validRef(ref)) return sendError(res, 400, 'bad_ref', 'ref is not a valid git ref');
+    const recursive = ['1', 'true'].includes(query.get('recursive'));
+    let got;
+    try {
+      got = await cachedJson(`${owner}/${repo}`.toLowerCase() + `:tree:${ref}:${recursive ? 1 : 0}`, async () => {
+        const r = await ghFetch(treeUrl(API_BASE, owner, repo, ref, recursive));
+        if (!r.ok) throw upstreamError(r.status, 'the tree');
+        const body = await r.json();
+        if (!Array.isArray(body?.tree)) throw new Error('GitHub returned a non-list for the tree');
+        return { sha: body.sha, truncated: !!body.truncated, tree: body.tree.map(projectTreeEntry) };
+      });
+    } catch (err) {
+      return failUpstream(res, err);
+    }
+    return sendJson(res, 200, {
+      repo: `${owner}/${repo}`, ref, sha: got.sha, truncated: got.truncated, tree: got.tree, cached_at: got.cached_at,
+    });
+  },
+
+  '/git/repos/:owner/:repo/contents': async (_req, res, { params, query }) => {
+    const { owner, repo } = params;
+    if (!repoGate(res, owner, repo)) return;
+    const path = (query.get('path') || '').replace(/\/$/, '');
+    const ref = query.get('ref') || '';
+    if (!validPath(path)) return sendError(res, 400, 'bad_path', 'path is not a valid repository path');
+    if (!validRef(ref)) return sendError(res, 400, 'bad_ref', 'ref is not a valid git ref');
+    let got;
+    try {
+      got = await cachedJson(`${owner}/${repo}`.toLowerCase() + `:contents:${ref}:${path}`, async () => {
+        const r = await ghFetch(contentsUrl(API_BASE, owner, repo, path, ref));
+        if (!r.ok) throw upstreamError(r.status, 'contents');
+        const body = await r.json();
+        if (Array.isArray(body)) return { type: 'dir', entries: body.map(projectContent) };
+        if (!body || typeof body !== 'object') throw new Error('GitHub returned an unexpected body for contents');
+        return projectContent(body);
+      });
+    } catch (err) {
+      return failUpstream(res, err);
+    }
+    return sendJson(res, 200, { repo: `${owner}/${repo}`, ref: ref || undefined, path, ...got, path });
+  },
 
   '/git/releases/:owner/:repo/:tag/assets/:name': releaseAsset,
 };

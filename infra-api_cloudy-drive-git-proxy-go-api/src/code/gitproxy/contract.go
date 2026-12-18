@@ -57,6 +57,8 @@ type Runtime struct {
 		Repos      []string `json:"repos"`
 		CacheTTLS  float64  `json:"cache_ttl_s"`
 		MaxPerPage float64  `json:"max_per_page"`
+		// P6 (#2140): the job-log tail bound.
+		MaxLogBytes float64 `json:"max_log_bytes"`
 	} `json:"feeds"`
 }
 
@@ -95,6 +97,9 @@ func LoadRuntime(data []byte) (*Runtime, error) {
 	}
 	if !(f.CacheTTLS > 0) || f.MaxPerPage != float64(int(f.MaxPerPage)) || f.MaxPerPage < 1 || f.MaxPerPage > 100 {
 		return nil, errors.New("build.json runtime.feeds needs cache_ttl_s > 0 and max_per_page in 1..100")
+	}
+	if f.MaxLogBytes != float64(int(f.MaxLogBytes)) || f.MaxLogBytes < 1024 || f.MaxLogBytes > 16*1024*1024 {
+		return nil, errors.New("build.json runtime.feeds.max_log_bytes must be an integer in 1024..16777216")
 	}
 	s := rt.Authelia.Session
 	if s == nil || !strings.HasPrefix(s.VerifyURL, "https://") || !originRe.MatchString(s.PublicURL) || len(s.Users) == 0 || !(s.TimeoutMS > 0) {

@@ -160,6 +160,152 @@ export function projectRun(r) {
     created_at: r.created_at,
     html_url: r.html_url,
     path: r.path,
+    // P6 (#2140): the fields a client needs to address and time a run.
+    id: r.id,
+    run_number: r.run_number,
+    run_attempt: r.run_attempt,
+    workflow_id: r.workflow_id,
+    head_sha: r.head_sha,
+    head_branch: r.head_branch,
+    event: r.event,
+    started_at: r.run_started_at,
+    updated_at: r.updated_at,
+    // GitHub carries no completed_at on a run: updated_at is the finish time once it is completed.
+    completed_at: r.status === 'completed' ? r.updated_at : undefined,
+  };
+}
+
+// ── Runs with filters, jobs, job logs, tree, contents (P6, #2140) ───────────
+// All read-only, all behind the same feeds.repos allow-list and the same TTL
+// cache. Every caller-supplied value is validated here BEFORE a URL is built, so
+// none of them can rewrite the upstream path.
+
+/** GitHub's run status / conclusion words accepted by the `status` filter. */
+export const RUN_STATUSES = [
+  'completed', 'action_required', 'cancelled', 'failure', 'neutral', 'skipped', 'stale', 'success',
+  'timed_out', 'in_progress', 'queued', 'requested', 'waiting', 'pending',
+];
+export const validStatus = (s) => RUN_STATUSES.includes(s);
+
+/** A workflow is addressed by its file name (ship.yml) or its numeric id. */
+export function validWorkflow(s) {
+  return typeof s === 'string' && (/^[0-9]{1,15}$/.test(s) || (validName(s) && /\.ya?ml$/.test(s)));
+}
+
+/** A run id / job id: digits only, short enough to stay an exact JS number. */
+export const validNumericId = (s) => typeof s === 'string' && /^[0-9]{1,15}$/.test(s);
+
+/** The `page` query: absent -> 1; anything but a positive integer <= 1000 is refused (null). */
+export function parsePage(raw) {
+  if (raw === null || raw === undefined || raw === '') return 1;
+  if (!/^[0-9]{1,4}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 1 && n <= 1000 ? n : null;
+}
+
+/** A repo-relative path: no traversal, no empty segment, no control, query or fragment characters. */
+export function validPath(s) {
+  if (s === undefined || s === null || s === '') return true;
+  if (typeof s !== 'string' || s.length > 1024) return false;
+  if (s.startsWith('/') || s.includes('\\') || /[\u0000-\u001f\u007f?#]/.test(s)) return false;
+  return s.replace(/\/$/, '').split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
+}
+
+const encSeg = (s) => encodeURIComponent(s);
+const repoSeg = (owner, repo) => [owner, repo].map(encSeg).join('/');
+
+/** Filtered runs: the workflow filter moves to the per-workflow runs endpoint, as GitHub requires. */
+export function runsFilteredUrl(apiBase, owner, repo, { workflow, branch, status, perPage, page }) {
+  const base = workflow
+    ? `${apiBase}/repos/${repoSeg(owner, repo)}/actions/workflows/${encSeg(workflow)}/runs`
+    : `${apiBase}/repos/${repoSeg(owner, repo)}/actions/runs`;
+  const q = [`per_page=${perPage}`, `page=${page}`];
+  if (branch) q.push(`branch=${encSeg(branch)}`);
+  if (status) q.push(`status=${encSeg(status)}`);
+  return `${base}?${q.join('&')}`;
+}
+
+export function jobsUrl(apiBase, owner, repo, runId) {
+  return `${apiBase}/repos/${repoSeg(owner, repo)}/actions/runs/${runId}/jobs?per_page=100`;
+}
+
+export function jobLogsUrl(apiBase, owner, repo, jobId) {
+  return `${apiBase}/repos/${repoSeg(owner, repo)}/actions/jobs/${jobId}/logs`;
+}
+
+export function projectStep(s) {
+  return {
+    name: s.name, status: s.status, conclusion: s.conclusion, number: s.number,
+    started_at: s.started_at, completed_at: s.completed_at,
+  };
+}
+
+export function projectJob(j) {
+  return {
+    id: j.id,
+    run_id: j.run_id,
+    run_attempt: j.run_attempt,
+    name: j.name,
+    status: j.status,
+    conclusion: j.conclusion,
+    created_at: j.created_at,
+    started_at: j.started_at,
+    completed_at: j.completed_at,
+    html_url: j.html_url,
+    head_sha: j.head_sha,
+    runner_name: j.runner_name,
+    steps: Array.isArray(j.steps) ? j.steps.map(projectStep) : undefined,
+  };
+}
+
+/** Upper bounds on the generic cache: entry count, and bytes per entry (bigger answers are served, not kept). */
+export const JSON_CACHE_MAX = 64;
+export const JSON_CACHE_ENTRY_MAX = 1024 * 1024;
+
+/** The last `max` bytes of `buf`, never starting inside a UTF-8 sequence. */
+export function tailBytes(buf, max) {
+  if (buf.length <= max) return buf;
+  let i = buf.length - max;
+  while (i < buf.length && (buf[i] & 0xc0) === 0x80) i++;
+  return buf.subarray(i);
+}
+
+/** redactSecrets for raw bytes: a log may not be valid UTF-8 and must not be re-encoded. */
+export function redactBytes(buf, secrets) {
+  const list = (secrets || []).filter((s) => typeof s === 'string' && s.length >= 8);
+  let out = buf;
+  for (const s of [...list].sort((a, b) => b.length - a.length)) {
+    const needle = Buffer.from(s);
+    const parts = [];
+    let from = 0;
+    for (let at = out.indexOf(needle, from); at !== -1; at = out.indexOf(needle, from)) {
+      parts.push(out.subarray(from, at), Buffer.from(REDACTED));
+      from = at + needle.length;
+    }
+    if (parts.length) { parts.push(out.subarray(from)); out = Buffer.concat(parts); }
+  }
+  return out;
+}
+
+export function treeUrl(apiBase, owner, repo, ref, recursive) {
+  return `${apiBase}/repos/${repoSeg(owner, repo)}/git/trees/${encSeg(ref)}${recursive ? '?recursive=1' : ''}`;
+}
+
+export function projectTreeEntry(e) {
+  return { path: e.path, type: e.type, mode: e.mode, sha: e.sha, size: e.size };
+}
+
+export function contentsUrl(apiBase, owner, repo, path, ref) {
+  const p = (path || '').replace(/\/$/, '');
+  const tail = p ? `/${p.split('/').map(encSeg).join('/')}` : '';
+  return `${apiBase}/repos/${repoSeg(owner, repo)}/contents${tail}${ref ? `?ref=${encSeg(ref)}` : ''}`;
+}
+
+/** One directory entry or one file. download_url is dropped on purpose: for a private repo it carries a token. */
+export function projectContent(c) {
+  return {
+    type: c.type, name: c.name, path: c.path, sha: c.sha, size: c.size, html_url: c.html_url,
+    encoding: c.encoding, content: c.content, target: c.target, submodule_git_url: c.submodule_git_url,
   };
 }
 

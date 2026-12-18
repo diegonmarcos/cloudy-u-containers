@@ -42,6 +42,10 @@ export function loadRuntime(buildJsonPath) {
   if (!(f.cache_ttl_s > 0) || !Number.isInteger(f.max_per_page) || f.max_per_page < 1 || f.max_per_page > 100) {
     throw new Error('build.json runtime.feeds needs cache_ttl_s > 0 and max_per_page in 1..100');
   }
+  // P6 (#2140): the job-log tail bound. Required, so a block without it refuses to start.
+  if (!Number.isInteger(f.max_log_bytes) || f.max_log_bytes < 1024 || f.max_log_bytes > 16 * 1024 * 1024) {
+    throw new Error('build.json runtime.feeds.max_log_bytes must be an integer in 1024..16777216');
+  }
   // The session path admits exactly the declared users; an empty or missing
   // list must stop the service, not quietly admit nobody (or everybody).
   const s = rt.authelia?.session;

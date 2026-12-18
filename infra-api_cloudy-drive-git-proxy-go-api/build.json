@@ -64,7 +64,7 @@
   "api": {
     "type": "custom-rest",
     "base_path": "/git",
-    "endpoint_count": 9,
+    "endpoint_count": 13,
     "display_name": "Git Proxy API (Go, shadow)",
     "description": "Same contract as cloudy-drive-git-proxy-api (runtime block pinned by test).",
     "auth": "mixed"
@@ -119,7 +119,31 @@
         "method": "GET",
         "path": "/git/repos/:owner/:repo/runs",
         "auth": "authelia",
-        "description": "Recent GitHub Actions workflow runs of a repo in runtime.feeds.repos (query `per_page`, same bounds). Returns {repo,runs:[{name,display_title,status,conclusion,created_at,html_url,path}],cached_at}. Read-only; there is no re-run or dispatch route. ADOPTION RULE: this route is a quota optimisation for PUBLIC data, never a dependency. The service is sheddable and the phone cannot assume it is up, so a client must treat any failure here (unreachable, 5xx, 504) as a cue to fall back to the direct public api.github.com call, and must surface that fallback's own error if it also fails — never render an empty list in place of an error."
+        "description": "Recent GitHub Actions workflow runs of a repo in runtime.feeds.repos (query `per_page`, same bounds). Returns {repo,runs:[{name,display_title,status,conclusion,created_at,html_url,path,id,run_number,run_attempt,workflow_id,head_sha,head_branch,event,started_at,updated_at,completed_at}],cached_at}; started_at is GitHub's run_started_at and completed_at is updated_at once status is completed. FILTERS (P6, #2140), all optional: `workflow` (a workflow file name such as ship.yml, or its numeric id), `branch` (a git ref), `status` (a GitHub run status or conclusion word: completed, success, failure, cancelled, in_progress, queued, ...), `page` (1..1000, with per_page as the page size). With no filter and page 1 the answer is the shared max_per_page cache entry sliced to per_page; a filtered answer is cached per (repo, filter, per_page) for feeds.cache_ttl_s. Bad filter -> 400 bad_workflow/bad_branch/bad_status/bad_page, before anything is dialled. Read-only; there is no re-run or dispatch route. ADOPTION RULE: this route is a quota optimisation for PUBLIC data, never a dependency. The service is sheddable and the phone cannot assume it is up, so a client must treat any failure here (unreachable, 5xx, 504) as a cue to fall back to the direct public api.github.com call, and must surface that fallback's own error if it also fails — never render an empty list in place of an error."
+      },
+      {
+        "method": "GET",
+        "path": "/git/repos/:owner/:repo/runs/:run_id/jobs",
+        "auth": "authelia",
+        "description": "Jobs of one workflow run of a repo in runtime.feeds.repos. Returns {repo,run_id,total_count,jobs:[{id,run_id,run_attempt,name,status,conclusion,created_at,started_at,completed_at,html_url,head_sha,runner_name,steps:[{name,status,conclusion,number,started_at,completed_at}]}],cached_at} (first 100 jobs). run_id must be numeric, else 400 bad_run. Cached feeds.cache_ttl_s per (repo, run). Undeclared repo -> 403 repo_not_declared; 404 not_found; 502 upstream_error. Read-only. ADOPTION RULE: like commits/runs, a quota optimisation for data the client can also read from api.github.com, never a dependency: any failure here (unreachable, 5xx, 504) is a cue to fall back to the direct call, and the fallback's own error is what the client shows."
+      },
+      {
+        "method": "GET",
+        "path": "/git/repos/:owner/:repo/jobs/:job_id/logs",
+        "auth": "authelia",
+        "description": "The log of one Actions job of a repo in runtime.feeds.repos, as text/plain. The LAST feeds.max_log_bytes bytes are returned (a cut never starts inside a UTF-8 sequence) with header X-Log-Truncated: 1 when the log was longer; every configured secret is scrubbed from the bytes. Never cached and never staged on disk: the bytes stream through memory bounded at twice max_log_bytes. job_id must be numeric, else 400 bad_job. 404 not_found also covers expired logs (GitHub 410); 502 upstream_error; 504 upstream_timeout. Read-only. ADOPTION RULE: like commits/runs, a quota optimisation for data the client can also read from api.github.com, never a dependency: any failure here (unreachable, 5xx, 504) is a cue to fall back to the direct call, and the fallback's own error is what the client shows."
+      },
+      {
+        "method": "GET",
+        "path": "/git/repos/:owner/:repo/tree",
+        "auth": "authelia",
+        "description": "The git tree of a repo in runtime.feeds.repos (query `ref`, a branch, tag or sha, default HEAD; `recursive`=1 or true for the whole tree). Returns {repo,ref,sha,truncated,tree:[{path,type,mode,sha,size}],cached_at}; truncated is GitHub's own flag for a tree over its size limit. Cached feeds.cache_ttl_s per (repo, ref, recursive); an answer over 1 MiB is served but not kept. 400 bad_ref; 403 repo_not_declared; 404 not_found; 502 upstream_error. Read-only. ADOPTION RULE: like commits/runs, a quota optimisation for data the client can also read from api.github.com, never a dependency: any failure here (unreachable, 5xx, 504) is a cue to fall back to the direct call, and the fallback's own error is what the client shows."
+      },
+      {
+        "method": "GET",
+        "path": "/git/repos/:owner/:repo/contents",
+        "auth": "authelia",
+        "description": "A file or directory of a repo in runtime.feeds.repos (query `path`, default the root, no traversal or empty segment, else 400 bad_path; `ref`, default the repo's default branch, else 400 bad_ref). A directory returns {repo,ref,path,type:\"dir\",entries:[{type,name,path,sha,size,html_url}],cached_at}; a file returns {repo,ref,path,type,name,sha,size,html_url,encoding,content,target,submodule_git_url,cached_at} with GitHub's base64 content (files over GitHub's 1 MB contents limit are refused upstream). download_url is never passed on: for a private repo it carries a token. Cached feeds.cache_ttl_s per (repo, ref, path); an answer over 1 MiB is served but not kept. 403 repo_not_declared; 404 not_found; 502 upstream_error. Read-only. ADOPTION RULE: like commits/runs, a quota optimisation for data the client can also read from api.github.com, never a dependency: any failure here (unreachable, 5xx, 504) is a cue to fall back to the direct call, and the fallback's own error is what the client shows."
       },
       {
         "method": "GET",
@@ -141,7 +165,9 @@
         "diegonmarcos/diegonmarcos.github.io",
         "diegonmarcos/front-assets-cdn",
         "diegonmarcos/front-data"
-      ]
+      ],
+      "max_log_bytes": 2097152,
+      "_doc_p6": "P6 (#2140): the same allow-list and TTL also gate runs filters, jobs, job logs, tree and contents. max_log_bytes bounds what GET .../jobs/:job_id/logs returns (the tail) and, at twice that, the memory it holds while reading. Generic cache bounds live in code (upstream.mjs JSON_CACHE_MAX 64 entries, JSON_CACHE_ENTRY_MAX 1 MiB) and are mirrored in the Go port."
     },
     "upstream": {
       "api_base": "https://api.github.com",

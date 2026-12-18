@@ -44,7 +44,7 @@ type respRec struct {
 	Body    string
 }
 
-var cmpHeaders = []string{"Content-Type", "Cache-Control", "Allow", "Content-Range", "Accept-Ranges", "Etag", "Content-Disposition", "Content-Length"}
+var cmpHeaders = []string{"Content-Type", "Cache-Control", "Allow", "Content-Range", "Accept-Ranges", "Etag", "Content-Disposition", "Content-Length", "X-Log-Truncated"}
 var cachedAt = regexp.MustCompile(`"cached_at":"[^"]*"`)
 
 func freePort(t *testing.T) string {
@@ -188,7 +188,9 @@ func mainRequests() []reqSpec {
 	paths := []string{"/repos", "/endpoints", "/repos/diegonmarcos/cloudy-t-infra/tarball",
 		"/clone/diegonmarcos/cloudy-t-infra/info/refs?service=git-upload-pack",
 		"/repos/diegonmarcos/cloudy-t-infra/commits", "/repos/diegonmarcos/cloudy-t-infra/runs",
-		"/releases/diegonmarcos/cloudy-u-android/latest/assets/App.apk"}
+		"/releases/diegonmarcos/cloudy-u-android/latest/assets/App.apk",
+		"/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", "/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs",
+		"/repos/diegonmarcos/cloudy-t-infra/tree", "/repos/diegonmarcos/cloudy-t-infra/contents"}
 	for _, tok := range []string{"", "garbage", "expired", "issuer", "impostor", "none", "tampered", "scope", "nbf"} {
 		for _, p := range paths {
 			rs = append(rs, reqSpec{Path: p, Tok: tok})
@@ -238,6 +240,64 @@ func mainRequests() []reqSpec {
 		reqSpec{Method: "POST", Path: "/clone/diegonmarcos/cloudy-t-infra/git-upload-pack", Tok: "good", Body: "0032want abc\n0000", Headers: map[string]string{"Content-Type": "application/x-git-upload-pack-request"}},
 		reqSpec{Path: "/clone/-x/cloudy-t-infra/info/refs?service=git-upload-pack", Tok: "good"},
 		reqSpec{Path: "/clone/diegonmarcos/missing/info/refs?service=git-upload-pack", Tok: "good"},
+		// P6 (#2140): run fields and filters, jobs, job logs, tree, contents
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?workflow=ship.yml&branch=main&status=failure&per_page=1&page=2", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?workflow=ship.yml&branch=main&status=failure&per_page=1&page=2", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?workflow=ship.yml", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?workflow=123", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?status=success", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?branch=main&page=1", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?page=3&per_page=7", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?page=1", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?workflow=..%2Fx.yml", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?workflow=ship", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?branch=..%2Fx", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?status=nope", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?page=0", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?page=abc", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs?page=1001", Tok: "good"},
+		reqSpec{Path: "/repos/torvalds/linux/runs?workflow=ship.yml", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/front-data/runs?status=success", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", Tok: "good"},
+		reqSpec{Path: "/repos/DiegoNMarcos/Cloudy-T-Infra/runs/4242/jobs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/12x/jobs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/9999/jobs", Tok: "good"},
+		reqSpec{Path: "/repos/torvalds/linux/runs/1/jobs", Tok: "good"},
+		reqSpec{Path: "/repos/-x/cloud-infra/runs/1/jobs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/778/logs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/779/logs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/780/logs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/abc/logs", Tok: "good"},
+		reqSpec{Path: "/repos/torvalds/linux/jobs/1/logs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree?ref=HEAD", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree?ref=main&recursive=1", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree?ref=main&recursive=true", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree?ref=main&recursive=0", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree?ref=nope", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree?ref=..%2Fx", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/tree?ref=-x", Tok: "good"},
+		reqSpec{Path: "/repos/torvalds/linux/tree", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=README.md", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=README.md&ref=main", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=nope%2Fx.md&ref=main", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=..%2Fetc", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=a%2F..%2Fb", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=a%2F%2Fb", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=%2Fabs", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=a%3Fb", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=a%5Cb", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents?path=README.md&ref=-x", Tok: "good"},
+		reqSpec{Path: "/repos/torvalds/linux/contents?path=README.md", Tok: "good"},
+		reqSpec{Method: "POST", Path: "/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", Tok: "good"},
+		reqSpec{Method: "PUT", Path: "/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs", Tok: "good"},
+		reqSpec{Method: "DELETE", Path: "/repos/diegonmarcos/cloudy-t-infra/tree", Tok: "good"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", Headers: map[string]string{"Cookie": "authelia_session=owner"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", Headers: map[string]string{"Cookie": "authelia_session=guest"}},
 		// the session (cookie) path
 		reqSpec{Path: "/repos", Headers: map[string]string{"Cookie": "authelia_session=owner"}},
 		reqSpec{Path: "/repos", Headers: map[string]string{"Cookie": "authelia_session=guest"}},

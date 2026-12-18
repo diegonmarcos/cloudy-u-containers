@@ -862,7 +862,7 @@
       "api": {
         "type": "custom-rest",
         "base_path": "/git",
-        "endpoint_count": 9,
+        "endpoint_count": 13,
         "display_name": "Git Proxy API",
         "auth": "mixed"
       },
@@ -909,6 +909,26 @@
         },
         {
           "method": "GET",
+          "path": "/git/repos/:owner/:repo/runs/:run_id/jobs",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/jobs/:job_id/logs",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/tree",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/contents",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
           "path": "/git/releases/:owner/:repo/:tag/assets/:name",
           "auth": "mesh"
         }
@@ -938,7 +958,7 @@
       "api": {
         "type": "custom-rest",
         "base_path": "/git",
-        "endpoint_count": 9,
+        "endpoint_count": 13,
         "display_name": "Git Proxy API (Go, shadow)",
         "auth": "mixed"
       },
@@ -981,6 +1001,26 @@
         {
           "method": "GET",
           "path": "/git/repos/:owner/:repo/runs",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/runs/:run_id/jobs",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/jobs/:job_id/logs",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/tree",
+          "auth": "authelia"
+        },
+        {
+          "method": "GET",
+          "path": "/git/repos/:owner/:repo/contents",
           "auth": "authelia"
         },
         {
