@@ -1,0 +1,77 @@
+name: Cloud Chat sidebar reset (preview, then apply)
+
+# #2163 the ONLY way to reset the owner's Cloud Chat sidebar to the declared layout (Infra / Websites / Apps / AGENTS).
+# It writes build.json#sidebar_reset {mode, id} and ships chat-mattermost; mm-provision.py does the rest:
+#   mode=preview  logs every move (container log + /state/sidebar.json#preview) and writes nothing;
+#   mode=apply    applies them, only after the SAME id was previewed (otherwise it previews first), once per id.
+# Run it twice with the same id: preview, read the moves, apply. Normal runs never move a channel the owner filed.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preview (dry run, logs the moves) or apply (after the same id was previewed)"
+        required: true
+        default: preview
+        type: choice
+        options: [preview, apply]
+      id:
+        description: "Reset id, e.g. 2026-12-18a; the apply must carry the id that was previewed"
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: chat-sidebar-reset
+  cancel-in-progress: false
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Validate inputs
+        env:
+          IN_MODE: ${{ inputs.mode }}
+          IN_ID: ${{ inputs.id }}
+        run: |
+          set -eu
+          case "$IN_MODE" in preview|apply) ;; *) echo "::error::mode"; exit 1;; esac
+          printf '%s' "$IN_ID" | grep -Eq '^[A-Za-z0-9._-]{1,40}$' || { echo "::error::id must be 1-40 of [A-Za-z0-9._-]"; exit 1; }
+      - name: Write build.json#sidebar_reset
+        env:
+          IN_MODE: ${{ inputs.mode }}
+          IN_ID: ${{ inputs.id }}
+        run: |
+          set -eu
+          f=user-comm_chat-mattermost/build.json
+          python3 - "$f" "$IN_MODE" "$IN_ID" <<'PY'
+          import json, re, sys
+          f, mode, rid = sys.argv[1:4]
+          s = open(f).read()
+          s2 = re.sub(r'"sidebar_reset": \{[^}]*\}', '"sidebar_reset": ' + json.dumps({"mode": mode, "id": rid}), s, count=1)
+          assert s2 != s or json.loads(s)["sidebar_reset"] == {"mode": mode, "id": rid}
+          json.loads(s2)
+          open(f, "w").write(s2)
+          PY
+      - name: Commit and hand to the courier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_MODE: ${{ inputs.mode }}
+          IN_ID: ${{ inputs.id }}
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          before=$(git rev-parse HEAD)
+          git add user-comm_chat-mattermost/build.json
+          git diff --cached --quiet && { echo "already set"; exit 0; }
+          git commit -q -m "chat-mattermost: sidebar reset $IN_MODE $IN_ID (#2163) [skip ci]"
+          git push origin HEAD:main
+          after=$(git rev-parse HEAD)
+          echo "pushed $after "
+          # a push by GITHUB_TOKEN triggers nothing: hand the render input to render-dist, which re-renders dist/ and passes the commit on to Ship
+          gh workflow run render-dist.yml --ref main -f service=user-comm_chat-mattermost

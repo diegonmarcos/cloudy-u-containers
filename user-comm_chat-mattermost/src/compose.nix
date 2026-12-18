@@ -297,6 +297,7 @@ in
         "./assets/ntfy-bridge.py:/app/ntfy-bridge.py:ro"
         "./assets/mm-provision.py:/app/mm-provision.py:ro"
         "./assets/requirements-bridge.txt:/app/requirements.txt:ro"
+        "./data/provision:/state"             # #2163 the filing rule's last-applied map and the reset ledger
       ];
       # #2163 mm-provision.py (alert channel groups, hidden channels, retired and agent bots) runs beside the bridge: same env,
       # same admin account; it waits for the bridge's own bootstrap, then reconciles every MM_PROVISION_INTERVAL seconds.
@@ -318,6 +319,7 @@ in
         MM_ALERT_GROUPS                 = builtins.toJSON buildJson.alert_groups;
         MM_ALERT_CHANNELS_URL           = buildJson.alert_channels_url;
         MM_HIDDEN_CHANNELS              = builtins.toJSON buildJson.hidden_channels;
+        MM_SIDEBAR_RESET                = builtins.toJSON buildJson.sidebar_reset;
         MM_AGENT_BOTS                   = builtins.toJSON buildJson.agent_bots;
         # Mattermost now listens on ${selfWgIp}:${appPort} (WG-bind ONLY), so
         # the bots service must reach it via the WG IP too — localhost no

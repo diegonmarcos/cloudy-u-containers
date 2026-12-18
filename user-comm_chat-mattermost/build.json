@@ -25,6 +25,8 @@
     "order": ["infra", "websites", "apps"],
     "legacy_categories": ["NTFY"]
   },
+  "_sidebar_reset_doc": "#2163 the sidebar rule of mm-provision.py: it files a declared channel only when it is unfiled (default Channels or Direct Messages) or when it still sits where it last put it and its catalogue section changed (state: /state/sidebar.json on the provisioner volume ./data/provision); custom categories, Favorites, order, collapse, mute and channels the owner moved are never touched. sidebar_reset is the explicit full reset to the declared layout, set only by the chat-sidebar-reset workflow_dispatch: mode preview logs the moves (container log, /state/sidebar.json#preview) and writes nothing; mode apply applies them, but only after the same id was previewed, and once per id. off/empty = normal operation.",
+  "sidebar_reset": {"mode": "off", "id": ""},
   "alert_channels_url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/alerts/channels?posts=0",
   "_hidden_channels_doc": "#2163 the General group (Town Square, Off-Topic) is gone from Cloud Chat: it left chat_groups. Mattermost cannot archive town-square, so how=hide writes the purpose marker cloud-chat-hidden:1 that the Cloud Chat app drops from the sidebar (the channel, its members and history stay); how=archive archives the channel (history kept, restorable). mm-provision.py applies this and strips the stale catch-all General marker.",
   "hidden_channels": [
@@ -164,7 +166,8 @@
       "volumes": [
         "./ntfy-bridge.py:/app/ntfy-bridge.py:ro",
         "./mm-provision.py:/app/mm-provision.py:ro",
-        "./requirements-bridge.txt:/app/requirements.txt:ro"
+        "./requirements-bridge.txt:/app/requirements.txt:ro",
+        "./data/provision:/state"
       ],
       "env_file": true,
       "depends_on": [

@@ -146,22 +146,86 @@ class Provision(unittest.TestCase):
         self.assertGreater(w1, 5)
         for uid in (OWNER, "u-haiku"):
             names = [c["display_name"] for c in fake.cats[uid]]
-            self.assertNotIn("NTFY", names, "the flat NTFY category is gone")
             for g in ("Infra", "Websites", "Apps"):
-                self.assertIn(g, names)
+                self.assertEqual(names.count(g), 1, f"{g} exists once")
             ids = {c["display_name"]: [fake.channels[i]["name"] for i in c["channel_ids"]] for c in fake.cats[uid]}
-            self.assertEqual(sorted(ids["Infra"]), ["deploy_dagu", "dev_commits", "health_targets"])
+            # deploy_dagu / health_targets sit in a category the user already has (the old NTFY seeding): the rule leaves them
+            self.assertEqual(sorted(ids["NTFY"]), ["deploy_dagu", "health_targets"])
+            self.assertEqual(ids["Infra"], ["dev_commits"], "the unfiled channel is filed")
             self.assertEqual(sorted(ids["Websites"]), ["site-example-com", "svc-alerts-api"])
             self.assertEqual(ids["Apps"], ["app-cloud-chat"])
-            # the flat group order: Favorites, AGENTS, Infra, Websites, Apps, Channels, Direct Messages
-            self.assertEqual([next(c["display_name"] for c in fake.cats[uid] if c["id"] == i) for i in fake.order[uid]],
-                             ["Favorites", "AGENTS", "Infra", "Websites", "Apps", "Channels", "Direct Messages"])
+            self.assertEqual(ids["Channels"], ["town-square", "off-topic"], "undeclared channels stay where they are")
+        self.assertEqual([c["display_name"] for c in fake.cats[OWNER]][:5], ["Favorites", "AGENTS", "NTFY", "Channels", "Direct Messages"], "existing order untouched")
         self.assertEqual(fake.by_name["dev_commits"]["delete_at"], 0, "an archived declared channel is restored, not recreated")
         self.assertEqual(len([c for c in fake.channels.values() if c["name"] == "dev_commits"]), 1)
         self.assertIn("Alert channel (website)", fake.by_name["site-example-com"]["purpose"])
         self.assertNotIn("al-web-example-com-0123456789abcdef0123", json.dumps(fake.channels), "a keyed topic never lands in a channel")
         w2 = P.run_once(prov, CFG, ROWS, agents)
         self.assertEqual(w2, 0, f"a settled system gets zero writes, got {[c for c in fake.writes()][-w2:]}")
+
+    def cat_of(self, fake, uid, name):
+        return next(c["display_name"] for c in fake.cats[uid] if fake.by_name[name]["id"] in c["channel_ids"])
+
+    def test_a_new_channel_is_filed(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        more = ROWS + [{"id": "app:cloud-new", "section": "apps", "kind": "app", "name": "cloud-new", "label": "cloud-new", "topic": "al-app-cloud-new-cccccccccccccccccccc"}]
+        P.run_once(prov, CFG, more, agents)
+        self.assertEqual(self.cat_of(fake, OWNER, "app-cloud-new"), "Apps")
+
+    def test_a_manual_move_survives_two_runs(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        mine = fake.cat(OWNER, "Mine", "custom", [])
+        fake.cats[OWNER].append(mine); fake.order[OWNER].append(mine["id"])
+        cid = fake.by_name["app-cloud-chat"]["id"]
+        for c in fake.cats[OWNER]:
+            c["channel_ids"] = [i for i in c["channel_ids"] if i != cid]
+        mine["channel_ids"].append(cid)
+        order = list(fake.order[OWNER]); sorting = {c["id"]: c["sorting"] for c in fake.cats[OWNER]}
+        for _ in range(2):
+            self.assertEqual(P.run_once(prov, CFG, ROWS, agents), 0)
+            self.assertEqual(self.cat_of(fake, OWNER, "app-cloud-chat"), "Mine", "the owner's move stays")
+        self.assertEqual(fake.order[OWNER], order, "category order untouched")
+        self.assertEqual({c["id"]: c["sorting"] for c in fake.cats[OWNER]}, sorting)
+
+    def test_a_section_change_follows_only_an_untouched_channel(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        mine = fake.cat(OWNER, "Mine", "custom", [])
+        fake.cats[OWNER].append(mine); fake.order[OWNER].append(mine["id"])
+        moved = fake.by_name["svc-alerts-api"]["id"]          # the owner files this one by hand
+        for c in fake.cats[OWNER]:
+            c["channel_ids"] = [i for i in c["channel_ids"] if i != moved]
+        mine["channel_ids"].append(moved)
+        changed = [dict(r, section="apps") if r["id"] in ("svc:alerts-api", "site:example-com") else r for r in ROWS]
+        P.run_once(prov, CFG, changed, agents)
+        self.assertEqual(self.cat_of(fake, OWNER, "site-example-com"), "Apps", "an untouched channel follows its new section")
+        self.assertEqual(self.cat_of(fake, OWNER, "svc-alerts-api"), "Mine", "a channel the owner moved does not")
+        self.assertEqual(P.run_once(prov, CFG, changed, agents), 0)
+
+    def test_the_reset_previews_before_it_applies(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        ntfy = next(c for c in fake.cats[OWNER] if c["display_name"] == "NTFY")
+        self.assertEqual(len(ntfy["channel_ids"]), 2)
+        cfg = dict(CFG, sidebar_reset={"mode": "apply", "id": "r1"})
+        before = json.dumps(fake.cats[OWNER], sort_keys=True)
+        catw = lambda: [c for c in fake.writes() if "categories" in c[1]]
+        n = len(catw())
+        P.run_once(prov, cfg, ROWS, agents)                   # apply asked, never previewed: it previews
+        self.assertEqual(json.dumps(fake.cats[OWNER], sort_keys=True), before, "the preview writes nothing")
+        self.assertEqual(len(catw()), n, "no category write during the preview")
+        self.assertEqual(sorted(v[1] for v in prov.state["preview"][OWNER].values()), ["Infra", "Infra"], "it lists the moves")
+        P.run_once(prov, cfg, ROWS, agents)                   # second run: applies
+        self.assertEqual(self.cat_of(fake, OWNER, "deploy_dagu"), "Infra")
+        self.assertEqual(self.cat_of(fake, OWNER, "health_targets"), "Infra")
+        self.assertEqual(fake.by_name["deploy_dagu"]["delete_at"], 0, "nothing archived or lost")
+        P.run_once(prov, cfg, ROWS, agents)                   # the emptied NTFY category is removed here
+        self.assertNotIn("NTFY", [c["display_name"] for c in fake.cats[OWNER]])
+        w = len(catw())
+        P.run_once(prov, cfg, ROWS, agents); P.run_once(prov, cfg, ROWS, agents)
+        self.assertEqual(len(catw()), w, "one apply per reset id")
 
     def test_topics_owned_by_the_mirror_exclude_the_bridge_topics(self):
         fake, prov, agents = build()
@@ -233,10 +297,10 @@ class Provision(unittest.TestCase):
         self.assertNotIn(b["dm"], agents.history)
 
 
-    def test_live_shaped_sidebar_is_converged_and_nothing_is_hidden(self):
-        """The live owner/bot sidebars (2026-12-18): a second, empty 'Infra', a pile of empty lowercase 'ntfy' categories (one pass
-        added one per run), a custom 'C3 Bot' category and a lowercase 'ntfy' holding a channel the declaration does not know. The
-        declared categories are enforced; the unknown channel and the C3 Bot category stay where they are."""
+    def test_live_shaped_sidebar_is_cleaned_and_nothing_is_hidden(self):
+        """The live sidebars (2026-12-18): a second, empty 'Infra', 40 empty lowercase 'ntfy' categories (one added per bridge start),
+        a custom 'C3 Bot' category and a 'ntfy' holding a channel the declaration does not know. Only the empty duplicates and the
+        empty legacy categories go; every channel stays where it is."""
         fake, prov, agents = build()
         keep = fake.add_channel("c3-bot--summary", "Summary", "x")["id"]
         odd = fake.add_channel("not-declared", "Not declared", "x")["id"]
@@ -250,17 +314,13 @@ class Provision(unittest.TestCase):
         P.run_once(prov, CFG, ROWS, agents)
         for uid in (OWNER, "u-haiku"):
             names = [c["display_name"] for c in fake.cats[uid]]
-            for g in ("Infra", "Websites", "Apps", "AGENTS"):
-                self.assertEqual(names.count(g), 1, f"{uid}: exactly one {g}, got {names.count(g)}")
-            self.assertNotIn("NTFY", names)
-            empty_ntfy = [c for c in fake.cats[uid] if c["display_name"].lower() == "ntfy" and not c["channel_ids"]]
-            self.assertEqual(empty_ntfy, [], f"{uid}: no empty legacy category is left")
-            by = {c["display_name"]: c["channel_ids"] for c in fake.cats[uid]}
-            self.assertEqual(by["C3 Bot"], [keep], "a category the declaration does not know keeps its channels")
-            held = {i for c in fake.cats[uid] for i in c["channel_ids"]}
-            self.assertIn(odd, held, "a channel the declaration does not know is never dropped from the sidebar")
-            self.assertEqual(len([i for c in fake.cats[uid] for i in c["channel_ids"] if i == odd]), 1)
-        self.assertEqual(P.run_once(prov, CFG, ROWS, agents), 0, "converged: zero writes on the next pass")
+            for g in ("Infra", "Websites", "Apps"):
+                self.assertEqual(names.count(g), 1, f"{uid}: exactly one {g}")
+            self.assertEqual([c for c in fake.cats[uid] if c["display_name"].lower() == "ntfy" and not c["channel_ids"]], [])
+            by = {c["display_name"]: c["channel_ids"] for c in fake.cats[uid] if c["channel_ids"]}
+            self.assertEqual(by["C3 Bot"], [keep])
+            self.assertIn(odd, by["ntfy"], "a channel the declaration does not know stays in its category")
+        self.assertEqual(P.run_once(prov, CFG, ROWS, agents), 0)
 
     def test_agent_websocket_origin_is_the_site_url(self):
         """Live: the agent sockets were refused (403 'URL Blocked because of CORS. Url: http://10.0.0.6:8065'): the Origin header
@@ -275,7 +335,8 @@ class Provision(unittest.TestCase):
         src = open(os.path.join(HERE, "ntfy-bridge.py")).read()
         body = src[src.index("def sync_sidebar_category"):src.index("def ensure_webhook")]
         self.assertNotIn('"display_name": "ntfy"', body)
-        self.assertEqual(body.count('"display_name": CAT_NTFY'), 2, "update and create both use CAT_NTFY")
+        self.assertEqual(body.count('"display_name": CAT_NTFY'), 1, "create uses CAT_NTFY")
+        self.assertNotIn('"channel_ids": sorted_ids,\n            })\n            if r.ok:\n                log.info("Updated', body, "an existing category is never rewritten")
 
 
 class Pure(unittest.TestCase):
