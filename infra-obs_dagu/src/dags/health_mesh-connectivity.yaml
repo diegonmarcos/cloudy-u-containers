@@ -21,7 +21,7 @@ steps:
         MON_TARGETS="${RUNNER_TEMP:-/tmp}/derived-mon-targets.$$.json"
         jq '{
           vms: [.vms | to_entries[]
-            | select(.value.wg_ip != null and .value.ssh_alias)
+            | select(.value.wg_ip != null and .value.ssh_alias and (.value.status != "retired") and (.value.retired != true))
             | {ip: .value.wg_ip, name: .value.ssh_alias, user: .value.user}]
         }' "$CONS" > "$MON_TARGETS"
       else
@@ -39,14 +39,28 @@ steps:
           echo "  - $name ($ip) port $port UNREACHABLE" >> /tmp/mesh-failed.$$
         fi
       done
+      # #2184 change-only: one post when the set of unreachable peers CHANGES (every 5 min for 10 h before), one
+      # "recovered" post when it clears. A retired VM (status retired or retired:true in the declaration) is not a peer.
+      STATE=/var/lib/dagu/data/mesh-last-failed
       if [ -f /tmp/mesh-failed.$$ ]; then
-        FAILED=$(cat /tmp/mesh-failed.$$)
+        FAILED=$(sort /tmp/mesh-failed.$$)
         rm -f /tmp/mesh-failed.$$
-        MSG=$(printf "Unreachable peers:\n%s\n\nAction:\n  ssh <vm> 'wg show'\n  ssh <vm> 'systemctl status wg-quick@wg0'\n\nDagu: https://workflows.diegonmarcos.com" "$FAILED")
-        curl -s -X POST "$NTFY_URL/health_mesh" \
-          -H "Title: Mesh Health FAILED" \
-          -H "Priority: 5" \
-          -H "Tags: rotating_light" \
-          -d "$MSG"
+        if [ "$FAILED" != "$(cat "$STATE" 2>/dev/null)" ]; then
+          printf '%s\n' "$FAILED" > "$STATE" 2>/dev/null || true
+          MSG=$(printf "Unreachable peers:\n%s\n\nAction:\n  ssh <vm> 'wg show'\n  ssh <vm> 'systemctl status wg-quick@wg0'\n\nDagu: https://workflows.diegonmarcos.com" "$FAILED")
+          curl -s -X POST "$NTFY_URL/health_mesh" \
+            -H "Title: Mesh Health FAILED" \
+            -H "Priority: 5" \
+            -H "Tags: rotating_light" \
+            -d "$MSG"
+        fi
         exit 1
+      fi
+      if [ -s "$STATE" ]; then
+        : > "$STATE"
+        curl -s -X POST "$NTFY_URL/health_mesh" \
+          -H "Title: Mesh Health recovered" \
+          -H "Priority: 3" \
+          -H "Tags: white_check_mark" \
+          -d "All mesh peers reachable again."
       fi
