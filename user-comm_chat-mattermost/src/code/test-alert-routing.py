@@ -34,6 +34,11 @@ check("R tier1 message of web-server goes to host-oci-mail", rc("health_resource
 check("R journal line of arm-server-1 goes to host-oci-apps", rc("logs_journal", m("[arm-server-1] disk-watchdog (err)", pri=3)) == ["c3_infra_oci-apps"])
 check("R a mesh post naming two peers reaches both", rc("health_mesh", m("Mesh Health FAILED", "Unreachable peers:\n  - termux (10.0.0.9) port 22 UNREACHABLE\n  - surface-pro8 (10.0.0.5) port 22 UNREACHABLE", 5)) == ["c3_infra_termux", "c3_infra_surface-pro8", "c3_network_mesh"])
 check("R a host-less message keeps the layout channel", rc("health_resources", m("Memory pressure", pri=3)) == ["c3_obsv_health"])
+check("R an untitled error naming a peer in the body lands in that peer channel", rc("health_resources", m("Disk usage high", "oci-apps root volume at 95%", 4)) == ["c3_infra_oci-apps"])
+check("R an OS hostname alias in the body resolves to its peer", rc("logs_journal", m("unit failed", "arm-server-1: disk-watchdog.service failed", 3)) == ["c3_infra_oci-apps"])
+check("R the producer's host field routes an untitled error", rc("health_resources", dict(m("Service down", "nginx stopped", 4), host="termux")) == ["c3_infra_termux"])
+check("R a peer name inside a longer word does not match", rc("health_resources", m("Memory pressure", "foo-oci-apps-bar and surface-pro88", 3)) == ["c3_obsv_health"])
+check("R the title [host] wins over a body mention", rc("health_resources", m("[termux] Disk high", "same as oci-apps", 4)) == ["c3_infra_termux"])
 check("R a non-split topic is not split by host", rc("ops_backups", m("[oci-apps] Vault DB backup FAILED", pri=4)) == ["c3_infra_backups"])
 
 # E
@@ -98,7 +103,10 @@ else:
     print("skip L parity with notify-policy.json (cloudy-t-infra not beside this repo)")
 
 class Prov:
-    def __init__(self, chans): self.channels_by_name, self.writes = {n: {"id": "id-" + n, "name": n} for n in chans}, []
+    team_id = "t1"
+    def __init__(self, chans):
+        disp = {m["to"]: (m.get("display") or m["to"])[:64] for m in mmp.layout_moves(R, PEERS)}
+        self.channels_by_name, self.writes = {n: {"id": "id-" + n, "name": n, "display_name": disp.get(n, n)} for n in chans}, []
     def refresh_channels(self): pass
     class mm:
         calls = []
@@ -116,7 +124,10 @@ check("L the first existing source is renamed into the target (history kept), th
 check("L a legacy host-<peer> channel is renamed to c3_infra_<peer> (history kept)", any(c[2]["json"].get("name") == "c3_infra_oci-mail" for c in puts))
 check("L cloud-sa-notifications is archived into app-cloud-superapp with a pointer header", any("Moved to ~app-cloud-superapp" in str(c[2]) for c in puts))
 Prov.mm.calls.clear(); pv2 = Prov(["c3_obsv_health", "c3_infra_oci-mail", "app-cloud-superapp"])
-check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R, PEERS) == 0 and not Prov.mm.calls)
+check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R, PEERS) == 0 and not [c for c in Prov.mm.calls if c[0] != "GET"])
+check("L the audit looks every legacy name up with include_deleted so an archived channel is proven, not assumed", any("include_deleted=true" in c[1] for c in Prov.mm.calls))
+Prev = Prov(["c3_stores_gha"]); Prev.channels_by_name["c3_stores_gha"]["display_name"] = "ci_gha"; Prov.mm.calls.clear()
+check("L a renamed channel that kept its old display name is patched to the declared one", mmp.apply_layout(Prev, R, PEERS) == 1 and any(c[0] == "PUT" and c[2]["json"].get("display_name") == "C3 Stores: gha" for c in Prov.mm.calls))
 
 # the bridge's own channel sync must follow the layout (else a restart archives the renamed channel and recreates the legacy one)
 bsrc = open(os.path.join(HERE, "ntfy-bridge.py")).read()

@@ -737,6 +737,22 @@ def host_tokens(msg, routing, peers):
         pid = alias.get(c, c)
         if pid in peers and pid not in found:
             found.append(pid)
+    if found:
+        return found
+    # an untitled host error: the producer's own host field, then a declared peer name (or alias) written in the body
+    for fld in ("host", "hostname", "source_host"):
+        c = str(msg.get(fld) or "").strip().lower()
+        pid = alias.get(c, c)
+        if pid in peers and pid not in found:
+            found.append(pid)
+    if found:
+        return found
+    text = ((msg.get("title") or "") + "\n" + (msg.get("message") or "")).lower()
+    names = {str(p).lower(): str(p).lower() for p in peers}
+    names.update({k: v for k, v in alias.items() if v in peers})
+    for nm in sorted(names, key=len, reverse=True):
+        if re.search(r"(?<![a-z0-9_.-])" + re.escape(nm) + r"(?![a-z0-9_.-])", text) and names[nm] not in found:
+            found.append(names[nm])
     return found
 
 
@@ -884,7 +900,41 @@ def apply_layout(prov, layout, peers=None):
                     writes += 1
                     prov.channels_by_name.pop(old, None)
                     log.info("Layout: archived %s (merged into %s, history kept)", old, to)
+    writes += enforce_display(prov, layout, peers)
+    audit_layout(prov, layout, peers)
     return writes
+
+
+def enforce_display(prov, layout, peers=None):
+    """A renamed channel keeps its old display name unless it is patched: set the declared display name on every existing target."""
+    n = 0
+    for mv in layout_moves(layout, peers):
+        ch = prov.channels_by_name.get(mv["to"])
+        want = (mv.get("display") or mv["to"])[:64]
+        if ch and ch.get("display_name") != want:
+            r = prov.mm.api("PUT", f"/channels/{ch['id']}/patch", json={"display_name": want})
+            if r.ok:
+                n += 1
+                ch["display_name"] = want
+    return n
+
+
+def audit_layout(prov, layout, peers=None):
+    """Log, per declared legacy channel, what became of it (history proof): active, archived (kept, with its message count) or gone."""
+    try:
+        for mv in layout_moves(layout, peers):
+            tgt = prov.channels_by_name.get(mv["to"]) or {}
+            for old in mv.get("from") or []:
+                r = prov.mm.api("GET", f"/teams/{prov.team_id}/channels/name/{old}?include_deleted=true")
+                if not r.ok:
+                    log.info("Layout audit: %s -> %s: legacy name not present (renamed into the target, history moves with the channel; target msgs=%s)",
+                             old, mv["to"], tgt.get("total_msg_count"))
+                    continue
+                c = r.json()
+                state = "ARCHIVED, history kept" if c.get("delete_at") else "ACTIVE"
+                log.info("Layout audit: %s -> %s: %s, msgs=%s, header=%r", old, mv["to"], state, c.get("total_msg_count"), (c.get("header") or "")[:60])
+    except Exception as e:                                   # an audit never breaks provisioning
+        log.warning("Layout audit failed: %s", e)
 
 
 # ── ntfy mirror of the topics this process owns ────────────────────────────────────────────────────────────────────────────
