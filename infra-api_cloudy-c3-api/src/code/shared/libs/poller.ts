@@ -46,6 +46,7 @@ import { reconcile, type Observation } from "./incidents.js";
 import { runAlertProbes, catalogue as alertCatalogue, channelForContainer, postToChannel } from "./alert-engine.js";
 import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
 import { onDemandSet, shouldAlertEvent } from "./health-match.js";
+import { runShipIngest } from "./ship-ingest-live.ts";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
 const ROLLUP_EVERY_N_TICKS = 10; // fold raw samples into rollup every ~10 ticks
@@ -54,6 +55,7 @@ const ROLLUP_EVERY_N_TICKS = 10; // fold raw samples into rollup every ~10 ticks
 const ALERT_PROBE_EVERY_N_TICKS = (() => { try { return Math.max(1, Number((alertCatalogue().config as any).probe?.every_ticks ?? 5)); } catch { return 5; } })();
 let _alertProbeObs: Observation[] = [];
 let _alertProbeRunning = false;
+const SHIP_INGEST_EVERY_N_TICKS = Number(process.env.SHIP_INGEST_EVERY_N_TICKS ?? 5);
 
 let _timer: ReturnType<typeof setInterval> | null = null;
 let _tickCount = 0;
@@ -336,6 +338,12 @@ async function runTick(): Promise<void> {
         .then((r) => { _alertProbeObs = r.observations; if (r.posts.length) process.stdout.write(`[c3-api] alert probes: ${r.posts.join(", ")}\n`); })
         .catch((err) => process.stderr.write(`[c3-api] alert probes failed: ${err instanceof Error ? err.message : String(err)}\n`))
         .finally(() => { _alertProbeRunning = false; });
+    }
+    // #2208 the deploy history is read from the finished Ship runs every SHIP_INGEST_EVERY_N_TICKS ticks, detached from the tick
+    if (_tickCount % SHIP_INGEST_EVERY_N_TICKS === 2 % SHIP_INGEST_EVERY_N_TICKS) {
+      void runShipIngest({ pages: _tickCount < 5 ? 2 : 1 })
+        .then((r) => { const l = (r as { last?: { ingested: number; events: number } }).last; if (l && l.ingested) process.stdout.write(`[c3-api] ship ingest: ${l.ingested} run(s), ${l.events} deploy event(s)\n`); })
+        .catch((err) => process.stderr.write(`[c3-api] ship ingest failed: ${err instanceof Error ? err.message : String(err)}\n`));
     }
     const probeObs = _alertProbeObs;
     _alertProbeObs = [];

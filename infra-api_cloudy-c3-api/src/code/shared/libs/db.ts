@@ -486,6 +486,16 @@ export function recordDeploy(
   ).run(service, step, success ? 1 : 0, durationMs ?? null, output?.slice(-2000) ?? null);
 }
 
+/** #2208 a deploy event with its own timestamp (the Ship run's finish time), written once per (service, step). */
+export function recordDeployAt(ts: string, service: string, step: string, success: boolean, durationMs: number | null, output: string): void {
+  getDb().prepare(`INSERT INTO deploy_log (ts, service, step, success, duration_ms, output) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(ts, service, step, success ? 1 : 0, durationMs, output.slice(-2000));
+}
+
+export function hasDeploy(service: string, step: string): boolean {
+  return !!getDb().prepare(`SELECT 1 FROM deploy_log WHERE service = ? AND step = ? LIMIT 1`).get(service, step);
+}
+
 export interface DeployQuery {
   service?: string;
   since?: string;
