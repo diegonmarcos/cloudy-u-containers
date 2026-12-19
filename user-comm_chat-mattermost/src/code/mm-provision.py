@@ -177,10 +177,15 @@ def unmarked_purpose(purpose, declared_group_slugs):
     return "\n".join(keep).strip()
 
 
-def redundant_categories(categories, targets, legacy_names):
+def redundant_categories(categories, targets, legacy_names, live_ids=None):
     """Ids of the EMPTY custom categories to delete (nothing is in them, so no channel moves and nothing the owner filed is touched):
     a second category carrying the name of a target (the fullest one is kept) and the empty legacy categories, matched
-    case-insensitively (the flat NTFY one, the 'ntfy' pile the bridge once added). Pure."""
+    case-insensitively (the flat NTFY one, the 'ntfy' pile the bridge once added). live_ids: the ids of the channels the user can still
+    see; a category whose ids are all gone (archived or merged channels: the stale ALERTS / INFRA of the owner held 8 and 23 such ids) is
+    empty for this purpose. None = unknown: only a category with no id at all is empty. Pure."""
+    def empty(c):
+        ids = c.get("channel_ids") or []
+        return not ids if live_ids is None else not any(i in live_ids for i in ids)
     legacy = {n.lower() for n in legacy_names}
     drop, seen = [], {}
     for c in categories:
@@ -189,11 +194,11 @@ def redundant_categories(categories, targets, legacy_names):
             continue
         if name in targets:
             seen.setdefault(name, []).append(c)
-        elif (name or "").lower() in legacy and not c.get("channel_ids"):
+        elif (name or "").lower() in legacy and empty(c):
             drop.append(c["id"])
     for dups in seen.values():
         keep = max(dups, key=lambda c: len(c.get("channel_ids") or []))      # max() keeps the first of equals
-        drop.extend(c["id"] for c in dups if c is not keep and not c.get("channel_ids"))
+        drop.extend(c["id"] for c in dups if c is not keep and not (c.get("channel_ids") or []))
     return drop
 
 
@@ -395,7 +400,11 @@ class Provisioner:
             self._cats_logged = user_id
             log.info("Sidebar categories of %s: %s", user_id, ", ".join(f"{c.get('display_name')}({len(c.get('channel_ids') or [])})" for c in cats if c.get("type") == "custom"))
         writes = 0
-        gone = redundant_categories(cats, set(names), legacy)
+        live = None                                                    # the channels this user can still see (never the archived ones)
+        lr = self.mm.api("GET", f"/users/{user_id}/teams/{self.team_id}/channels")
+        if lr.ok and isinstance(lr.json(), list):
+            live = {c.get("id") for c in lr.json()}
+        gone = redundant_categories(cats, set(names), legacy, live)
         for cid in gone:
             self.mm.api("DELETE", f"{base}/{cid}")
             writes += 1
@@ -443,6 +452,28 @@ class Provisioner:
                 else:
                     log.info("Filed %d channels for %s", len(moves), user_id)
         state["last"][user_id] = new_last
+        return writes
+
+    def purge_stale_categories(self, skip):
+        """#2211 P3: sidebar categories are per user, so the stale legacy ones (Hosts, Alerts, Infra, NTFY) are removed for EVERY active human
+        user, not only the accounts this process files channels for: only a category none of whose ids is a live channel of that user is
+        deleted (never one that holds a channel). Returns the number of write calls."""
+        legacy = self.cfg.get("alert_groups", {}).get("legacy_categories") or []
+        writes = 0
+        for u in self.mm.pages("/users?active=true"):
+            uid = u.get("id")
+            if not uid or uid in skip or u.get("is_bot"):
+                continue
+            base = f"/users/{uid}/teams/{self.team_id}/channels/categories"
+            r = self.mm.api("GET", base)
+            lr = self.mm.api("GET", f"/users/{uid}/teams/{self.team_id}/channels")
+            if not r.ok or not lr.ok or not isinstance(lr.json(), list):
+                continue
+            live = {c.get("id") for c in lr.json()}
+            for cid in redundant_categories(r.json().get("categories", []), set(), legacy, live):
+                self.mm.api("DELETE", f"{base}/{cid}")
+                writes += 1
+                log.info("Removed the stale legacy category %s for user %s", cid, uid)
         return writes
 
     # -- 2. hidden channels -------------------------------------------------------------------------------------------
@@ -1258,6 +1289,7 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
         if not mine:
             continue
         writes += prov.sync_categories(uid, mine, anchor, state, reset=mode if uid == prov.owner_id else None)
+    writes += prov.purge_stale_categories(set(prov.accounts()))
     if mode:
         led = state.setdefault("reset", {})
         led["previewed" if mode == "preview" else "applied"] = cfg["sidebar_reset"]["id"]

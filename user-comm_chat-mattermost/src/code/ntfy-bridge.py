@@ -287,18 +287,9 @@ def sync_sidebar_category(headers, user_id, team_id, ntfy_channel_ids):
         # where the owner put it: an existing category is never rewritten here.
         log.info("ntfy sidebar category exists: left as is")
     else:
-        r = mm_api("POST", f"/users/{user_id}/teams/{team_id}/channels/categories", headers, json={
-            "user_id": user_id,
-            "team_id": team_id,
-            "display_name": CAT_NTFY,     # the name the lookup above matches: a literal "ntfy" here was never found again, so every start added one more
-            "type": "custom",
-            "sorting": "alpha",
-            "channel_ids": sorted_ids,
-        })
-        if r.ok:
-            log.info("Created ntfy sidebar category with %d channels", len(sorted_ids))
-        else:
-            log.warning("Failed to create ntfy category: %s", r.text[:100])
+        # #2211 P3: the bridge never creates a sidebar category. It re-created the stale "Infra" (the name configured for ntfy) on every start, so
+        # the one the provisioner deleted came back; the provisioner (mm-provision.py) files every channel in the C3 / Websites / Apps categories.
+        log.info("ntfy sidebar category absent: not created (the provisioner owns the sidebar)")
 
 
 def ensure_webhook(headers, default_channel_id):
@@ -1508,7 +1499,7 @@ def reconcile_categories(headers, user_id, team_id):
     if not r.ok:
         log.warning("reconcile_categories: cannot list categories: %s", r.text[:100])
         return
-    renames = {"ntfy": CAT_NTFY, "C3": CAT_AGENTS}
+    renames = {"C3": CAT_AGENTS}        # #2211 P3: no "ntfy" -> Infra rename: it kept the stale Infra category alive
     for cat in r.json().get("categories", []):
         cur = cat.get("display_name")
         target = renames.get(cur)

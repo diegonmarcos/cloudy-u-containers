@@ -116,6 +116,8 @@ class FakeMM:
         if method == "POST" and path_only == "/users/tokens/revoke": self.tokens.pop(j["token_id"], None); return R(200, {})
         if method == "GET" and (x := m(r"/channels/(.+)/posts")): return R(200, {"order": [p for p in self.posts if p["channel_id"] == x.group(1)]})
         if method == "POST" and path_only == "/posts": self.posts.append(j); return R(201, {})
+        if method == "GET" and path_only == "/users": return R(200, [{"id": u, "username": n, "is_bot": u in self.bots} for n, u in self.users.items()] if "page=0" in path else [])
+        if method == "GET" and (x := m(r"/users/(.+)/teams/t1/channels")): return R(200, [c for c in self.channels.values() if not c["delete_at"]])   # what the user can still see (no archived channel)
         if method == "GET" and (x := m(r"/users/(.+)/teams/t1/channels/categories")):
             uid = x.group(1); return R(200, {"order": self.order[uid], "categories": self.cats[uid]})
         if method == "PUT" and (x := m(r"/users/(.+)/teams/t1/channels/categories")):
@@ -399,14 +401,44 @@ class Provision(unittest.TestCase):
         self.assertEqual(P.ws_origin("https://cloud-chat.example.org", "http://10.0.0.6:8065"), "https://cloud-chat.example.org")
         self.assertEqual(P.ws_origin("", "http://10.0.0.6:8065"), "http://10.0.0.6:8065")
 
-    def test_bridge_creates_its_category_under_the_name_it_looks_up(self):
-        """Live: ntfy-bridge.py looked its category up as the configured name (Infra) and created it as the literal "ntfy", so every
-        container start added one more empty 'ntfy' category to each account (190 on one). Lookup and create use one name."""
+    def test_bridge_never_creates_or_renames_into_a_sidebar_category(self):
+        """#2211 P3 (root cause of the stale INFRA): ntfy-bridge.py re-created the category named for ntfy ("Infra") on every start and renamed
+        a lowercase 'ntfy' into it, so the category the provisioner deleted came back. The bridge now never POSTs a category and has no ntfy rename."""
         src = open(os.path.join(HERE, "ntfy-bridge.py")).read()
         body = src[src.index("def sync_sidebar_category"):src.index("def ensure_webhook")]
-        self.assertNotIn('"display_name": "ntfy"', body)
-        self.assertEqual(body.count('"display_name": CAT_NTFY'), 1, "create uses CAT_NTFY")
-        self.assertNotIn('"channel_ids": sorted_ids,\n            })\n            if r.ok:\n                log.info("Updated', body, "an existing category is never rewritten")
+        self.assertNotIn('channels/categories", headers, json', body, "no category is created by the bridge")
+        self.assertNotIn('"display_name": CAT_NTFY', body)
+        rec = src[src.index("def reconcile_categories"):src.index("def main")]
+        self.assertNotIn('"ntfy": CAT_NTFY', rec, "no ntfy -> Infra rename")
+
+    def test_stale_categories_holding_only_archived_channel_ids_are_deleted(self):
+        """#2211 P3 live shape: the owner's ALERTS and INFRA held 8 and 23 ids of channels that were archived into the C3 channels (the
+        categories API lists the ids, the channels are gone), so 'empty' was never true and they stayed. A legacy category none of whose ids is a
+        live channel of the user goes; one holding a live channel stays; the ids are never touched in any other category."""
+        fake, prov, agents = build()
+        live = fake.add_channel("filed-by-hand", "Filed by hand", "x")["id"]
+        dead = [fake.add_channel("gone%d" % i, "gone", "x", deleted=True)["id"] for i in range(3)]
+        for uid in (OWNER, "u-haiku"):
+            fake.cats[uid].insert(2, fake.cat(uid, "ALERTS", "custom", dead[:2]))
+            fake.cats[uid].insert(2, fake.cat(uid, "Infra", "custom", dead))
+            fake.cats[uid].insert(2, fake.cat(uid, "Hosts", "custom", []))
+            fake.order[uid] = [c["id"] for c in fake.cats[uid]]
+        fake.users["someone-else"] = "u-else"; fake.cats["u-else"] = [fake.cat("u-else", "Channels", "channels", []), fake.cat("u-else", "Infra", "custom", dead), fake.cat("u-else", "Alerts", "custom", [live])]
+        fake.order["u-else"] = [c["id"] for c in fake.cats["u-else"]]
+        fake.cats["u-haiku"][[c["display_name"] for c in fake.cats["u-haiku"]].index("Infra")]["channel_ids"].append(live)
+        rows = [r for r in ROWS if r.get("section") != "infra"]
+        P.run_once(prov, CFG, rows, agents)
+        names = lambda u: [c["display_name"].lower() for c in fake.cats[u]]
+        for nm in ("alerts", "infra", "hosts"):
+            self.assertNotIn(nm, names(OWNER), f"owner: stale {nm} deleted although it listed archived ids")
+        self.assertEqual(names("u-else"), ["channels", "alerts"], "any other active user loses the stale one too, and keeps the one holding a live channel")
+        self.assertIn("infra", names("u-haiku"), "a category with a live channel stays")
+        self.assertNotIn("alerts", names("u-haiku"))
+        w = len([c for c in fake.writes() if "categories" in c[1]])
+        P.run_once(prov, CFG, rows, agents)
+        self.assertEqual(len([c for c in fake.writes() if "categories" in c[1]]), w, "a second pass writes nothing")
+        self.assertEqual(P.redundant_categories([{"id": "a", "display_name": "ALERTS", "type": "custom", "channel_ids": ["x"]}], set(), ["alerts"], None), [], "live set unknown: a category with ids stays")
+        self.assertEqual(P.redundant_categories([{"id": "a", "display_name": "ALERTS", "type": "custom", "channel_ids": ["x"]}], set(), ["alerts"], set()), ["a"])
 
 
 class Pure(unittest.TestCase):
