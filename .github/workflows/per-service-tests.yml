@@ -70,6 +70,12 @@ jobs:
           path: _cloud-infra
           sparse-checkout: 1_cloud-configs/dist
 
+      # The committed src/build-*.json and src/_cloud-data-consolidated.json are symlinks to ../../../1_cloud-configs/dist (link-builds
+      # layout: 1_cloud-configs beside the repo checkout). Point that path at the dist fetched above so a tester that READS them (the
+      # #2201 alert catalogue generator reads the alert layout and the declared mesh peers) sees the same data as on a workstation.
+      - name: Resolve the 1_cloud-configs symlinks of the repo
+        run: ln -sfn "$GITHUB_WORKSPACE/_cloud-infra/1_cloud-configs" "$(dirname "$GITHUB_WORKSPACE")/1_cloud-configs"
+
       - name: Discover and execute every declared per-service tester
         env:
           MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
