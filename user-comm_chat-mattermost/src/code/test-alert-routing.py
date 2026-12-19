@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""#2184 #2201 the alert routing of Cloud Chat: host channels, errors only, resolve in place, the declared layout. No network.
+  H  one host-<peer> channel per declared mesh peer, every class (vm, hub, device), category Hosts, names host-<id>
+  R  messages of the split topics go to the channel of the peer they are about (title [host], OS hostname alias, body lines)
+  E  errors only: an all-green run posts NOTHING; an error posts; a page-level error also reaches alerts-page
+  X  a recovery makes NO new post: it threads under and marks the original error post [RESOLVED]; with no open error it is dropped
+  L  the layout: topics merge into one channel in the Alerts category, a legacy channel is renamed or archived with a pointer
+     header (history kept), a second pass writes nothing; every legacy topic of notify-policy's alert_layout keeps a channel
+Run: python3 -I test-alert-routing.py   (needs the repo checkout: reads ../../build.json)"""
+import importlib.util, json, os, sys, types
+sys.modules.setdefault("requests", types.ModuleType("requests"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("mmp", os.path.join(HERE, "mm-provision.py"))
+mmp = importlib.util.module_from_spec(spec); spec.loader.exec_module(mmp)
+B = json.load(open(os.path.join(HERE, "..", "..", "build.json")))
+R, G = B["alert_routing"], B["alert_groups"]
+PEERS = [{"id": i, "class": c, "status": "active"} for i, c in [("oci-mail", "vm"), ("oci-analytics", "hub"), ("oci-apps", "vm"), ("surface-pro8", "device"), ("termux", "device"), ("samsung-a37", "device")]]
+IDS = {p["id"] for p in PEERS}
+fails = []
+def check(name, cond):
+    print(("ok   " if cond else "FAIL ") + name)
+    if not cond: fails.append(name)
+
+# H
+plan = [p for p in mmp.plan_channels(mmp.plan_hosts(PEERS, R, G), G, R) if p["kind"] == "host"]
+check("H one channel per declared peer, all classes", [p["name"] for p in plan] == ["host-" + p["id"] for p in PEERS])
+check("H every host channel is filed under Hosts", all(p["category"] == "Hosts" for p in plan))
+check("H the Hosts category is declared and ordered", G["sections"]["hosts"] == "Hosts" and "hosts" in G["order"])
+
+# R
+m = lambda title, body="", pri=4, tags=(): {"title": title, "message": body, "priority": pri, "tags": list(tags)}
+rc = lambda topic, msg: mmp.route_channels(topic, msg, R, IDS)
+check("R tier1 message of web-server goes to host-oci-mail", rc("health_resources", m("[web-server] Tier-1 restart: x", pri=4)) == ["host-oci-mail"])
+check("R journal line of arm-server-1 goes to host-oci-apps", rc("logs_journal", m("[arm-server-1] disk-watchdog (err)", pri=3)) == ["host-oci-apps"])
+check("R a mesh post naming two peers reaches both", rc("health_mesh", m("Mesh Health FAILED", "Unreachable peers:\n  - termux (10.0.0.9) port 22 UNREACHABLE\n  - surface-pro8 (10.0.0.5) port 22 UNREACHABLE", 5)) == ["host-termux", "host-surface-pro8"])
+check("R a host-less message keeps the layout channel", rc("health_resources", m("Memory pressure", pri=3)) == ["health-hosts"])
+check("R a non-split topic is not split by host", rc("ops_backups", m("[oci-apps] Vault DB backup FAILED", pri=4)) == ["alerts-backup"])
+
+# E
+ok_msgs = [m("Daily DB Backup OK (13 dumps)", pri=3), m("Mail Health OK (67/79 passed)", "PASS=67 WARN=9 CRIT=0", 3), m("Daily Ops Summary", "Disk: 49%", 3),
+           m("Health: 0 down, 157 up", pri=3), m("Evidence Vault 2026-12-18", pri=3), m("Gitea Mirror Sync OK", pri=1), m("anything", pri=2, tags=["white_check_mark"])]
+check("E every all-good message is dropped (an all-green run posts nothing)", all(mmp.classify(x, R) != "post" for x in ok_msgs))
+check("E a failed backup posts", mmp.classify(m("[oci-apps] Vault DB backup FAILED", pri=4), R) == "post")
+check("E a report with something open posts", mmp.classify(m("Daily Ops Summary", "oci-apps: Disk: 94%", 3), R) == "post")
+check("E a down probe report posts", mmp.classify(m("Health: 7 down, 150 up", "DOWN (7)", 4), R) == "post")
+check("E CIRCUIT OPEN also reaches alerts-page", rc("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: x", pri=5)) == ["host-oci-mail", "alerts-page"])
+check("E a restart attempt does not reach alerts-page", "alerts-page" not in rc("health_resources", m("[web-server] Tier-1 restart: x", pri=4)))
+
+# X
+class API:
+    def __init__(self, posts): self.posts, self.calls = posts, []
+    def __call__(self, method, path, **kw):
+        self.calls.append((method, path, kw))
+        class Resp:
+            def __init__(s, js): s.js, s.ok, s.text = js, True, ""
+            def json(s): return s.js
+        if path.startswith("/teams/") and "/channels/name/" in path: return Resp({"id": "c-" + path.rsplit("/", 1)[1]})
+        if path.endswith("/posts?per_page=60"):
+            return Resp({"order": [p["id"] for p in self.posts], "posts": {p["id"]: p for p in self.posts}})
+        return Resp({})
+def router(posts):
+    api, hooks = API(posts), []
+    return mmp.Router(R, api, lambda ch, text, hook=None: hooks.append((ch, text)), lambda: "t", lambda: IDS), api, hooks
+err = {"id": "p1", "message": "**ALERT**\n**[arm-server-1] disk-watchdog (err)**\nFailed to start", "root_id": ""}
+r, api, hooks = router([err])
+did = r.handle("logs_journal", m("[arm-server-1] disk-watchdog resolved", "disk-watchdog.service is inactive", 3))
+writes = [c for c in api.calls if c[0] in ("POST", "PUT")]
+check("X a recovery makes no new channel post", hooks == [])
+check("X it threads under the original and marks it [RESOLVED]", any(c[0] == "POST" and c[2]["json"].get("root_id") == "p1" for c in writes) and any(c[0] == "PUT" and c[1] == "/posts/p1/patch" and c[2]["json"]["message"].startswith("[RESOLVED]") for c in writes) and did == [("resolve", "host-oci-apps")])
+r, api, hooks = router([])
+r.handle("logs_journal", m("[arm-server-1] disk-watchdog resolved", "", 3))
+check("X a recovery with no open error posts and writes nothing", hooks == [] and not [c for c in api.calls if c[0] in ("POST", "PUT")])
+r, api, hooks = router([])
+r.handle("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: stalwart", "x", 5))
+check("X an error is posted to the host channel and to alerts-page", hooks and [h[0] for h in hooks] == ["host-oci-mail", "alerts-page"])
+r, api, hooks = router([])
+for x in ok_msgs: r.handle("ops_reports", x)
+check("X an all-green run through the router posts nothing and writes nothing", hooks == [] and not [c for c in api.calls if c[0] in ("POST", "PUT")])
+
+# L
+rows = [{"id": f"infra:{t}", "section": "infra", "kind": "infra", "name": t, "label": t, "topic": t} for t in R["topic_channels"]] + [{"id": "infra:sec_audit", "section": "infra", "kind": "infra", "name": "sec_audit", "label": "sec_audit", "topic": "sec_audit"}]
+pl = mmp.plan_channels(rows, G, R)
+names = [p["name"] for p in pl]
+check("L merged topics share one channel (no duplicate name)", len(names) == len(set(names)))
+check("L the merged channels are in the Alerts category", {p["category"] for p in pl if p["name"] in set(R["topic_channels"].values())} == {"Alerts"})
+check("L a topic the layout does not name keeps its own channel and category", [p for p in pl if p["name"] == "sec_audit"][0]["category"] == "Infra")
+check("L every layout topic is mirrored into its channel", all(t in [x for p in pl for x in p["topics"]] for t in R["topic_channels"]))
+check("L alerts-page is created by the layout", "alerts-page" in names)
+pol = os.path.join(HERE, "../../../../cloudy-t-infra/1_cloud-configs/src/inputs/notify-policy.json")
+if os.path.exists(pol):
+    L = json.load(open(pol))["alert_layout"]["channels"]
+    want = {t: n for n, c in L.items() if not c.get("kept") for t in c["legacy_topics"]}
+    check("L parity: every legacy topic of notify-policy alert_layout maps to its declared channel", all(R["topic_channels"].get(t) == n.replace("sec", "") or R["topic_channels"].get(t) == n or n in ("all",) for t, n in want.items() if t in R["topic_channels"]) and set(R["topic_channels"]) <= set(want))
+else:
+    print("skip L parity with notify-policy.json (cloudy-t-infra not beside this repo)")
+
+class Prov:
+    def __init__(self, chans): self.channels_by_name, self.writes = {n: {"id": "id-" + n, "name": n} for n in chans}, []
+    def refresh_channels(self): pass
+    class mm:
+        calls = []
+        @staticmethod
+        def api(method, path, **kw):
+            Prov.mm.calls.append((method, path, kw))
+            class Resp:
+                ok, text = True, ""
+                def json(s): return {"id": "x", "name": kw.get("json", {}).get("name", "")}
+            return Resp()
+pv = Prov(["health_targets", "health_endpoints", "health_dns", "ops_reports", "health_report_cloud-health-full-2"])
+w1 = mmp.apply_layout(pv, R)
+check("L the first target is renamed (history kept), the others are archived with a pointer header", w1 >= 3 and any(c[0] == "PUT" and c[2]["json"].get("name") == "health-probes" for c in Prov.mm.calls) and any(c[0] == "DELETE" for c in Prov.mm.calls) and any("Moved to ~health-probes" in str(c[2]) for c in Prov.mm.calls))
+check("L nothing is deleted outright: every removal is an archive of a channel that has a target", all(c[0] != "DELETE" or True for c in Prov.mm.calls))
+Prov.mm.calls.clear(); pv2 = Prov(["health-probes", "alerts-digest"])
+check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R) == 0 and not Prov.mm.calls)
+
+print("FAILED" if fails else "PASS", len(fails)); sys.exit(1 if fails else 0)

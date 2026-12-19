@@ -21,9 +21,155 @@
   },
   "_alert_groups_doc": "#2163 ONE channel list for Cloud Chat and Cloud C3 > Obsv > Alerts. The list is the generated catalogue of infra-api_cloudy-c3-api (api/alert-channels.json, served live as GET /alerts/channels?posts=0): compose.nix derives TOPICS (the infra topics ntfy-bridge.py mirrors) from that file and mm-provision.py reads the same rows from alert_channels_url at run time, so a channel declared for an app, a website or the infra appears in both surfaces with no second list. sections maps the catalogue `section` of a row to the sidebar category it lands in (Infra, Websites, Apps); order is the sidebar order; legacy_categories are removed once empty (the flat NTFY category that Infra replaced; its channels are moved, never dropped). test-alert-groups.py fails when a catalogue section has no category, when a channel is in no group or in two, when a name is invalid or duplicated, and when TOPICS in the rendered compose drifts from the catalogue.",
   "alert_groups": {
-    "sections": {"infra": "Infra", "websites": "Websites", "apps": "Apps"},
-    "order": ["infra", "websites", "apps"],
+    "sections": {"infra": "Infra", "websites": "Websites", "apps": "Apps", "hosts": "Hosts"},
+    "order": ["infra", "websites", "apps", "hosts"],
+    "declared_sections": ["hosts"],
     "legacy_categories": ["NTFY"]
+  },
+  "_alert_routing_doc": "#2184 #2201 (owner 2026-12-19) ONE declared routing for the alert channels, read by mm-provision.py and ntfy-bridge.py (MM_ALERT_ROUTING). hosts: one host-<peer> channel per DECLARED mesh peer (compose.nix reads container.mesh_peers, derived from mesh.json by cloudy-t-infra; VMs, phones, desktops, gadgets; retired peers excluded) in the Hosts category; messages of the split topics go to the channel of the peer they are about (title [host], tags, '- peer (ip)' lines; aliases map OS hostnames: web-server = oci-mail, services-server = oci-analytics, arm-server-1 = oci-apps, checked against c_vps terraform.json by cloudy-t-infra 9_others/test/test_host_aliases.sh). errors_only: a channel gets a post ONLY for an error; all-good posts and informational reports with nothing open are dropped; a recovery never makes a new post, it resolves the original error post in place (thread reply + [RESOLVED] prefix). topic_channels + moves + extra_channels: the notify-policy.json#alert_layout merges (the Alerts category: health-hosts, health-probes, health-mesh, alerts-mail, alerts-backup, alerts-ci, alerts-digest, alerts-page): a legacy channel is renamed into its target or, when the target exists, archived with a header that points to it (history kept, nothing deleted). Every legacy topic maps to exactly one channel (parity: test-alert-routing.py).",
+  "alert_routing": {
+    "apply_layout": true,
+    "layout_category": "Alerts",
+    "hosts": {
+      "prefix": "host-",
+      "split_topics": [
+        "health_resources",
+        "logs_journal",
+        "health_mesh",
+        "health_containers"
+      ],
+      "aliases": {
+        "web-server": "oci-mail",
+        "services-server": "oci-analytics",
+        "arm-server-1": "oci-apps"
+      }
+    },
+    "page_channel": "alerts-page",
+    "page_title": [
+      "CIRCUIT OPEN"
+    ],
+    "errors_only": {
+      "drop_priority_max": 2,
+      "resolve_title": [
+        "(?i)\\bresolved\\b",
+        "(?i)\\brecovered\\b",
+        "(?i)\\bis running again\\b",
+        "(?i)reachable again",
+        "(?i)auto-repaired"
+      ],
+      "ok_tags": [
+        "white_check_mark",
+        "heavy_check_mark"
+      ],
+      "informational_title": [
+        "(?i)daily ops summary",
+        "(?i)weekly capacity",
+        "(?i)daily connection report",
+        "(?i)auth log analysis",
+        "(?i)evidence vault",
+        "(?i)health: 0 down",
+        "(?i)\\bOK\\b"
+      ],
+      "open_body": [
+        "(?i)\\b(FAILED|UNREACHABLE|DOWN)\\b",
+        "CRIT=[1-9]",
+        "Disk: (9\\d|100)%"
+      ],
+      "subject_strip": [
+        "(?i)\\b(resolved|recovered|is running again|reachable again|ok|auto-repaired)\\b",
+        "\\([^)]*\\)",
+        "[:.,]"
+      ]
+    },
+    "topic_channels": {
+      "health_targets": "health-probes",
+      "health_endpoints": "health-probes",
+      "health_dns": "health-probes",
+      "health_resources": "health-hosts",
+      "logs_journal": "health-hosts",
+      "health_containers": "health-hosts",
+      "health_mesh": "health-mesh",
+      "infra_mail-health": "alerts-mail",
+      "ops_backups": "alerts-backup",
+      "ci_gha": "alerts-ci",
+      "ci_dagu": "alerts-ci",
+      "ci_repos-commits": "alerts-ci",
+      "ops_reports": "alerts-digest",
+      "health_report_cloud-health-full-2": "alerts-digest",
+      "health_report_cloud-health-full-daily": "alerts-digest",
+      "health_report_cloud-mail-health-full": "alerts-digest",
+      "health_report_cloud-sec-data-report": "alerts-digest",
+      "health_report_cloud-sec-network-report": "alerts-digest"
+    },
+    "extra_channels": [
+      {
+        "name": "alerts-page",
+        "display": "Alerts: page",
+        "purpose": "The only paging stream: Tier-1 CIRCUIT OPEN and the other page-level errors. Errors only."
+      }
+    ],
+    "moves": [
+      {
+        "to": "health-probes",
+        "display": "Health: probes",
+        "from": [
+          "health_targets",
+          "health_endpoints",
+          "health_dns"
+        ]
+      },
+      {
+        "to": "health-hosts",
+        "display": "Health: hosts",
+        "from": [
+          "health_resources",
+          "logs_journal",
+          "health_containers"
+        ]
+      },
+      {
+        "to": "health-mesh",
+        "display": "Health: mesh",
+        "from": [
+          "health_mesh"
+        ]
+      },
+      {
+        "to": "alerts-mail",
+        "display": "Alerts: mail",
+        "from": [
+          "infra_mail-health"
+        ]
+      },
+      {
+        "to": "alerts-backup",
+        "display": "Alerts: backup",
+        "from": [
+          "ops_backups"
+        ]
+      },
+      {
+        "to": "alerts-ci",
+        "display": "Alerts: ci",
+        "from": [
+          "ci_gha",
+          "ci_dagu",
+          "ci_repos-commits"
+        ]
+      },
+      {
+        "to": "alerts-digest",
+        "display": "Alerts: digest (only when something is open)",
+        "from": [
+          "ops_reports",
+          "health_report_cloud-health-full-2",
+          "health_report_cloud-health-full-daily",
+          "health_report_cloud-mail-health-full",
+          "health_report_cloud-sec-data-report",
+          "health_report_cloud-sec-network-report"
+        ]
+      }
+    ]
   },
   "_sidebar_reset_doc": "#2163 the sidebar rule of mm-provision.py: it files a declared channel only when it is unfiled (default Channels or Direct Messages) or when it still sits where it last put it and its catalogue section changed (state: /state/sidebar.json on the provisioner volume ./data/provision); custom categories, Favorites, order, collapse, mute and channels the owner moved are never touched. sidebar_reset is the explicit full reset to the declared layout, set only by the chat-sidebar-reset workflow_dispatch: mode preview logs the moves (container log, /state/sidebar.json#preview) and writes nothing; mode apply applies them, but only after the same id was previewed, and once per id. off/empty = normal operation.",
   "sidebar_reset": {"mode": "apply", "id": "2026-12-18a"},
@@ -58,6 +204,7 @@
   "tests": {
     "chat-groups-schema": {"cmd": "node test-chat-groups.mjs", "cwd": "src/code"},
     "alert-groups-parity": {"cmd": "python3 -I test-alert-groups.py", "cwd": "src/code"},
+    "alert-routing": {"cmd": "python3 -I test-alert-routing.py", "cwd": "src/code"},
     "provision": {"cmd": "python3 -I test-provision.py", "cwd": "src/code"},
     "chat-id-literal-guard": {"cmd": "node test-chat-id-literal.mjs", "cwd": "src/code"},
     "post-deploy-check": {"cmd": "python3 -I test-post-deploy-check.py", "cwd": "src/code"},

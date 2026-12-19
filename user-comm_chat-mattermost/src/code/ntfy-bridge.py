@@ -321,6 +321,26 @@ def format_message(msg):
     return "\n".join(parts) or "(empty notification)"
 
 
+_admin_headers = {}
+_router = None
+
+
+def alert_router(webhook_url):
+    """#2184 #2201 the declared routing (build.json#alert_routing via MM_ALERT_ROUTING): host channels, errors only, a recovery
+    resolves the original error post. None when no routing is declared (the bridge then mirrors every message as before)."""
+    global _router
+    if _router is None and os.environ.get("MM_ALERT_ROUTING", "").strip() not in ("", "{}"):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mm_provision", os.path.join(os.path.dirname(os.path.abspath(__file__)), "mm-provision.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        peers = {p["id"] for p in json.loads(os.environ.get("MM_MESH_PEERS") or "[]")}
+        post = lambda channel, text, hook=None: requests.post(hook or webhook_url, json={"channel": channel, "text": text, "username": "ntfy"}, timeout=10)
+        _router = mod.Router(json.loads(os.environ["MM_ALERT_ROUTING"]), lambda m, path, **kw: mm_api(m, path, _admin_headers, **kw),
+                             post, lambda: _team_id, lambda: peers)
+    return _router
+
+
 def subscribe_and_bridge(webhook_url):
     url = f"{NTFY_URL}/{TOPICS}/json"
     topic_list = TOPICS.split(",")
@@ -341,6 +361,10 @@ def subscribe_and_bridge(webhook_url):
             topic = msg.get("topic", "unknown")
             log.info("Received [%s]: %s", topic, msg.get("message", "")[:80])
             try:
+                router = alert_router(webhook_url)
+                if router is not None:
+                    router.handle(topic, msg)
+                    continue
                 requests.post(webhook_url, json={
                     "channel": sanitize_channel(topic),
                     "text": format_message(msg),
@@ -1562,6 +1586,8 @@ def main():
             account_ids[info["username"]] = r.json()["id"]
     set_account_icons(headers, account_ids)
 
+    global _admin_headers
+    _admin_headers = headers
     log.info("Bootstrap complete. Starting ntfy bridge loop.")
 
     backoff = 1

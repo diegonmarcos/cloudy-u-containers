@@ -41,7 +41,8 @@ def check_groups(cat, chat):
     sections = {c["section"] for c in cat["channels"]}
     for s in sorted(sections - set(cfg["sections"])):
         errs.append(f"A section {s} of the catalogue has no Cloud Chat category (alert_groups.sections)")
-    for s in sorted(set(cfg["sections"]) - sections):
+    # #2201 a declared section (hosts: the mesh peers) comes from the declaration, not from the catalogue
+    for s in sorted(set(cfg["sections"]) - sections - set(cfg.get("declared_sections") or [])):
         errs.append(f"A alert_groups.sections names {s}, which the catalogue does not have")
     if sorted(cfg["order"]) != sorted(cfg["sections"]):
         errs.append("A alert_groups.order must list every section exactly once")
@@ -175,8 +176,9 @@ e_errs = check_hidden(chat)
 check("the General group is gone and town-square / off-topic are declared hidden", not e_errs, "; ".join(e_errs))
 f_errs = check_agents(chat, agents_build, bots_json, hermes_cfg)
 check("the agents are the ones Telegram declares, on the same backend", not f_errs, "; ".join(f_errs))
-sec = {s: sum(1 for p in plan if p["section"] == s) for s in chat["alert_groups"]["sections"]}
-check("the three groups carry the catalogue counts", sec == {s: cat["counts"][s] for s in chat["alert_groups"]["sections"]}, str(sec))
+cat_sections = [s for s in chat["alert_groups"]["sections"] if s not in (chat["alert_groups"].get("declared_sections") or [])]
+sec = {s: sum(1 for p in plan if p["section"] == s) for s in cat_sections}
+check("the three groups carry the catalogue counts", sec == {s: cat["counts"][s] for s in cat_sections}, str(sec))
 check("the existing 8 live ntfy channels stay Infra channels", all(t in infra_topics for t in (
     "deploy_dagu", "health_report_cloud-health-full-2", "health_report_cloud-health-full-daily", "health_report_cloud-mail-health-full",
     "health_report_cloud-sec-data-report", "health_report_cloud-sec-network-report", "health_targets", "logs_journal")))

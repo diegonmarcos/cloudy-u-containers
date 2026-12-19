@@ -320,6 +320,10 @@ in
         MM_ALERT_CHANNELS_URL           = buildJson.alert_channels_url;
         MM_HIDDEN_CHANNELS              = builtins.toJSON buildJson.hidden_channels;
         MM_SIDEBAR_RESET                = builtins.toJSON buildJson.sidebar_reset;
+        # #2184 #2201 the declared alert routing (host channels, errors only, the Alerts layout) and the declared mesh peers
+        # (container.mesh_peers, derived from mesh.json by cloudy-t-infra: every non-retired peer, never a hand list).
+        MM_ALERT_ROUTING                = builtins.toJSON buildJson.alert_routing;
+        MM_MESH_PEERS                   = builtins.toJSON (container.mesh_peers or []);
         MM_AGENT_BOTS                   = builtins.toJSON buildJson.agent_bots;
         # Mattermost now listens on ${selfWgIp}:${appPort} (WG-bind ONLY), so
         # the bots service must reach it via the WG IP too — localhost no
