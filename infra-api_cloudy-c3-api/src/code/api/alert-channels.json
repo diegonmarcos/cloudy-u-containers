@@ -37,15 +37,15 @@
     "apps": 61,
     "websites": 97,
     "infra": 30,
-    "c3": 37,
-    "total": 225,
+    "c3": 35,
+    "total": 223,
     "by_kind": {
       "app": 61,
       "web-service": 67,
       "website": 25,
       "pages": 5,
       "infra": 30,
-      "c3-channel": 37
+      "c3-channel": 35
     }
   },
   "channels": [
@@ -4515,18 +4515,6 @@
       "probes": []
     },
     {
-      "id": "c3:c3_obsv_engines_digest",
-      "section": "c3",
-      "kind": "c3-channel",
-      "name": "c3_obsv_engines_digest",
-      "label": "c3_obsv_engines_digest",
-      "group": "Obsv-Engines",
-      "desc": "The digest: only when something is open.",
-      "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
-      "topic_key": "c3:c3_obsv_engines_digest",
-      "probes": []
-    },
-    {
       "id": "c3:c3_obsv_engines_health-full",
       "section": "c3",
       "kind": "c3-channel",
@@ -4593,7 +4581,7 @@
       "name": "c3_obsv_engines_ops-reports",
       "label": "c3_obsv_engines_ops-reports",
       "group": "Obsv-Engines",
-      "desc": "c3_obsv_engines_ops-reports",
+      "desc": "The ops reports and the digest: posted only when something is open, skipped when everything is green.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_obsv_engines_ops-reports",
       "aliases": [
@@ -4756,18 +4744,6 @@
       "probes": []
     },
     {
-      "id": "c3:c3_stores_deploy-containers",
-      "section": "c3",
-      "kind": "c3-channel",
-      "name": "c3_stores_deploy-containers",
-      "label": "c3_stores_deploy-containers",
-      "group": "Stores",
-      "desc": "Container deploys that failed.",
-      "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
-      "topic_key": "c3:c3_stores_deploy-containers",
-      "probes": []
-    },
-    {
       "id": "c3:c3_stores_deploy-dagu",
       "section": "c3",
       "kind": "c3-channel",
@@ -4849,7 +4825,7 @@
       "name": "c3_stores_ship",
       "label": "c3_stores_ship",
       "group": "Stores",
-      "desc": "Ship runs.",
+      "desc": "Ship runs and container deploys that failed. Errors only.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_stores_ship",
       "aliases": [
