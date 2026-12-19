@@ -22,9 +22,9 @@ steps:
       echo "[evidence] Triggering capture on gcp-proxy"
       ssh $SSH_OPTS diego@10.0.0.1 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$RUSTIC_PASSWORD'
+        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
         export AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'
-        export AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'
+        export AWS_SECRET_ACCESS_KEY='$(printenv AWS_SECRET_ACCESS_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: gcp-proxy capture failed"
 
@@ -33,9 +33,9 @@ steps:
       echo "[evidence] Triggering capture on oci-apps"
       ssh $SSH_OPTS ubuntu@10.0.0.6 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$RUSTIC_PASSWORD'
+        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
         export AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'
-        export AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'
+        export AWS_SECRET_ACCESS_KEY='$(printenv AWS_SECRET_ACCESS_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-apps capture failed"
 
@@ -44,9 +44,9 @@ steps:
       echo "[evidence] Triggering capture on oci-mail"
       ssh $SSH_OPTS ubuntu@10.0.0.3 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$RUSTIC_PASSWORD'
+        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
         export AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'
-        export AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'
+        export AWS_SECRET_ACCESS_KEY='$(printenv AWS_SECRET_ACCESS_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-mail capture failed"
 
@@ -55,9 +55,9 @@ steps:
       echo "[evidence] Triggering capture on oci-analytics"
       ssh $SSH_OPTS ubuntu@10.0.0.4 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$RUSTIC_PASSWORD'
+        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
         export AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'
-        export AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'
+        export AWS_SECRET_ACCESS_KEY='$(printenv AWS_SECRET_ACCESS_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-analytics capture failed"
 
@@ -72,9 +72,9 @@ steps:
       # Run rustic operations from oci-apps (most storage)
       ssh $SSH_OPTS ubuntu@10.0.0.6 bash -c "
         export AWS_ACCESS_KEY_ID='$AWS_ACCESS_KEY_ID'
-        export AWS_SECRET_ACCESS_KEY='$AWS_SECRET_ACCESS_KEY'
+        export AWS_SECRET_ACCESS_KEY='$(printenv AWS_SECRET_ACCESS_KEY)'
         export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$RUSTIC_PASSWORD'
+        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
 
         echo '=== Recent evidence snapshots ==='
         rustic snapshots --tag evidence 2>/dev/null | tail -20 || echo 'No snapshots found'

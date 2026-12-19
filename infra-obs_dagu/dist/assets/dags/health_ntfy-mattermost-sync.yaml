@@ -37,7 +37,7 @@ steps:
       - check-mattermost-alive
     command: |
       echo "── Channel sync check ──"
-      if [ -z "$MM_BOT_TOKEN" ]; then
+      if [ -z "$(printenv MM_BOT_TOKEN)" ]; then
         echo "SKIP: MM_BOT_TOKEN not configured in dagu secrets — add it to secrets.yaml to enable channel checks"
         exit 0
       fi
@@ -46,8 +46,8 @@ steps:
       TOTAL=0
       for topic in $(echo "$NTFY_TOPICS" | tr ',' ' '); do
         TOTAL=$((TOTAL + 1))
-        RESP=$(curl -sf --max-time 5 -H "Authorization: Bearer $MM_BOT_TOKEN" \
-          "$MM_URL/api/v4/teams/$(curl -sf -H "Authorization: Bearer $MM_BOT_TOKEN" "$MM_URL/api/v4/teams" | jq -r '.[0].id')/channels/name/$topic" 2>/dev/null)
+        RESP=$(curl -sf --max-time 5 -H "Authorization: Bearer $(printenv MM_BOT_TOKEN)" \
+          "$MM_URL/api/v4/teams/$(curl -sf -H "Authorization: Bearer $(printenv MM_BOT_TOKEN)" "$MM_URL/api/v4/teams" | jq -r '.[0].id')/channels/name/$topic" 2>/dev/null)
         if echo "$RESP" | jq -e '.id' >/dev/null 2>&1; then
           FOUND=$((FOUND + 1))
         else
