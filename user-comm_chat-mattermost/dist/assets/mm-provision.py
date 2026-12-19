@@ -177,10 +177,15 @@ def unmarked_purpose(purpose, declared_group_slugs):
     return "\n".join(keep).strip()
 
 
-def redundant_categories(categories, targets, legacy_names):
+def redundant_categories(categories, targets, legacy_names, live_ids=None):
     """Ids of the EMPTY custom categories to delete (nothing is in them, so no channel moves and nothing the owner filed is touched):
     a second category carrying the name of a target (the fullest one is kept) and the empty legacy categories, matched
-    case-insensitively (the flat NTFY one, the 'ntfy' pile the bridge once added). Pure."""
+    case-insensitively (the flat NTFY one, the 'ntfy' pile the bridge once added). live_ids: the ids of the channels the user can still
+    see; a category whose ids are all gone (archived or merged channels: the stale ALERTS / INFRA of the owner held 8 and 23 such ids) is
+    empty for this purpose. None = unknown: only a category with no id at all is empty. Pure."""
+    def empty(c):
+        ids = c.get("channel_ids") or []
+        return not ids if live_ids is None else not any(i in live_ids for i in ids)
     legacy = {n.lower() for n in legacy_names}
     drop, seen = [], {}
     for c in categories:
@@ -189,11 +194,11 @@ def redundant_categories(categories, targets, legacy_names):
             continue
         if name in targets:
             seen.setdefault(name, []).append(c)
-        elif (name or "").lower() in legacy and not c.get("channel_ids"):
+        elif (name or "").lower() in legacy and empty(c):
             drop.append(c["id"])
     for dups in seen.values():
         keep = max(dups, key=lambda c: len(c.get("channel_ids") or []))      # max() keeps the first of equals
-        drop.extend(c["id"] for c in dups if c is not keep and not c.get("channel_ids"))
+        drop.extend(c["id"] for c in dups if c is not keep and not (c.get("channel_ids") or []))
     return drop
 
 
@@ -395,7 +400,11 @@ class Provisioner:
             self._cats_logged = user_id
             log.info("Sidebar categories of %s: %s", user_id, ", ".join(f"{c.get('display_name')}({len(c.get('channel_ids') or [])})" for c in cats if c.get("type") == "custom"))
         writes = 0
-        gone = redundant_categories(cats, set(names), legacy)
+        live = None                                                    # the channels this user can still see (never the archived ones)
+        lr = self.mm.api("GET", f"/users/{user_id}/teams/{self.team_id}/channels")
+        if lr.ok and isinstance(lr.json(), list):
+            live = {c.get("id") for c in lr.json()}
+        gone = redundant_categories(cats, set(names), legacy, live)
         for cid in gone:
             self.mm.api("DELETE", f"{base}/{cid}")
             writes += 1
@@ -443,6 +452,28 @@ class Provisioner:
                 else:
                     log.info("Filed %d channels for %s", len(moves), user_id)
         state["last"][user_id] = new_last
+        return writes
+
+    def purge_stale_categories(self, skip):
+        """#2211 P3: sidebar categories are per user, so the stale legacy ones (Hosts, Alerts, Infra, NTFY) are removed for EVERY active human
+        user, not only the accounts this process files channels for: only a category none of whose ids is a live channel of that user is
+        deleted (never one that holds a channel). Returns the number of write calls."""
+        legacy = self.cfg.get("alert_groups", {}).get("legacy_categories") or []
+        writes = 0
+        for u in self.mm.pages("/users?active=true"):
+            uid = u.get("id")
+            if not uid or uid in skip or u.get("is_bot"):
+                continue
+            base = f"/users/{uid}/teams/{self.team_id}/channels/categories"
+            r = self.mm.api("GET", base)
+            lr = self.mm.api("GET", f"/users/{uid}/teams/{self.team_id}/channels")
+            if not r.ok or not lr.ok or not isinstance(lr.json(), list):
+                continue
+            live = {c.get("id") for c in lr.json()}
+            for cid in redundant_categories(r.json().get("categories", []), set(), legacy, live):
+                self.mm.api("DELETE", f"{base}/{cid}")
+                writes += 1
+                log.info("Removed the stale legacy category %s for user %s", cid, uid)
         return writes
 
     # -- 2. hidden channels -------------------------------------------------------------------------------------------
@@ -840,12 +871,36 @@ def find_open_post(posts, msg, routing):
     return None
 
 
+def declared_fetcher(url, ttl=300, get=None, clock=time.time):
+    """() -> the declared containers per host ({"hosts": {peer: [..]}, "all": [..]}) read from the c3 API, cached `ttl` s; None when
+    the API does not answer (the router then fails open: a tier1 event pages as before). #2201"""
+    box = {"at": 0.0, "v": None}
+
+    def fetch():
+        if not url:
+            return None
+        if box["v"] is not None and clock() - box["at"] < ttl:
+            return box["v"]
+        try:
+            r = (get or requests.get)(url, timeout=15)
+            r.raise_for_status()
+            j = r.json()
+            if isinstance(j.get("hosts"), dict) and j["hosts"]:
+                box["v"], box["at"] = j, clock()
+        except Exception as e:
+            log.warning("declared containers read failed: %s", e)
+            box["at"] = clock() - ttl + 60          # retry in a minute, keep the last good map meanwhile
+        return box["v"]
+    return fetch
+
+
 class Router:
     """Posts what routing says, nothing else. `webhook(channel, text)` posts a top-level message; `api` is the Mattermost REST call
     (method, path, **kw) used to resolve an error post in place (thread reply + patch of the original)."""
-    def __init__(self, routing, api, webhook, team_id_fn, peers_fn):
+    def __init__(self, routing, api, webhook, team_id_fn, peers_fn, declared_fn=None):
         self.routing, self.api, self.webhook, self.team_id_fn, self.peers_fn = routing, api, webhook, team_id_fn, peers_fn
-        self._chan = {}
+        self.declared_fn = declared_fn          # () -> {"hosts": {peer: [container]}, "all": [container]} or None (unread: fail open)
+        self._chan, self._warned = {}, set()
 
     def channel_id(self, name):
         if name not in self._chan:
@@ -856,8 +911,66 @@ class Router:
     def exists(self, name):
         return bool(self.channel_id(name))
 
+    def config_warning(self, host, services, declared):
+        """ONE config warning in the host's channel for tier1 services that host does not declare (never a page, never repeated: an
+        in-memory key, and a look at the channel's recent posts so a restart does not repeat it). Returns the channel or None."""
+        key = (host, tuple(sorted(services)))
+        name = host_channel(host, self.routing)
+        if key in self._warned or not self.exists(name):
+            return None
+        self._warned.add(key)
+        where = {s: sorted(h for h, cs in (declared.get("hosts") or {}).items() if s in cs) for s in services}
+        title = f"[{host}] Tier-1 config: {', '.join(sorted(services))} watched on {host} but not declared there"
+        body = "The tier-1 watchdog list names containers this host does not run per their build.json deploy.host" + \
+               "".join(f"\n- {s}: declared on {', '.join(where[s]) or 'no host'}" for s in sorted(services)) + \
+               "\nFix the watchdog list (cloudy-t-infra tier1 lists); no page was sent."
+        r = self.api("GET", f"/channels/{self.channel_id(name)}/posts?per_page=60")
+        body_js = r.json() if r.ok else {}
+        if any(title in (p.get("message") or "") for p in (body_js.get("posts") or {}).values()):
+            return None
+        self.webhook(name, format_message({"title": title, "message": body, "priority": 3}), None)
+        return name
+
+    def tier1_split(self, topic, msg):
+        """#2201 defense in depth: a tier1 event whose service is not a container DECLARED on its host (deploy.host of the container's
+        build.json, host aliases through the declared peers) is a config warning, not a page. Returns (declared_msg or None, host, undeclared,
+        declared_map) or None when the rule does not apply (not tier1, host unknown, declarations unread: fail open, the page stays)."""
+        t1 = self.routing.get("tier1_declared") or {}
+        if not t1 or not self.declared_fn:
+            return None
+        m = re.search(t1.get("title") or r"(?i)tier-?1\s+(?!config)[a-z ]+:\s*(.+)$", msg.get("title") or "")
+        if not m:
+            return None
+        hosts = host_tokens(msg, self.routing, self.peers_fn())
+        decl = self.declared_fn()
+        if not hosts or not decl or hosts[0] not in (decl.get("hosts") or {}):
+            return None
+        mine = set((decl["hosts"].get(hosts[0]) or [])) | set(decl.get("all") or [])
+        segs = [x for x in re.split(r"\s+/\s+|\s*,\s*", m.group(1).strip()) if x]
+        svc = [(re.match(r"[A-Za-z0-9_.-]+", x) or [None])[0] for x in segs]
+        svc = [x for x in svc if x]
+        if not svc:
+            return None
+        bad = [x for x in svc if x not in mine]
+        if not bad:
+            return None
+        good = [x for x in svc if x in mine]
+        out = None
+        if good:
+            out = dict(msg, title=re.sub(re.escape(m.group(1)), " / ".join(good), msg.get("title") or "", count=1))
+        return out, hosts[0], bad, decl
+
     def handle(self, topic, msg, channel=None, hook=None):
         """Returns the list of (action, channel) it did: [] when the message is dropped."""
+        sp = self.tier1_split(topic, msg)
+        if sp:
+            keep, host, bad, decl = sp
+            did = []
+            if classify(msg, self.routing) == "post":
+                ch = self.config_warning(host, bad, decl)
+                if ch:
+                    did.append(("config-warning", ch))
+            return did + (self.handle(topic, keep, channel, hook) if keep else [])
         action = classify(msg, self.routing)
         if action == "drop":
             return []
@@ -889,6 +1002,8 @@ def layout_moves(layout, peers):
     """The declared moves plus one move per declared peer from its legacy host channel names (host-<peer>). Pure."""
     hosts = layout.get("hosts") or {}
     mv = list(layout.get("moves") or [])
+    # the channels the layout itself creates (extra_channels) carry a declared display name too: an existing one is patched, never recreated
+    mv += [{"to": ex["name"], "display": ex.get("display") or ex["name"], "purpose": ex.get("purpose", ""), "from": []} for ex in layout.get("extra_channels") or []]
     for pr in peers or []:
         pid = str(pr.get("id") or "")
         if pid:
@@ -939,11 +1054,17 @@ def enforce_display(prov, layout, peers=None):
     for mv in layout_moves(layout, peers):
         ch = prov.channels_by_name.get(mv["to"])
         want = (mv.get("display") or mv["to"])[:64]
+        wp = (mv.get("purpose") or "")[:PURPOSE_MAX_RUNES]
+        patch = {}
         if ch and ch.get("display_name") != want:
-            r = prov.mm.api("PUT", f"/channels/{ch['id']}/patch", json={"display_name": want})
+            patch["display_name"] = want
+        if ch and wp and "purpose" in ch and ch.get("purpose") != wp:      # the explanation lives in the purpose, never in the title
+            patch["purpose"] = wp
+        if patch:
+            r = prov.mm.api("PUT", f"/channels/{ch['id']}/patch", json=patch)
             if r.ok:
                 n += 1
-                ch["display_name"] = want
+                ch.update(patch)
     return n
 
 
@@ -1088,7 +1209,8 @@ def load_cfg(env=os.environ):
     return {"alert_groups": j("MM_ALERT_GROUPS"), "hidden_channels": json.loads(env.get("MM_HIDDEN_CHANNELS") or "[]"),
             "agent_bots": j("MM_AGENT_BOTS"), "chat_groups": j("MM_CHAT_GROUPS"), "sidebar": j("MM_SIDEBAR_CATEGORIES"),
             "sidebar_reset": j("MM_SIDEBAR_RESET"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t],
-            "routing": j("MM_ALERT_ROUTING"), "peers": json.loads(env.get("MM_MESH_PEERS") or "[]")}
+            "routing": j("MM_ALERT_ROUTING"), "peers": json.loads(env.get("MM_MESH_PEERS") or "[]"),
+            "declared_url": env.get("MM_DECLARED_CONTAINERS_URL", "")}
 
 
 def load_state(path):
@@ -1167,6 +1289,7 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
         if not mine:
             continue
         writes += prov.sync_categories(uid, mine, anchor, state, reset=mode if uid == prov.owner_id else None)
+    writes += prov.purge_stale_categories(set(prov.accounts()))
     if mode:
         led = state.setdefault("reset", {})
         led["previewed" if mode == "preview" else "applied"] = cfg["sidebar_reset"]["id"]
@@ -1205,7 +1328,7 @@ def main():
         requests.post(hook or webhook_url(), json={"channel": channel, "text": text, "username": "ntfy"}, timeout=10)
 
     router = Router(cfg["routing"], lambda m, path, **kw: mm.api(m, path, **kw), post_hook, lambda: prov.team_id,
-                    lambda: {p["id"] for p in cfg["peers"]}) if cfg.get("routing") else None
+                    lambda: {p["id"] for p in cfg["peers"]}, declared_fetcher(cfg.get("declared_url"))) if cfg.get("routing") else None
     threading.Thread(target=mirror_loop, args=(prov, os.environ["NTFY_URL"], webhook_url, router), daemon=True).start()
     started = set()
     interval = int(os.environ.get("MM_PROVISION_INTERVAL", "600"))
