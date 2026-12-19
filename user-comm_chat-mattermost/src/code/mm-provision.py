@@ -903,7 +903,7 @@ def format_message(msg):
     return "\n".join(parts) or "(empty notification)"
 
 
-def chunk_topics(topics, max_len=3000):
+def chunk_topics(topics, max_len=3800):
     """Topic groups whose joined name list stays under max_len characters: one ntfy stream URL carries one group (the server refuses a
     request line of a few KB, and the catalogue holds ~160 keyed topics). Pure."""
     groups, cur, n = [], [], 0
@@ -918,6 +918,12 @@ def chunk_topics(topics, max_len=3000):
     return groups
 
 
+def backoff_secs(wait, err):
+    """Next reconnect wait: doubles up to 5 minutes; a 429 (rate limit) waits at least a minute. Pure."""
+    nxt = min(300, max(3, wait) * 2)
+    return max(nxt, 60) if "429" in err else nxt
+
+
 def mirror_loop(prov, ntfy_url, webhook_url_fn, router=None):
     """Follow every topic in prov.topic_to_channel (several streams, each under the URL length the server accepts); restart the
     streams when the set changes; replay from the last message time on a reconnect (ids already posted are skipped), so a
@@ -926,6 +932,7 @@ def mirror_loop(prov, ntfy_url, webhook_url_fn, router=None):
     lock = threading.Lock()
 
     def follow(group, topics, version, stop):
+        wait = 3                                     # reconnect back-off: a refused or rate-limited stream never hammers the server
         while not stop.is_set():
             hook = webhook_url_fn()
             if not hook:
@@ -935,6 +942,7 @@ def mirror_loop(prov, ntfy_url, webhook_url_fn, router=None):
             try:
                 with requests.get(url, stream=True, timeout=(10, 90)) as resp:
                     resp.raise_for_status()
+                    wait = 3
                     log.info("ntfy mirror connected: %d topics", len(group))
                     for line in resp.iter_lines(decode_unicode=True):
                         if stop.is_set():
@@ -965,7 +973,8 @@ def mirror_loop(prov, ntfy_url, webhook_url_fn, router=None):
             except requests.exceptions.RequestException as e:
                 if "Read timed out" not in str(e):
                     log.warning("ntfy mirror: %s", e)
-                time.sleep(3)
+                    wait = backoff_secs(wait, str(e))
+                time.sleep(wait)
 
     stop, workers, running = threading.Event(), [], -1
     while True:

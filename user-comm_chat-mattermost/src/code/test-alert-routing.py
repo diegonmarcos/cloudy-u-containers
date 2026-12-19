@@ -124,7 +124,9 @@ check("L the bridge channel sync names channels through the layout (wanted and c
 
 # M the mirror splits the catalogue's keyed topics into streams a server accepts (one 7 KB URL answered 400 on every pass)
 tp = ["al-app-x%03d-%s" % (i, "a" * 20) for i in range(160)]
-gr = mmp.chunk_topics(tp, 3000)
-check("M 160 keyed topics split into several streams, none over the URL budget, none lost or doubled", len(gr) > 1 and all(len(",".join(g)) <= 3000 for g in gr) and [t for g in gr for t in g] == tp)
+gr = mmp.chunk_topics(tp, 3800)
+check("M 160 keyed topics split into several streams, none over the URL budget, none lost or doubled", len(gr) > 1 and all(len(",".join(g)) <= 3800 for g in gr) and [t for g in gr for t in g] == tp)
+
+check("M a refused stream backs off (doubling to 5 min, at least 1 min on a 429) instead of retrying every 3 s", mmp.backoff_secs(3, "400") == 6 and mmp.backoff_secs(200, "x") == 300 and mmp.backoff_secs(3, "429 Too Many Requests") >= 60)
 
 print("FAILED" if fails else "PASS", len(fails)); sys.exit(1 if fails else 0)
