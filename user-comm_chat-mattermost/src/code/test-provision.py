@@ -366,6 +366,32 @@ class Provision(unittest.TestCase):
             self.assertIn(odd, by["ntfy"], "a channel the declaration does not know stays in its category")
         self.assertEqual(P.run_once(prov, CFG, ROWS, agents), 0)
 
+    def test_stale_hosts_alerts_infra_categories_go_for_every_user_and_never_come_back(self):
+        """#2211 P3: the owner's sidebar still showed empty ALERTS and INFRA (HOSTS was gone). Mattermost categories are per user: every
+        user who has an EMPTY one loses it, one that holds a channel is never deleted, a second pass writes nothing and nothing recreates them."""
+        fake, prov, agents = build()
+        held = fake.add_channel("filed-by-hand", "Filed by hand", "x")["id"]
+        for uid in (OWNER, "u-haiku"):
+            for nm in ("ALERTS", "Hosts", "Infra"):
+                fake.cats[uid].insert(2, fake.cat(uid, nm, "custom", []))
+            fake.order[uid] = [c["id"] for c in fake.cats[uid]]
+        fake.cats["u-haiku"][2]["channel_ids"].append(held)           # haiku filed a channel under its INFRA: that one is never deleted
+        rows = [r for r in ROWS if r.get("section") != "infra"]       # the live catalogue: every infra topic has moved into a c3_* channel
+        P.run_once(prov, CFG, rows, agents)
+        P.run_once(prov, CFG, rows, agents)
+        for nm in ("ALERTS", "Hosts", "Infra"):
+            self.assertNotIn(nm.lower(), [c["display_name"].lower() for c in fake.cats[OWNER]], f"owner: {nm} is gone")
+        self.assertIn("infra", [c["display_name"].lower() for c in fake.cats["u-haiku"]], "a category holding a channel is never deleted")
+        self.assertNotIn("alerts", [c["display_name"].lower() for c in fake.cats["u-haiku"]])
+        w = len([c for c in fake.writes() if "categories" in c[1]])
+        P.run_once(prov, CFG, rows, agents)
+        self.assertEqual(len([c for c in fake.writes() if "categories" in c[1]]), w, "a re-run writes nothing")
+        declared = {x.lower() for x in CHAT["alert_groups"]["legacy_categories"]}
+        self.assertTrue({"hosts", "alerts", "infra"} <= declared, "declared stale")
+        cats = P.plan_categories(P.plan_channels(rows, CHAT["alert_groups"], CHAT["alert_routing"]), CHAT["alert_groups"])
+        want = {c.lower() for c, chans in cats.items() if chans}
+        self.assertFalse({"hosts", "alerts", "infra"} & want, "the provisioner declares no channel in them, so it never recreates them")
+
     def test_agent_websocket_origin_is_the_site_url(self):
         """Live: the agent sockets were refused (403 'URL Blocked because of CORS. Url: http://10.0.0.6:8065'): the Origin header
         must be the Mattermost SiteURL, not the in-mesh address the process dials."""
