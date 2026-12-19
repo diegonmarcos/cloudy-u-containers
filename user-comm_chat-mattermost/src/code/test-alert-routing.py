@@ -97,6 +97,53 @@ r, api, hooks = router([])
 for x in ok_msgs: r.handle("ops_reports", x)
 check("X an all-green run through the router posts nothing and writes nothing", hooks == [] and not [c for c in api.calls if c[0] in ("POST", "PUT")])
 
+# T #2201 defense in depth: a tier1 event for a service the host does not declare is one config warning in the host channel, never a page
+DECL = {"hosts": {"oci-apps": ["stalwart", "stalwart-sorter", "caddy"], "oci-mail": ["maddy", "caddy-l4"], "oci-analytics": ["umami"]}, "all": ["gha-agent"]}
+def trouter(posts, decl=DECL):
+    api, hooks = API(posts), []
+    return mmp.Router(R, api, lambda ch, text, hook=None: hooks.append((ch, text)), lambda: "t", lambda: IDS, (lambda: decl)), api, hooks
+FALSE_PAGE = m("[web-server] Tier-1 CIRCUIT OPEN: stalwart / stalwart-sorter", "x", 5)
+r, api, hooks = trouter([])
+did = r.handle("health_resources", FALSE_PAGE, channel="c3_obsv_health")
+check("T the false page (stalwart on web-server = oci-mail, declared on oci-apps) does not reach c3_obsv_health", all(h[0] != "c3_obsv_health" for h in hooks))
+check("T it becomes ONE config warning in c3_infra_oci-mail naming the declaring host", [h[0] for h in hooks] == ["c3_infra_oci-mail"] and "Tier-1 config" in hooks[0][1] and "declared on oci-apps" in hooks[0][1] and did == [("config-warning", "c3_infra_oci-mail")])
+for _ in range(3):
+    r.handle("health_resources", FALSE_PAGE, channel="c3_obsv_health")
+check("T the same warning is never repeated (every six-minute page of the watchdog stays one warning)", len(hooks) == 1)
+r2, api2, hooks2 = trouter([{"id": "p9", "message": hooks[0][1], "root_id": ""}])
+r2.handle("health_resources", FALSE_PAGE, channel="c3_obsv_health")
+check("T a restart does not repeat the warning already in the channel", hooks2 == [])
+r, api, hooks = trouter([])
+r.handle("health_resources", m("[oci-apps] Tier-1 CIRCUIT OPEN: stalwart / stalwart-sorter", "x", 5), channel="c3_obsv_health")
+check("T a real tier1 failure of containers declared on their host still pages (host channel + paging stream path)", [h[0] for h in hooks] == ["c3_obsv_health"] and "config" not in hooks[0][1].lower())
+r, api, hooks = trouter([])
+r.handle("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: maddy", "x", 5), channel="c3_obsv_health")
+check("T a declared container of the alias host (web-server = oci-mail) still pages", [h[0] for h in hooks] == ["c3_obsv_health"])
+r, api, hooks = trouter([])
+r.handle("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: maddy / stalwart", "x", 5), channel="c3_obsv_health")
+check("T a mixed list pages only for the declared container and warns for the other", [h[0] for h in hooks] == ["c3_infra_oci-mail", "c3_obsv_health"] and "maddy" in hooks[1][1] and "stalwart" not in hooks[1][1].replace("declared there", ""))
+r, api, hooks = trouter([])
+r.handle("health_resources", m("[web-server] Tier-1 restart: stalwart Attempt 1/3", "x", 4), channel="c3_obsv_health")
+r.handle("health_resources", m("[web-server] Tier-1 resolved: stalwart is running again", "x", 3), channel="c3_obsv_health")
+check("T the restart and the resolved of an undeclared container post nothing to the page channel", all(h[0] != "c3_obsv_health" for h in hooks) and len(hooks) == 1)
+r, api, hooks = trouter([])
+r.handle("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: gha-agent", "x", 5), channel="c3_obsv_health")
+check("T a container declared on every host (all) still pages", [h[0] for h in hooks] == ["c3_obsv_health"])
+r, api, hooks = trouter([], None)
+r.handle("health_resources", FALSE_PAGE, channel="c3_obsv_health")
+check("T declarations unreadable: fail open, the event pages as before", [h[0] for h in hooks] == ["c3_obsv_health"])
+r, api, hooks = trouter([])
+r.handle("health_resources", m("[oci-apps] Memory pressure", "x", 4), channel="c3_obsv_health")
+check("T a non-tier1 event is untouched by the rule", [h[0] for h in hooks] == ["c3_obsv_health"])
+check("T the router is wired to the declarations in the provisioner and the bridge (url declared, env in compose)", "declared_fetcher(cfg.get(\"declared_url\"))" in open(os.path.join(HERE, "mm-provision.py")).read() and "mod.declared_fetcher(" in open(os.path.join(HERE, "ntfy-bridge.py")).read() and "MM_DECLARED_CONTAINERS_URL" in open(os.path.join(HERE, "..", "compose.nix")).read() and B["declared_containers_url"].endswith("/alerts/declared-containers"))
+_t = [0.0]; _calls = []
+class _R:
+    def raise_for_status(s): pass
+    def json(s): return DECL
+_f = mmp.declared_fetcher("http://x/d", ttl=300, get=lambda u, timeout=0: (_calls.append(u), _R())[1], clock=lambda: _t[0])
+_f(); _f(); _t[0] = 400; _f()
+check("T the declarations are cached for the TTL and re-read after it", len(_calls) == 2)
+
 # L
 rows = [{"id": f"infra:{t}", "section": "infra", "kind": "infra", "name": t, "label": t, "topic": t} for t in R["topic_channels"]] + [{"id": "infra:zz_unmapped", "section": "infra", "kind": "infra", "name": "zz_unmapped", "label": "zz_unmapped", "topic": "zz_unmapped"}, {"id": "app:cloud-superapp", "section": "apps", "kind": "app", "name": "cloud-superapp", "label": "cloud-superapp"}]
 pl = mmp.plan_channels(rows, G, R)
@@ -141,7 +188,7 @@ mmp.apply_layout.audited = False; Prov.mm.calls.clear(); pv2 = Prov(["c3_obsv_he
 check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R, PEERS) == 0 and not [c for c in Prov.mm.calls if c[0] != "GET"])
 check("L the audit looks every legacy name up with include_deleted so an archived channel is proven, not assumed", any("include_deleted=true" in c[1] for c in Prov.mm.calls))
 Prev = Prov(["c3_stores_gha"]); Prev.channels_by_name["c3_stores_gha"]["display_name"] = "ci_gha"; Prov.mm.calls.clear()
-check("L a renamed channel that kept its old display name is patched to the declared one", mmp.apply_layout(Prev, R, PEERS) == 1 and any(c[0] == "PUT" and c[2]["json"].get("display_name") == "C3 Stores: gha" for c in Prov.mm.calls))
+check("L a renamed channel that kept its old display name is patched to the declared one", mmp.apply_layout(Prev, R, PEERS) == 1 and any(c[0] == "PUT" and c[2]["json"].get("display_name") == "C3 Stores: GHA" for c in Prov.mm.calls))
 
 # archived legacy channels point to their FINAL c3_* channel (header repaired: restore, patch, archive again)
 mv_all = mmp.layout_moves(R, PEERS)
@@ -169,6 +216,21 @@ check("L the repaired header names c3_obsv_health", any(c[0] == "PUT" and "arch-
 # the bridge's own channel sync must follow the layout (else a restart archives the renamed channel and recreates the legacy one)
 bsrc = open(os.path.join(HERE, "ntfy-bridge.py")).read()
 check("L the bridge channel sync names channels through the layout (wanted and create-missing)", "wanted = {topic_channel(t)" in bsrc and "name = topic_channel(topic)" in bsrc and "def topic_channel" in bsrc)
+
+# N #2201 channel titles: every display name is "C3 <Group>: <Name>" with no extra words; the explanation lives in the purpose
+import re as _re
+disp = [(m_["to"], m_["display"]) for m_ in mmp.layout_moves(R, PEERS) if m_["to"].startswith("c3_")]
+check("N every C3 channel display name is 'C3 <Group>: <Name>' (no parentheses, no explanation)", disp and all(_re.fullmatch(r"C3 (Infra|Network|Stores|Obsv): [A-Za-z0-9][A-Za-z0-9 _.-]*", d) for _, d in disp))
+check("N the health channel reads exactly 'C3 Obsv: Health'", dict(disp)["c3_obsv_health"] == "C3 Obsv: Health")
+check("N the layout names the group of each channel in its title (infra, network, stores, obsv)", all(d.startswith("C3 " + {"c3_infra": "Infra", "c3_network": "Network", "c3_stores": "Stores", "c3_obsv": "Obsv"}["_".join(n.split("_")[:2])] + ": ") for n, d in disp))
+check("N the words that left the title are declared as the channel purpose", all(m_.get("purpose") for m_ in R["moves"] if m_["to"] in ("c3_obsv_health", "c3_obsv_engines_ops-reports")))
+pn = Prov(["c3_obsv_health", "c3_network_vpn"]); pn.channels_by_name["c3_obsv_health"].update(display_name="C3 Obsv: health (only when something is down)", purpose="old")
+pn.channels_by_name["c3_network_vpn"]["display_name"] = "C3 Network: vpn"; Prov.mm.calls.clear(); mmp.apply_layout.audited = False
+mmp.enforce_display(pn, R, PEERS)
+pu = {c[1]: c[2]["json"] for c in Prov.mm.calls if c[0] == "PUT"}
+check("N an existing channel with the old title is patched to the declared title and purpose (declared channels included)", pu.get("/channels/id-c3_obsv_health/patch", {}).get("display_name") == "C3 Obsv: Health" and "only when" in pu["/channels/id-c3_obsv_health/patch"].get("purpose", "") and pu.get("/channels/id-c3_network_vpn/patch", {}).get("display_name") == "C3 Network: VPN")
+Prov.mm.calls.clear(); mmp.enforce_display(pn, R, PEERS)
+check("N a second pass patches nothing", not [c for c in Prov.mm.calls if c[0] == "PUT"])
 
 # M the mirror splits the catalogue's keyed topics into streams a server accepts (one 7 KB URL answered 400 on every pass)
 tp = ["al-app-x%03d-%s" % (i, "a" * 20) for i in range(160)]

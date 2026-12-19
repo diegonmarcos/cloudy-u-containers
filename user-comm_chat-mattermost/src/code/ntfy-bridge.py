@@ -355,7 +355,7 @@ def alert_router(webhook_url):
         peers = {p["id"] for p in json.loads(os.environ.get("MM_MESH_PEERS") or "[]")}
         post = lambda channel, text, hook=None: requests.post(hook or webhook_url, json={"channel": channel, "text": text, "username": "ntfy"}, timeout=10)
         _router = mod.Router(json.loads(os.environ["MM_ALERT_ROUTING"]), lambda m, path, **kw: mm_api(m, path, _admin_headers, **kw),
-                             post, lambda: _team_id, lambda: peers)
+                             post, lambda: _team_id, lambda: peers, mod.declared_fetcher(os.environ.get("MM_DECLARED_CONTAINERS_URL", "")))
     return _router
 
 

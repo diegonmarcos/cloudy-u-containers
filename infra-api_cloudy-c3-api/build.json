@@ -185,6 +185,11 @@
       "cwd": "src",
       "_doc": "#2201 GET /alerts/open contract: the errors-only rule constants equal the Cloud Chat router's declaration, an error opens an item (since/last_event/severity), a recovery closes it, all-good opens nothing, host routing (title, alias, host field, body), unreadable ntfy is unread not clean, route wiring."
     },
+    "declared-containers": {
+      "cmd": "node test-declared-containers.ts",
+      "cwd": "src",
+      "_doc": "#2201 GET /alerts/declared-containers: containers per declared host (deploy.host), 'all' everywhere, route wiring, stalwart declared on oci-apps and not on oci-mail."
+    },
     "ship-ingest": {
       "cmd": "node test-ship-ingest.ts",
       "cwd": "src",

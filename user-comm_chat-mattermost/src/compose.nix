@@ -324,6 +324,8 @@ in
         # (container.mesh_peers, derived from mesh.json by cloudy-t-infra: every non-retired peer, never a hand list).
         MM_ALERT_ROUTING                = builtins.toJSON buildJson.alert_routing;
         MM_MESH_PEERS                   = builtins.toJSON (container.mesh_peers or []);
+        # #2201 the containers each host declares (c3 API, deploy.host of their build.json): a tier1 event for a container its host does not declare is a config warning, not a page
+        MM_DECLARED_CONTAINERS_URL      = buildJson.declared_containers_url;
         MM_AGENT_BOTS                   = builtins.toJSON buildJson.agent_bots;
         # Mattermost now listens on ${selfWgIp}:${appPort} (WG-bind ONLY), so
         # the bots service must reach it via the WG IP too — localhost no
