@@ -43,7 +43,9 @@ export const PROBE_CMD = [
   "echo '===PS===' && (docker ps -a --size --format '{{.Names}}|{{.State}}|{{.Image}}|{{.Size}}|{{.Status}}' 2>/dev/null || true)",
   "echo '===STATS===' && (docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}' 2>/dev/null || true)",
   "echo '===MNT===' && (docker inspect -f '{{.Name}}|{{range .Mounts}}{{if eq .Type \"volume\"}}{{.Name}},{{end}}{{end}}' $(docker ps -aq) 2>/dev/null || true)",
-  "echo '===VOL===' && (docker system df -v 2>/dev/null | sed -n '/Local Volumes space usage/,/^$/p' || true)",
+  // #2178 `docker system df -v` sizes every volume: on oci-mail (large mail volumes) it takes longer than the 25 s probe budget, so the
+  // whole probe timed out and /hosts/oci-mail/installed hung ("not read"). Bounded: past 12 s the volume sizes are left out, the rest answers.
+  "echo '===VOL===' && (timeout 12 docker system df -v 2>/dev/null | sed -n '/Local Volumes space usage/,/^$/p' || true)",
   "echo '===END==='",
 ].join(" && ");
 

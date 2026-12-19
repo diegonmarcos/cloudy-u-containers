@@ -69,5 +69,6 @@ assert.equal(bare.containers[0].volume_bytes, null, "an unmapped mount list is u
 const down = unreachable("v", "v", "ssh: timeout");
 assert.equal(down.reachable, false); assert.equal(down.error, "ssh: timeout"); assert.deepEqual(down.containers, []);
 assert.ok(PROBE_CMD.includes("docker stats --no-stream") && PROBE_CMD.includes("===END==="));
+assert.ok(/timeout \d+ docker system df -v/.test(PROBE_CMD), "#2178 the volume sizing is time-bounded: an unbounded docker system df -v outlasts the 25 s probe on oci-mail");
 assert.equal(block("===A===\nx\n===B===", "A", "B"), "x");
 console.log("PASS fleet-resources");
