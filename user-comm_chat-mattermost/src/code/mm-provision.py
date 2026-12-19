@@ -868,52 +868,84 @@ def format_message(msg):
     return "\n".join(parts) or "(empty notification)"
 
 
+def chunk_topics(topics, max_len=3000):
+    """Topic groups whose joined name list stays under max_len characters: one ntfy stream URL carries one group (the server refuses a
+    request line of a few KB, and the catalogue holds ~160 keyed topics). Pure."""
+    groups, cur, n = [], [], 0
+    for t in topics:
+        if cur and n + len(t) + 1 > max_len:
+            groups.append(cur)
+            cur, n = [], 0
+        cur.append(t)
+        n += len(t) + 1
+    if cur:
+        groups.append(cur)
+    return groups
+
+
 def mirror_loop(prov, ntfy_url, webhook_url_fn, router=None):
-    """Follow every topic in prov.topic_to_channel on one ntfy stream; reconnect when the set changes; replay from the last
-    message time on a reconnect (ids already posted are skipped), so a topic-set change loses nothing."""
-    seen, last_time = OrderedDict(), 0
+    """Follow every topic in prov.topic_to_channel (several streams, each under the URL length the server accepts); restart the
+    streams when the set changes; replay from the last message time on a reconnect (ids already posted are skipped), so a
+    topic-set change loses nothing."""
+    seen, state = OrderedDict(), {"last": 0}
+    lock = threading.Lock()
+
+    def follow(group, topics, version, stop):
+        while not stop.is_set():
+            hook = webhook_url_fn()
+            if not hook:
+                time.sleep(15)
+                continue
+            url = f"{ntfy_url}/{','.join(group)}/json" + (f"?since={state['last']}" if state["last"] else "")
+            try:
+                with requests.get(url, stream=True, timeout=(10, 90)) as resp:
+                    resp.raise_for_status()
+                    log.info("ntfy mirror connected: %d topics", len(group))
+                    for line in resp.iter_lines(decode_unicode=True):
+                        if stop.is_set():
+                            return
+                        if not line:
+                            continue
+                        try:
+                            msg = json.loads(line)
+                        except ValueError:
+                            continue
+                        with lock:
+                            if msg.get("event") != "message" or msg.get("id") in seen:
+                                continue
+                            seen[msg["id"]] = 1
+                            while len(seen) > 2000:
+                                seen.popitem(last=False)
+                            state["last"] = max(state["last"], int(msg.get("time") or 0))
+                        name = topics.get(msg.get("topic"))
+                        if not name:
+                            continue
+                        try:
+                            if router is not None:
+                                router.handle(msg.get("topic"), msg, channel=name, hook=hook)      # errors only, a recovery resolves in place
+                            else:
+                                requests.post(hook, json={"channel": name, "text": format_message(msg), "username": "ntfy"}, timeout=10)
+                        except Exception as e:
+                            log.error("post to %s failed: %s", name, e)
+            except requests.exceptions.RequestException as e:
+                if "Read timed out" not in str(e):
+                    log.warning("ntfy mirror: %s", e)
+                time.sleep(3)
+
+    stop, workers, running = threading.Event(), [], -1
     while True:
         with prov.lock:
             version, topics = prov.topic_version, dict(prov.topic_to_channel)
-        hook = webhook_url_fn()
-        if not topics or not hook:
-            time.sleep(15)
-            continue
-        url = f"{ntfy_url}/{','.join(topics)}/json" + (f"?since={last_time}" if last_time else "")
-        try:
-            with requests.get(url, stream=True, timeout=(10, 90)) as resp:
-                resp.raise_for_status()
-                log.info("ntfy mirror connected: %d topics", len(topics))
-                for line in resp.iter_lines(decode_unicode=True):
-                    with prov.lock:
-                        if prov.topic_version != version:
-                            break
-                    if not line:
-                        continue
-                    try:
-                        msg = json.loads(line)
-                    except ValueError:
-                        continue
-                    if msg.get("event") != "message" or msg.get("id") in seen:
-                        continue
-                    seen[msg["id"]] = 1
-                    while len(seen) > 2000:
-                        seen.popitem(last=False)
-                    last_time = max(last_time, int(msg.get("time") or 0))
-                    name = topics.get(msg.get("topic"))
-                    if not name:
-                        continue
-                    try:
-                        if router is not None:
-                            router.handle(msg.get("topic"), msg, channel=name, hook=hook)      # errors only, a recovery resolves in place
-                        else:
-                            requests.post(hook, json={"channel": name, "text": format_message(msg), "username": "ntfy"}, timeout=10)
-                    except Exception as e:
-                        log.error("post to %s failed: %s", name, e)
-        except requests.exceptions.RequestException as e:
-            if "Read timed out" not in str(e):
-                log.warning("ntfy mirror: %s", e)
-            time.sleep(3)
+        if version != running:
+            stop.set()
+            stop = threading.Event()
+            workers = []
+            running = version
+            for group in chunk_topics(sorted(topics)):
+                th = threading.Thread(target=follow, args=(group, topics, version, stop), daemon=True)
+                th.start()
+                workers.append(th)
+        time.sleep(15)
 
 
 # ── main ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────

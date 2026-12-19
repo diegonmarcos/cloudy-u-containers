@@ -117,4 +117,9 @@ check("L a second pass over the settled layout writes nothing", mmp.apply_layout
 bsrc = open(os.path.join(HERE, "ntfy-bridge.py")).read()
 check("L the bridge channel sync names channels through the layout (wanted and create-missing)", "wanted = {topic_channel(t)" in bsrc and "name = topic_channel(topic)" in bsrc and "def topic_channel" in bsrc)
 
+# M the mirror splits the catalogue's keyed topics into streams a server accepts (one 7 KB URL answered 400 on every pass)
+tp = ["al-app-x%03d-%s" % (i, "a" * 20) for i in range(160)]
+gr = mmp.chunk_topics(tp, 3000)
+check("M 160 keyed topics split into several streams, none over the URL budget, none lost or doubled", len(gr) > 1 and all(len(",".join(g)) <= 3000 for g in gr) and [t for g in gr for t in g] == tp)
+
 print("FAILED" if fails else "PASS", len(fails)); sys.exit(1 if fails else 0)

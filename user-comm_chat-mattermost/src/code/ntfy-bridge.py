@@ -210,9 +210,13 @@ def sync_channels(headers, team_id):
         if ch["name"] == "town-square":
             default_channel_id = ch["id"]
 
-    # Create missing
+    # Create missing (several topics may merge into one layout channel: once)
+    made = set()
     for topic in TOPICS.split(","):
         name = topic_channel(topic)
+        if name in made:
+            continue
+        made.add(name)
         if name not in existing:
             r = mm_api("POST", "/channels", headers, json={
                 "team_id": team_id,
