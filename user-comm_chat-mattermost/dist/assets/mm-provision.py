@@ -894,7 +894,7 @@ def apply_layout(prov, layout, peers=None):
                 else:
                     log.warning("Layout: rename %s -> %s failed: %s", old, to, r.text[:100])
             else:
-                prov.mm.api("PUT", f"/channels/{src['id']}/patch", json={"header": f"Moved to ~{to}: this channel is archived, its history is kept."})
+                prov.mm.api("PUT", f"/channels/{src['id']}/patch", json={"header": pointer_header(to)})
                 r = prov.mm.api("DELETE", f"/channels/{src['id']}")
                 if r.ok:
                     writes += 1
@@ -921,6 +921,10 @@ def enforce_display(prov, layout, peers=None):
     return n
 
 
+def pointer_header(to):
+    return f"Moved to ~{to}: this channel is archived, its history is kept."
+
+
 def audit_layout(prov, layout, peers=None):
     """Log, per declared legacy channel, what became of it (history proof): active, archived (kept, with its message count) or gone."""
     try:
@@ -933,6 +937,13 @@ def audit_layout(prov, layout, peers=None):
                              old, mv["to"], tgt.get("total_msg_count"))
                     continue
                 c = r.json()
+                want = pointer_header(mv["to"])
+                if c.get("delete_at") and c.get("header") != want:      # an archived channel points to its FINAL channel: restore, patch, archive again
+                    rr = prov.mm.api("POST", f"/channels/{c['id']}/restore")
+                    pr = prov.mm.api("PUT", f"/channels/{c['id']}/patch", json={"header": want}) if rr.ok else rr
+                    dr = prov.mm.api("DELETE", f"/channels/{c['id']}") if rr.ok else rr
+                    log.info("Layout audit: %s header -> %s: %s", old, mv["to"], "ok" if rr.ok and pr.ok and dr.ok else f"FAILED {rr.text[:60]}")
+                    c["header"] = want if rr.ok and pr.ok and dr.ok else c.get("header")
                 state = "ARCHIVED, history kept" if c.get("delete_at") else "ACTIVE"
                 log.info("Layout audit: %s -> %s: %s, msgs=%s, header=%r", old, mv["to"], state, c.get("total_msg_count"), (c.get("header") or "")[:60])
     except Exception as e:                                   # an audit never breaks provisioning
