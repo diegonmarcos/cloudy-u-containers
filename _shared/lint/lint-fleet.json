@@ -8,7 +8,7 @@
   "cloud-android-build-apk-engine",
   "publish-ghcr",
   "docker/build-push-action",
-  "docker (buildx )?build",
+  "docker (buildx )?build\\b",
   "nix(-| )build",
   "cargo (ndk )?build",
   "go build",
