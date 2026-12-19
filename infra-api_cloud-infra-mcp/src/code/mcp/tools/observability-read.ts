@@ -31,9 +31,9 @@ import {
   getHealthHistory,
   getUptimeReport,
   getAuditLog,
-  getDeployHistory,
 } from "../../shared/libs/db.js";
 import { resolveVmId } from "../../shared/libs/config.js";
+import { remoteDeployHistory } from "../../shared/libs/deploy-history-remote.js"; // #2201 the live rows of the c3 API route, not this process's own empty sqlite
 
 function jsonText(label: string, data: unknown): { content: { type: "text"; text: string }[] } {
   const text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
@@ -314,7 +314,7 @@ export function registerObservabilityReadTools(server: McpServer) {
       limit: z.number().optional().describe("Max records (default: 50)"),
     },
     async ({ service, limit }) => {
-      return jsonText(`Deploy history${service ? `: ${service}` : ""}`, getDeployHistory({ service, limit }));
+      return jsonText(`Deploy history${service ? `: ${service}` : ""}`, await remoteDeployHistory({ service, limit }));
     }
   );
 }

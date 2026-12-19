@@ -43,9 +43,10 @@ import {
 import { runTestSuite } from "../../shared/libs/tests.js";
 import { getVmStatus, getReport, getSecretsStatus } from "../../shared/libs/files.js";
 import {
-  getHealthHistory, getUptimeReport, getAuditLog, getDeployHistory,
+  getHealthHistory, getUptimeReport, getAuditLog,
   getAlertState, updateAlertState, pruneOldRecords,
 } from "../../shared/libs/db.js";
+import { remoteDeployHistory } from "../../shared/libs/deploy-history-remote.js"; // #2201 live rows of the c3 API route
 
 // ── shared libs (finops cloud) ──────────────────────────────────────────────
 import * as oci from "../../shared/libs/cloud/oci.js";
@@ -1143,7 +1144,7 @@ export function registerMetaObs(server: McpServer): void {
           case "debug.db_health_history": return jsonText(`Health history: ${p.vm}`, getHealthHistory({ vm: p.vm, limit: p.limit }));
           case "debug.db_uptime": return jsonText(`Uptime report: ${p.vm}`, getUptimeReport(p.vm, p.days ? p.days * 24 : 24 * 7));
           case "debug.db_audit": return jsonText("Audit log", getAuditLog({ tool: p.tool, limit: p.limit }));
-          case "debug.db_deploy": return jsonText(`Deploy history${p.service ? `: ${p.service}` : ""}`, getDeployHistory({ service: p.service, limit: p.limit }));
+          case "debug.db_deploy": return jsonText(`Deploy history${p.service ? `: ${p.service}` : ""}`, await remoteDeployHistory({ service: p.service, limit: p.limit }));
           // ── alert DB (exec) ──
           case "db.alert_state": return jsonText(`Alert state: ${p.vm}`, getAlertState(p.vm));
           case "db.alert_update": updateAlertState(p.vm, p.status, p.notified); return text(`Alert state updated: ${p.vm} → ${p.status} (notified=${p.notified})`);

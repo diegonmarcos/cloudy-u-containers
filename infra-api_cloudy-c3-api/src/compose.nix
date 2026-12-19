@@ -59,6 +59,9 @@ in
         # volume so an erasure is a real unlink that survives redeploys, rather
         # than a record that reappears when the container is recreated.
         "c3_fleet_profiles:/app/data/fleet-profiles"
+        # #2201 the C3 data dir (c3.db: deploy history, health history, incidents; cache; ai-usage). It lived in the container layer, so every
+        # redeploy started the deploy history empty and renumbered its ids; a named volume carries it across redeploys.
+        "c3_data:/app/data"
       ];
       healthcheck = {
         test = [
@@ -76,5 +79,6 @@ in
     octocode_repos = { name = "octocode_repos"; };
     c3_public_logs = { name = "c3-infra-api_c3_public_logs"; }; # #1450: pinned to the existing VM volume
     c3_fleet_profiles = { name = "c3-infra-api_c3_fleet_profiles"; }; # #1450: pinned to the existing VM volume
+    c3_data = { name = "c3-infra-api_c3_data"; }; # #2201: db dir, same pinned-name pattern
   };
 }
