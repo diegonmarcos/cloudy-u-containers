@@ -18,6 +18,20 @@ export const ROUTING = {
   page_channel: "c3_obsv_health",
   page_title: ["CIRCUIT OPEN"],
   host_prefix: "c3_infra_",
+  // #2211 P4b: a host channel carries only host-level issues (OS, home-manager / nix switch, container deploy, drift, tier1, peer reachability)
+  host_level: {
+    "always_topics": [
+      "logs_journal",
+      "health_mesh"
+    ],
+    "match": [
+      "(?i)tier-?1",
+      "(?i)home-?manager|nix(os)?[- ]?(switch|rebuild)|nixos-rebuild|hm[- ]switch|activation (script|failed)",
+      "(?i)deploy(ment)?\\b.*\\b(fail|error|refus|timed? ?out)|\\b(fail|error)\\w*\\b.*\\bdeploy|ship\\b.*\\b(fail|error)|compose (up|down|pull)\\b.*\\b(fail|error)|provenance|cutover",
+      "(?i)drift|outdated (container|image)|stale image|missing container|declared.*not (present|running|deployed)|not deployed here",
+      "(?i)\\bdisk\\b|inode|\\bmemory\\b|\\bswap\\b|\\boom\\b|kernel|systemd|\\.service\\b|\\.timer\\b|journal|fsck|reboot|load average|filesystem|read-only file"
+    ]
+  } as { always_topics: string[]; match: string[] },
 };
 
 export interface Msg { id?: string; time: number; topic: string; title?: string; message?: string; priority?: number; tags?: string[] }
@@ -72,12 +86,20 @@ export function subjectWords(title: string): string[] {
 const sev = (p: number | undefined): OpenItem["severity"] => ((p ?? 3) >= 5 ? "critical" : (p ?? 3) >= 4 ? "error" : "warning");
 const RANK = { critical: 3, error: 2, warning: 1 } as const;
 
+/** #2211 P4b: is the message a host-level issue? A service or application error is not and never lands in a host channel. */
+export function isHostLevel(topic: string, m: Msg): boolean {
+  const hl = ROUTING.host_level;
+  if (hl.always_topics.includes(topic)) return true;
+  const text = `${m.title ?? ""}\n${m.message ?? ""}`;
+  return hl.match.some((p) => rx(p).test(text));
+}
+
 /** Channel names a message lands in (the router's route_channels): the host channels of the split topics, else the topic's own channel. */
 export function targets(m: Msg & { host?: string }, topicChannel: Map<string, string>, peers: Set<string>): string[] {
   const base = topicChannel.get(m.topic);
   let out: string[] = [];
   if (ROUTING.split_topics.includes(m.topic)) {
-    out = hostTokens(m, peers).map((h) => ROUTING.host_prefix + h);
+    out = isHostLevel(m.topic, m) ? hostTokens(m, peers).map((h) => ROUTING.host_prefix + h) : [];
     if (out.length && ROUTING.also_base_topics.includes(m.topic) && base) out.push(base);
   }
   if (!out.length && base) out = [base];

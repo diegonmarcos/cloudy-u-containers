@@ -36,9 +36,23 @@ check("R a mesh post naming two peers reaches both", rc("health_mesh", m("Mesh H
 check("R a host-less message keeps the layout channel", rc("health_resources", m("Memory pressure", pri=3)) == ["c3_obsv_health"])
 check("R an untitled error naming a peer in the body lands in that peer channel", rc("health_resources", m("Disk usage high", "oci-apps root volume at 95%", 4)) == ["c3_infra_oci-apps"])
 check("R an OS hostname alias in the body resolves to its peer", rc("logs_journal", m("unit failed", "arm-server-1: disk-watchdog.service failed", 3)) == ["c3_infra_oci-apps"])
-check("R the producer's host field routes an untitled error", rc("health_resources", dict(m("Service down", "nginx stopped", 4), host="termux")) == ["c3_infra_termux"])
+check("R the producer's host field routes an untitled error", rc("health_resources", dict(m("Disk full", "root volume at 97%", 4), host="termux")) == ["c3_infra_termux"])
 check("R a peer name inside a longer word does not match", rc("health_resources", m("Memory pressure", "foo-oci-apps-bar and surface-pro88", 3)) == ["c3_obsv_health"])
 check("R the title [host] wins over a body mention", rc("health_resources", m("[termux] Disk high", "same as oci-apps", 4)) == ["c3_infra_termux"])
+# #2211 P4b host channels carry only host-level issues; P4a display names; P3 stale categories
+check("P4b a nix / home-manager switch failure lands in the host channel", rc("health_resources", m("[oci-apps] home-manager switch FAILED", "activation script exited 1")) == ["c3_infra_oci-apps"])
+check("P4b a container deployment error lands in the host channel", rc("health_resources", m("[oci-mail] Deploy FAILED", "compose up refused the stack")) == ["c3_infra_oci-mail"])
+check("P4b an outdated / missing container (drift) item lands in the host channel", rc("health_containers", m("[oci-apps] Container drift", "3 outdated containers: caddy, db")) == ["c3_infra_oci-apps"] and rc("health_containers", m("[termux] missing container x", "")) == ["c3_infra_termux"])
+check("P4b OS issues land in the host channel (disk, memory, kernel, systemd unit, tier1)", all(rc(t, m(ti, b)) == ["c3_infra_oci-apps"] or rc(t, m(ti, b))[0] == "c3_infra_oci-apps" for t, ti, b in [("health_resources", "[oci-apps] Disk 94%", ""), ("health_resources", "[oci-apps] Memory pressure", ""), ("logs_journal", "[arm-server-1] unit failed", ""), ("health_resources", "[oci-apps] kernel oom-killer", "")]))
+check("P4b a SERVICE error never lands in a host channel (container unhealthy, endpoint down, app crash)", all(not any(c.startswith("c3_infra_") for c in rc(t, m(ti, b))) and rc(t, m(ti, b)) == ["c3_obsv_health"] for t, ti, b in [("health_containers", "[oci-apps] Container webmail unhealthy", "healthcheck failing"), ("health_resources", "[oci-apps] Service Endpoint DOWN", "https://ide.example/ HTTP 502"), ("health_resources", "[oci-mail] stalwart crash loop", "panic in handler")]))
+check("P4b the host-level declaration of the router equals the one the t-infra policy declares (always_topics + match present)", R["hosts"]["host_level"]["always_topics"] == ["logs_journal", "health_mesh"] and len(R["hosts"]["host_level"]["match"]) >= 5)
+check("P4a the host channel display name is 'C3 Infra: <peer>'", mmp.host_display("oci-apps", R) == "C3 Infra: oci-apps" and [p["display"] for p in plan][:1] == ["C3 Infra: oci-mail"])
+check("P4a the layout rename also patches that display name", all(m_["display"] == "C3 Infra: " + m_["to"][len("c3_infra_"):] for m_ in mmp.layout_moves(R, PEERS) if m_["to"].startswith("c3_infra_") and m_["to"] != "c3_infra_backups"))
+lc = {c.lower() for c in B["alert_groups"]["legacy_categories"]}
+check("P3 the stale HOSTS, ALERTS and INFRA categories are declared legacy", {"hosts", "alerts", "infra"} <= lc)
+cats = [{"id": "h", "display_name": "Hosts", "type": "custom", "channel_ids": []}, {"id": "a", "display_name": "ALERTS", "type": "custom", "channel_ids": []},
+        {"id": "i", "display_name": "Infra", "type": "custom", "channel_ids": ["c1"]}, {"id": "n", "display_name": "C3 Infra", "type": "custom", "channel_ids": ["c2"]}]
+check("P3 empty stale categories are deleted; one that still holds a channel is never deleted", sorted(mmp.redundant_categories(cats, {"C3 Infra"}, B["alert_groups"]["legacy_categories"])) == ["a", "h"])
 check("R a non-split topic is not split by host", rc("ops_backups", m("[oci-apps] Vault DB backup FAILED", pri=4)) == ["c3_infra_backups"])
 
 # E

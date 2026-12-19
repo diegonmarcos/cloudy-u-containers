@@ -22,6 +22,7 @@ t("P1 the errors-only regex sets equal the chat router's", () => {
 t("P2 split topics, base topics, host aliases, page channel and title equal the chat router's", () => {
   assert.deepEqual(m.ROUTING.split_topics, chat.hosts.split_topics); assert.deepEqual(m.ROUTING.also_base_topics, chat.hosts.also_base_topics);
   assert.deepEqual(m.ROUTING.host_aliases, chat.hosts.aliases); assert.equal(m.ROUTING.host_prefix, chat.hosts.prefix);
+  assert.deepEqual(m.ROUTING.host_level, chat.hosts.host_level, "the host-level declaration");
   assert.equal(m.ROUTING.page_channel, chat.page_channel); assert.deepEqual(m.ROUTING.page_title, chat.page_title);
 });
 
@@ -62,11 +63,17 @@ t("O5 an informational report with something open does open", () => {
 });
 t("H1 [host], OS alias, producer host field and body name all land in the peer's channel", () => {
   const r = m.openByChannel(CH, [
-    msg("health_resources", 10, "[oci-apps] disk high"), msg("logs_journal", 11, "[arm-server-1] unit failed x-svc"), msg("health_resources", 12, "Service down", "nginx stopped", 4, { host: "termux" }),
+    msg("health_resources", 10, "[oci-apps] disk high"), msg("logs_journal", 11, "[arm-server-1] unit failed x-svc"), msg("health_resources", 12, "Disk full", "root volume at 97%", 4, { host: "termux" }),
     msg("health_resources", 13, "Memory high", "oci-mail swap at 95%"),
   ]);
   assert.equal(by(r, "c3_infra_oci-apps").open_count, 2); assert.equal(by(r, "c3_infra_termux").open_count, 1); assert.equal(by(r, "c3_infra_oci-mail").open_count, 1);
   assert.equal(by(r, "c3_obsv_health").status, "clean", "a host error never lands in the health channel");
+});
+t("H5 a service error never opens an item in a host channel; a nix switch failure, a deploy error and a drift item do", () => {
+  const r = m.openByChannel(CH, [msg("health_containers", 1, "[oci-apps] Container webmail unhealthy", "healthcheck failing"), msg("health_resources", 2, "[oci-apps] Service Endpoint DOWN", "HTTP 502")]);
+  assert.equal(by(r, "c3_infra_oci-apps").status, "clean"); assert.equal(by(r, "c3_obsv_health").open_count, 2, "service errors stay in the consolidated stream");
+  const h = m.openByChannel(CH, [msg("health_resources", 1, "[oci-apps] home-manager switch FAILED", "activation script exited 1"), msg("health_resources", 2, "[oci-apps] Deploy FAILED", "compose up refused"), msg("health_containers", 3, "[oci-apps] Container drift", "2 outdated containers")]);
+  assert.equal(by(h, "c3_infra_oci-apps").open_count, 3);
 });
 t("H2 a host-less error of a split topic stays in the topic's channel", () => {
   assert.equal(by(m.openByChannel(CH, [msg("health_resources", 1, "Memory pressure", "swap", 4)]), "c3_obsv_health").open_count, 1);
