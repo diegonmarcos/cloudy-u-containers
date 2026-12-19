@@ -53,46 +53,66 @@ def category_of(section, groups_cfg):
     return (groups_cfg.get("sections") or {}).get(section) or str(section).capitalize()
 
 
+def layout_category(name, routing):
+    """The sidebar category of a layout channel from its name prefix (c3_infra_ -> C3 Infra ...); the layout default otherwise. Pure."""
+    for prefix, cat in ((routing or {}).get("category_by_prefix") or {}).items():
+        if name.startswith(prefix):
+            return cat
+    return (routing or {}).get("layout_category", "C3 Obsv")
+
+
 def plan_channels(rows, groups_cfg, routing=None):
     """One planned channel per catalogue row, in catalogue order. Never drops a row; names are unique (a clash gets a short hash).
     With the declared layout (routing), an infra topic that the layout renames or merges takes its layout channel (several topics
-    may share one: the plan keeps one entry and lists every topic) in the layout category (Alerts)."""
-    out, taken = [], set()
+    may share one, or join an app channel: the plan keeps one entry and lists every topic) in the category of the channel's prefix
+    (C3 Infra / C3 Network / C3 Stores / C3 Obsv); a host row is the channel of its peer. Pure."""
+    out, taken, by_name, later = [], set(), {}, []
     layout = (routing or {}).get("topic_channels") or {}
-    lcat = (routing or {}).get("layout_category", "Alerts")
-    by_name = {}
     for r in rows:
         section = r.get("section") or "infra"
         rid = str(r.get("id") or "")
         if not rid:
             continue
+        if section == "infra" and r.get("topic") in layout:
+            later.append(r)
+            continue
         if section == "infra" and r.get("topic"):
             name, display = sanitize_channel(r["topic"]), r["topic"]
             purpose = f"{NTFY_MARKER} {r['topic']}"
+        elif r.get("peer"):
+            name = host_channel(r["peer"], routing or {})
+            display = f"{r['peer']} ({r.get('class') or 'host'})"
+            purpose = f"Alert channel (host): {r['peer']}. Errors only: resources, journal, containers, tier1, disk, peer up/down."
         else:
             name = sanitize_channel(rid.replace(":", "-"))
             display = (r.get("label") or r.get("name") or rid)[:64]
             purpose = f"{ALERT_MARKER} ({r.get('kind') or section}): {r.get('name') or rid}. Posts only when its state changes."
-        category = category_of(section, groups_cfg)
-        if section == "infra" and r.get("topic") in layout:
-            name, category = layout[r["topic"]], lcat
-            display, purpose = name, f"Alert channel (layout): {name}. Errors only."
-            if name in by_name:                      # a merge: one channel, every merged topic
-                by_name[name]["topics"].append(r["topic"])
-                continue
-        elif name in taken:
+        if name in taken:
             name = (name[:55] + "-" + hashlib.sha1(rid.encode()).hexdigest()[:8]).strip("-")
         taken.add(name)
+        category = layout_category(name, routing) if r.get("peer") else category_of(section, groups_cfg)
         entry = {"id": rid, "section": section, "category": category, "kind": r.get("kind") or "",
                  "name": name, "display": display, "purpose": purpose[:PURPOSE_MAX_RUNES], "topic": r.get("topic") or "",
                  "topics": [r["topic"]] if r.get("topic") else []}
         by_name[name] = entry
         out.append(entry)
+    for r in later:                                   # the layout's merges, after every other row (a target may be an app channel)
+        name, topic = layout[r["topic"]], r["topic"]
+        if name in by_name:
+            by_name[name]["topics"].append(topic)
+            continue
+        taken.add(name)
+        entry = {"id": str(r["id"]), "section": "infra", "category": layout_category(name, routing), "kind": r.get("kind") or "",
+                 "name": name, "display": name, "purpose": f"Alert channel (layout): {name}. Errors only."[:PURPOSE_MAX_RUNES],
+                 "topic": topic, "topics": [topic]}
+        by_name[name] = entry
+        out.append(entry)
     for ex in (routing or {}).get("extra_channels") or []:
         if ex["name"] not in taken:
             taken.add(ex["name"])
-            out.append({"id": f"layout:{ex['name']}", "section": "infra", "category": lcat, "kind": "layout", "name": ex["name"],
-                        "display": ex.get("display") or ex["name"], "purpose": (ex.get("purpose") or "")[:PURPOSE_MAX_RUNES], "topic": "", "topics": []})
+            out.append({"id": f"layout:{ex['name']}", "section": "infra", "category": layout_category(ex["name"], routing), "kind": "layout",
+                        "name": ex["name"], "display": ex.get("display") or ex["name"], "purpose": (ex.get("purpose") or "")[:PURPOSE_MAX_RUNES],
+                        "topic": "", "topics": []})
     return out
 
 
@@ -743,8 +763,11 @@ def route_channels(topic, msg, routing, peers):
     channel (renamed / merged), else the topic's own channel. A page-level message also reaches the page channel. Pure."""
     base = (routing.get("topic_channels") or {}).get(topic) or sanitize_channel(topic)
     out = []
-    if topic in ((routing.get("hosts") or {}).get("split_topics") or []):
+    hosts = routing.get("hosts") or {}
+    if topic in (hosts.get("split_topics") or []):
         out = [host_channel(h, routing) for h in host_tokens(msg, routing, peers)]
+        if out and topic in (hosts.get("also_base_topics") or []):
+            out.append(base)
     if not out:
         out = [base]
     page = routing.get("page_channel")
@@ -820,12 +843,24 @@ class Router:
         return did
 
 
-def apply_layout(prov, layout):
+def layout_moves(layout, peers):
+    """The declared moves plus one move per declared peer from its legacy host channel names (host-<peer>). Pure."""
+    hosts = layout.get("hosts") or {}
+    mv = list(layout.get("moves") or [])
+    for pr in peers or []:
+        pid = str(pr.get("id") or "")
+        if pid:
+            mv.append({"to": host_channel(pid, layout), "display": f"{pid} ({pr.get('class') or 'host'})",
+                       "from": [sanitize_channel(f"{pre}{pid}") for pre in hosts.get("legacy_prefixes") or []]})
+    return mv
+
+
+def apply_layout(prov, layout, peers=None):
     """The declared merges and archives, history kept: a legacy channel is renamed into its target (when the target does not exist),
     or archived with a header that points to the target (when it does). Idempotent. Returns the number of writes."""
     writes = 0
     prov.refresh_channels()
-    for mv in layout.get("moves") or []:
+    for mv in layout_moves(layout, peers):
         to, display = mv["to"], mv.get("display") or mv["to"]
         for old in mv.get("from") or []:
             src = prov.channels_by_name.get(old)
@@ -1002,7 +1037,7 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
     want = OrderedDict()                       # channel id -> declared category name
     routing = cfg.get("routing") or {}
     if routing.get("apply_layout"):
-        writes += apply_layout(prov, routing)
+        writes += apply_layout(prov, routing, cfg.get("peers"))
         prov.refresh_channels()
     rows = list(rows or [])
     if rows:
