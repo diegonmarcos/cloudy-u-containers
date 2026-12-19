@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# #2201 caddy-dist-refresh.sh decide: stale only when the fleet Caddy declarations differ from the last refreshed ones; unreadable = loud failure.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+S=_shared/caddy-dist-refresh.sh
+pass=0; fail=0
+ck() { if [ "$2" = "$3" ]; then echo "  ok   $1"; pass=$((pass+1)); else echo "  FAIL $1 (want '$3', got '$2')"; fail=$((fail+1)); fi; }
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; mkdir -p "$W/_shared"
+echo '{"routes":["a"]}' > "$W/a.json"; echo '{"edge":["x"]}' > "$W/b.json"
+run() { CADDY_DECL_A="$W/a.json" CADDY_DECL_B="$W/b.json" bash "$S" decide "$W" 2>&1; }
+o=$(run); ck "no marker yet: stale" "$(printf '%s' "$o" | grep -c '^stale=true')" 1
+sha=$(printf '%s' "$o" | sed -n 's/^sha=//p'); ck "a 64-char sha is printed" "${#sha}" 64
+echo "$sha" > "$W/_shared/caddy-declarations.sha"
+o=$(run); ck "marker equals the declarations: fresh" "$(printf '%s' "$o" | grep -c '^stale=false')" 1
+echo '{"routes":["a","kg-store"]}' > "$W/a.json"
+o=$(run); ck "a route added upstream (the cloud-kg-store case): stale again" "$(printf '%s' "$o" | grep -c '^stale=true')" 1
+echo '{"edge":["x","y"]}' > "$W/b.json"; echo '{"routes":["a"]}' > "$W/a.json"
+o=$(run); ck "the edge declaration alone changing also makes it stale" "$(printf '%s' "$o" | grep -c '^stale=true')" 1
+o=$(CADDY_DECL_A="$W/missing.json" CADDY_DECL_B="$W/b.json" bash "$S" decide "$W" 2>&1); rc=$?
+ck "an unreadable declaration fails loudly (never reported fresh)" "$rc$(printf '%s' "$o" | grep -c 'cannot read')" "11"
+: > "$W/a.json"; o=$(run); ck "an empty declaration is refused" "$(printf '%s' "$o" | grep -c 'empty declaration')" 1
+# the workflow wires the script, the render, the marker commit and the skip-ci
+wf=.github/workflows/caddy-dist-refresh.yml
+ck "the workflow decides with the script" "$(grep -c 'caddy-dist-refresh.sh decide' $wf)" 1
+ck "it renders both Caddyfile dists through render-dist without a Ship (courier=false)" "$([ "$(grep -c 'courier=false' $wf)" -ge 1 ] && [ "$(grep -c 'infra-sec_caddy infra-sec_caddy-public' $wf)" -ge 1 ] && echo yes || echo no)" yes
+ck "the marker is written only after the render succeeded (a failed render exits before the commit step)" "$(grep -c 'the marker is NOT written' $wf)" 1
+ck "the commit message carries [skip ci]" "$([ "$(grep -c '\[skip ci\]' $wf)" -ge 1 ] && echo yes || echo no)" yes
+echo "caddy-dist-refresh: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

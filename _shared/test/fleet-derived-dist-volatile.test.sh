@@ -15,8 +15,14 @@ for l in infra-sec_caddy*/src/build-caddy.json infra-sec_caddy*/src/build-caddy-
   ck "$svc renders from the fleet-derived Caddy declaration and is dist_volatile" "$(python3 -c "import json,sys;print(json.load(open('$svc/build.json')).get('build',{}).get('dist_volatile'))")" "True"
 done
 ck "at least the two edge Caddy services were found" "$([ "$found" -ge 2 ] && echo yes || echo no)" yes
-# mutation: without the flag the guard must be red
-t=$(mktemp -d); mkdir -p "$t/x/src"; ln -s ../../../1_cloud-configs/dist/build-caddy.json "$t/x/src/build-caddy.json"; echo '{"build":{}}' > "$t/x/build.json"
-ck "mutation: a fleet-derived service without dist_volatile is caught" "$(python3 -c "import json;print(json.load(open('$t/x/build.json')).get('build',{}).get('dist_volatile'))")" "None"
+# mutation: the REAL build.json of each service with the flag removed must make the same check fail (the guard is not vacuous)
+t=$(mktemp -d)
+for svc in infra-sec_caddy infra-sec_caddy-public; do
+  python3 - "$svc/build.json" "$t/$svc.json" <<'P'
+import json, sys
+d = json.load(open(sys.argv[1])); d.get("build", {}).pop("dist_volatile", None); json.dump(d, open(sys.argv[2], "w"))
+P
+  ck "mutation: $svc without dist_volatile is caught" "$(python3 -c "import json;print(json.load(open('$t/$svc.json')).get('build',{}).get('dist_volatile'))")" "None"
+done
 rm -rf "$t"
 echo "fleet-derived-dist-volatile: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

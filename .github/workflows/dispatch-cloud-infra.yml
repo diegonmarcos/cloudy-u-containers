@@ -102,6 +102,9 @@ jobs:
       - name: Fleet-derived Caddy dist is volatile (#2201)
         run: bash _shared/test/fleet-derived-dist-volatile.test.sh
 
+      - name: Caddy dist refresh decision (#2201)
+        run: bash _shared/test/caddy-dist-refresh.test.sh
+
       - name: Decide — ship now, or hand a render-input push to render-dist
         id: decide
         env:

@@ -1,0 +1,68 @@
+name: caddy-dist-refresh (keep the committed Caddyfile dist fresh after a fleet declarations change)
+
+# #2201 infra-sec_caddy and infra-sec_caddy-public render a Caddyfile from every service declaration and every APK web target
+# (cloudy-t-infra 1_cloud-configs/dist/build-caddy*.json). A change there arrives with no commit of this repo, so the committed dist/ went stale
+# (Ships 50503848803, 50506280870, 50509788950 red before both became build.dist_volatile). Same pattern as the android repo's
+# "ci(generated): refresh the derived files" job: when the declarations differ from the ones the last refresh used, render both dists
+# (render-dist, courier=false: no Ship) and commit the marker _shared/caddy-declarations.sha with [skip ci]. The render commits its dist itself.
+# The marker is only written once the render succeeded, so a failed render is retried on the next tick.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: caddy-dist-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Decide (are the fleet Caddy declarations ahead of the committed dist?)
+        id: decide
+        run: bash _shared/caddy-dist-refresh.sh decide . | tee -a "$GITHUB_OUTPUT"
+
+      - name: Render both Caddyfile dists (no Ship) and wait for the result
+        if: steps.decide.outputs.stale == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run render-dist.yml --ref main -f service="infra-sec_caddy infra-sec_caddy-public" -f courier=false -f reinject_secret_mounts=true
+          run_id=""
+          for _ in $(seq 1 30); do
+            sleep 10
+            run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/render-dist.yml/runs?event=workflow_dispatch&per_page=10" \
+              --jq "[.workflow_runs[] | select(.created_at >= \"${started}\")] | sort_by(.created_at) | last | .id // empty")
+            [ -n "$run_id" ] && break
+          done
+          [ -n "$run_id" ] || { echo "::error::the render-dist run did not appear"; exit 1; }
+          echo "render-dist run $run_id"
+          for _ in $(seq 1 240); do
+            sleep 20
+            st=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '.status + " " + (.conclusion // "")')
+            case "$st" in completed*) break;; esac
+          done
+          case "$st" in "completed success") echo "render-dist run $run_id: success";; *) echo "::error::render-dist run $run_id ended '$st': the marker is NOT written, the next tick retries"; exit 1;; esac
+
+      - name: Commit the marker
+        if: steps.decide.outputs.stale == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "${{ steps.decide.outputs.sha }}" > _shared/caddy-declarations.sha
+          git add _shared/caddy-declarations.sha
+          git commit -m "ci(generated): caddy dist refreshed for the fleet declarations ${{ steps.decide.outputs.sha }} [skip ci]"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1
