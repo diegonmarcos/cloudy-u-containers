@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { api, ensureAuth, resolveChannel, getUsername, searchUsers, createGroupDm, MM_TEAM_ID } from "./client.js";
+import { pickUser, api, ensureAuth, resolveChannel, getUsername, searchUsers, createGroupDm, MM_TEAM_ID } from "./client.js";
 
 // Re-export userId as a getter since it's set after login
 let getUserId = async (): Promise<string> => {
@@ -272,9 +272,11 @@ export function registerTools(server: McpServer): void {
     async ({ user }) => {
       let targetUid: string;
       if (user) {
-        const results = (await api("POST", "/api/v4/users/search", { term: user })) as Array<{ id: string; username: string }>;
+        const results = (await api("POST", "/api/v4/users/search", { term: user })) as Array<{ id: string; username: string; email?: string }>;
         if (!results.length) return { content: [{ type: "text", text: `User not found: ${user}` }] };
-        targetUid = results[0].id;
+        const hit = pickUser(results, user);
+        if (!hit) return { content: [{ type: "text", text: `User not found: ${user}` }] };
+        targetUid = hit.id;
       } else {
         targetUid = await getUserId();
       }

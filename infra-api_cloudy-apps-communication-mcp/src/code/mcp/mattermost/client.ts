@@ -1,6 +1,7 @@
 /**
  * Mattermost API client with session token auth and auto-retry.
  */
+import { pickUser } from "./users.js";
 
 const MM_URL = process.env.MM_URL || "https://chat.diegonmarcos.com";
 const MM_CLAUDE_PASSWORD = process.env.MM_CLAUDE_PASSWORD || "";
@@ -96,9 +97,10 @@ async function getDiegoUserId(): Promise<string> {
   if (diegoUserId) return diegoUserId;
   const data = (await api("POST", "/api/v4/users/search", {
     term: MM_ADMIN_USERNAME,
-  })) as Array<{ id: string }>;
-  if (!data.length) throw new Error(`User not found: ${MM_ADMIN_USERNAME}`);
-  diegoUserId = data[0].id;
+  })) as Array<{ id: string; username?: string; email?: string }>;
+  const found = pickUser(data, MM_ADMIN_USERNAME);
+  if (!found) throw new Error(`User not found: ${MM_ADMIN_USERNAME}`);
+  diegoUserId = found.id;
   return diegoUserId;
 }
 
@@ -136,4 +138,4 @@ async function createGroupDm(userIds: string[]): Promise<{ id: string }> {
 
 // ── Exports ────────────────────────────────────────────────────
 
-export { api, ensureAuth, resolveChannel, getUsername, searchUsers, createGroupDm, userId, MM_TEAM_ID };
+export { pickUser, api, ensureAuth, resolveChannel, getUsername, searchUsers, createGroupDm, userId, MM_TEAM_ID };
