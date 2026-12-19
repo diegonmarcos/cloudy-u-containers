@@ -50,8 +50,7 @@
  },
  "scan_include": {
   "cloudy-h-webapps-mob": [
-   "test.yml",
-   "mutation.yml"
+   "test.yml"
   ]
  },
  "shellcheck_baseline": {},
