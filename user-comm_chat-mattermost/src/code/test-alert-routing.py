@@ -129,6 +129,29 @@ check("L the audit looks every legacy name up with include_deleted so an archive
 Prev = Prov(["c3_stores_gha"]); Prev.channels_by_name["c3_stores_gha"]["display_name"] = "ci_gha"; Prov.mm.calls.clear()
 check("L a renamed channel that kept its old display name is patched to the declared one", mmp.apply_layout(Prev, R, PEERS) == 1 and any(c[0] == "PUT" and c[2]["json"].get("display_name") == "C3 Stores: gha" for c in Prov.mm.calls))
 
+# archived legacy channels point to their FINAL c3_* channel (header repaired: restore, patch, archive again)
+mv_all = mmp.layout_moves(R, PEERS)
+tos = {m_["to"] for m_ in mv_all}; froms = [o for m_ in mv_all for o in m_.get("from") or []]
+check("L every legacy name has exactly one declared pointer", len(froms) == len(set(froms)))
+check("L no pointer targets an intermediate name: every target is a final c3_* / app channel and never itself archived", all(t_.startswith(("c3_", "app-")) for t_ in tos) and not (tos & set(froms)))
+check("L the pointer header text names the final channel", all(mmp.pointer_header(m_["to"]).startswith("Moved to ~" + m_["to"] + ":") for m_ in mv_all))
+class Prov3(Prov):
+    pass
+Prov.mm.calls.clear(); mmp.apply_layout.audited = False
+class Resp3:
+    ok, text = True, ""
+    def __init__(s, js): s.js = js
+    def json(s): return s.js
+def api3(method, path, **kw):
+    Prov.mm.calls.append((method, path, kw))
+    if method == "GET" and "include_deleted" in path: return Resp3({"id": "arch-" + path.split("/name/")[1].split("?")[0], "delete_at": 5, "header": "Moved to ~health-probes: stale", "total_msg_count": 3})
+    return Resp3({"id": "x", "name": ""})
+pv3 = Prov(["c3_obsv_health", "c3_infra_oci-mail", "app-cloud-superapp"]); pv3.mm = types.SimpleNamespace(api=api3)
+mmp.apply_layout(pv3, R, PEERS)
+seq = [c[0] + " " + c[1].split("/")[-1] for c in Prov.mm.calls if "arch-alerts-page" in c[1]]
+check("L a stale pointer is repaired: restore, patch the header to the final target, archive again", seq[:3] == ["POST restore", "PUT patch", "DELETE arch-alerts-page"], ) if seq else check("L a stale pointer is repaired", False)
+check("L the repaired header names c3_obsv_health", any(c[0] == "PUT" and "arch-alerts-page" in c[1] and c[2]["json"].get("header", "").startswith("Moved to ~c3_obsv_health") for c in Prov.mm.calls))
+
 # the bridge's own channel sync must follow the layout (else a restart archives the renamed channel and recreates the legacy one)
 bsrc = open(os.path.join(HERE, "ntfy-bridge.py")).read()
 check("L the bridge channel sync names channels through the layout (wanted and create-missing)", "wanted = {topic_channel(t)" in bsrc and "name = topic_channel(topic)" in bsrc and "def topic_channel" in bsrc)
