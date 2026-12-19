@@ -185,7 +185,7 @@ function safeServiceEvents(vm: string, cur: ServiceState[]): void {
     // #2133 a wake of a declared on-demand container shows up as a "restart" (new start time): that is the service doing its job, not a crash
     const onDemand = onDemandSet(getConfig().services as Record<string, unknown>);
     for (const e of events) {
-      if (!shouldAlertEvent(e.kind, e.name, onDemand)) continue;
+      if (!shouldAlertEvent(e.kind, e.name, onDemand, e.detail)) continue;
       void postToChannel(channelForContainer(e.name), { kind: `container-${e.kind}`, title: `container ${e.name} ${e.kind === "oom" ? "OOM-killed" : e.kind === "gone" ? "gone" : "restarted"} on ${vm}`, message: e.detail, priority: e.kind === "restart" ? 3 : 4, tags: "warning" });
     }
     applyEvents(_knownServices, cur, events);

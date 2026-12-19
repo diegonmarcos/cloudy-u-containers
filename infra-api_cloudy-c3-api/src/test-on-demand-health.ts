@@ -50,5 +50,9 @@ assert.equal(shouldAlertEvent("restart", "other", set), true);
 assert.equal(shouldAlertEvent("oom", "cloudy-ai-embeddings-api", set), true);
 assert.equal(shouldAlertEvent("gone", "cloudy-ai-embeddings-api", set), true);
 assert.equal(shouldAlertEvent("state", "other", set), false);
+// #2201 alert audit: a recreate by a deploy is history, a restart-policy crash (count up) alerts
+assert.equal(shouldAlertEvent("restart", "other", set, "started again at 2026-12-19T13:57:45Z (was 2026-12-19T13:27:17Z)"), false, "a deploy recreate does not post");
+assert.equal(shouldAlertEvent("restart", "other", set, "restart count 2 -> 3"), true, "a crash restart posts");
+assert.equal(shouldAlertEvent("oom", "other", set, "OOM killed (exit 137)"), true);
 
 console.log("PASS: on-demand health states and alert rules");

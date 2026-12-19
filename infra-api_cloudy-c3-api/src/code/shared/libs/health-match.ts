@@ -98,7 +98,11 @@ export function classifyService(declared: string[], onDemand: string[], running:
 
 // The poller posts crash-class events to a service's alert channel. A "restart" of an on-demand container is its wake (the
 // start time changed because a request started it), not a crash: no alert. OOM and gone stay alerts for every container.
-export function shouldAlertEvent(kind: string, name: string, onDemand: ReadonlySet<string>): boolean {
-  if (kind === "restart") return !onDemand.has(name);
+// #2201 (alert audit) a "started again at <time> (was <time>)" restart with the restart count UNCHANGED is a recreate (a Ship deploy, a manual compose
+// up): the new container starts at count 0. It is history, not an error, and it posted a warning to the service's channel after every deploy (12 in a
+// day on cloud-cgc-pub-mcp). A crash the restart policy brought back raises the restart count ("restart count 2 -> 3") and still alerts. `detail`
+// undefined keeps the older answer.
+export function shouldAlertEvent(kind: string, name: string, onDemand: ReadonlySet<string>, detail?: string): boolean {
+  if (kind === "restart") return !onDemand.has(name) && (detail === undefined || /^restart count \d+ -> \d+/.test(detail));
   return kind === "oom" || kind === "gone";
 }

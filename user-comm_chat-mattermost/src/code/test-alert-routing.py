@@ -97,6 +97,27 @@ r, api, hooks = router([])
 for x in ok_msgs: r.handle("ops_reports", x)
 check("X an all-green run through the router posts nothing and writes nothing", hooks == [] and not [c for c in api.calls if c[0] in ("POST", "PUT")])
 
+# A #2201 live alert audit (24 h): nothing but a real error or its resolve-in-place reaches a channel
+cl = lambda topic, msg: mmp.classify(msg, R, topic)
+check("A a push / PR / release activity feed post is dropped (not an error)", all(cl(tp, m(ti, "Repo: x", 3)) == "drop" for tp, ti in [("dev_commits", "[PUSH] diegonmarcos pushed r"), ("dev_pull-requests", "[PR] opened"), ("dev_releases", "[RELEASE] v1"), ("ci_repos-commits", "x")]))
+check("A a priority-4 event on a feed topic still posts (an actual failure is never hidden)", cl("dev_commits", m("[PUSH] webhook failing", "x", 4)) == "post")
+check("A a tier-1 restart ATTEMPT is dropped; the CIRCUIT OPEN after the third attempt is the error", cl("health_resources", m("[web-server] Tier-1 restart: x", "Attempt 1/3 - x was not running.", 4)) == "drop" and cl("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: x", "failed to stay up", 5)) == "post")
+check("A sshd connection-reset journal noise is dropped, a failed unit is not", cl("logs_journal", m("[services-server] unknown (err)", "Dec 19 13:15:00 sshd[70985]: error: send_error: write: Connection reset by peer", 3)) == "drop" and cl("logs_journal", m("[arm-server-1] disk-watchdog (err)", "systemd[1]: Failed to start disk-watchdog.service", 3)) == "post")
+dup = {"id": "p1", "message": "**ALERT**\n**[Dagu FAIL] dev_gha-status**\nexit 1", "root_id": "", "create_at": __import__("time").time() * 1000 - 3600e3}
+r, api, hooks = router([dup])
+r.handle("ci_dagu", m("[Dagu FAIL] dev_gha-status", "exit 1", 4))
+check("A the same error title already open within dedup_s is not posted again", hooks == [] and R["errors_only"]["dedup_s"] == 21600)
+old = dict(dup, create_at=__import__("time").time() * 1000 - 7 * 3600e3)
+r, api, hooks = router([old])
+r.handle("ci_dagu", m("[Dagu FAIL] dev_gha-status", "exit 1", 4))
+check("A after the window it posts once more as a reminder", len(hooks) == 1)
+r, api, hooks = router([dict(dup, message="[RESOLVED] " + dup["message"])])
+r.handle("ci_dagu", m("[Dagu FAIL] dev_gha-status", "exit 1", 4))
+check("A a resolved earlier post does not suppress a new failure", len(hooks) == 1)
+r, api, hooks = router([dup])
+r.handle("ci_dagu", m("[Dagu FAIL] health_disk-guard", "exit 1", 4))
+check("A a different title in the same channel posts", len(hooks) == 1)
+
 # T #2201 defense in depth: a tier1 event for a service the host does not declare is one config warning in the host channel, never a page
 DECL = {"hosts": {"oci-apps": ["stalwart", "stalwart-sorter", "caddy"], "oci-mail": ["maddy", "caddy-l4"], "oci-analytics": ["umami"]}, "all": ["gha-agent"]}
 def trouter(posts, decl=DECL):
@@ -125,7 +146,7 @@ check("T a mixed list pages only for the declared container and warns for the ot
 r, api, hooks = trouter([])
 r.handle("health_resources", m("[web-server] Tier-1 restart: stalwart Attempt 1/3", "x", 4), channel="c3_obsv_health")
 r.handle("health_resources", m("[web-server] Tier-1 resolved: stalwart is running again", "x", 3), channel="c3_obsv_health")
-check("T the restart and the resolved of an undeclared container post nothing to the page channel", all(h[0] != "c3_obsv_health" for h in hooks) and len(hooks) == 1)
+check("T the restart attempt (dropped) and the resolved of an undeclared container post nothing at all", hooks == [])
 r, api, hooks = trouter([])
 r.handle("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: gha-agent", "x", 5), channel="c3_obsv_health")
 check("T a container declared on every host (all) still pages", [h[0] for h in hooks] == ["c3_obsv_health"])
@@ -154,7 +175,9 @@ check("L every layout channel is filed by its name prefix (C3 Infra / C3 Network
 check("L cloud-sa-notifications joins the app channel app-cloud-superapp (one channel, both topics)", [p for p in pl if p["name"] == "app-cloud-superapp"][0]["topics"] == ["cloud-sa-notifications"] and "cloud-sa-notifications" in R["topic_channels"])
 check("L a topic the layout does not name keeps its own channel and category", [p for p in pl if p["name"] == "zz_unmapped"][0]["category"] == "Infra")
 check("L every layout topic is mirrored into its channel", all(t in [x for p in pl for x in p["topics"]] for t in R["topic_channels"]))
-check("L the channels without a feed yet are created by the layout (vpn, deploy-containers, digest)", {"c3_network_vpn", "c3_stores_deploy-containers", "c3_obsv_engines_digest"} <= set(names))
+check("L the channel without a feed yet is created by the layout (vpn); the duplicates deploy-containers and engines digest are merged away", "c3_network_vpn" in names and not ({"c3_stores_deploy-containers", "c3_obsv_engines_digest"} & set(names)))
+froms_all = {o for m_ in R["moves"] for o in m_.get("from") or []}
+check("L #2201 audit: the merged duplicates are archived into their target with a pointer, so no route is lost", {"c3_stores_deploy-containers", "c3_obsv_engines_digest"} <= froms_all and [m_["to"] for m_ in R["moves"] if "c3_stores_deploy-containers" in m_["from"]] == ["c3_stores_ship"] and [m_["to"] for m_ in R["moves"] if "c3_obsv_engines_digest" in m_["from"]] == ["c3_obsv_engines_ops-reports"])
 pol = os.path.join(HERE, "../../../../cloudy-t-infra/1_cloud-configs/src/inputs/notify-policy.json")
 if os.path.exists(pol):
     L = json.load(open(pol))["alert_layout"]["channels"]

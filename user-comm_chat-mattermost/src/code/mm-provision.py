@@ -813,12 +813,17 @@ def is_host_level(topic, msg, routing):
     return any(_rx(p).search(text) for p in hl.get("match") or [])
 
 
-def classify(msg, routing):
+def classify(msg, routing, topic=None):
     """'post' (an error), 'resolve' (a recovery: closes the original error post, never a new post) or 'drop' (all good, an
-    informational report with nothing open). Errors only: an all-green run posts nothing. Pure."""
+    informational report with nothing open, an activity feed, known journal noise). Errors only: an all-green run posts nothing. Pure."""
     eo = routing.get("errors_only") or {}
     title, body = msg.get("title") or "", msg.get("message") or ""
     hit = lambda pats, text: any(re.search(p, text) for p in pats or [])
+    # #2201 alert audit: an activity feed (a push, a PR, a release) is not an error, and a journal line that is only connection noise is not either
+    if topic in (eo.get("info_topics") or []) and int(msg.get("priority") or 3) < int(eo.get("info_topics_page_priority", 4)):
+        return "drop"
+    if not hit(eo.get("resolve_title"), title) and hit(eo.get("noise_body"), body):
+        return "drop"
     if hit(eo.get("resolve_title"), title):
         return "resolve"
     tags = set(str(t) for t in (msg.get("tags") or []))
@@ -844,7 +849,7 @@ def route_channels(topic, msg, routing, peers):
     if not out:
         out = [base]
     page = routing.get("page_channel")
-    if page and classify(msg, routing) == "post" and any(re.search(x, msg.get("title") or "") for x in routing.get("page_title") or []):
+    if page and classify(msg, routing, topic) == "post" and any(re.search(x, msg.get("title") or "") for x in routing.get("page_title") or []):
         out.append(page)
     return list(OrderedDict.fromkeys(out))
 
@@ -931,6 +936,26 @@ class Router:
         self.webhook(name, format_message({"title": title, "message": body, "priority": 3}), None)
         return name
 
+    def is_duplicate(self, name, msg):
+        """#2201 alert audit: the same error title already open (not resolved) in this channel within errors_only.dedup_s is not posted
+        again (44 identical '[Dagu FAIL] dev_gha-status' posts in a day). After the window it reposts once as a reminder. The recovery
+        still resolves the one open post in place."""
+        win = int((self.routing.get("errors_only") or {}).get("dedup_s", 0) or 0)
+        title = (msg.get("title") or "").strip()
+        if win <= 0 or not title:
+            return False
+        r = self.api("GET", f"/channels/{self.channel_id(name)}/posts?per_page=60")
+        body = r.json() if r.ok else {}
+        now_ms = time.time() * 1000
+        needle = f"**{title}**"
+        for i in body.get("order", []):
+            p = (body.get("posts") or {}).get(i) or {}
+            if p.get("root_id") or "[resolved]" in (p.get("message") or "").lower()[:40]:
+                continue
+            if needle in (p.get("message") or "") and now_ms - float(p.get("create_at") or now_ms) < win * 1000:
+                return True
+        return False
+
     def tier1_split(self, topic, msg):
         """#2201 defense in depth: a tier1 event whose service is not a container DECLARED on its host (deploy.host of the container's
         build.json, host aliases through the declared peers) is a config warning, not a page. Returns (declared_msg or None, host, undeclared,
@@ -966,12 +991,12 @@ class Router:
         if sp:
             keep, host, bad, decl = sp
             did = []
-            if classify(msg, self.routing) == "post":
+            if classify(msg, self.routing, topic) == "post":
                 ch = self.config_warning(host, bad, decl)
                 if ch:
                     did.append(("config-warning", ch))
             return did + (self.handle(topic, keep, channel, hook) if keep else [])
-        action = classify(msg, self.routing)
+        action = classify(msg, self.routing, topic)
         if action == "drop":
             return []
         did = []
@@ -983,6 +1008,8 @@ class Router:
                     continue
                 name = legacy
             if action == "post":
+                if self.is_duplicate(name, msg):
+                    continue
                 self.webhook(name, format_message(msg), hook)
                 did.append(("post", name))
             else:

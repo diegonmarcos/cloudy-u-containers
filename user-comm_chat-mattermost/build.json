@@ -74,6 +74,14 @@
       "CIRCUIT OPEN"
     ],
     "errors_only": {
+      "_doc_audit": "#2201 live audit of the 24 h before 2026-12-19 14:30Z: info_topics are activity feeds (push, PR, release: the Cloud C3 Stores pages read them from the git proxy), dropped below priority 4; noise_body drops journal lines that are only connection noise (sshd resets from scanners); a tier-1 restart ATTEMPT is dropped (the CIRCUIT OPEN after the third failed attempt is the error); dedup_s: the same error title still open in a channel is not posted again within 6 h.",
+      "info_topics": ["dev_commits", "ci_repos-commits", "dev_pull-requests", "dev_releases"],
+      "info_topics_page_priority": 4,
+      "noise_body": [
+        "sshd\\[\\d+\\]: error: (send_error|kex_exchange_identification|Connection reset|maximum authentication)",
+        "sshd\\[\\d+\\]: (Connection closed by|Timeout before authentication)"
+      ],
+      "dedup_s": 21600,
       "drop_priority_max": 2,
       "resolve_title": [
         "(?i)\\bresolved\\b",
@@ -87,6 +95,7 @@
         "heavy_check_mark"
       ],
       "informational_title": [
+        "(?i)tier-?1 restart:",
         "(?i)daily ops summary",
         "(?i)weekly capacity",
         "(?i)daily connection report",
@@ -143,16 +152,6 @@
         "name": "c3_network_vpn",
         "display": "C3 Network: VPN",
         "purpose": "WireGuard (mesh VPN) health errors. Errors only."
-      },
-      {
-        "name": "c3_stores_deploy-containers",
-        "display": "C3 Stores: Deploy containers",
-        "purpose": "Container deploys (Ship) that failed. Errors only."
-      },
-      {
-        "name": "c3_obsv_engines_digest",
-        "display": "C3 Obsv: Engines digest",
-        "purpose": "The digest: posted only when something is open, skipped when everything is green."
       }
     ],
     "moves": [
@@ -248,7 +247,8 @@
         "to": "c3_stores_ship",
         "display": "C3 Stores: Ship",
         "from": [
-          "deploy_ship"
+          "deploy_ship",
+          "c3_stores_deploy-containers"
         ]
       },
       {
@@ -307,7 +307,8 @@
         "purpose": "The ops reports: posted only when something is open, skipped when everything is green. Errors only.",
         "from": [
           "alerts-digest",
-          "ops_reports"
+          "ops_reports",
+          "c3_obsv_engines_digest"
         ]
       },
       {
