@@ -56,11 +56,12 @@ type assetOut struct {
 	CreatedAt          raw `json:"created_at,omitempty"`
 	UpdatedAt          raw `json:"updated_at,omitempty"`
 	BrowserDownloadURL raw `json:"browser_download_url,omitempty"`
+	Digest             raw `json:"digest,omitempty"`
 }
 
 func ProjectAsset(a raw) assetOut {
 	return assetOut{ID: pick(a, "id"), Name: pick(a, "name"), Size: pick(a, "size"), ContentType: pick(a, "content_type"), State: pick(a, "state"),
-		DownloadCount: pick(a, "download_count"), CreatedAt: pick(a, "created_at"), UpdatedAt: pick(a, "updated_at"), BrowserDownloadURL: pick(a, "browser_download_url")}
+		DownloadCount: pick(a, "download_count"), CreatedAt: pick(a, "created_at"), UpdatedAt: pick(a, "updated_at"), BrowserDownloadURL: pick(a, "browser_download_url"), Digest: pick(a, "digest")}
 }
 
 type releaseOut struct {
@@ -73,12 +74,13 @@ type releaseOut struct {
 	CreatedAt       raw        `json:"created_at,omitempty"`
 	PublishedAt     raw        `json:"published_at,omitempty"`
 	HTMLURL         raw        `json:"html_url,omitempty"`
+	Body            raw        `json:"body,omitempty"`
 	Assets          []assetOut `json:"assets"`
 }
 
 func ProjectRelease(r raw, assets []raw) releaseOut {
 	out := releaseOut{ID: pick(r, "id"), TagName: pick(r, "tag_name"), Name: pick(r, "name"), Draft: truthy(pick(r, "draft")), Prerelease: truthy(pick(r, "prerelease")),
-		TargetCommitish: pick(r, "target_commitish"), CreatedAt: pick(r, "created_at"), PublishedAt: pick(r, "published_at"), HTMLURL: pick(r, "html_url"), Assets: []assetOut{}}
+		TargetCommitish: pick(r, "target_commitish"), CreatedAt: pick(r, "created_at"), PublishedAt: pick(r, "published_at"), HTMLURL: pick(r, "html_url"), Body: pick(r, "body"), Assets: []assetOut{}}
 	for _, a := range assets {
 		out.Assets = append(out.Assets, ProjectAsset(a))
 	}

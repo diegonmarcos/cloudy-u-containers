@@ -168,6 +168,7 @@ func New(key, impostor *rsa.PrivateKey) *Fake {
 				l = append(l, map[string]any{
 					"sha": fmt.Sprintf("sha%d", i), "html_url": fmt.Sprintf("https://github.com/c/%d", i),
 					"commit":   map[string]any{"message": fmt.Sprintf("msg %d", i), "author": map[string]any{"name": "diego", "date": "2026-09-29T00:00:00Z"}},
+					"author":   map[string]any{"login": fmt.Sprintf("login%d", i%3)}, // #2201 author_login
 					"smuggled": FakeToken,
 				})
 			}
@@ -217,11 +218,11 @@ func New(key, impostor *rsa.PrivateKey) *Fake {
 			}
 			big := make([]any, 100)
 			for i := range big {
-				big[i] = map[string]any{"id": 5000 + i, "name": fmt.Sprintf("a%03d.apk", i), "size": i, "content_type": "application/vnd.android.package-archive", "state": "uploaded", "download_count": 0, "created_at": "c", "updated_at": "u", "browser_download_url": fmt.Sprintf("https://dl/a%03d.apk", i), "smuggled": FakeToken}
+				big[i] = map[string]any{"id": 5000 + i, "name": fmt.Sprintf("a%03d.apk", i), "size": i, "content_type": "application/vnd.android.package-archive", "state": "uploaded", "download_count": 0, "created_at": "c", "updated_at": "u", "browser_download_url": fmt.Sprintf("https://dl/a%03d.apk", i), "digest": fmt.Sprintf("sha256:%064d", i), "smuggled": FakeToken}
 			}
 			js([]any{
-				map[string]any{"id": 1, "tag_name": "latest", "name": "latest", "draft": false, "prerelease": false, "target_commitish": "main", "created_at": "c", "published_at": "p", "html_url": "https://github.com/rel/1", "assets": big, "smuggled": FakeToken},
-				map[string]any{"id": 2, "tag_name": "v1", "name": nil, "draft": true, "assets": []any{map[string]any{"id": 9, "name": "x.wasm", "size": 3, "browser_download_url": "https://dl/x.wasm"}}}})
+				map[string]any{"id": 1, "tag_name": "latest", "name": "latest", "draft": false, "prerelease": false, "target_commitish": "main", "created_at": "c", "published_at": "p", "html_url": "https://github.com/rel/1", "body": "## notes\n- one", "assets": big, "smuggled": FakeToken},
+				map[string]any{"id": 2, "tag_name": "v1", "name": nil, "draft": true, "body": nil, "assets": []any{map[string]any{"id": 9, "name": "x.wasm", "size": 3, "browser_download_url": "https://dl/x.wasm", "digest": nil}}}})
 		case bare == "/repos/diegonmarcos/cloudy-u-android/releases/1/assets":
 			if r.URL.Query().Get("page") == "1" {
 				big := make([]any, 100)

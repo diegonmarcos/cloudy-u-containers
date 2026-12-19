@@ -146,6 +146,7 @@ export function projectCommit(c) {
     sha: c.sha,
     message: c.commit?.message,
     author: c.commit?.author?.name,
+    author_login: c.author?.login,
     date: c.commit?.author?.date,
     html_url: c.html_url,
   };
@@ -420,7 +421,7 @@ export function projectAsset(a) {
   return {
     id: a.id, name: a.name, size: a.size, content_type: a.content_type, state: a.state,
     download_count: a.download_count, created_at: a.created_at, updated_at: a.updated_at,
-    browser_download_url: a.browser_download_url,
+    browser_download_url: a.browser_download_url, digest: a.digest,
   };
 }
 
@@ -428,6 +429,6 @@ export function projectRelease(r, assets) {
   return {
     id: r.id, tag_name: r.tag_name, name: r.name, draft: !!r.draft, prerelease: !!r.prerelease,
     target_commitish: r.target_commitish, created_at: r.created_at, published_at: r.published_at,
-    html_url: r.html_url, assets: assets.map(projectAsset),
+    html_url: r.html_url, body: r.body, assets: assets.map(projectAsset),
   };
 }

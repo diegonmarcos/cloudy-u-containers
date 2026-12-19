@@ -101,7 +101,7 @@ await t('Q6 the answer has exactly the documented keys', async () => {
 // ── live: the real server against stubs ──
 const hits = [];
 let delayMs = 0;
-const longList = (k, id) => Array.from({ length: k }, (_, i) => ({ id: id * 1000 + i, name: `a${i}.apk`, size: i, content_type: 'application/vnd.android.package-archive', state: 'uploaded', download_count: 0, created_at: 'c', updated_at: 'u', browser_download_url: `https://dl/${id}/a${i}.apk` }));
+const longList = (k, id) => Array.from({ length: k }, (_, i) => ({ id: id * 1000 + i, name: `a${i}.apk`, size: i, content_type: 'application/vnd.android.package-archive', state: 'uploaded', download_count: 0, created_at: 'c', updated_at: 'u', browser_download_url: `https://dl/${id}/a${i}.apk`, digest: `sha256:${id}-${i}` }));
 const stub = createServer(async (req, res) => {
   if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
   const [path, qs = ''] = req.url.split('?');
@@ -112,11 +112,11 @@ const stub = createServer(async (req, res) => {
     const page = Number(q.get('page') || 1);
     const total = 230;
     const from = (page - 1) * 100;
-    return js(Array.from({ length: Math.max(0, Math.min(100, total - from)) }, (_, i) => ({ sha: `s${from + i}`, html_url: 'h', commit: { message: `m${from + i}`, author: { name: 'd', date: 'x' } }, smuggled: TOKEN })));
+    return js(Array.from({ length: Math.max(0, Math.min(100, total - from)) }, (_, i) => ({ sha: `s${from + i}`, html_url: 'h', commit: { message: `m${from + i}`, author: { name: 'd', date: 'x' } }, author: i % 2 ? { login: 'dl' + i } : null, smuggled: TOKEN })));
   }
   if (path === '/repos/o/r/releases') {
     const page = Number(q.get('page') || 1);
-    if (page === 1) return js([{ id: 1, tag_name: 'latest', name: 'latest', assets: longList(100, 1) }, ...Array.from({ length: 99 }, (_, i) => ({ id: 10 + i, tag_name: `t${i}`, assets: longList(2, 10 + i) }))]);
+    if (page === 1) return js([{ id: 1, tag_name: 'latest', name: 'latest', body: '## notes', assets: longList(100, 1) }, ...Array.from({ length: 99 }, (_, i) => ({ id: 10 + i, tag_name: `t${i}`, assets: longList(2, 10 + i) }))]);
     if (page === 2) return js([{ id: 500, tag_name: 'old', assets: [] }]);
     return js([]);
   }
@@ -158,7 +158,7 @@ try {
   await t('C1 commits depth pages 100 per upstream call up to the declared depth and says when it was cut', async () => {
     const r = await get('/repos/o/r/commits?depth=230');
     assert.equal(r.status, 200); assert.equal(r.json.count, 230); assert.equal(r.json.depth, 230); assert.equal(r.json.truncated, false);
-    assert.equal(r.json.commits[229].sha, 's229');
+    assert.equal(r.json.commits[229].sha, 's229'); assert.equal(r.json.commits[1].author_login, 'dl1'); assert.equal('author_login' in r.json.commits[0], false, 'an unlinked author has no login key');
     const c = await get('/repos/o/r/commits?depth=150');
     assert.equal(c.json.count, 150); assert.equal(c.json.truncated, true, 'GitHub has more than depth');
     assert.ok(hits.filter((h) => h.startsWith('/repos/o/r/commits?per_page=100&page=')).length >= 3);
@@ -178,7 +178,9 @@ try {
     const latest = r.json.releases.find((x) => x.tag_name === 'latest');
     assert.equal(latest.assets.length, 137, '100 + 37 from the second assets page');
     assert.ok(latest.assets.some((a) => a.name.endsWith('.wasm')), 'non-apk assets are listed too');
-    assert.deepEqual(Object.keys(latest.assets[0]), ['id', 'name', 'size', 'content_type', 'state', 'download_count', 'created_at', 'updated_at', 'browser_download_url']);
+    assert.deepEqual(Object.keys(latest.assets[0]), ['id', 'name', 'size', 'content_type', 'state', 'download_count', 'created_at', 'updated_at', 'browser_download_url', 'digest']);
+    assert.equal(latest.body, '## notes', 'the release notes are kept'); assert.ok(latest.assets.every((a) => /^sha256:/.test(a.digest)), 'every asset carries its digest');
+    assert.equal(latest.assets[0].digest, 'sha256:1-0');
     assert.equal(r.json.assets_count, 137 + 99 * 2); assert.equal(r.json.truncated, false);
   });
   await t('R2 an undeclared repo is refused (403) and costs no upstream call', async () => {

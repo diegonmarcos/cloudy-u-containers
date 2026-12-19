@@ -243,16 +243,17 @@ func ProjectRepo(r raw) repoOut {
 }
 
 type commitOut struct {
-	SHA     raw `json:"sha,omitempty"`
-	Message raw `json:"message,omitempty"`
-	Author  raw `json:"author,omitempty"`
-	Date    raw `json:"date,omitempty"`
-	HTMLURL raw `json:"html_url,omitempty"`
+	SHA         raw `json:"sha,omitempty"`
+	Message     raw `json:"message,omitempty"`
+	Author      raw `json:"author,omitempty"`
+	AuthorLogin raw `json:"author_login,omitempty"`
+	Date        raw `json:"date,omitempty"`
+	HTMLURL     raw `json:"html_url,omitempty"`
 }
 
 func ProjectCommit(c raw) commitOut {
 	return commitOut{
-		SHA: pick(c, "sha"), Message: pick(c, "commit", "message"), Author: pick(c, "commit", "author", "name"),
+		SHA: pick(c, "sha"), Message: pick(c, "commit", "message"), Author: pick(c, "commit", "author", "name"), AuthorLogin: pick(c, "author", "login"),
 		Date: pick(c, "commit", "author", "date"), HTMLURL: pick(c, "html_url"),
 	}
 }
