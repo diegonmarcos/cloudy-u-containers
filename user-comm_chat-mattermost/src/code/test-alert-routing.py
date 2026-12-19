@@ -40,6 +40,7 @@ check("R a non-split topic is not split by host", rc("ops_backups", m("[oci-apps
 ok_msgs = [m("Daily DB Backup OK (13 dumps)", pri=3), m("Mail Health OK (67/79 passed)", "PASS=67 WARN=9 CRIT=0", 3), m("Daily Ops Summary", "Disk: 49%", 3),
            m("Health: 0 down, 157 up", pri=3), m("Evidence Vault 2026-12-18", pri=3), m("Gitea Mirror Sync OK", pri=1), m("anything", pri=2, tags=["white_check_mark"])]
 check("E every all-good message is dropped (an all-green run posts nothing)", all(mmp.classify(x, R) != "post" for x in ok_msgs))
+check("E the mail/backup success events never post when clean (mail.health_ok, backup.daily_ok, mail.autorepair_ok)", mmp.classify(m("Mail Health OK (67/79 passed)", "PASS=67 WARN=9 CRIT=0", 3), R) == "drop" and mmp.classify(m("Daily DB Backup OK (13 dumps)", "Bucket: x", 3), R) == "drop" and mmp.classify(m("Mail auto-repaired - 1 recovered, 2 deferred to next run", "re-injected", 3), R) == "resolve")
 check("E a failed backup posts", mmp.classify(m("[oci-apps] Vault DB backup FAILED", pri=4), R) == "post")
 check("E a report with something open posts", mmp.classify(m("Daily Ops Summary", "oci-apps: Disk: 94%", 3), R) == "post")
 check("E a down probe report posts", mmp.classify(m("Health: 7 down, 150 up", "DOWN (7)", 4), R) == "post")
