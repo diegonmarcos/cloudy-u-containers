@@ -4341,7 +4341,7 @@
       "name": "c3_infra_gcp-proxy",
       "label": "gcp-proxy (vm)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer gcp-proxy.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer gcp-proxy.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_gcp-proxy",
       "probes": []
@@ -4353,7 +4353,7 @@
       "name": "c3_infra_gha-runner",
       "label": "gha-runner (device)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer gha-runner.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer gha-runner.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_gha-runner",
       "probes": []
@@ -4365,7 +4365,7 @@
       "name": "c3_infra_health-runner",
       "label": "health-runner (device)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer health-runner.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer health-runner.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_health-runner",
       "probes": []
@@ -4377,7 +4377,7 @@
       "name": "c3_infra_oci-analytics",
       "label": "oci-analytics (hub)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer oci-analytics.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer oci-analytics.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_oci-analytics",
       "probes": []
@@ -4389,7 +4389,7 @@
       "name": "c3_infra_oci-apps",
       "label": "oci-apps (vm)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer oci-apps.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer oci-apps.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_oci-apps",
       "probes": []
@@ -4401,7 +4401,7 @@
       "name": "c3_infra_oci-mail",
       "label": "oci-mail (vm)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer oci-mail.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer oci-mail.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_oci-mail",
       "probes": []
@@ -4413,7 +4413,7 @@
       "name": "c3_infra_samsung-a37",
       "label": "samsung-a37 (device)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer samsung-a37.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer samsung-a37.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_samsung-a37",
       "probes": []
@@ -4425,7 +4425,7 @@
       "name": "c3_infra_surface-pro8",
       "label": "surface-pro8 (device)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer surface-pro8.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer surface-pro8.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_surface-pro8",
       "probes": []
@@ -4437,7 +4437,7 @@
       "name": "c3_infra_termux",
       "label": "termux (device)",
       "group": "Infra",
-      "desc": "One channel per declared mesh peer: resources, journal, containers, tier1, disk, peer up/down. Errors only. Peer termux.",
+      "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer termux.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3_infra_termux",
       "probes": []
