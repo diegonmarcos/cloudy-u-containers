@@ -9,7 +9,11 @@ export const ROUTING = {
   drop_priority_max: 2,
   resolve_title: ["(?i)\\bresolved\\b", "(?i)\\brecovered\\b", "(?i)\\bis running again\\b", "(?i)reachable again", "(?i)auto-repaired"],
   ok_tags: ["white_check_mark", "heavy_check_mark"],
-  informational_title: ["(?i)daily ops summary", "(?i)weekly capacity", "(?i)daily connection report", "(?i)auth log analysis", "(?i)evidence vault", "(?i)health: 0 down", "(?i)\\bOK\\b"],
+  informational_title: ["(?i)tier-?1 restart:", "(?i)daily ops summary", "(?i)weekly capacity", "(?i)daily connection report", "(?i)auth log analysis", "(?i)evidence vault", "(?i)health: 0 down", "(?i)\\bOK\\b"],
+  // #2201 alert audit (same declarations as the Cloud Chat router, build.json#alert_routing.errors_only)
+  info_topics: ["dev_commits", "ci_repos-commits", "dev_pull-requests", "dev_releases"],
+  info_topics_page_priority: 4,
+  noise_body: ["sshd\\[\\d+\\]: error: (send_error|kex_exchange_identification|Connection reset|maximum authentication)", "sshd\\[\\d+\\]: (Connection closed by|Timeout before authentication)"],
   open_body: ["(?i)\\b(FAILED|UNREACHABLE|DOWN)\\b", "CRIT=[1-9]", "Disk: (9\\d|100)%"],
   subject_strip: ["(?i)\\b(resolved|recovered|is running again|reachable again|ok|auto-repaired)\\b", "\\([^)]*\\)", "[:.,]"],
   split_topics: ["health_resources", "logs_journal", "health_mesh", "health_containers"],
@@ -43,8 +47,10 @@ export interface ChanIn { id: string; name: string; group: string; label: string
 export function rx(p: string): RegExp { return p.startsWith("(?i)") ? new RegExp(p.slice(4), "i") : new RegExp(p); }
 const hit = (pats: string[], text: string): boolean => pats.some((p) => rx(p).test(text));
 
-export function classify(m: Msg): "post" | "resolve" | "drop" {
+export function classify(m: Msg, topic?: string): "post" | "resolve" | "drop" {
   const title = m.title ?? "", body = m.message ?? "";
+  if (topic && ROUTING.info_topics.includes(topic) && (m.priority ?? 3) < ROUTING.info_topics_page_priority) return "drop";
+  if (!hit(ROUTING.resolve_title, title) && hit(ROUTING.noise_body, body)) return "drop";
   if (hit(ROUTING.resolve_title, title)) return "resolve";
   if ((m.tags ?? []).some((t) => ROUTING.ok_tags.includes(String(t)))) return "resolve";
   if (hit(ROUTING.informational_title, title)) return hit(ROUTING.open_body, body) ? "post" : "drop";
@@ -103,7 +109,7 @@ export function targets(m: Msg & { host?: string }, topicChannel: Map<string, st
     if (out.length && ROUTING.also_base_topics.includes(m.topic) && base) out.push(base);
   }
   if (!out.length && base) out = [base];
-  if (classify(m) === "post" && ROUTING.page_title.some((x) => (m.title ?? "").includes(x))) out.push(ROUTING.page_channel);
+  if (classify(m, m.topic) === "post" && ROUTING.page_title.some((x) => (m.title ?? "").includes(x))) out.push(ROUTING.page_channel);
   return [...new Set(out)];
 }
 
@@ -115,7 +121,7 @@ export function openByChannel(channels: ChanIn[], msgs: Msg[], opts: { readOk?: 
   const per = new Map<string, Map<string, OpenItem>>();
   for (const c of channels) per.set(c.name, new Map());
   for (const m of [...msgs].sort((a, b) => a.time - b.time)) {
-    const kind = classify(m);
+    const kind = classify(m, m.topic);
     if (kind === "drop") continue;
     for (const ch of targets(m, topicChannel, peers)) {
       const items = per.get(ch);

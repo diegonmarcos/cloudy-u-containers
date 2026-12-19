@@ -16,8 +16,8 @@ const t = (name: string, fn: () => void) => { fn(); n++; console.log("ok   " + n
 
 const chat = JSON.parse(readFileSync(join(here, "..", "..", "user-comm_chat-mattermost", "build.json"), "utf8")).alert_routing;
 t("P1 the errors-only regex sets equal the chat router's", () => {
-  for (const k of ["resolve_title", "ok_tags", "informational_title", "open_body", "subject_strip"]) assert.deepEqual((m.ROUTING as any)[k], chat.errors_only[k], k);
-  assert.equal(m.ROUTING.drop_priority_max, chat.errors_only.drop_priority_max);
+  for (const k of ["resolve_title", "ok_tags", "informational_title", "open_body", "subject_strip", "info_topics", "noise_body"]) assert.deepEqual((m.ROUTING as any)[k], chat.errors_only[k], k);
+  assert.equal(m.ROUTING.drop_priority_max, chat.errors_only.drop_priority_max); assert.equal(m.ROUTING.info_topics_page_priority, chat.errors_only.info_topics_page_priority);
 });
 t("P2 split topics, base topics, host aliases, page channel and title equal the chat router's", () => {
   assert.deepEqual(m.ROUTING.split_topics, chat.hosts.split_topics); assert.deepEqual(m.ROUTING.also_base_topics, chat.hosts.also_base_topics);
