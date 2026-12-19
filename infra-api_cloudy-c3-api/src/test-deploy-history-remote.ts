@@ -50,8 +50,10 @@ try {
     for (const bad of [{}, { service: "a b", step: "x", success: true }, { service: "a", step: "", success: true }, { service: "a", step: "x", success: "yes" }, { service: "a", step: "x", success: true, duration_ms: -1 }]) assert.throws(() => parseDeployEvent(bad));
     await assert.rejects(postDeployEvent(deployEventBody("a", "x", true), { base, fetchImpl: (async () => new Response("no", { status: 400 })) as typeof fetch }), /HTTP 400/);
   });
-  await t("W2 the MCP deploy tool posts to the c3 API", () => {
-    assert.match(readFileSync(join(here, "..", "..", "infra-api_cloud-infra-mcp/src/code/mcp/tools/delivery.ts"), "utf8"), /postDeployEvent\(deployEventBody\(service, step, success, durationMs, output\)\)/);
+  await t("W2 the MCP deploy tool posts to the c3 API and no longer writes its own sqlite", () => {
+    const d = readFileSync(join(here, "..", "..", "infra-api_cloud-infra-mcp/src/code/mcp/tools/delivery.ts"), "utf8");
+    assert.match(d, /postDeployEvent\(deployEventBody\(service, step, success, durationMs, output\)\)/);
+    assert.doesNotMatch(d, /recordDeploy\(|libs\/db\.js/, "the local write is retired");
   });
   await t("W1 both MCP registrations read the route and neither reads the local deploy table", () => {
     for (const f of ["observability-read.ts", "meta.ts"]) {
