@@ -3,6 +3,7 @@
 //  Q  collectQueues (pure): lanes, github vs self-hosted attribution, waits, dagu, partial failures reported in read_error
 //  C  commits depth paging and its bounds
 //  R  releases: every page, every asset (an asset list that fills its embedded page is paged), declared repos only
+//  S  stale-while-revalidate: after the TTL the cached copy is returned at once and ONE background refresh replaces it
 //  L  live shape of /git/ci/queues, the 45 s cache, the mesh gate (a relayed request is refused), no credential in any answer
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -99,8 +100,10 @@ await t('Q6 the answer has exactly the documented keys', async () => {
 
 // ── live: the real server against stubs ──
 const hits = [];
+let delayMs = 0;
 const longList = (k, id) => Array.from({ length: k }, (_, i) => ({ id: id * 1000 + i, name: `a${i}.apk`, size: i, content_type: 'application/vnd.android.package-archive', state: 'uploaded', download_count: 0, created_at: 'c', updated_at: 'u', browser_download_url: `https://dl/${id}/a${i}.apk` }));
-const stub = createServer((req, res) => {
+const stub = createServer(async (req, res) => {
+  if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
   const [path, qs = ''] = req.url.split('?');
   hits.push(req.url);
   const q = new URLSearchParams(qs);
@@ -134,6 +137,7 @@ tmp.runtime.feeds.repos = ['o/r'];
 tmp.runtime.feeds.release_pages_max = 2;
 tmp.runtime.feeds.commit_depth_max = 250;
 tmp.runtime.ci_queues.dagu.base = base;
+tmp.runtime.feeds.cache_ttl_s = 2;
 const { writeFileSync, mkdtempSync } = await import('node:fs');
 const { tmpdir } = await import('node:os');
 const dir = mkdtempSync(join(tmpdir(), 'gpq-'));
@@ -142,7 +146,7 @@ const port = 19000 + Math.floor(Math.random() * 900);
 let log = '';
 const child = spawn(process.execPath, [join(HERE, 'code', 'index.mjs')], {
   env: { ...process.env, PORT: String(port), BIND_HOST: '127.0.0.1', GITHUB_TOKEN: TOKEN, GITHUB_API_BASE: base, GITHUB_GIT_BASE: base, MESH_CIDRS: '127.0.0.0/8',
-         AUTHELIA_VERIFY_URL: `${base}/verify`, JWKS_URL: `${base}/jwks.json`, ISSUER: 'https://auth.diegonmarcos.com', UPSTREAM_TIMEOUT_MS: '5000', BUILD_JSON_PATH: join(dir, 'build.json') },
+         AUTHELIA_VERIFY_URL: `${base}/verify`, JWKS_URL: `${base}/jwks.json`, ISSUER: 'https://auth.diegonmarcos.com', UPSTREAM_TIMEOUT_MS: '5000', BUILD_JSON_PATH: join(dir, 'build.json'), CI_QUEUES_TTL_MS: '2000' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
@@ -194,6 +198,36 @@ try {
     const before = hits.length;
     for (let i = 0; i < 5; i++) assert.equal((await get('/ci/queues')).status, 200);
     assert.equal(hits.length, before);
+  });
+  await t('S1 releases: past the TTL the cached copy is returned at once and exactly ONE background refresh follows', async () => {
+    const first = await get('/repos/o/r/releases');
+    await new Promise((r) => setTimeout(r, 2300));
+    delayMs = 700; const before = hits.filter((h) => h.startsWith('/repos/o/r/releases?')).length;
+    const t0 = Date.now();
+    const rs = await Promise.all([get('/repos/o/r/releases'), get('/repos/o/r/releases'), get('/repos/o/r/releases')]);
+    const took = Date.now() - t0;
+    assert.ok(took < 500, `served from the stale copy at once (${took} ms), not after the 700 ms upstream`);
+    for (const r of rs) assert.equal(r.json.count, first.json.count);
+    await new Promise((r) => setTimeout(r, 4500)); delayMs = 0;
+    const after = hits.filter((h) => h.startsWith('/repos/o/r/releases?')).length;
+    assert.ok(after > before && after - before <= 3, `one refresh (pages 1-3), saw ${after - before} release page calls`);
+    const again = await get('/repos/o/r/releases');
+    assert.notEqual(again.json.cached_at, first.json.cached_at, 'the refresh replaced the entry');
+  });
+  await t('S2 /ci/queues: past the TTL the cached answer is returned at once and one refresh replaces it', async () => {
+    await get('/ci/queues'); await new Promise((r) => setTimeout(r, 2300));
+    await get('/ci/queues'); await new Promise((r) => setTimeout(r, 300));      // this one refreshed the stale entry; the next is the fresh copy
+    const first = await get('/ci/queues'); await new Promise((r) => setTimeout(r, 2300));
+    delayMs = 700; const before = hits.length; const t0 = Date.now();
+    const rs = await Promise.all([get('/ci/queues'), get('/ci/queues'), get('/ci/queues')]);
+    assert.ok(Date.now() - t0 < 500, 'stale answer served at once');
+    for (const r of rs) assert.equal(r.json.generated_at, first.json.generated_at, 'the stale copy');
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.ok(hits.length > before, 'a background refresh ran');
+    let after = first;
+    for (let i = 0; i < 40 && after.json.generated_at === first.json.generated_at; i++) { await new Promise((r) => setTimeout(r, 500)); after = await get('/ci/queues'); }   // the slowed refresh finishes, then replaces the entry
+    delayMs = 0;
+    assert.ok(after.json.generated_at > first.json.generated_at, 'the refreshed answer replaced the stale one');
   });
   await t('L3 a request relayed by the public edge is not served on the mesh exemption (401 without a bearer)', async () => {
     const r = await get('/ci/queues', { 'x-forwarded-for': '203.0.113.9' });

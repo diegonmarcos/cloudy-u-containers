@@ -373,16 +373,44 @@ type fullRun struct {
 	jobs []qJob
 }
 
+// StaleMax is how long an answer older than its TTL may still be served at once while one background refresh replaces it (#2201
+// stale-while-revalidate; index.mjs STALE_MAX_MS is the same 15 minutes). Only the first read of a key waits for GitHub.
+const StaleMax = 15 * time.Minute
+
 func (s *Server) queuesHandler(w http.ResponseWriter, _ *http.Request, _ *reqCtx) {
 	c := s.rt.CiQueues
 	ttl := time.Duration(c.CacheTTLS * float64(time.Second))
 	s.queueMu.Lock()
-	if s.queueEntry != nil && time.Since(s.queueEntry.at) < ttl {
-		e := s.queueEntry
-		s.queueMu.Unlock()
-		<-e.ready
-		s.sendJSON(w, 200, e.out)
-		return
+	if cur := s.queueEntry; cur != nil {
+		age := time.Since(cur.at)
+		if age < ttl {
+			s.queueMu.Unlock()
+			<-cur.ready
+			s.sendJSON(w, 200, cur.out)
+			return
+		}
+		select {
+		case <-cur.ready:
+			if age < StaleMax {
+				if !cur.refreshing {
+					cur.refreshing = true
+					go func() {
+						e := &queueEntry{at: time.Now(), ready: make(chan struct{})}
+						e.out = s.collectQueues(time.Now())
+						close(e.ready)
+						s.queueMu.Lock()
+						if s.queueEntry == cur {
+							s.queueEntry = e
+						}
+						s.queueMu.Unlock()
+					}()
+				}
+				s.queueMu.Unlock()
+				s.sendJSON(w, 200, cur.out)
+				return
+			}
+		default:
+		}
 	}
 	e := &queueEntry{at: time.Now(), ready: make(chan struct{})}
 	s.queueEntry = e
@@ -393,9 +421,10 @@ func (s *Server) queuesHandler(w http.ResponseWriter, _ *http.Request, _ *reqCtx
 }
 
 type queueEntry struct {
-	at    time.Time
-	ready chan struct{}
-	out   queuesOut
+	at         time.Time
+	ready      chan struct{}
+	out        queuesOut
+	refreshing bool
 }
 
 func (s *Server) ghJSON(u string, into any) error {

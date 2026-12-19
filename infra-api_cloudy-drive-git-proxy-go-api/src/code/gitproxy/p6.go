@@ -253,6 +253,8 @@ type jsonEntry struct {
 	val      any
 	cachedAt string
 	err      error
+	// refreshing: a stale-while-revalidate refresh of this entry is in flight (#2201)
+	refreshing bool
 }
 
 func (s *Server) cachedJSON(key string, produce func() (any, error)) (any, string, error) {
@@ -262,6 +264,39 @@ func (s *Server) cachedJSON(key string, produce func() (any, error)) (any, strin
 		s.jsonMu.Unlock()
 		<-e.ready
 		return e.val, e.cachedAt, e.err
+	} else if ok && time.Since(e.at) < StaleMax {
+		// #2201 stale-while-revalidate: a settled good answer older than the TTL is served at once, ONE background refresh replaces it
+		select {
+		case <-e.ready:
+			if e.err == nil {
+				if !e.refreshing {
+					e.refreshing = true
+					fresh := &jsonEntry{at: time.Now(), ready: make(chan struct{})}
+					go func() {
+						defer close(fresh.ready)
+						fresh.val, fresh.err = produce()
+						fresh.cachedAt = isoNow()
+						s.jsonMu.Lock()
+						defer s.jsonMu.Unlock()
+						if fresh.err != nil {
+							e.refreshing = false
+							return
+						}
+						if b, err := json.Marshal(fresh.val); err == nil && len(b) > JSONCacheEntryMax {
+							return
+						}
+						if s.jsonCache[key] == e {
+							s.jsonSeq++
+							fresh.seq = s.jsonSeq
+							s.jsonCache[key] = fresh
+						}
+					}()
+				}
+				s.jsonMu.Unlock()
+				return e.val, e.cachedAt, nil
+			}
+		default:
+		}
 	}
 	delete(s.jsonCache, key)
 	if len(s.jsonCache) >= JSONCacheMax {

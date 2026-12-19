@@ -242,22 +242,46 @@ function cachedFeed(owner, repo, kind) {
 // answer over JSON_CACHE_ENTRY_MAX bytes is served but not kept.
 const JSON_CACHE = new Map();
 
+// #2201 stale-while-revalidate: an entry older than the TTL but younger than STALE_MAX_MS that once held a good answer is served AT ONCE
+// while ONE background refresh replaces it (a failed refresh keeps the stale copy and is retried by the next request). Only the very first
+// read of a key, or one older than STALE_MAX_MS, waits for GitHub. The Go port does the same (p6.go cachedJSON, queues.go queuesHandler).
+const STALE_MAX_MS = 15 * 60 * 1000;
+// the queues TTL is ci_queues.cache_ttl_s (30..60 s, validated); CI_QUEUES_TTL_MS exists for the contract test only
+const QUEUE_TTL_MS = (c) => Number(process.env.CI_QUEUES_TTL_MS) || c.cache_ttl_s * 1000;
+
+function startJsonEntry(key, produce) {
+  const p = (async () => ({ ...(await produce()), cached_at: new Date().toISOString() }))();
+  const entry = { p, at: Date.now(), done: false, refreshing: false };
+  p.then(
+    (v) => {
+      entry.done = true;
+      if (Buffer.byteLength(JSON.stringify(v)) > JSON_CACHE_ENTRY_MAX && JSON_CACHE.get(key) === entry) JSON_CACHE.delete(key);
+    },
+    () => { if (JSON_CACHE.get(key) === entry) JSON_CACHE.delete(key); },
+  );
+  return entry;
+}
+
 function cachedJson(key, produce) {
   const hit = JSON_CACHE.get(key);
-  if (hit && Date.now() - hit.at < FEEDS.cache_ttl_s * 1000) return hit.p;
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age < FEEDS.cache_ttl_s * 1000) return hit.p;
+  if (hit && hit.done && age < STALE_MAX_MS) {
+    if (!hit.refreshing) {
+      hit.refreshing = true;
+      const fresh = startJsonEntry(key, produce);
+      fresh.p.then(() => { if (JSON_CACHE.get(key) === hit) JSON_CACHE.set(key, fresh); }, () => { hit.refreshing = false; });
+    }
+    return hit.p;
+  }
   JSON_CACHE.delete(key); // a re-set key moves to the end: "oldest" is by (re)insertion, like the Go port
   if (JSON_CACHE.size >= JSON_CACHE_MAX) {
     for (const [k, v] of JSON_CACHE) if (Date.now() - v.at >= FEEDS.cache_ttl_s * 1000) JSON_CACHE.delete(k);
     while (JSON_CACHE.size >= JSON_CACHE_MAX) JSON_CACHE.delete(JSON_CACHE.keys().next().value);
   }
-  const p = (async () => ({ ...(await produce()), cached_at: new Date().toISOString() }))();
-  const entry = { p, at: Date.now() };
+  const entry = startJsonEntry(key, produce);
   JSON_CACHE.set(key, entry);
-  p.then(
-    (v) => { if (Buffer.byteLength(JSON.stringify(v)) > JSON_CACHE_ENTRY_MAX && JSON_CACHE.get(key) === entry) JSON_CACHE.delete(key); },
-    () => { if (JSON_CACHE.get(key) === entry) JSON_CACHE.delete(key); },
-  );
-  return p;
+  return entry.p;
 }
 
 function upstreamError(status, what) {
@@ -647,23 +671,37 @@ const HANDLERS = {
   // runs). One answer cached ci_queues.cache_ttl_s (30-60 s) for the whole fleet; a failed read is reported in read_error, never as an empty queue.
   '/git/ci/queues': async (_req, res) => {
     const c = RT.ci_queues;
-    if (QUEUE_CACHE && Date.now() - QUEUE_CACHE.at < c.cache_ttl_s * 1000) return sendJson(res, 200, await QUEUE_CACHE.p);
-    const p = collectQueues({
-      apiBase: API_BASE, now: Date.now(),
-      gh: async (url) => {
-        const r = await ghFetch(url);
-        if (!r.ok) throw upstreamError(r.status, 'ci queues');
-        return r.json();
-      },
-      dagu: async (url) => {
-        const r = await fetch(url, { signal: AbortSignal.timeout(c.dagu.timeout_ms), headers: { accept: 'application/json' } });
-        if (!r.ok) throw new Error(`Dagu returned ${r.status}`);
-        return r.json();
-      },
-    }, { repos: FEEDS.repos, runs_pages_max: c.runs_pages_max, max_runs_with_jobs: c.max_runs_with_jobs, dagu: { ...c.dagu, base: process.env.DAGU_BASE || c.dagu.base } });
-    QUEUE_CACHE = { at: Date.now(), p };
-    p.catch(() => { QUEUE_CACHE = null; });
-    return sendJson(res, 200, await p);
+    const fresh = () => {
+      const p = collectQueues({
+        apiBase: API_BASE, now: Date.now(),
+        gh: async (url) => {
+          const r = await ghFetch(url);
+          if (!r.ok) throw upstreamError(r.status, 'ci queues');
+          return r.json();
+        },
+        dagu: async (url) => {
+          const r = await fetch(url, { signal: AbortSignal.timeout(c.dagu.timeout_ms), headers: { accept: 'application/json' } });
+          if (!r.ok) throw new Error(`Dagu returned ${r.status}`);
+          return r.json();
+        },
+      }, { repos: FEEDS.repos, runs_pages_max: c.runs_pages_max, max_runs_with_jobs: c.max_runs_with_jobs, dagu: { ...c.dagu, base: process.env.DAGU_BASE || c.dagu.base } });
+      return { at: Date.now(), p, done: false, refreshing: false };
+    };
+    const age = QUEUE_CACHE ? Date.now() - QUEUE_CACHE.at : Infinity;
+    if (QUEUE_CACHE && age < QUEUE_TTL_MS(c)) return sendJson(res, 200, await QUEUE_CACHE.p);
+    if (QUEUE_CACHE && QUEUE_CACHE.done && age < STALE_MAX_MS) {         // stale-while-revalidate: answer now, refresh once in the background
+      const stale = QUEUE_CACHE;
+      if (!stale.refreshing) {
+        stale.refreshing = true;
+        const e = fresh();
+        e.p.then(() => { e.done = true; if (QUEUE_CACHE === stale) QUEUE_CACHE = e; }, () => { stale.refreshing = false; });
+      }
+      return sendJson(res, 200, await stale.p);
+    }
+    const e = fresh();
+    QUEUE_CACHE = e;
+    e.p.then(() => { e.done = true; }, () => { if (QUEUE_CACHE === e) QUEUE_CACHE = null; });
+    return sendJson(res, 200, await e.p);
   },
 
   '/git/repos/:owner/:repo/runs/:run_id/jobs': async (_req, res, { params }) => {
