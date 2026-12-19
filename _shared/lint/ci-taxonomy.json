@@ -1,0 +1,237 @@
+{
+ "_doc": "MIRRORED slice of cloudy-u-android 1_cicd/src/data/ci-taxonomy.json by cloud-android-lint-mirror.py sync (#2210). Edit the source there, never this copy.",
+ "dagu": {
+  "dev_gha-status.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "dev"
+  },
+  "health_cloud-full.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_disk-guard.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_dns-resolution.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_docker-containers.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_mail-full.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_mail-ingest.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_mail-reconcile.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_mesh-connectivity.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_ntfy-mattermost-sync.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_service-endpoints.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "health_system-resources.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "health"
+  },
+  "ops_backup-check.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_backup-databases.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_backup-evidence.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_backup-media.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_capacity-review.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_cron-status.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_deploy-digest.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_deploy-pull-up.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_docker-prune.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_git-drive-backup.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_git-sync.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_maddy-tls-sync.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_memory-lifecycle.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_octocode-db-pull.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_scrappers-scrape.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "ops_summary.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
+  "report_analytics.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "report"
+  },
+  "report_daily.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "report"
+  },
+  "security_auth-events.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "security"
+  },
+  "security_data_scan.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "security"
+  },
+  "security_ssh-audit.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "security"
+  },
+  "security_tls-expiry.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "security"
+  },
+  "sync_front-data.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "sync"
+  },
+  "sync_gitea-mirrors.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "sync"
+  },
+  "sync_secrets.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "sync"
+  }
+ },
+ "groups": {
+  "DATA": [
+   "Generated & regen",
+   "Datasets"
+  ],
+  "GUARDS": [
+   "Repo rules"
+  ],
+  "OPS": [
+   "Scheduled maintenance",
+   "Dagu jobs"
+  ],
+  "PIPELINE": [
+   "Lint",
+   "Build",
+   "Ship",
+   "Deploy",
+   "Release"
+  ],
+  "SEC": [
+   "Secrets & leaks",
+   "Supply chain",
+   "Access"
+  ],
+  "TESTS": [
+   "Unit & contract",
+   "Emulator & walk",
+   "Mutation",
+   "Live probes"
+  ]
+ },
+ "workflows": {
+  "cloudy-u-containers": {
+   "auth-broker-go-tests.yml": "TESTS/Unit & contract",
+   "authelia-totp-repro.yml": "TESTS/Unit & contract",
+   "build-json-links-guard.yml": "GUARDS/Repo rules",
+   "c3-execd-test.yml": "TESTS/Unit & contract",
+   "caddy-liveness-image-guard.yml": "GUARDS/Repo rules",
+   "caddy-validate-guard.yml": "GUARDS/Repo rules",
+   "chat-sidebar-reset.yml": "TESTS/Unit & contract",
+   "cloud-run-images.yml": "PIPELINE/Deploy",
+   "cloud-xray-tests.yml": "TESTS/Unit & contract",
+   "cloudy-ai-tokens-go-api-tests.yml": "TESTS/Unit & contract",
+   "dispatch-cloud-infra.yml": "OPS/Scheduled maintenance",
+   "edge-auth-bearer-passthrough-guard.yml": "SEC/Access",
+   "edge-auth-ws-guard.yml": "SEC/Access",
+   "fallback-pages-guard.yml": "GUARDS/Repo rules",
+   "finterminal-guard.yml": "GUARDS/Repo rules",
+   "flake-build-json-guard.yml": "GUARDS/Repo rules",
+   "fleet-addressing-guard.yml": "GUARDS/Repo rules",
+   "fleet-token-distribute.yml": "SEC/Access",
+   "fleetauth-tests.yml": "TESTS/Unit & contract",
+   "gcp-proxy-memory-guard.yml": "GUARDS/Repo rules",
+   "geo-fence-guard.yml": "GUARDS/Repo rules",
+   "geo-fence-refresh.yml": "DATA/Generated & regen",
+   "ghcr-public-guard.yml": "SEC/Supply chain",
+   "go-shadow-parity-daily.yml": "TESTS/Unit & contract",
+   "hickory-mesh-split-horizon-guard.yml": "GUARDS/Repo rules",
+   "host-port-guard.yml": "GUARDS/Repo rules",
+   "introspect-proxy-rerender-1100.yml": "DATA/Generated & regen",
+   "jwks-pin-guard.yml": "SEC/Access",
+   "leak-scan.yml": "SEC/Secrets & leaks",
+   "licence-inventory-guard.yml": "SEC/Supply chain",
+   "maddy-deliver-parity.yml": "TESTS/Unit & contract",
+   "mail-health-tests.yml": "TESTS/Live probes",
+   "mcp-oauth-go-tests.yml": "TESTS/Unit & contract",
+   "meta-lint.yml": "PIPELINE/Lint",
+   "mm-bridge-go-tests.yml": "TESTS/Unit & contract",
+   "no-sops-in-public-guard.yml": "SEC/Secrets & leaks",
+   "ntfy-go-tests.yml": "TESTS/Unit & contract",
+   "per-service-tests-one.yml": "TESTS/Unit & contract",
+   "per-service-tests.yml": "TESTS/Unit & contract",
+   "readme-check.yml": "GUARDS/Repo rules",
+   "render-dist.yml": "DATA/Generated & regen",
+   "repo-map-sync-guard.yml": "GUARDS/Repo rules",
+   "service-liveness-guard.yml": "TESTS/Live probes",
+   "sso-chooser-shots.yml": "TESTS/Emulator & walk",
+   "stalwart-control-ban.yml": "GUARDS/Repo rules",
+   "stalwart-sorter-guard.yml": "TESTS/Unit & contract",
+   "stalwart-tracer-repro.yml": "TESTS/Unit & contract",
+   "tokens-api-render.yml": "DATA/Generated & regen",
+   "vm-arch-guard.yml": "GUARDS/Repo rules"
+  }
+ }
+}
