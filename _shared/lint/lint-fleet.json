@@ -39,12 +39,10 @@
   "actionlint"
  ],
  "lint_pending": {
-  "cloudy-u-containers": [
-   "cloud-run-images.yml::image"
-  ]
+  "cloudy-u-containers": []
  },
  "lint_pending_ceiling": {
-  "cloudy-u-containers": 1
+  "cloudy-u-containers": 0
  },
  "not_build_workflow_re": "(^|[-_.])(test|tests|mutation|guard|probe|proof|shots|emulator|replay|parity|walk|repro|verify|audit|lint|check|refresh|sweep)([-_.]|$)",
  "rollout": {

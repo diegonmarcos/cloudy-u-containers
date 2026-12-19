@@ -1,0 +1,15 @@
+{
+ "_doc": "#2208 P1c: shrink-only hadolint baseline for the Dockerfiles cloud-run-images.yml builds ({dockerfile|DLcode: count}); a finding above its count is new (red), a count above the findings is stale (red: lower it). Source of the check: _shared/lint (mirror of cloudy-u-android's cloud-android-lint-coverage-guard.py hadolint mode).",
+ "infra-ai_languagetool/src/Dockerfile.cloudrun|DL3007": 1,
+ "user-ai_antigravity/src/Dockerfile|DL3001": 1,
+ "user-ai_antigravity/src/Dockerfile|DL3008": 3,
+ "user-ai_antigravity/src/Dockerfile|DL3009": 1,
+ "user-ai_antigravity/src/Dockerfile|DL3015": 2,
+ "user-ai_antigravity/src/Dockerfile|DL3016": 1,
+ "user-ai_antigravity/src/Dockerfile|DL4006": 3,
+ "user-data_cloudy-browser-scrapper-api/src/Dockerfile.cloudrun|DL3008": 1,
+ "user-fin_capital-stack-finterm-api/src/code/Dockerfile.native|DL3008": 1,
+ "user-fin_capital-stack-finterminal-web/dist/code/arm64/Dockerfile|DL3018": 1,
+ "user-fin_capital-stack-finterminal-web/dist/code/arm64/Dockerfile|DL3059": 2,
+ "user-fin_capital-stack-finterminal-web/dist/code/arm64/Dockerfile|DL4006": 1
+}
