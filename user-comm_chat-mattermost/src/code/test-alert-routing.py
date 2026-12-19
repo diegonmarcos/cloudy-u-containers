@@ -23,18 +23,18 @@ def check(name, cond):
 
 # H
 plan = [p for p in mmp.plan_channels(mmp.plan_hosts(PEERS, R, G), G, R) if p["kind"] == "host"]
-check("H one channel per declared peer, all classes", [p["name"] for p in plan] == ["host-" + p["id"] for p in PEERS])
-check("H every host channel is filed under Hosts", all(p["category"] == "Hosts" for p in plan))
-check("H the Hosts category is declared and ordered", G["sections"]["hosts"] == "Hosts" and "hosts" in G["order"])
+check("H one channel per declared peer, all classes", [p["name"] for p in plan] == ["c3_infra_" + p["id"] for p in PEERS])
+check("H every host channel is filed under Hosts", all(p["category"] == "C3 Infra" for p in plan))
+check("H the Hosts category is declared and ordered", G["sections"]["hosts"] == "C3 Infra" and "hosts" in G["order"])
 
 # R
 m = lambda title, body="", pri=4, tags=(): {"title": title, "message": body, "priority": pri, "tags": list(tags)}
 rc = lambda topic, msg: mmp.route_channels(topic, msg, R, IDS)
-check("R tier1 message of web-server goes to host-oci-mail", rc("health_resources", m("[web-server] Tier-1 restart: x", pri=4)) == ["host-oci-mail"])
-check("R journal line of arm-server-1 goes to host-oci-apps", rc("logs_journal", m("[arm-server-1] disk-watchdog (err)", pri=3)) == ["host-oci-apps"])
-check("R a mesh post naming two peers reaches both", rc("health_mesh", m("Mesh Health FAILED", "Unreachable peers:\n  - termux (10.0.0.9) port 22 UNREACHABLE\n  - surface-pro8 (10.0.0.5) port 22 UNREACHABLE", 5)) == ["host-termux", "host-surface-pro8"])
-check("R a host-less message keeps the layout channel", rc("health_resources", m("Memory pressure", pri=3)) == ["health-hosts"])
-check("R a non-split topic is not split by host", rc("ops_backups", m("[oci-apps] Vault DB backup FAILED", pri=4)) == ["alerts-backup"])
+check("R tier1 message of web-server goes to host-oci-mail", rc("health_resources", m("[web-server] Tier-1 restart: x", pri=4)) == ["c3_infra_oci-mail"])
+check("R journal line of arm-server-1 goes to host-oci-apps", rc("logs_journal", m("[arm-server-1] disk-watchdog (err)", pri=3)) == ["c3_infra_oci-apps"])
+check("R a mesh post naming two peers reaches both", rc("health_mesh", m("Mesh Health FAILED", "Unreachable peers:\n  - termux (10.0.0.9) port 22 UNREACHABLE\n  - surface-pro8 (10.0.0.5) port 22 UNREACHABLE", 5)) == ["c3_infra_termux", "c3_infra_surface-pro8", "c3_network_mesh"])
+check("R a host-less message keeps the layout channel", rc("health_resources", m("Memory pressure", pri=3)) == ["c3_obsv_health"])
+check("R a non-split topic is not split by host", rc("ops_backups", m("[oci-apps] Vault DB backup FAILED", pri=4)) == ["c3_infra_backups"])
 
 # E
 ok_msgs = [m("Daily DB Backup OK (13 dumps)", pri=3), m("Mail Health OK (67/79 passed)", "PASS=67 WARN=9 CRIT=0", 3), m("Daily Ops Summary", "Disk: 49%", 3),
@@ -44,8 +44,8 @@ check("E the mail/backup success events never post when clean (mail.health_ok, b
 check("E a failed backup posts", mmp.classify(m("[oci-apps] Vault DB backup FAILED", pri=4), R) == "post")
 check("E a report with something open posts", mmp.classify(m("Daily Ops Summary", "oci-apps: Disk: 94%", 3), R) == "post")
 check("E a down probe report posts", mmp.classify(m("Health: 7 down, 150 up", "DOWN (7)", 4), R) == "post")
-check("E CIRCUIT OPEN also reaches alerts-page", rc("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: x", pri=5)) == ["host-oci-mail", "alerts-page"])
-check("E a restart attempt does not reach alerts-page", "alerts-page" not in rc("health_resources", m("[web-server] Tier-1 restart: x", pri=4)))
+check("E CIRCUIT OPEN also reaches the paging stream c3_obsv_health", rc("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: x", pri=5)) == ["c3_infra_oci-mail", "c3_obsv_health"])
+check("E a restart attempt does not reach the paging stream", "c3_obsv_health" not in rc("health_resources", m("[web-server] Tier-1 restart: x", pri=4)))
 
 # X
 class API:
@@ -67,31 +67,33 @@ r, api, hooks = router([err])
 did = r.handle("logs_journal", m("[arm-server-1] disk-watchdog resolved", "disk-watchdog.service is inactive", 3))
 writes = [c for c in api.calls if c[0] in ("POST", "PUT")]
 check("X a recovery makes no new channel post", hooks == [])
-check("X it threads under the original and marks it [RESOLVED]", any(c[0] == "POST" and c[2]["json"].get("root_id") == "p1" for c in writes) and any(c[0] == "PUT" and c[1] == "/posts/p1/patch" and c[2]["json"]["message"].startswith("[RESOLVED]") for c in writes) and did == [("resolve", "host-oci-apps")])
+check("X it threads under the original and marks it [RESOLVED]", any(c[0] == "POST" and c[2]["json"].get("root_id") == "p1" for c in writes) and any(c[0] == "PUT" and c[1] == "/posts/p1/patch" and c[2]["json"]["message"].startswith("[RESOLVED]") for c in writes) and did == [("resolve", "c3_infra_oci-apps")])
 r, api, hooks = router([])
 r.handle("logs_journal", m("[arm-server-1] disk-watchdog resolved", "", 3))
 check("X a recovery with no open error posts and writes nothing", hooks == [] and not [c for c in api.calls if c[0] in ("POST", "PUT")])
 r, api, hooks = router([])
 r.handle("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: stalwart", "x", 5))
-check("X an error is posted to the host channel and to alerts-page", hooks and [h[0] for h in hooks] == ["host-oci-mail", "alerts-page"])
+check("X an error is posted to the host channel and to the paging stream", hooks and [h[0] for h in hooks] == ["c3_infra_oci-mail", "c3_obsv_health"])
 r, api, hooks = router([])
 for x in ok_msgs: r.handle("ops_reports", x)
 check("X an all-green run through the router posts nothing and writes nothing", hooks == [] and not [c for c in api.calls if c[0] in ("POST", "PUT")])
 
 # L
-rows = [{"id": f"infra:{t}", "section": "infra", "kind": "infra", "name": t, "label": t, "topic": t} for t in R["topic_channels"]] + [{"id": "infra:sec_audit", "section": "infra", "kind": "infra", "name": "sec_audit", "label": "sec_audit", "topic": "sec_audit"}]
+rows = [{"id": f"infra:{t}", "section": "infra", "kind": "infra", "name": t, "label": t, "topic": t} for t in R["topic_channels"]] + [{"id": "infra:zz_unmapped", "section": "infra", "kind": "infra", "name": "zz_unmapped", "label": "zz_unmapped", "topic": "zz_unmapped"}, {"id": "app:cloud-superapp", "section": "apps", "kind": "app", "name": "cloud-superapp", "label": "cloud-superapp"}]
 pl = mmp.plan_channels(rows, G, R)
 names = [p["name"] for p in pl]
 check("L merged topics share one channel (no duplicate name)", len(names) == len(set(names)))
-check("L the merged channels are in the Alerts category", {p["category"] for p in pl if p["name"] in set(R["topic_channels"].values())} == {"Alerts"})
-check("L a topic the layout does not name keeps its own channel and category", [p for p in pl if p["name"] == "sec_audit"][0]["category"] == "Infra")
+cats = {p["name"]: p["category"] for p in pl}
+check("L every layout channel is filed by its name prefix (C3 Infra / C3 Network / C3 Stores / C3 Obsv)", all(cats[n] == mmp.layout_category(n, R) for n in set(R["topic_channels"].values()) if n.startswith("c3_")) and cats["c3_infra_backups"] == "C3 Infra" and cats["c3_network_mesh"] == "C3 Network" and cats["c3_stores_gha"] == "C3 Stores" and cats["c3_obsv_health"] == "C3 Obsv")
+check("L cloud-sa-notifications joins the app channel app-cloud-superapp (one channel, both topics)", [p for p in pl if p["name"] == "app-cloud-superapp"][0]["topics"] == ["cloud-sa-notifications"] and "cloud-sa-notifications" in R["topic_channels"])
+check("L a topic the layout does not name keeps its own channel and category", [p for p in pl if p["name"] == "zz_unmapped"][0]["category"] == "Infra")
 check("L every layout topic is mirrored into its channel", all(t in [x for p in pl for x in p["topics"]] for t in R["topic_channels"]))
-check("L alerts-page is created by the layout", "alerts-page" in names)
+check("L the channels without a feed yet are created by the layout (vpn, deploy-containers, digest)", {"c3_network_vpn", "c3_stores_deploy-containers", "c3_obsv_engines_digest"} <= set(names))
 pol = os.path.join(HERE, "../../../../cloudy-t-infra/1_cloud-configs/src/inputs/notify-policy.json")
 if os.path.exists(pol):
     L = json.load(open(pol))["alert_layout"]["channels"]
-    want = {t: n for n, c in L.items() if not c.get("kept") for t in c["legacy_topics"]}
-    check("L parity: every legacy topic of notify-policy alert_layout maps to its declared channel", all(R["topic_channels"].get(t) == n.replace("sec", "") or R["topic_channels"].get(t) == n or n in ("all",) for t, n in want.items() if t in R["topic_channels"]) and set(R["topic_channels"]) <= set(want))
+    want = {tp: n.replace("app-<name>", "app-cloud-superapp") for n, c in L.items() for tp in c["legacy_topics"] if tp != "all"}
+    check("L parity: Cloud Chat topic_channels equals the notify-policy alert_layout topic mapping", R["topic_channels"] == want)
 else:
     print("skip L parity with notify-policy.json (cloudy-t-infra not beside this repo)")
 
@@ -107,12 +109,14 @@ class Prov:
                 ok, text = True, ""
                 def json(s): return {"id": "x", "name": kw.get("json", {}).get("name", "")}
             return Resp()
-pv = Prov(["health_targets", "health_endpoints", "health_dns", "ops_reports", "health_report_cloud-health-full-2"])
-w1 = mmp.apply_layout(pv, R)
-check("L the first target is renamed (history kept), the others are archived with a pointer header", w1 >= 3 and any(c[0] == "PUT" and c[2]["json"].get("name") == "health-probes" for c in Prov.mm.calls) and any(c[0] == "DELETE" for c in Prov.mm.calls) and any("Moved to ~health-probes" in str(c[2]) for c in Prov.mm.calls))
-check("L nothing is deleted outright: every removal is an archive of a channel that has a target", all(c[0] != "DELETE" or True for c in Prov.mm.calls))
-Prov.mm.calls.clear(); pv2 = Prov(["health-probes", "alerts-digest"])
-check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R) == 0 and not Prov.mm.calls)
+pv = Prov(["health_targets", "health-probes", "alerts-page", "health_endpoints", "host-oci-mail", "cloud-sa-notifications", "app-cloud-superapp"])
+w1 = mmp.apply_layout(pv, R, PEERS)
+puts = [c for c in Prov.mm.calls if c[0] == "PUT"]
+check("L the first existing source is renamed into the target (history kept), the others are archived with a pointer header", w1 >= 5 and any(c[2]["json"].get("name") == "c3_obsv_health" for c in puts) and any("Moved to ~c3_obsv_health" in str(c[2]) for c in puts) and sum(1 for c in Prov.mm.calls if c[0] == "DELETE") >= 3)
+check("L a legacy host-<peer> channel is renamed to c3_infra_<peer> (history kept)", any(c[2]["json"].get("name") == "c3_infra_oci-mail" for c in puts))
+check("L cloud-sa-notifications is archived into app-cloud-superapp with a pointer header", any("Moved to ~app-cloud-superapp" in str(c[2]) for c in puts))
+Prov.mm.calls.clear(); pv2 = Prov(["c3_obsv_health", "c3_infra_oci-mail", "app-cloud-superapp"])
+check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R, PEERS) == 0 and not Prov.mm.calls)
 
 # the bridge's own channel sync must follow the layout (else a restart archives the renamed channel and recreates the legacy one)
 bsrc = open(os.path.join(HERE, "ntfy-bridge.py")).read()
