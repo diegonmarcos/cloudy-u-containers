@@ -11,6 +11,7 @@ import { Stores, parseReport, callerOf, isMeshWrite } from "../../shared/libs/st
 import { callTool, toolList, patchProtectionText, INFRA_REPO, type Deps } from "../../shared/libs/stores-mcp.ts";
 import { handleRpc } from "../../shared/libs/stores-rpc.ts";
 import { getConfigPath } from "../../shared/libs/paths.js";
+import { hostKeysOf } from "../../shared/libs/config.js";
 import { ghHeaders } from "./shipProgress.js";
 
 const GH = "https://api.github.com";
@@ -89,9 +90,11 @@ export const registerStoresRoutes: FastifyPluginAsync = async (app) => {
     return out;
   });
   app.get<{ Params: { host: string } }>("/stores/:host/state", { schema: { tags: ["stores"], summary: "#2150 last report of one host (catalog, installed, latest, stages)" } }, async (req, reply) => {
-    const e = stores.reports.get(req.params.host);
-    if (!e) return reply.code(404).send({ error: `no report from ${req.params.host}` });
-    return { ...e.report, received_at: e.received_at, ...stores.staleness(req.params.host) };
+    // #2201 the declared id and the declared alias are the same host: the report is found under either spelling
+    const key = hostKeysOf(req.params.host).find((k) => stores.reports.get(k));
+    const e = key !== undefined ? stores.reports.get(key) : undefined;
+    if (!e || key === undefined) return reply.code(404).send({ error: `no report from ${req.params.host}` });
+    return { ...e.report, received_at: e.received_at, ...stores.staleness(key) };
   });
   app.get<{ Querystring: { cursor?: string; host?: string } }>("/stores/events", { schema: { tags: ["stores"], summary: "#2150 change feed (cursor)" } }, async (req) => stores.eventsSince(Number(req.query.cursor) || 0, 200, req.query.host));
   app.get("/stores/audit", { schema: { tags: ["stores"], summary: "#2150 audit trail of MCP writes" } }, async () => ({ audit: stores.audit.slice(-200) }));

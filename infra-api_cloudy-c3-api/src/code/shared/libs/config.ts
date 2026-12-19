@@ -1,3 +1,4 @@
+import { resolveHostName, hostKeys } from "./host-resolve.ts";
 import { readFileSync, readdirSync, existsSync } from "fs";
 import { join } from "path";
 import type { InfraConfig, ServiceConfig } from "./types.js";
@@ -288,11 +289,22 @@ export function getVmSshAlias(vmId: string): string {
   return vmToAlias[vmId] ?? vmId;
 }
 
-export function resolveVmId(nameOrAlias: string): string {
+/** #2201 the declared VM id for an id or an alias, or null (never throws). */
+export function tryResolveVmId(nameOrAlias: string): string | null {
   const { aliasToVm } = buildAliasMap();
-  if (aliasToVm[nameOrAlias]) return aliasToVm[nameOrAlias];
+  return resolveHostName(nameOrAlias, Object.keys(getConfig().vms), aliasToVm);
+}
+
+/** Every key a per-host table may hold this host under (asked spelling, declared id, alias). */
+export function hostKeysOf(nameOrAlias: string): string[] {
+  const { aliasToVm, vmToAlias } = buildAliasMap();
+  return hostKeys(nameOrAlias, Object.keys(getConfig().vms), aliasToVm, vmToAlias);
+}
+
+export function resolveVmId(nameOrAlias: string): string {
+  const id = tryResolveVmId(nameOrAlias);
+  if (id) return id;
   const config = getConfig();
-  if (config.vms[nameOrAlias]) return nameOrAlias;
   const { vmToAlias } = buildAliasMap();
   throw new Error(
     `Unknown VM: ${nameOrAlias}. Valid: ${Object.keys(config.vms).join(", ")} or aliases: ${Object.values(vmToAlias).join(", ")}`

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parseProbe } from "./code/shared/libs/fleet-resources.ts";
 import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, type DeclaredService } from "./code/shared/libs/host-factory.ts";
+import { resolveHostName, hostKeys } from "./code/shared/libs/host-resolve.ts";
 import { parsePhoneReport } from "./code/shared/libs/phone-store.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -96,6 +97,33 @@ t("phone registry and history", () => {
   const h = phoneHistory("samsung-a37", phoneRep());
   assert.equal(h.items[0].what, "install failed"); assert.equal(h.items[0].ok, false); assert.equal(h.items[0].detail, "INSTALL_FAILED_VERSION_DOWNGRADE");
   assert.match(phoneHistory("samsung-a37", null).note!, /not reported/);
+});
+
+
+// #2201 the declared alias and the declared id are ONE host
+const VM_IDS = ["oci-E2-f_0", "oci-E2-f_1", "local", "all"];
+const A2V: Record<string, string> = { "oci-mail": "oci-E2-f_0", "oci-apps": "oci-E2-f_1" };
+const V2A: Record<string, string> = { "oci-E2-f_0": "oci-mail", "oci-E2-f_1": "oci-apps" };
+t("alias: a declared alias and its declared id resolve to the same host; an unknown name resolves to nothing (404)", () => {
+  assert.equal(resolveHostName("oci-mail", VM_IDS, A2V), "oci-E2-f_0");
+  assert.equal(resolveHostName("oci-E2-f_0", VM_IDS, A2V), "oci-E2-f_0");
+  assert.equal(resolveHostName("oci-mail", VM_IDS, A2V), resolveHostName("oci-E2-f_0", VM_IDS, A2V));
+  assert.equal(resolveHostName("nope", VM_IDS, A2V), null);
+  assert.equal(resolveHostName("constructor", VM_IDS, A2V), null, "an Object.prototype name is not an alias");
+  assert.equal(resolveHostName("ghost", VM_IDS, { ghost: "not-declared" }), null, "an alias of an undeclared VM is not a host");
+});
+t("alias: per-host tables are looked up under the asked spelling, the declared id and the alias", () => {
+  assert.deepEqual(hostKeys("oci-mail", VM_IDS, A2V, V2A), ["oci-mail", "oci-E2-f_0"]);
+  assert.deepEqual(hostKeys("oci-E2-f_0", VM_IDS, A2V, V2A), ["oci-E2-f_0", "oci-mail"]);
+  assert.deepEqual(hostKeys("nope", VM_IDS, A2V, V2A), ["nope"]);
+});
+t("alias: the routes resolve through tryResolveVmId / hostKeysOf and an unknown host still answers 404", () => {
+  const hf = readFileSync(join(here, "code/api/routes/hostFactory.ts"), "utf8");
+  const st = readFileSync(join(here, "code/api/routes/stores.ts"), "utf8");
+  const cfg = readFileSync(join(here, "code/shared/libs/config.ts"), "utf8");
+  assert.match(hf, /tryResolveVmId\(host\)/); assert.match(hf, /reply\.code\(404\)/);
+  assert.match(st, /hostKeysOf\(req\.params\.host\)/); assert.match(st, /no report from/);
+  assert.match(cfg, /export function resolveVmId[\s\S]*tryResolveVmId\(nameOrAlias\)/, "resolveVmId is built on the tolerant resolver");
 });
 
 // ---- the route, read from source ----

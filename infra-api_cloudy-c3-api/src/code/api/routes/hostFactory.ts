@@ -7,7 +7,7 @@
 // The shaping is shared/libs/host-factory.ts (tested by test-host-factory.ts); this file only reads the sources.
 import { readFileSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
-import { getConfig, getVmSshAlias, serviceContainerNames } from "../../shared/libs/config.js";
+import { getConfig, getVmSshAlias, serviceContainerNames, tryResolveVmId, hostKeysOf } from "../../shared/libs/config.js";
 import { sshExecAsync } from "../../shared/libs/async-ssh.js";
 import { getDeployHistory } from "../../shared/libs/db.js";
 import { onDemandSet, STOPPED_ON_DEMAND } from "../../shared/libs/health-match.js";
@@ -64,15 +64,18 @@ export async function registerHostFactoryRoutes(app: FastifyInstance) {
     if (req.headers["if-none-match"] === tag) return reply.code(304).send();
     return body;
   };
-  const resolve = (host: string): { kind: "vm" | "phone" } | null => {
-    if (Object.keys(getConfig().vms).includes(host) && host !== "local" && host !== "all") return { kind: "vm" };
-    if (phoneHosts().has(host)) return { kind: "phone" };
+  // #2201 a VM answers under its declared id (oci-E2-f_0) AND its declared alias (oci-mail): `id` is always the declared one
+  const resolve = (host: string): { kind: "vm" | "phone"; id: string } | null => {
+    const vm = tryResolveVmId(host);
+    if (vm && vm !== "local" && vm !== "all") return { kind: "vm", id: vm };
+    if (phoneHosts().has(host)) return { kind: "phone", id: host };
     return null;
   };
 
   const handler = (view: HostView) => async (req: { params: { host: string }; query: { fresh?: string }; headers: Record<string, unknown> }, reply: any) => {
-    const host = req.params.host;
-    const kind = resolve(host);
+    const asked = req.params.host;
+    const kind = resolve(asked);
+    const host = kind?.id ?? asked;
     if (!kind) return reply.code(404).send({ error: `unknown host ${host}: not a declared VM and no phone reports under that id` });
     if (kind.kind === "phone") {
       const e = phoneStores.reports.get(host);
@@ -84,13 +87,13 @@ export async function registerHostFactoryRoutes(app: FastifyInstance) {
       return send(req, reply, phoneHistory(host, rep));
     }
     const services = servicesOf(host);
-    const store = stores.reports.get(host)?.report ?? null;
+    const store = hostKeysOf(host).map((k) => stores.reports.get(k)).find((e) => e)?.report ?? null;
     if (view === "catalog") return send(req, reply, vmCatalog(host, services));
     if (view === "registry") return send(req, reply, vmRegistry(host, services, store));
     if (view === "history") {
       let rows: ReturnType<typeof getDeployHistory> = [];
       try { rows = getDeployHistory({ limit: 400 }); } catch { /* no deploy log yet: the store feed still answers */ }
-      return send(req, reply, vmHistory(host, services, rows, stores.feed.filter((e) => e.host === host).slice(-200)));
+      return send(req, reply, vmHistory(host, services, rows, stores.feed.filter((e) => hostKeysOf(host).includes(e.host)).slice(-200)));
     }
     const { res, err } = await probeVm(host, req.query.fresh === "1");
     return send(req, reply, vmInstalled(host, services, res, store, err));
