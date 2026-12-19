@@ -81,7 +81,7 @@ def plan_channels(rows, groups_cfg, routing=None):
             purpose = f"{NTFY_MARKER} {r['topic']}"
         elif r.get("peer"):
             name = host_channel(r["peer"], routing or {})
-            display = f"{r['peer']} ({r.get('class') or 'host'})"
+            display = host_display(r["peer"], routing or {})
             purpose = f"Alert channel (host): {r['peer']}. Errors only: resources, journal, containers, tier1, disk, peer up/down."
         else:
             name = sanitize_channel(rid.replace(":", "-"))
@@ -756,6 +756,29 @@ def host_tokens(msg, routing, peers):
     return found
 
 
+def host_display(peer, routing):
+    """The sidebar name of a host channel: the declared hosts.display ('C3 Infra: {peer}'), like 'C3 Infra: backups'. Pure."""
+    pat = ((routing or {}).get("hosts") or {}).get("display") or "{peer}"
+    return pat.replace("{peer}", str(peer))[:64]
+
+
+def _rx(p):
+    return re.compile(p[4:], re.I) if p.startswith("(?i)") else re.compile(p)
+
+
+def is_host_level(topic, msg, routing):
+    """#2211 P4b: is this message a HOST-level issue (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container
+    deployment errors; outdated or missing container drift; tier1; peer reachability)? A service or application error is not: it never
+    lands in a host channel. The declaration is hosts.host_level (always_topics, match). Pure."""
+    hl = ((routing or {}).get("hosts") or {}).get("host_level")
+    if not hl:
+        return True                                    # no declaration: the older behaviour, every message about a host
+    if topic in (hl.get("always_topics") or []):
+        return True
+    text = (msg.get("title") or "") + "\n" + (msg.get("message") or "")
+    return any(_rx(p).search(text) for p in hl.get("match") or [])
+
+
 def classify(msg, routing):
     """'post' (an error), 'resolve' (a recovery: closes the original error post, never a new post) or 'drop' (all good, an
     informational report with nothing open). Errors only: an all-green run posts nothing. Pure."""
@@ -781,7 +804,7 @@ def route_channels(topic, msg, routing, peers):
     out = []
     hosts = routing.get("hosts") or {}
     if topic in (hosts.get("split_topics") or []):
-        out = [host_channel(h, routing) for h in host_tokens(msg, routing, peers)]
+        out = [host_channel(h, routing) for h in host_tokens(msg, routing, peers)] if is_host_level(topic, msg, routing) else []
         if out and topic in (hosts.get("also_base_topics") or []):
             out.append(base)
     if not out:
@@ -866,7 +889,7 @@ def layout_moves(layout, peers):
     for pr in peers or []:
         pid = str(pr.get("id") or "")
         if pid:
-            mv.append({"to": host_channel(pid, layout), "display": f"{pid} ({pr.get('class') or 'host'})",
+            mv.append({"to": host_channel(pid, layout), "display": host_display(pid, layout),
                        "from": [sanitize_channel(f"{pre}{pid}") for pre in hosts.get("legacy_prefixes") or []]})
     return mv
 
