@@ -220,8 +220,8 @@ function testContract() {
   // read feeds. The clone pair (info/refs, git-upload-pack) and any non-GET stay Authelia-gated; none is a public_path.
   const mesh = RT.endpoints.filter((e) => e.auth === 'mesh').map((e) => e.path);
   eq(mesh, ['/git/endpoints', '/git/repos', '/git/repos/:owner/:repo/tarball', '/git/repos/:owner/:repo/commits', '/git/repos/:owner/:repo/runs',
-    '/git/repos/:owner/:repo/runs/:run_id/jobs', '/git/repos/:owner/:repo/jobs/:job_id/logs', '/git/repos/:owner/:repo/tree',
-    '/git/repos/:owner/:repo/contents', '/git/releases/:owner/:repo/:tag/assets/:name'], 'the auth:mesh endpoints are exactly the read-only GET routes');
+    '/git/repos/:owner/:repo/releases', '/git/repos/:owner/:repo/runs/:run_id/jobs', '/git/repos/:owner/:repo/jobs/:job_id/logs', '/git/repos/:owner/:repo/tree',
+    '/git/repos/:owner/:repo/contents', '/git/releases/:owner/:repo/:tag/assets/:name', '/git/ci/queues'], 'the auth:mesh endpoints are exactly the read-only GET routes');
   ok(RT.endpoints.filter((e) => e.auth === 'mesh').every((e) => e.method === 'GET'), 'every auth:mesh endpoint is a GET (a write never rides the mesh exemption)');
   ok(RT.endpoints.filter((e) => e.method !== 'GET').every((e) => e.auth === 'authelia'), 'every non-GET endpoint (the clone upload-pack) keeps authelia');
   ok(!raw.proxy.primary.public_paths.some((p) => mesh.includes(p)), 'no mesh route is an edge public_path');

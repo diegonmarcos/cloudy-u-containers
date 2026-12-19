@@ -34,7 +34,9 @@ import {
   validStatus, validWorkflow, validNumericId, parsePage, validPath, runsFilteredUrl, jobsUrl, jobLogsUrl,
   projectJob, JSON_CACHE_MAX, JSON_CACHE_ENTRY_MAX, tailBytes, redactBytes, treeUrl, projectTreeEntry,
   contentsUrl, projectContent,
+  parseDepth, commitsPageUrl, releasesPageUrl, releaseAssetsPageUrl, projectRelease,
 } from './upstream.mjs';
+import { collectQueues } from './ci-queues.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -311,6 +313,34 @@ function feedHandler(kind) {
       return sendError(res, 403, 'repo_not_declared', `${owner}/${repo} is not in runtime.feeds.repos`);
     }
     const n = clampPerPage(query.get('per_page'), FEEDS.max_per_page);
+    // #2201: `depth` pages the commits up to a declared depth (feeds.commit_depth_max), 100 per upstream call.
+    if (kind === 'commits') {
+      const depth = parseDepth(query.get('depth'), FEEDS.commit_depth_max);
+      if (depth === false) return sendError(res, 400, 'bad_depth', `depth must be an integer 1..${FEEDS.commit_depth_max}`);
+      if (depth !== null) {
+        let got;
+        try {
+          got = await cachedJson(`${owner}/${repo}`.toLowerCase() + `:commits:depth=${depth}`, async () => {
+            const items = [];
+            let more = false;
+            for (let page = 1; items.length < depth; page++) {
+              const r = await ghFetch(commitsPageUrl(API_BASE, owner, repo, page));
+              if (!r.ok) throw upstreamError(r.status, 'commits');
+              const batch = await r.json();
+              if (!Array.isArray(batch)) throw new Error('GitHub returned a non-list for commits');
+              items.push(...batch.map(FEED_KINDS.commits.project));
+              more = batch.length === 100;
+              if (!more) break;
+            }
+            const out = items.slice(0, depth);
+            return { commits: out, truncated: more || items.length > depth };
+          });
+        } catch (err) {
+          return failUpstream(res, err);
+        }
+        return sendJson(res, 200, { repo: `${owner}/${repo}`, commits: got.commits, depth, count: got.commits.length, truncated: got.truncated, cached_at: got.cached_at });
+      }
+    }
     // P6 (#2140): runs take workflow / branch / status / page filters. With none of
     // them the answer is the shared max_per_page cache entry, exactly as before.
     const f = kind === 'runs' ? runFilters(query) : null;
@@ -347,6 +377,7 @@ function feedHandler(kind) {
 // Release metadata (asset name -> id) is cached like the feeds, keyed by
 // (repo, tag); the asset BYTES are never cached or staged — they stream.
 const RELEASE_CACHE = new Map();
+let QUEUE_CACHE = null;
 
 function cachedRelease(owner, repo, tag) {
   const key = `${owner}/${repo}`.toLowerCase() + `@${tag}`;
@@ -569,6 +600,71 @@ const HANDLERS = {
 
   '/git/repos/:owner/:repo/commits': feedHandler('commits'),
   '/git/repos/:owner/:repo/runs': feedHandler('runs'),
+
+  // #2201 every release of a declared repo with EVERY asset: releases paged (feeds.release_pages_max x 100), an asset list that
+  // fills its embedded page (100) is paged through GET /releases/:id/assets. Cached feeds.cache_ttl_s.
+  '/git/repos/:owner/:repo/releases': async (_req, res, { params }) => {
+    const { owner, repo } = params;
+    if (!repoGate(res, owner, repo)) return;
+    let got;
+    try {
+      got = await cachedJson(`${owner}/${repo}`.toLowerCase() + ':releases', async () => {
+        const releases = [];
+        let truncated = false;
+        for (let page = 1; page <= FEEDS.release_pages_max; page++) {
+          const r = await ghFetch(releasesPageUrl(API_BASE, owner, repo, page));
+          if (!r.ok) throw upstreamError(r.status, 'releases');
+          const batch = await r.json();
+          if (!Array.isArray(batch)) throw new Error('GitHub returned a non-list for releases');
+          for (const rel of batch) {
+            let assets = Array.isArray(rel.assets) ? [...rel.assets] : [];
+            if (assets.length >= 100) {
+              assets = [];
+              for (let ap = 1; ap <= 10; ap++) {
+                const ar = await ghFetch(releaseAssetsPageUrl(API_BASE, owner, repo, rel.id, ap));
+                if (!ar.ok) throw upstreamError(ar.status, 'release assets');
+                const ab = await ar.json();
+                if (!Array.isArray(ab)) throw new Error('GitHub returned a non-list for release assets');
+                assets.push(...ab);
+                if (ab.length < 100) break;
+              }
+            }
+            releases.push(projectRelease(rel, assets));
+          }
+          if (batch.length < 100) break;
+          if (page === FEEDS.release_pages_max) truncated = true;
+        }
+        return { releases, truncated };
+      });
+    } catch (err) {
+      return failUpstream(res, err);
+    }
+    const assetCount = got.releases.reduce((n, r) => n + r.assets.length, 0);
+    return sendJson(res, 200, { repo: `${owner}/${repo}`, releases: got.releases, count: got.releases.length, assets_count: assetCount, truncated: got.truncated, cached_at: got.cached_at });
+  },
+
+  // #2201 the CI queues (GitHub queued / in_progress runs per declared repo, the self-hosted runners with their runs, the Dagu
+  // runs). One answer cached ci_queues.cache_ttl_s (30-60 s) for the whole fleet; a failed read is reported in read_error, never as an empty queue.
+  '/git/ci/queues': async (_req, res) => {
+    const c = RT.ci_queues;
+    if (QUEUE_CACHE && Date.now() - QUEUE_CACHE.at < c.cache_ttl_s * 1000) return sendJson(res, 200, await QUEUE_CACHE.p);
+    const p = collectQueues({
+      apiBase: API_BASE, now: Date.now(),
+      gh: async (url) => {
+        const r = await ghFetch(url);
+        if (!r.ok) throw upstreamError(r.status, 'ci queues');
+        return r.json();
+      },
+      dagu: async (url) => {
+        const r = await fetch(url, { signal: AbortSignal.timeout(c.dagu.timeout_ms), headers: { accept: 'application/json' } });
+        if (!r.ok) throw new Error(`Dagu returned ${r.status}`);
+        return r.json();
+      },
+    }, { repos: FEEDS.repos, runs_pages_max: c.runs_pages_max, max_runs_with_jobs: c.max_runs_with_jobs, dagu: { ...c.dagu, base: process.env.DAGU_BASE || c.dagu.base } });
+    QUEUE_CACHE = { at: Date.now(), p };
+    p.catch(() => { QUEUE_CACHE = null; });
+    return sendJson(res, 200, await p);
+  },
 
   '/git/repos/:owner/:repo/runs/:run_id/jobs': async (_req, res, { params }) => {
     const { owner, repo, run_id: runId } = params;

@@ -394,3 +394,40 @@ export function isDirectMesh(remoteAddr, headers, cidrs) {
   if (h['x-forwarded-for'] || h['x-forwarded-host'] || h['x-real-ip'] || h.forwarded || h.via) return false;
   return (cidrs || []).some((c) => inCidr(remoteAddr, c));
 }
+
+// ── Commits to a declared depth, releases with every asset (ticket #2201: Cloud C3 Stores reads GitHub only through here) ──
+/** The `depth` query of the commits route: absent -> null (the shared feed); an integer 1..max, else false. */
+export function parseDepth(raw, max) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (!/^[0-9]{1,5}$/.test(raw)) return false;
+  const n = Number(raw);
+  return n >= 1 && n <= max ? n : false;
+}
+
+export function commitsPageUrl(apiBase, owner, repo, page) {
+  return `${apiBase}/repos/${repoSeg(owner, repo)}/commits?per_page=100&page=${page}`;
+}
+
+export function releasesPageUrl(apiBase, owner, repo, page) {
+  return `${apiBase}/repos/${repoSeg(owner, repo)}/releases?per_page=100&page=${page}`;
+}
+
+export function releaseAssetsPageUrl(apiBase, owner, repo, releaseId, page) {
+  return `${apiBase}/repos/${repoSeg(owner, repo)}/releases/${releaseId}/assets?per_page=100&page=${page}`;
+}
+
+export function projectAsset(a) {
+  return {
+    id: a.id, name: a.name, size: a.size, content_type: a.content_type, state: a.state,
+    download_count: a.download_count, created_at: a.created_at, updated_at: a.updated_at,
+    browser_download_url: a.browser_download_url,
+  };
+}
+
+export function projectRelease(r, assets) {
+  return {
+    id: r.id, tag_name: r.tag_name, name: r.name, draft: !!r.draft, prerelease: !!r.prerelease,
+    target_commitish: r.target_commitish, created_at: r.created_at, published_at: r.published_at,
+    html_url: r.html_url, assets: assets.map(projectAsset),
+  };
+}

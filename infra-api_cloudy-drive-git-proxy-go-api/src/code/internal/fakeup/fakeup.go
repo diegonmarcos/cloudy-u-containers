@@ -172,6 +172,66 @@ func New(key, impostor *rsa.PrivateKey) *Fake {
 				})
 			}
 			js(l)
+		// #2201 the CI queue reads: queued / in_progress runs, their jobs, the repo's runners, a workflow file with a concurrency group, Dagu
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runs" && (r.URL.Query().Get("status") == "queued" || r.URL.Query().Get("status") == "in_progress"):
+			if r.URL.Query().Get("page") != "1" {
+				js(map[string]any{"total_count": 0, "workflow_runs": []any{}})
+				return
+			}
+			if r.URL.Query().Get("status") == "queued" {
+				js(map[string]any{"total_count": 2, "workflow_runs": []any{
+					map[string]any{"id": 9003, "run_number": 31, "name": "ship", "display_title": "ship it", "status": "queued", "created_at": "2026-09-29T00:00:00Z", "html_url": "https://github.com/r/9003", "path": ".github/workflows/ship.yml", "head_branch": "main", "event": "push", "smuggled": FakeToken},
+					map[string]any{"id": 9002, "run_number": 30, "name": "lint", "status": "queued", "created_at": "2026-09-29T00:01:00Z", "html_url": "https://github.com/r/9002", "path": ".github/workflows/lint.yml", "head_branch": "main", "event": "push"}}})
+				return
+			}
+			js(map[string]any{"total_count": 1, "workflow_runs": []any{
+				map[string]any{"id": 9001, "run_number": 29, "name": "ship", "display_title": "running", "status": "in_progress", "created_at": "2026-09-28T23:00:00Z", "run_started_at": "2026-09-28T23:00:30Z", "html_url": "https://github.com/r/9001", "path": ".github/workflows/ship.yml", "head_branch": "main", "event": "push"}}})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runs/9003/jobs":
+			js(map[string]any{"jobs": []any{map[string]any{"name": "deploy", "status": "queued", "runner_name": nil, "labels": []any{"self-hosted", "oci-apps-ship"}, "smuggled": FakeToken}}})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runs/9002/jobs":
+			js(map[string]any{"jobs": []any{map[string]any{"name": "lint", "status": "queued", "runner_name": "", "labels": []any{"ubuntu-latest"}}}})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runs/9001/jobs":
+			js(map[string]any{"jobs": []any{map[string]any{"name": "deploy", "status": "in_progress", "runner_name": "oci-apps-ship-1", "labels": []any{"self-hosted", "oci-apps-ship"}}}})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runners":
+			js(map[string]any{"total_count": 2, "runners": []any{
+				map[string]any{"id": 1, "name": "oci-apps-ship-1", "status": "online", "busy": true, "labels": []any{map[string]any{"name": "self-hosted"}, map[string]any{"name": "oci-apps-ship"}}},
+				map[string]any{"id": 2, "name": "oci-apps-old", "status": "offline", "busy": false, "labels": []any{map[string]any{"name": "self-hosted"}, map[string]any{"name": "oci-apps"}}}}})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/contents/.github/workflows/ship.yml":
+			js(map[string]any{"encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte("name: ship\nconcurrency:\n  group: ship-${{ github.ref_name }}\n  cancel-in-progress: false\n"))})
+		case bare == "/repos/diegonmarcos/cloudy-t-infra/contents/.github/workflows/lint.yml":
+			js(map[string]any{"encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte("name: lint\nconcurrency: lint-lane\n"))})
+		case bare == "/repos/diegonmarcos/cloudy-u-android/actions/runners":
+			w.WriteHeader(403)
+			io.WriteString(w, "{}")
+		case bare == "/api/v1/dag-runs":
+			if r.URL.Query().Get("status") == "1" {
+				js(map[string]any{"dagRuns": []any{map[string]any{"dagRunId": "d1", "name": "health_mesh", "scheduleTime": "2026-09-29T00:00:00+01:00", "startedAt": "2026-09-28T23:00:05Z", "tags": []any{"health"}}}})
+				return
+			}
+			js(map[string]any{"dagRuns": []any{map[string]any{"dagRunId": "d2", "name": "sync_secrets", "scheduleTime": "2026-09-29T00:02:00Z", "tags": nil}}})
+		// #2201 releases with every asset: a release whose embedded list fills 100 is paged through the assets endpoint
+		case bare == "/repos/diegonmarcos/cloudy-u-android/releases":
+			if r.URL.Query().Get("page") != "1" {
+				js([]any{})
+				return
+			}
+			big := make([]any, 100)
+			for i := range big {
+				big[i] = map[string]any{"id": 5000 + i, "name": fmt.Sprintf("a%03d.apk", i), "size": i, "content_type": "application/vnd.android.package-archive", "state": "uploaded", "download_count": 0, "created_at": "c", "updated_at": "u", "browser_download_url": fmt.Sprintf("https://dl/a%03d.apk", i), "smuggled": FakeToken}
+			}
+			js([]any{
+				map[string]any{"id": 1, "tag_name": "latest", "name": "latest", "draft": false, "prerelease": false, "target_commitish": "main", "created_at": "c", "published_at": "p", "html_url": "https://github.com/rel/1", "assets": big, "smuggled": FakeToken},
+				map[string]any{"id": 2, "tag_name": "v1", "name": nil, "draft": true, "assets": []any{map[string]any{"id": 9, "name": "x.wasm", "size": 3, "browser_download_url": "https://dl/x.wasm"}}}})
+		case bare == "/repos/diegonmarcos/cloudy-u-android/releases/1/assets":
+			if r.URL.Query().Get("page") == "1" {
+				big := make([]any, 100)
+				for i := range big {
+					big[i] = map[string]any{"id": 5000 + i, "name": fmt.Sprintf("a%03d.apk", i), "size": i}
+				}
+				js(big)
+				return
+			}
+			js([]any{map[string]any{"id": 7000, "name": "extra.wasm", "size": 1}})
 		case bare == "/repos/diegonmarcos/cloudy-t-infra/actions/runs":
 			time.Sleep(150 * time.Millisecond) // slow on purpose so concurrent callers overlap the miss
 			js(map[string]any{"total_count": 1, "workflow_runs": []any{map[string]any{
@@ -309,6 +369,6 @@ func (f *Fake) Env() map[string]string {
 	return map[string]string{
 		"GITHUB_TOKEN": FakeToken, "GITHUB_API_BASE": f.URL(), "GITHUB_GIT_BASE": f.URL(),
 		"AUTHELIA_VERIFY_URL": f.URL() + "/api/authz/auth-request", "JWKS_URL": f.URL() + "/jwks.json",
-		"ISSUER": Issuer, "UPSTREAM_TIMEOUT_MS": "5000",
+		"ISSUER": Issuer, "UPSTREAM_TIMEOUT_MS": "5000", "DAGU_BASE": f.URL(),
 	}
 }

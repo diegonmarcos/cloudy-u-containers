@@ -32,6 +32,7 @@ type Config struct {
 	GitHubToken  string
 	AllowNoToken bool // shadow stage: the vault entry for this service name does not exist yet
 	HTTPClient   *http.Client
+	DaguBase     string // #2201 the Dagu API origin (DAGU_BASE overrides the declared one; the tester points it at a stub)
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, c *reqCtx)
@@ -43,20 +44,22 @@ type reqCtx struct {
 
 // Server is the HTTP handler.
 type Server struct {
-	cfg       Config
-	rt        *Runtime
-	table     []route
-	bearer    *authz.BearerVerifier
-	session   *authz.SessionVerifier
-	secrets   []string
-	client    *http.Client // follows redirects (fetch's default)
-	feedMu    sync.Mutex
-	feeds     map[string]*feedEntry
-	relMu     sync.Mutex
-	releases  map[string]*relEntry
-	jsonMu    sync.Mutex
-	jsonCache map[string]*jsonEntry
-	jsonSeq   uint64
+	cfg        Config
+	rt         *Runtime
+	table      []route
+	bearer     *authz.BearerVerifier
+	session    *authz.SessionVerifier
+	secrets    []string
+	client     *http.Client // follows redirects (fetch's default)
+	feedMu     sync.Mutex
+	feeds      map[string]*feedEntry
+	relMu      sync.Mutex
+	releases   map[string]*relEntry
+	jsonMu     sync.Mutex
+	jsonCache  map[string]*jsonEntry
+	jsonSeq    uint64
+	queueMu    sync.Mutex
+	queueEntry *queueEntry
 }
 
 type feedEntry struct {
@@ -132,6 +135,8 @@ func New(cfg Config) (*Server, error) {
 		},
 		"/git/repos/:owner/:repo/commits":              s.feedHandler("commits"),
 		"/git/repos/:owner/:repo/runs":                 s.feedHandler("runs"),
+		"/git/repos/:owner/:repo/releases":             s.releasesHandler,
+		"/git/ci/queues":                               s.queuesHandler,
 		"/git/repos/:owner/:repo/runs/:run_id/jobs":    s.jobsHandler,
 		"/git/repos/:owner/:repo/jobs/:job_id/logs":    s.logsHandler,
 		"/git/repos/:owner/:repo/tree":                 s.treeHandler,
@@ -474,6 +479,18 @@ func (s *Server) feedHandler(kind string) handler {
 			return
 		}
 		n := ClampPerPage(c.query.Get("per_page"), int(s.rt.Feeds.MaxPerPage))
+		// #2201: `depth` pages the commits up to feeds.commit_depth_max, 100 per upstream call.
+		if kind == "commits" {
+			d, ok, present := ParseDepth(c.query.Get("depth"), int(s.rt.Feeds.CommitDepthMax))
+			if !ok {
+				s.sendError(w, 400, "bad_depth", fmt.Sprintf("depth must be an integer 1..%d", int(s.rt.Feeds.CommitDepthMax)))
+				return
+			}
+			if present {
+				s.commitsDepth(w, owner, repo, d)
+				return
+			}
+		}
 		// P6 (#2140): runs take workflow / branch / status / page filters. With none of them the
 		// answer is the shared max_per_page cache entry, exactly as before.
 		if kind == "runs" {
@@ -542,6 +559,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		APIBase:     or("GITHUB_API_BASE", rt.Upstream.APIBase),
 		GitBase:     or("GITHUB_GIT_BASE", rt.Upstream.GitBase),
 		GitHubToken: getenv("GITHUB_TOKEN"),
+		DaguBase:    getenv("DAGU_BASE"),
 		// Shadow stage: this service name has no vault entry yet (the secret mapping is part of the switch-over),
 		// so the container may start without a credential; upstream routes then answer 502 upstream_error.
 		AllowNoToken: getenv("ALLOW_NO_TOKEN") == "1",

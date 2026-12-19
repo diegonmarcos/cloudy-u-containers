@@ -59,11 +59,27 @@ type Runtime struct {
 		MaxPerPage float64  `json:"max_per_page"`
 		// P6 (#2140): the job-log tail bound.
 		MaxLogBytes float64 `json:"max_log_bytes"`
+		// #2201: the paging bounds of the commits depth and the releases route.
+		CommitDepthMax  float64 `json:"commit_depth_max"`
+		ReleasePagesMax float64 `json:"release_pages_max"`
 	} `json:"feeds"`
+	CiQueues *struct {
+		CacheTTLS       float64 `json:"cache_ttl_s"`
+		RunsPagesMax    float64 `json:"runs_pages_max"`
+		MaxRunsWithJobs float64 `json:"max_runs_with_jobs"`
+		Dagu            struct {
+			Base      string  `json:"base"`
+			APIPath   string  `json:"api_path"`
+			PublicURL string  `json:"public_url"`
+			TimeoutMS float64 `json:"timeout_ms"`
+		} `json:"dagu"`
+	} `json:"ci_queues"`
 }
 
 var repoEntry = regexp.MustCompile(`^[^/]+/[^/]+$`)
 var originRe = regexp.MustCompile(`^https://[^/]+$`)
+var httpOriginRe = regexp.MustCompile(`^http://[^/]+$`)
+var apiPathRe = regexp.MustCompile(`^/api/v[0-9]+$`)
 
 // LoadRuntime parses and validates a runtime block exactly like contract.mjs loadRuntime: a malformed contract
 // refuses to start instead of serving an empty or wrong one.
@@ -97,6 +113,16 @@ func LoadRuntime(data []byte) (*Runtime, error) {
 	}
 	if !(f.CacheTTLS > 0) || f.MaxPerPage != float64(int(f.MaxPerPage)) || f.MaxPerPage < 1 || f.MaxPerPage > 100 {
 		return nil, errors.New("build.json runtime.feeds needs cache_ttl_s > 0 and max_per_page in 1..100")
+	}
+	isInt := func(v float64) bool { return v == float64(int(v)) }
+	if !isInt(f.CommitDepthMax) || f.CommitDepthMax < 1 || f.CommitDepthMax > 5000 || !isInt(f.ReleasePagesMax) || f.ReleasePagesMax < 1 || f.ReleasePagesMax > 50 {
+		return nil, errors.New("build.json runtime.feeds needs commit_depth_max in 1..5000 and release_pages_max in 1..50")
+	}
+	q := rt.CiQueues
+	if q == nil || !(q.CacheTTLS >= 30 && q.CacheTTLS <= 60) || !isInt(q.RunsPagesMax) || q.RunsPagesMax < 1 || q.RunsPagesMax > 20 ||
+		!isInt(q.MaxRunsWithJobs) || q.MaxRunsWithJobs < 0 || q.MaxRunsWithJobs > 200 || !httpOriginRe.MatchString(q.Dagu.Base) ||
+		!apiPathRe.MatchString(q.Dagu.APIPath) || !originRe.MatchString(q.Dagu.PublicURL) || !(q.Dagu.TimeoutMS > 0) {
+		return nil, errors.New("build.json runtime.ci_queues needs cache_ttl_s 30..60, runs_pages_max, max_runs_with_jobs and dagu {base, api_path, public_url, timeout_ms}")
 	}
 	if f.MaxLogBytes != float64(int(f.MaxLogBytes)) || f.MaxLogBytes < 1024 || f.MaxLogBytes > 16*1024*1024 {
 		return nil, errors.New("build.json runtime.feeds.max_log_bytes must be an integer in 1024..16777216")

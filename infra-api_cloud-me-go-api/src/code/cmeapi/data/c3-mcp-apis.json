@@ -862,7 +862,7 @@
       "api": {
         "type": "custom-rest",
         "base_path": "/git",
-        "endpoint_count": 13,
+        "endpoint_count": 15,
         "display_name": "Git Proxy API",
         "auth": "mixed"
       },
@@ -909,6 +909,11 @@
         },
         {
           "method": "GET",
+          "path": "/git/repos/:owner/:repo/releases",
+          "auth": "mesh"
+        },
+        {
+          "method": "GET",
           "path": "/git/repos/:owner/:repo/runs/:run_id/jobs",
           "auth": "mesh"
         },
@@ -930,6 +935,11 @@
         {
           "method": "GET",
           "path": "/git/releases/:owner/:repo/:tag/assets/:name",
+          "auth": "mesh"
+        },
+        {
+          "method": "GET",
+          "path": "/git/ci/queues",
           "auth": "mesh"
         }
       ]
@@ -958,7 +968,7 @@
       "api": {
         "type": "custom-rest",
         "base_path": "/git",
-        "endpoint_count": 13,
+        "endpoint_count": 15,
         "display_name": "Git Proxy API (Go, shadow)",
         "auth": "mixed"
       },
@@ -1005,6 +1015,11 @@
         },
         {
           "method": "GET",
+          "path": "/git/repos/:owner/:repo/releases",
+          "auth": "mesh"
+        },
+        {
+          "method": "GET",
           "path": "/git/repos/:owner/:repo/runs/:run_id/jobs",
           "auth": "mesh"
         },
@@ -1026,6 +1041,11 @@
         {
           "method": "GET",
           "path": "/git/releases/:owner/:repo/:tag/assets/:name",
+          "auth": "mesh"
+        },
+        {
+          "method": "GET",
+          "path": "/git/ci/queues",
           "auth": "mesh"
         }
       ]

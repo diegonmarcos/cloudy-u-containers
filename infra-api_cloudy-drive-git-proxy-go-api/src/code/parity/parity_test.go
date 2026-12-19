@@ -47,6 +47,9 @@ type respRec struct {
 var cmpHeaders = []string{"Content-Type", "Cache-Control", "Allow", "Content-Range", "Accept-Ranges", "Etag", "Content-Disposition", "Content-Length", "X-Log-Truncated"}
 var cachedAt = regexp.MustCompile(`"cached_at":"[^"]*"`)
 
+// #2201 the queue answer carries clock-relative figures (the two services answer a few ms apart): masked, never the shape.
+var queueClock = regexp.MustCompile(`"(generated_at|wait_s|oldest_wait_s)":\d+`)
+
 func freePort(t *testing.T) string {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -150,7 +153,7 @@ func do(t *testing.T, base string, rs reqSpec, toks map[string]string) respRec {
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(res.Body)
-	rec := respRec{Status: res.StatusCode, Headers: map[string]string{}, Body: cachedAt.ReplaceAllString(string(b), `"cached_at":"<T>"`)}
+	rec := respRec{Status: res.StatusCode, Headers: map[string]string{}, Body: queueClock.ReplaceAllString(cachedAt.ReplaceAllString(string(b), `"cached_at":"<T>"`), `"$1":0`)}
 	for _, h := range cmpHeaders {
 		if v := res.Header.Get(h); v != "" {
 			rec.Headers[h] = v
@@ -190,7 +193,8 @@ func mainRequests() []reqSpec {
 		"/repos/diegonmarcos/cloudy-t-infra/commits", "/repos/diegonmarcos/cloudy-t-infra/runs",
 		"/releases/diegonmarcos/cloudy-u-android/latest/assets/App.apk",
 		"/repos/diegonmarcos/cloudy-t-infra/runs/4242/jobs", "/repos/diegonmarcos/cloudy-t-infra/jobs/777/logs",
-		"/repos/diegonmarcos/cloudy-t-infra/tree", "/repos/diegonmarcos/cloudy-t-infra/contents"}
+		"/repos/diegonmarcos/cloudy-t-infra/tree", "/repos/diegonmarcos/cloudy-t-infra/contents",
+		"/repos/diegonmarcos/cloudy-u-android/releases", "/ci/queues", "/repos/diegonmarcos/cloudy-t-infra/commits?depth=5"}
 	for _, tok := range []string{"", "garbage", "expired", "issuer", "impostor", "none", "tampered", "scope", "nbf"} {
 		for _, p := range paths {
 			rs = append(rs, reqSpec{Path: p, Tok: tok})
@@ -341,6 +345,20 @@ func mainRequests() []reqSpec {
 		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/contents", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
 		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits"},
 		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		// #2201 commits to a depth, releases with every asset, the CI queues (mesh dial, then relayed = refused)
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits?depth=5"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits?depth=50"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits?depth=1001"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits?depth=0"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits?depth=abc"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-t-infra/commits?depth=5", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-u-android/releases"},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-u-android/releases", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
+		reqSpec{Path: "/repos/diegonmarcos/cloudy-u-linux/releases"},
+		reqSpec{Path: "/repos/torvalds/linux/releases"},
+		reqSpec{Path: "/ci/queues"},
+		reqSpec{Path: "/ci/queues"},
+		reqSpec{Path: "/ci/queues", Headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
 	)
 	return rs
 }
@@ -350,6 +368,9 @@ func compareRun(t *testing.T, label string, np, gp *pair, reqs []reqSpec, toks m
 	for i, rs := range reqs {
 		n := do(t, np.nodeURL, rs, toks)
 		g := do(t, gp.goURL, rs, toks)
+		if os.Getenv("PARITY_DEBUG") != "" && (strings.HasPrefix(rs.Path, "/ci/queues") || strings.Contains(rs.Path, "releases") && !strings.Contains(rs.Path, "/assets/") || strings.Contains(rs.Path, "depth")) && rs.Tok == "" {
+			t.Logf("%s %v -> %d %.700s", rs.Path, rs.Headers, n.Status, n.Body)
+		}
 		if !reflect.DeepEqual(n, g) {
 			diffs++
 			t.Errorf("%s request %d %s %s tok=%q differs\n  node: %d %v %q\n  go:   %d %v %q", label, i, rs.Method, rs.Path, rs.Tok, n.Status, n.Headers, n.Body, g.Status, g.Headers, g.Body)
