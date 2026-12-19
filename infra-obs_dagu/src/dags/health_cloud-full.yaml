@@ -22,10 +22,10 @@ steps:
       # a stale token → every private/OIDC check false-fails → criticals → red.
       # Mint a fresh client_credentials token per run; fall back to the boot one.
       FRESH_TOKEN=$(curl -s --max-time 10 -X POST "$AUTHELIA_TOKEN_URL" \
-        -u "$AUTHELIA_OIDC_CLIENT_ID:$AUTHELIA_OIDC_CLIENT_SECRET" \
+        -u "$AUTHELIA_OIDC_CLIENT_ID:$(printenv AUTHELIA_OIDC_CLIENT_SECRET)" \
         -d "grant_type=client_credentials&scope=authelia.bearer.authz" \
         | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
-      BEARER="${FRESH_TOKEN:-$AUTHELIA_BEARER_TOKEN}"
+      BEARER="${FRESH_TOKEN:-$(printenv AUTHELIA_BEARER_TOKEN)}"
       # CLOUD_DATA_DIR points reports-common's find_cloud_data_file at the
       # cloud-source 1_cloud-configs/dist tree (the report cwd is under
       # cloud-data/, which is NOT an ancestor of cloud-source/ — the walk-up

@@ -63,9 +63,9 @@ steps:
         -e REPORTS_DIR=/var/lib/dagu/data/cloud-source/a_solutions/infra-obs_reports/src \
         -e CLOUD_DATA_DIR=/repos/cloud-infra/1_cloud-configs/dist \
         -e CLOUD_REPO_DIR=/var/lib/dagu/data/cloud-source \
-        -e BEARER_TOKEN="$AUTHELIA_BEARER_TOKEN" \
-        -e NOREPLY_PASSWORD="$NOREPLY_PASSWORD" \
-        -e STALWART_LOGIN_PASSWORD="$STALWART_LOGIN_PASSWORD" \
+        -e BEARER_TOKEN="$(printenv AUTHELIA_BEARER_TOKEN)" \
+        -e NOREPLY_PASSWORD="$(printenv NOREPLY_PASSWORD)" \
+        -e STALWART_LOGIN_PASSWORD="$(printenv STALWART_LOGIN_PASSWORD)" \
         `# Do NOT set LOCAL_ENVELOPE_FROM to an address in a LOCAL domain.
          # send.sh defaults it to no-reply@bounce.diegonmarcos.com — an
          # EXTERNAL domain — on purpose: maddy/stalwart then match
@@ -78,10 +78,10 @@ steps:
          # logged delivered and were absent from the IMAP store AND Gmail;
          # removing this line made them arrive on the next run.` \
         -e HTTP_TO_SMTP_PROXY_API_URL="$HTTP_TO_SMTP_PROXY_API_URL" \
-        -e HTTP_TO_SMTP_PROXY_API_KEY="$HTTP_TO_SMTP_PROXY_API_KEY" \
-        -e GITHUB_TOKEN="$GITHUB_TOKEN" \
+        -e HTTP_TO_SMTP_PROXY_API_KEY="$(printenv HTTP_TO_SMTP_PROXY_API_KEY)" \
+        -e GITHUB_TOKEN="$(printenv GITHUB_TOKEN)" \
         -e UMAMI_USERNAME="$UMAMI_USERNAME" \
-        -e UMAMI_PASSWORD="$UMAMI_PASSWORD" \
+        -e UMAMI_PASSWORD="$(printenv UMAMI_PASSWORD)" \
         -e UMAMI_URL="$UMAMI_URL" \
         ghcr.io/diegonmarcos/cloud-data-reports:latest \
         daily-mail

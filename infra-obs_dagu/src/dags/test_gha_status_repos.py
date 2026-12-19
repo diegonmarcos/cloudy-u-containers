@@ -25,7 +25,7 @@ def check_t(src):
     env = {k: v for e in yaml.safe_load(src)["env"] for k, v in e.items()}
     cmd = yaml.safe_load(src)["steps"][0]["command"]
     # the token comes from the dagu process (${GITHUB_TOKEN}), not from a GHA_POLL_PAT nobody provisioned
-    return env.get("GHA_API_TOKEN") == "${GITHUB_TOKEN}" and "Bearer $GHA_API_TOKEN" in cmd and "GHA_POLL_PAT" not in src.replace("GHA_POLL_PAT was never", "")
+    return env.get("GHA_API_TOKEN") == "${GITHUB_TOKEN}" and "Bearer $(printenv GHA_API_TOKEN)" in cmd and "GHA_POLL_PAT" not in src.replace("GHA_POLL_PAT was never", "")
 
 fails = 0
 for name, fn, mut in [

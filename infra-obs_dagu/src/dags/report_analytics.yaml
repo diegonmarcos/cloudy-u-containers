@@ -52,8 +52,8 @@ steps:
          # separate cloud-u-containers clone) and 2_secrets/ for the sops
          # NOREPLY_PASSWORD probe.` \
         -e CLOUD_REPO_DIR=/var/lib/dagu/data/cloud-source \
-        -e NOREPLY_PASSWORD="$NOREPLY_PASSWORD" \
-        -e STALWART_LOGIN_PASSWORD="$STALWART_LOGIN_PASSWORD" \
+        -e NOREPLY_PASSWORD="$(printenv NOREPLY_PASSWORD)" \
+        -e STALWART_LOGIN_PASSWORD="$(printenv STALWART_LOGIN_PASSWORD)" \
         `# Do NOT set LOCAL_ENVELOPE_FROM to an address in a LOCAL domain.
          # send.sh defaults it to no-reply@bounce.diegonmarcos.com — an
          # EXTERNAL domain — on purpose: maddy/stalwart then match
