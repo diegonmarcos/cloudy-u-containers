@@ -7,8 +7,8 @@
 // `topic_key` (= the channel id): cloudy-c3-api derives the unguessable topic from it with its server-held key
 // (alert-channels.ts topicFor), so no repo ever holds one.
 
-export type Section = "apps" | "websites" | "infra";
-export type ChannelKind = "app" | "website" | "pages" | "web-service" | "infra";
+export type Section = "apps" | "websites" | "infra" | "c3";
+export type ChannelKind = "app" | "website" | "pages" | "web-service" | "infra" | "c3-channel";
 // owned:false = the mesh name has no owned DNS row, so it falls to the zone wildcard (the hub) and is probed at the wg0 address
 // of `vm` (deploy.host) instead; held:true = the service is on build.ship_hold on purpose, so it is never probed (unknown, with the reason).
 export interface Probe { kind: "http" | "tls" | "release" | "crash_rate"; url?: string; host?: string; app?: string; via?: string; owned?: false; vm?: string; held?: true }
@@ -23,6 +23,8 @@ export interface Channel {
   source: string;
   topic?: string;
   topic_key?: string;
+  /** the legacy ntfy topics a c3 layout channel replaces (#2201): the old names still resolve to it */
+  aliases?: string[];
   containers?: string[];
   probes: Probe[];
 }
@@ -125,7 +127,37 @@ function annotateMeshProbes(channels: Channel[], services: ServiceDecl[], owned:
   }
 }
 
-export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; ntfy: Record<string, any>; owned?: string[] }): Catalogue {
+/** The Cloud C3 page hierarchy group of a layout channel (c3_infra_x -> Infra ...). Pure. */
+export function c3Group(name: string): string {
+  if (name.startsWith("c3_infra_")) return "Infra";
+  if (name.startsWith("c3_network_")) return "Network";
+  if (name.startsWith("c3_stores_")) return "Stores";
+  if (name.startsWith("c3_obsv_health")) return "Obsv-Health";
+  if (name.startsWith("c3_obsv_sec_")) return "Obsv-Sec";
+  if (name.startsWith("c3_obsv_engines_")) return "Obsv-Engines";
+  return "Obsv";
+}
+
+/** The layout channels (#2201): every c3_* channel of notify-policy alert_layout.channels, c3_infra_<peer> expanded for every declared
+ *  non-retired mesh peer. Each keeps its legacy ntfy topics as aliases. Pure. */
+export function layoutChannels(layout: Record<string, any> | undefined, peers: Array<Record<string, any>> | undefined): Array<{ name: string; label: string; desc: string; aliases: string[] }> {
+  const out: Array<{ name: string; label: string; desc: string; aliases: string[] }> = [];
+  const chans = (layout?.channels ?? {}) as Record<string, any>;
+  for (const key of Object.keys(chans).sort()) {
+    if (!key.startsWith("c3_")) continue;
+    const c = chans[key] ?? {};
+    const aliases = ((c.legacy_topics ?? []) as unknown[]).map(String);
+    if (key.includes("<peer>")) {
+      for (const p of [...(peers ?? [])].filter((x) => x && x.id && x.status !== "retired").sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+        const name = key.replace("<peer>", String(p.id));
+        out.push({ name, label: `${p.id} (${p.class ?? "host"})`, desc: `${str(c.description) ?? ""} Peer ${p.id}.`.trim(), aliases: key === "c3_infra_<peer>" ? [] : aliases });
+      }
+    } else out.push({ name: key, label: key, desc: str(c.description) ?? "", aliases });
+  }
+  return out;
+}
+
+export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; ntfy: Record<string, any>; owned?: string[]; layout?: Record<string, any>; peers?: Array<Record<string, any>> }): Catalogue {
   const cfg = (inp.ntfy.alert_channels ?? {}) as Record<string, any>;
   const channels: Channel[] = [];
   const skipped: Skipped[] = [];
@@ -196,6 +228,14 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
     });
   }
 
+  // 4) The Cloud C3 layout channels (#2201): c3_infra_<peer>, c3_network_*, c3_stores_*, c3_obsv_*, from notify-policy alert_layout.
+  for (const l of layoutChannels(inp.layout, inp.peers)) {
+    push({
+      id: `c3:${l.name}`, section: "c3", kind: "c3-channel", name: l.name, label: l.label, group: c3Group(l.name), desc: l.desc,
+      source: "cloudy-t-infra notify-policy.json#alert_layout.channels", topic_key: `c3:${l.name}`, ...(l.aliases.length ? { aliases: l.aliases } : {}), probes: [],
+    });
+  }
+
   const ntfyApp = inp.ntfy.containers?.app ?? {};
   const ntfyBase = str(ntfyApp.dns) && int(ntfyApp.port) ? `http://${ntfyApp.dns}:${ntfyApp.port}` : "http://ntfy.mesh.diegonmarcos.com:8090";
   const by_kind: Record<string, number> = {};
@@ -213,7 +253,7 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
       topic_prefix: cfg.topic_prefix ?? {}, topic_pattern: cfg.topic_pattern ?? "", health_report_topic: cfg.health_report_topic ?? "",
       probe: cfg.probe ?? {}, post: cfg.post ?? {},
     },
-    counts: { apps: count("apps"), websites: count("websites"), infra: count("infra"), total: channels.length, by_kind },
+    counts: { apps: count("apps"), websites: count("websites"), infra: count("infra"), c3: count("c3"), total: channels.length, by_kind },
     channels,
     skipped,
   };

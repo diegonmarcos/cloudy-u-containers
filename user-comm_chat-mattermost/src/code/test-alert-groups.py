@@ -38,7 +38,8 @@ def check_groups(cat, chat):
     """A, B, C against a catalogue and the chat build.json."""
     errs = []
     cfg = chat["alert_groups"]
-    sections = {c["section"] for c in cat["channels"]}
+    # #2201 the c3 layout rows of the catalogue are destinations, not channels of their own (catalogue_only_sections)
+    sections = {c["section"] for c in cat["channels"]} - set(cfg.get("catalogue_only_sections") or [])
     for s in sorted(sections - set(cfg["sections"])):
         errs.append(f"A section {s} of the catalogue has no Cloud Chat category (alert_groups.sections)")
     # #2201 a declared section (hosts: the mesh peers) comes from the declaration, not from the catalogue
@@ -47,8 +48,10 @@ def check_groups(cat, chat):
     if sorted(cfg["order"]) != sorted(cfg["sections"]):
         errs.append("A alert_groups.order must list every section exactly once")
     plan = prov.disambiguate_display(prov.plan_channels(cat["channels"], cfg))
-    if len(plan) != len(cat["channels"]):
-        errs.append(f"B {len(cat['channels'])} catalogue channels, {len(plan)} planned: a channel was dropped")
+    # a c3 layout row (kind c3-channel) is a destination the layout/hosts paths create, never a channel of its own (#2201)
+    planned_rows = [c for c in cat["channels"] if c.get("kind") != "c3-channel"]
+    if len(plan) != len(planned_rows):
+        errs.append(f"B {len(planned_rows)} catalogue channels, {len(plan)} planned: a channel was dropped")
     cats = prov.plan_categories(plan, cfg)
     placed = [n for names in cats.values() for n in names]
     if len(placed) != len(set(placed)) or len(placed) != len(plan):
@@ -63,6 +66,8 @@ def check_groups(cat, chat):
     for p in plan:
         counts[p["section"]] = counts.get(p["section"], 0) + 1
     for s, n in (cat.get("counts") or {}).items():
+        if s in (cfg.get("catalogue_only_sections") or []):
+            continue
         if s in cfg["sections"] and counts.get(s, 0) != n:
             errs.append(f"B section {s}: catalogue counts {n}, planned {counts.get(s, 0)}")
     disp = {}

@@ -64,6 +64,24 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.match(a.desc, /gone \(unresolved: not in ac_cloud-account fleet_endpoints\)/, "an unresolved backend is kept and says why");
     assert.deepEqual(cat.channels.find((x) => x.id === "app:cloud-camera")!.probes.map((p) => p.kind), ["crash_rate"]);
   });
+  c("C8 every c3 layout channel and every declared peer is in the catalogue, in its page-hierarchy group, with its legacy topics as aliases (#2201)", () => {
+    const layout = { channels: {
+      "c3_infra_<peer>": { description: "One channel per declared mesh peer.", legacy_topics: [] },
+      "c3_infra_backups": { legacy_topics: ["ops_backups"] }, "c3_network_mesh": { legacy_topics: ["health_mesh"] }, "c3_stores_gha": { legacy_topics: ["ci_gha"] },
+      "c3_obsv_health": { legacy_topics: ["health_targets"] }, "c3_obsv_sec_tls": { legacy_topics: ["sec_tls"] }, "c3_obsv_engines_digest": { legacy_topics: [] },
+      "app-<name>": { legacy_topics: ["cloud-sa-notifications"] }, "all": { legacy_topics: ["all"] } } };
+    const peers = [{ id: "oci-mail", class: "vm", status: "active" }, { id: "termux", class: "device", status: "active" }, { id: "old", class: "device", status: "retired" }];
+    const k = m.buildCatalogue({ ...(FIX as any), layout, peers });
+    const c3 = k.channels.filter((x) => x.section === "c3");
+    assert.deepEqual(c3.map((x) => x.name).sort(), ["c3_infra_backups", "c3_infra_oci-mail", "c3_infra_termux", "c3_network_mesh", "c3_obsv_engines_digest", "c3_obsv_health", "c3_obsv_sec_tls", "c3_stores_gha"], "every c3 channel and every non-retired peer, nothing else");
+    const g = (n: string) => c3.find((x) => x.name === n)!;
+    assert.equal(g("c3_infra_oci-mail").group, "Infra"); assert.equal(g("c3_network_mesh").group, "Network"); assert.equal(g("c3_stores_gha").group, "Stores");
+    assert.equal(g("c3_obsv_health").group, "Obsv-Health"); assert.equal(g("c3_obsv_sec_tls").group, "Obsv-Sec"); assert.equal(g("c3_obsv_engines_digest").group, "Obsv-Engines");
+    assert.deepEqual(g("c3_stores_gha").aliases, ["ci_gha"]); assert.equal(g("c3_infra_termux").aliases, undefined);
+    assert.ok(c3.every((x) => x.id === `c3:${x.name}` && x.topic_key === `c3:${x.name}` && x.kind === "c3-channel" && x.probes.length === 0), "id, topic_key, kind, no probe");
+    assert.equal(k.counts.c3, 8);
+    assert.equal(m.buildCatalogue(FIX as any).counts.c3, 0, "without the layout there is no c3 channel");
+  });
   c("C2 one channel per website (public domain: HTTP + TLS + mesh health) and per Pages site", () => {
     const g = cat.channels.find((x) => x.id === "site:grist")!;
     assert.equal(g.section, "websites"); assert.equal(g.kind, "website");

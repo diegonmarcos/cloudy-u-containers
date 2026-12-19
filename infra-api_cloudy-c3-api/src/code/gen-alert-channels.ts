@@ -22,7 +22,12 @@ export function readInputs() {
   // the mesh names that have their own DNS row (every other <name>.mesh falls to the zone wildcard, the hub)
   const hk = JSON.parse(readFileSync(new URL("infra-net_hickory-dns/build.json", ROOT), "utf8"));
   const owned = (hk.dns?.records?.["mesh.diegonmarcos.com"] ?? []).map((r: { name: string }) => `${r.name}.mesh.diegonmarcos.com`);
-  return { services, apks, ntfy, owned };
+  // #2201 the Cloud C3 layout (notify-policy alert_layout, emitted into build-notify.json) and the declared mesh peers (consolidated
+  // native.mesh_peers.peers): both are symlinks into cloudy-t-infra's dist, absent in a stand-alone checkout (no c3 channels then)
+  const readOpt = (rel: string) => { const u = new URL(rel, ROOT); try { return existsSync(u) ? JSON.parse(readFileSync(u, "utf8")) : undefined; } catch { return undefined; } };
+  const layout = readOpt("infra-obs_ntfy/src/build-notify.json")?.alert_layout;
+  const peers = readOpt("infra-api_cloudy-c3-api/src/_cloud-data-consolidated.json")?.native?.mesh_peers?.peers;
+  return { services, apks, ntfy, owned, layout, peers };
 }
 
 export function render(): string {

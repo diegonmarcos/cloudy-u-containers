@@ -71,7 +71,7 @@ def plan_channels(rows, groups_cfg, routing=None):
     for r in rows:
         section = r.get("section") or "infra"
         rid = str(r.get("id") or "")
-        if not rid:
+        if not rid or r.get("kind") == "c3-channel":    # a c3 layout row of the catalogue is a destination the layout/hosts paths create, not a channel of its own
             continue
         if section == "infra" and r.get("topic") in layout:
             later.append(r)
