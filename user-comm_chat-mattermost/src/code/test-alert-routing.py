@@ -123,7 +123,7 @@ puts = [c for c in Prov.mm.calls if c[0] == "PUT"]
 check("L the first existing source is renamed into the target (history kept), the others are archived with a pointer header", w1 >= 5 and any(c[2]["json"].get("name") == "c3_obsv_health" for c in puts) and any("Moved to ~c3_obsv_health" in str(c[2]) for c in puts) and sum(1 for c in Prov.mm.calls if c[0] == "DELETE") >= 3)
 check("L a legacy host-<peer> channel is renamed to c3_infra_<peer> (history kept)", any(c[2]["json"].get("name") == "c3_infra_oci-mail" for c in puts))
 check("L cloud-sa-notifications is archived into app-cloud-superapp with a pointer header", any("Moved to ~app-cloud-superapp" in str(c[2]) for c in puts))
-Prov.mm.calls.clear(); pv2 = Prov(["c3_obsv_health", "c3_infra_oci-mail", "app-cloud-superapp"])
+mmp.apply_layout.audited = False; Prov.mm.calls.clear(); pv2 = Prov(["c3_obsv_health", "c3_infra_oci-mail", "app-cloud-superapp"])
 check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R, PEERS) == 0 and not [c for c in Prov.mm.calls if c[0] != "GET"])
 check("L the audit looks every legacy name up with include_deleted so an archived channel is proven, not assumed", any("include_deleted=true" in c[1] for c in Prov.mm.calls))
 Prev = Prov(["c3_stores_gha"]); Prev.channels_by_name["c3_stores_gha"]["display_name"] = "ci_gha"; Prov.mm.calls.clear()

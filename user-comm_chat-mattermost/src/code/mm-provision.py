@@ -901,7 +901,9 @@ def apply_layout(prov, layout, peers=None):
                     prov.channels_by_name.pop(old, None)
                     log.info("Layout: archived %s (merged into %s, history kept)", old, to)
     writes += enforce_display(prov, layout, peers)
-    audit_layout(prov, layout, peers)
+    if not getattr(apply_layout, "audited", False):          # the proof is logged once per process start, not on every pass
+        apply_layout.audited = True
+        audit_layout(prov, layout, peers)
     return writes
 
 
