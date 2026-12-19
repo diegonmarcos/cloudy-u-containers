@@ -457,6 +457,7 @@ check(len(_hops) == 1 and _base and _smtp and {_base[0], _smtp[0]} == _hops,
 check("Stalwart JMAP store on oci-mail" not in cmd_all if "cmd_all" in globals() else "Stalwart JMAP store on oci-mail" not in open(DAG).read(),
       "the Stalwart alert no longer names oci-mail")
 # #2197 a single failed read (Stalwart restart, IO stall) is retried once, and the failure log shows the exception (tail), not the first frames (head)
+check("printenv STALWART_LOGIN_PASSWORD |" in _sw_step and not [l for l in _sw_step.splitlines() if "$STALWART_LOGIN_PASSWORD" in l and not l.lstrip().startswith("#")], "the Stalwart password is read from the step environment, never substituted into the script text (#2197 401)")
 check("for attempt in 1 2; do" in _sw_step and "sleep 30" in _sw_step, "the Stalwart read is attempted twice before the DAG alerts")
 check('tail -n 4 "$TMP/stalwart.err"' in _sw_step and 'head -5 "$TMP/stalwart.err"' not in _sw_step, "the failure log shows the LAST lines of the error (the exception)")
 

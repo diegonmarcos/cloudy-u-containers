@@ -637,10 +637,13 @@ steps:
               print(fp)
       PYEOF
 
+      # #2197 the password reaches the reader through the step's own environment (printenv), never as a dollar reference in the script
+      # text: dagu substitutes ${VAR} references into the command text, the shell then re-reads that text, so a password holding $, a quote
+      # or a backslash arrives altered (HTTP 401 on every run, while a hand run with the raw environment variable succeeded).
       # #2197 two attempts (a read that hits a Stalwart restart or an IO stall once is not a lost mail store), and the LAST lines of the
       # error are logged (head -5 only ever showed the first traceback frames, never the exception that explains the failure)
       for attempt in 1 2; do
-        printf '%s' "$STALWART_LOGIN_PASSWORD" | $SSH ubuntu@10.0.0.6 \
+        printenv STALWART_LOGIN_PASSWORD | $SSH ubuntu@10.0.0.6 \
           "docker exec -i google-workspace-mcp /app/.venv/bin/python /tmp/recon_stalwart.py" \
           > "$TMP/stalwart.fps" 2>"$TMP/stalwart.err" || true
         [ -s "$TMP/stalwart.fps" ] && break
