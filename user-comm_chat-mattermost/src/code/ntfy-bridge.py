@@ -168,9 +168,23 @@ def sanitize_channel(topic):
     return re.sub(r"-+", "-", name).strip("-")[:64] or "ntfy-general"
 
 
+def layout_channels():
+    """{topic: channel} the declared alert layout renames or merges (build.json#alert_routing.topic_channels, #2184 #2201)."""
+    try:
+        return (json.loads(os.environ.get("MM_ALERT_ROUTING") or "{}").get("topic_channels") or {})
+    except ValueError:
+        return {}
+
+
+def topic_channel(topic):
+    """The channel of a topic: its layout channel when the layout renamed or merged it, else its own name. sync_channels must use
+    this, or the next restart would archive the renamed channel and recreate the legacy one."""
+    return layout_channels().get(topic) or sanitize_channel(topic)
+
+
 def sync_channels(headers, team_id):
     """Sync channels: create missing, delete removed. Returns (default_channel_id, ntfy_channel_ids)."""
-    wanted = {sanitize_channel(t) for t in TOPICS.split(",")}
+    wanted = {topic_channel(t) for t in TOPICS.split(",")}
     ntfy_marker = "Mirrored from ntfy topic:"
     ntfy_channel_ids = []
 
@@ -198,7 +212,7 @@ def sync_channels(headers, team_id):
 
     # Create missing
     for topic in TOPICS.split(","):
-        name = sanitize_channel(topic)
+        name = topic_channel(topic)
         if name not in existing:
             r = mm_api("POST", "/channels", headers, json={
                 "team_id": team_id,

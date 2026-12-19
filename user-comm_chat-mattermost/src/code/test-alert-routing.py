@@ -113,4 +113,8 @@ check("L nothing is deleted outright: every removal is an archive of a channel t
 Prov.mm.calls.clear(); pv2 = Prov(["health-probes", "alerts-digest"])
 check("L a second pass over the settled layout writes nothing", mmp.apply_layout(pv2, R) == 0 and not Prov.mm.calls)
 
+# the bridge's own channel sync must follow the layout (else a restart archives the renamed channel and recreates the legacy one)
+bsrc = open(os.path.join(HERE, "ntfy-bridge.py")).read()
+check("L the bridge channel sync names channels through the layout (wanted and create-missing)", "wanted = {topic_channel(t)" in bsrc and "name = topic_channel(topic)" in bsrc and "def topic_channel" in bsrc)
+
 print("FAILED" if fails else "PASS", len(fails)); sys.exit(1 if fails else 0)
