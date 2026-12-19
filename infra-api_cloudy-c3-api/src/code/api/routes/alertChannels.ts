@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { getConfig, serviceContainerNames } from "../../shared/libs/config.js";
+import { getConfig, getVmSshAlias, serviceContainerNames } from "../../shared/libs/config.js";
 import { declaredContainers } from "../../shared/libs/declared-containers.js";
 import { openAlerts, channelRows, channelMessages, channelById, forceDown, runAlertProbes, catalogue, NtfyRateLimited } from "../../shared/libs/alert-engine.js";
 
@@ -19,14 +19,14 @@ import { openAlerts, channelRows, channelMessages, channelById, forceDown, runAl
 //                                             items:[{key, title, host, severity, since, last_event, count, topic}]}]}; times are unix seconds. The same errors-only rules
 //                                             as the Cloud Chat router (alert-open.ts): an error opens an item, a recovery of the same subject closes it, all-good changes nothing.
 //   POST /alerts/channels/probe                one full probe run now (and the consolidated report with ?report=1)
-//   GET  /alerts/declared-containers           #2201 {generated_at, hosts:{<vm>:[container...]}, all:[...]}: the containers each host declares (deploy.host of their build.json); the Cloud Chat
+//   GET  /alerts/declared-containers           #2201 {generated_at, hosts:{<host alias = mesh peer id, e.g. oci-mail>:[container...]}, all:[...]}: the containers each host declares (deploy.host of their build.json); the Cloud Chat
 //                                             router turns a tier1 event for a container its host does not declare into one config warning in that host's channel instead of a page
 // AUTH is plugins/auth.ts, unchanged: the mesh is trusted, the public c3-pvt path needs the bearer or the cookie.
 export async function registerAlertChannelsRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { posts?: string } }>("/alerts/channels", async (req) => channelRows(Date.now(), req.query.posts !== "0"));
 
   app.get("/alerts/declared-containers", async () => declaredContainers(Object.fromEntries(
-    Object.entries(getConfig().services as Record<string, any>).map(([name, s]) => [name, { vm: s?.vm, containers: serviceContainerNames(s, name) }]))));
+    Object.entries(getConfig().services as Record<string, any>).map(([name, s]) => [name, { vm: s?.vm === "all" || s?.vm === "local" || !s?.vm ? s?.vm : getVmSshAlias(s.vm), containers: serviceContainerNames(s, name) }]))));
 
   app.get<{ Querystring: { channel?: string; since?: string } }>("/alerts/open", async (req) => {
     const since = /^(\d{1,4}[smh]|\d{9,11})$/.test(req.query.since ?? "") ? req.query.since! : "168h";

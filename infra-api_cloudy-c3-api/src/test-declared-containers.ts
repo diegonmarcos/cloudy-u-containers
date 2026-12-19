@@ -27,7 +27,8 @@ t("D2 'all' is declared on every host, 'local' and empty hosts nowhere", () => {
 });
 t("R1 the route is registered and serves declaredContainers(config.services)", () => {
   const src = readFileSync(join(here, "code/api/routes/alertChannels.ts"), "utf8");
-  assert.match(src, /app\.get\("\/alerts\/declared-containers"[\s\S]*declaredContainers\([\s\S]*getConfig\(\)\.services[\s\S]*serviceContainerNames\(s, name\)/);
+  assert.match(src, /app\.get\("\/alerts\/declared-containers"[\s\S]*declaredContainers\([\s\S]*getConfig\(\)\.services[\s\S]*getVmSshAlias\(s\.vm\)[\s\S]*serviceContainerNames\(s, name\)/);
+  assert.match(src, /getVmSshAlias\(s\.vm\)/, "hosts are keyed by the host alias = the mesh peer id the router knows (oci-mail), not the declared VM id (oci-E2-f_0)");
   assert.doesNotMatch(src, /declaredContainers\(getConfig\(\)\.services/, "config.services holds containers as objects too: never passed raw (500 on 2026-12-19)");
 });
 t("L1 stalwart and stalwart-sorter are declared on oci-apps, not on oci-mail (the false page of 2026-12-19)", () => {
