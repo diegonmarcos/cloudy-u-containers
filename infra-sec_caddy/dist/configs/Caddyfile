@@ -4649,15 +4649,24 @@ import request_limits
       import edge_errors
   }
 
-  # APK cloud-kg-store: no web target, landing redirect
+  # APK cloud-kg-store: web target wasm bundle cloud-kg-store (Authelia-gated)
   cloud-kg-store.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-kg-store{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
