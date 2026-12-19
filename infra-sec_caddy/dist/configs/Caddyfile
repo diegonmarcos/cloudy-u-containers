@@ -4199,24 +4199,15 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-c3: web target wasm bundle cloud-c3 (Authelia-gated)
+  # APK cloud-c3: no web target, landing redirect
   cloud-c3.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-c3{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/c_configs/cloud-c3/ 302
+    }
       import edge_errors
   }
 
@@ -4256,24 +4247,15 @@ import request_limits
       import edge_errors
   }
 
-  # APK cloud-calc: web target wasm bundle cloud-calc (Authelia-gated)
+  # APK cloud-calc: no web target, landing redirect
   cloud-calc.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-calc{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
@@ -4295,6 +4277,18 @@ reverse_proxy https://diegonmarcos.github.io {
     header_up X-Real-IP {http.request.remote.host}
   }
 }
+      import edge_errors
+  }
+
+  # APK cloud-canvas: no web target, landing redirect
+  cloud-canvas.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+    import edge_auth /.well-known/acme-challenge/*
+    handle {
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
@@ -4655,6 +4649,18 @@ import request_limits
       import edge_errors
   }
 
+  # APK cloud-kg-store: no web target, landing redirect
+  cloud-kg-store.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+    import edge_auth /.well-known/acme-challenge/*
+    handle {
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
+      import edge_errors
+  }
+
   # APK cloud-mail: web target container cloud-webmail
   cloud-mail.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
@@ -5002,6 +5008,18 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
+  # APK cloud-shopping: no web target, landing redirect
+  cloud-shopping.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+    import edge_auth /.well-known/acme-challenge/*
+    handle {
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
+      import edge_errors
+  }
+
   # APK cloud-store: web target wasm bundle cloud-store (Authelia-gated)
   cloud-store.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
@@ -5023,8 +5041,29 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-superapp: no web target, landing redirect
+  # APK cloud-superapp: web target wasm bundle cloud-superapp (Authelia-gated)
   cloud-superapp.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
+    handle {
+  rewrite * /cloud-web/apps/cloud-superapp{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
+      import edge_errors
+  }
+
+  # APK cloud-superintel: no web target, landing redirect
+  cloud-superintel.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
@@ -5213,6 +5252,18 @@ reverse_proxy https://diegonmarcos.github.io {
     header_up X-Real-IP {http.request.remote.host}
   }
 }
+      import edge_errors
+  }
+
+  # APK cloud-wiki: no web target, landing redirect
+  cloud-wiki.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+    import edge_auth /.well-known/acme-challenge/*
+    handle {
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
