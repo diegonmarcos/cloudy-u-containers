@@ -53,9 +53,14 @@ def category_of(section, groups_cfg):
     return (groups_cfg.get("sections") or {}).get(section) or str(section).capitalize()
 
 
-def plan_channels(rows, groups_cfg):
-    """One planned channel per catalogue row, in catalogue order. Never drops a row; names are unique (a clash gets a short hash)."""
+def plan_channels(rows, groups_cfg, routing=None):
+    """One planned channel per catalogue row, in catalogue order. Never drops a row; names are unique (a clash gets a short hash).
+    With the declared layout (routing), an infra topic that the layout renames or merges takes its layout channel (several topics
+    may share one: the plan keeps one entry and lists every topic) in the layout category (Alerts)."""
     out, taken = [], set()
+    layout = (routing or {}).get("topic_channels") or {}
+    lcat = (routing or {}).get("layout_category", "Alerts")
+    by_name = {}
     for r in rows:
         section = r.get("section") or "infra"
         rid = str(r.get("id") or "")
@@ -68,11 +73,26 @@ def plan_channels(rows, groups_cfg):
             name = sanitize_channel(rid.replace(":", "-"))
             display = (r.get("label") or r.get("name") or rid)[:64]
             purpose = f"{ALERT_MARKER} ({r.get('kind') or section}): {r.get('name') or rid}. Posts only when its state changes."
-        if name in taken:
+        category = category_of(section, groups_cfg)
+        if section == "infra" and r.get("topic") in layout:
+            name, category = layout[r["topic"]], lcat
+            display, purpose = name, f"Alert channel (layout): {name}. Errors only."
+            if name in by_name:                      # a merge: one channel, every merged topic
+                by_name[name]["topics"].append(r["topic"])
+                continue
+        elif name in taken:
             name = (name[:55] + "-" + hashlib.sha1(rid.encode()).hexdigest()[:8]).strip("-")
         taken.add(name)
-        out.append({"id": rid, "section": section, "category": category_of(section, groups_cfg), "kind": r.get("kind") or "",
-                    "name": name, "display": display, "purpose": purpose[:PURPOSE_MAX_RUNES], "topic": r.get("topic") or ""})
+        entry = {"id": rid, "section": section, "category": category, "kind": r.get("kind") or "",
+                 "name": name, "display": display, "purpose": purpose[:PURPOSE_MAX_RUNES], "topic": r.get("topic") or "",
+                 "topics": [r["topic"]] if r.get("topic") else []}
+        by_name[name] = entry
+        out.append(entry)
+    for ex in (routing or {}).get("extra_channels") or []:
+        if ex["name"] not in taken:
+            taken.add(ex["name"])
+            out.append({"id": f"layout:{ex['name']}", "section": "infra", "category": lcat, "kind": "layout", "name": ex["name"],
+                        "display": ex.get("display") or ex["name"], "purpose": (ex.get("purpose") or "")[:PURPOSE_MAX_RUNES], "topic": "", "topics": []})
     return out
 
 
@@ -661,6 +681,177 @@ class AgentBots:
             time.sleep(5)
 
 
+# ── alert routing: host channels, errors only, resolve in place, the declared layout (#2184, #2201) ─────────────────────────
+# Declared in build.json#alert_routing (data, never code): which topics are split per host, which messages are errors, which are
+# recoveries (they resolve the original error post in place) and which channels the layout renames / merges / archives.
+
+def host_channel(peer_id, routing):
+    return sanitize_channel(f"{(routing.get('hosts') or {}).get('prefix', 'host-')}{peer_id}")
+
+
+def plan_hosts(peers, routing, groups_cfg):
+    """One catalogue-style row per declared mesh peer (VMs, phones, desktops, gadgets: all of mesh.json, retired ones excluded by the
+    caller). Names follow app-<name> / web-<name>: host-<peer id>. Pure."""
+    rows = []
+    for pr in peers or []:
+        pid = str(pr.get("id") or "")
+        if pid:
+            rows.append({"id": f"host:{pid}", "section": "hosts", "kind": "host", "name": pid, "label": pid, "peer": pid,
+                         "class": pr.get("class") or "", "status": pr.get("status") or ""})
+    return rows
+
+
+def host_tokens(msg, routing, peers):
+    """Peer ids a message is about: the '[host]' of the title, its tags, and the '- name (ip)' lines of a body; OS hostnames
+    (web-server...) resolve through the declared host_aliases. Pure."""
+    alias = {k.lower(): v for k, v in ((routing.get("hosts") or {}).get("aliases") or {}).items()}
+    cands = []
+    m = re.match(r"\s*(?:\*\*)?\[([^\]]+)\]", msg.get("title") or "")
+    if m:
+        cands.append(m.group(1))
+    cands += [str(t) for t in (msg.get("tags") or [])]
+    cands += re.findall(r"^\s*[-*]\s*([A-Za-z0-9._-]+)\s*\(", msg.get("message") or "", re.M)
+    found = []
+    for c in cands:
+        c = c.strip().lower()
+        pid = alias.get(c, c)
+        if pid in peers and pid not in found:
+            found.append(pid)
+    return found
+
+
+def classify(msg, routing):
+    """'post' (an error), 'resolve' (a recovery: closes the original error post, never a new post) or 'drop' (all good, an
+    informational report with nothing open). Errors only: an all-green run posts nothing. Pure."""
+    eo = routing.get("errors_only") or {}
+    title, body = msg.get("title") or "", msg.get("message") or ""
+    hit = lambda pats, text: any(re.search(p, text) for p in pats or [])
+    if hit(eo.get("resolve_title"), title):
+        return "resolve"
+    tags = set(str(t) for t in (msg.get("tags") or []))
+    if tags & set(eo.get("ok_tags") or []):
+        return "resolve"
+    if hit(eo.get("informational_title"), title):
+        return "post" if hit(eo.get("open_body"), body) else "drop"
+    if int(msg.get("priority") or 3) <= int(eo.get("drop_priority_max", 2)):
+        return "drop"
+    return "post"
+
+
+def route_channels(topic, msg, routing, peers):
+    """Target channel names of one message: the host channels of the peers it is about (split topics), else the topic's layout
+    channel (renamed / merged), else the topic's own channel. A page-level message also reaches the page channel. Pure."""
+    base = (routing.get("topic_channels") or {}).get(topic) or sanitize_channel(topic)
+    out = []
+    if topic in ((routing.get("hosts") or {}).get("split_topics") or []):
+        out = [host_channel(h, routing) for h in host_tokens(msg, routing, peers)]
+    if not out:
+        out = [base]
+    page = routing.get("page_channel")
+    if page and classify(msg, routing) == "post" and any(re.search(x, msg.get("title") or "") for x in routing.get("page_title") or []):
+        out.append(page)
+    return list(OrderedDict.fromkeys(out))
+
+
+def resolve_subject(title, routing):
+    """The words that identify what recovered: the title without its [host], resolve words, brackets and status words. Pure."""
+    t = re.sub(r"^\s*(\*\*)?\[[^\]]+\]\s*", "", title or "")
+    for w in (routing.get("errors_only") or {}).get("subject_strip") or []:
+        t = re.sub(w, " ", t)
+    return [x for x in re.findall(r"[a-z0-9_.-]{3,}", t.lower())]
+
+
+def find_open_post(posts, msg, routing):
+    """The newest unresolved error post of the same thing, from a channel's recent posts (newest first). Pure."""
+    subject = resolve_subject(msg.get("title"), routing)
+    if not subject:
+        return None
+    for p in posts:
+        text = (p.get("message") or "").lower()
+        if p.get("root_id") or "[resolved]" in text[:40]:
+            continue
+        if all(w in text for w in subject):
+            return p
+    return None
+
+
+class Router:
+    """Posts what routing says, nothing else. `webhook(channel, text)` posts a top-level message; `api` is the Mattermost REST call
+    (method, path, **kw) used to resolve an error post in place (thread reply + patch of the original)."""
+    def __init__(self, routing, api, webhook, team_id_fn, peers_fn):
+        self.routing, self.api, self.webhook, self.team_id_fn, self.peers_fn = routing, api, webhook, team_id_fn, peers_fn
+        self._chan = {}
+
+    def channel_id(self, name):
+        if name not in self._chan:
+            r = self.api("GET", f"/teams/{self.team_id_fn()}/channels/name/{name}")
+            self._chan[name] = r.json().get("id") if r.ok else ""
+        return self._chan[name]
+
+    def exists(self, name):
+        return bool(self.channel_id(name))
+
+    def handle(self, topic, msg, channel=None, hook=None):
+        """Returns the list of (action, channel) it did: [] when the message is dropped."""
+        action = classify(msg, self.routing)
+        if action == "drop":
+            return []
+        did = []
+        names = [channel] if channel else route_channels(topic, msg, self.routing, self.peers_fn())
+        for name in names:
+            if not self.exists(name):
+                legacy = sanitize_channel(topic)
+                if name == legacy or not self.exists(legacy):
+                    continue
+                name = legacy
+            if action == "post":
+                self.webhook(name, format_message(msg), hook)
+                did.append(("post", name))
+            else:
+                r = self.api("GET", f"/channels/{self.channel_id(name)}/posts?per_page=60")
+                body = r.json() if r.ok else {}
+                posts = [body["posts"][i] for i in body.get("order", []) if i in body.get("posts", {})]
+                hit = find_open_post(posts, msg, self.routing)
+                if hit:
+                    self.api("POST", "/posts", json={"channel_id": self.channel_id(name), "root_id": hit["id"],
+                                                     "message": "Resolved: " + (msg.get("title") or "recovered")})
+                    self.api("PUT", f"/posts/{hit['id']}/patch", json={"message": "[RESOLVED] " + hit["message"]})
+                    did.append(("resolve", name))
+        return did
+
+
+def apply_layout(prov, layout):
+    """The declared merges and archives, history kept: a legacy channel is renamed into its target (when the target does not exist),
+    or archived with a header that points to the target (when it does). Idempotent. Returns the number of writes."""
+    writes = 0
+    prov.refresh_channels()
+    for mv in layout.get("moves") or []:
+        to, display = mv["to"], mv.get("display") or mv["to"]
+        for old in mv.get("from") or []:
+            src = prov.channels_by_name.get(old)
+            if src is None or old == to:
+                continue
+            tgt = prov.channels_by_name.get(to)
+            if tgt is None:
+                r = prov.mm.api("PUT", f"/channels/{src['id']}/patch", json={"name": to, "display_name": display[:64],
+                                                                           "purpose": mv.get("purpose", "")[:PURPOSE_MAX_RUNES]})
+                if r.ok:
+                    writes += 1
+                    prov.channels_by_name[to] = r.json()
+                    prov.channels_by_name.pop(old, None)
+                    log.info("Layout: renamed %s -> %s (history kept)", old, to)
+                else:
+                    log.warning("Layout: rename %s -> %s failed: %s", old, to, r.text[:100])
+            else:
+                prov.mm.api("PUT", f"/channels/{src['id']}/patch", json={"header": f"Moved to ~{to}: this channel is archived, its history is kept."})
+                r = prov.mm.api("DELETE", f"/channels/{src['id']}")
+                if r.ok:
+                    writes += 1
+                    prov.channels_by_name.pop(old, None)
+                    log.info("Layout: archived %s (merged into %s, history kept)", old, to)
+    return writes
+
+
 # ── ntfy mirror of the topics this process owns ────────────────────────────────────────────────────────────────────────────
 
 def format_message(msg):
@@ -677,7 +868,7 @@ def format_message(msg):
     return "\n".join(parts) or "(empty notification)"
 
 
-def mirror_loop(prov, ntfy_url, webhook_url_fn):
+def mirror_loop(prov, ntfy_url, webhook_url_fn, router=None):
     """Follow every topic in prov.topic_to_channel on one ntfy stream; reconnect when the set changes; replay from the last
     message time on a reconnect (ids already posted are skipped), so a topic-set change loses nothing."""
     seen, last_time = OrderedDict(), 0
@@ -713,7 +904,10 @@ def mirror_loop(prov, ntfy_url, webhook_url_fn):
                     if not name:
                         continue
                     try:
-                        requests.post(hook, json={"channel": name, "text": format_message(msg), "username": "ntfy"}, timeout=10)
+                        if router is not None:
+                            router.handle(msg.get("topic"), msg, channel=name, hook=hook)      # errors only, a recovery resolves in place
+                        else:
+                            requests.post(hook, json={"channel": name, "text": format_message(msg), "username": "ntfy"}, timeout=10)
                     except Exception as e:
                         log.error("post to %s failed: %s", name, e)
         except requests.exceptions.RequestException as e:
@@ -728,7 +922,8 @@ def load_cfg(env=os.environ):
     j = lambda k: json.loads(env.get(k) or "{}")
     return {"alert_groups": j("MM_ALERT_GROUPS"), "hidden_channels": json.loads(env.get("MM_HIDDEN_CHANNELS") or "[]"),
             "agent_bots": j("MM_AGENT_BOTS"), "chat_groups": j("MM_CHAT_GROUPS"), "sidebar": j("MM_SIDEBAR_CATEGORIES"),
-            "sidebar_reset": j("MM_SIDEBAR_RESET"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t]}
+            "sidebar_reset": j("MM_SIDEBAR_RESET"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t],
+            "routing": j("MM_ALERT_ROUTING"), "peers": json.loads(env.get("MM_MESH_PEERS") or "[]")}
 
 
 def load_state(path):
@@ -773,8 +968,15 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
     writes += prov.apply_hidden()
     anchor = cfg["sidebar"].get("agents", "AGENTS")
     want = OrderedDict()                       # channel id -> declared category name
+    routing = cfg.get("routing") or {}
+    if routing.get("apply_layout"):
+        writes += apply_layout(prov, routing)
+        prov.refresh_channels()
+    rows = list(rows or [])
     if rows:
-        plan = disambiguate_display(plan_channels(rows, groups_cfg))
+        rows += plan_hosts(cfg.get("peers"), routing, groups_cfg)
+    if rows:
+        plan = disambiguate_display(plan_channels(rows, groups_cfg, routing))
         ids, touched = prov.reconcile_channels(plan)
         writes += len(touched)
         if touched:
@@ -784,7 +986,7 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
                 want[ids[p["name"]]] = p["category"]
         bridge = set(cfg["bridge_topics"])
         with prov.lock:
-            mine = {p["topic"]: p["name"] for p in plan if p["topic"] and p["topic"] not in bridge and p["name"] in ids}
+            mine = {t: p["name"] for p in plan for t in p["topics"] if t and t not in bridge and p["name"] in ids}
             if mine != prov.topic_to_channel:
                 prov.topic_to_channel = mine
                 prov.topic_version += 1
@@ -834,7 +1036,12 @@ def main():
                     hook_cache["u"] = f"{mm.url}/hooks/{h['id']}"
         return hook_cache.get("u")
 
-    threading.Thread(target=mirror_loop, args=(prov, os.environ["NTFY_URL"], webhook_url), daemon=True).start()
+    def post_hook(channel, text, hook=None):
+        requests.post(hook or webhook_url(), json={"channel": channel, "text": text, "username": "ntfy"}, timeout=10)
+
+    router = Router(cfg["routing"], lambda m, path, **kw: mm.api(m, path, **kw), post_hook, lambda: prov.team_id,
+                    lambda: {p["id"] for p in cfg["peers"]}) if cfg.get("routing") else None
+    threading.Thread(target=mirror_loop, args=(prov, os.environ["NTFY_URL"], webhook_url, router), daemon=True).start()
     started = set()
     interval = int(os.environ.get("MM_PROVISION_INTERVAL", "600"))
     while True:
