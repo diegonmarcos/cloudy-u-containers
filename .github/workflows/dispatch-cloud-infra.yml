@@ -99,6 +99,9 @@ jobs:
       - name: Courier decision tester
         run: bash _shared/test/courier-decide.test.sh
 
+      - name: Fleet-derived Caddy dist is volatile (#2201)
+        run: bash _shared/test/fleet-derived-dist-volatile.test.sh
+
       - name: Decide — ship now, or hand a render-input push to render-dist
         id: decide
         env:

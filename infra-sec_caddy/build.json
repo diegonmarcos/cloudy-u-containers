@@ -21,6 +21,8 @@
     "custom": true
   },
   "build": {
+    "dist_volatile": true,
+    "_dist_volatile_doc": "#2201 the Caddyfile is generated from EVERY service declaration and every APK web target (1_cloud-configs/dist/build-caddy*.json): an upstream declaration change (cloud-kg-store became a web target) leaves the committed dist behind between a render and a Ship, and Ship went red on the drift guard four times on 2026-12-19. Ship re-renders this dist on every run and ships the fresh render, so the committed copy is informational and not drift-checked (same as infra-obs_cloud-spec, infra-obs_ntfy).",
     "headers_enforced": true
   },
   "secrets": {
