@@ -510,15 +510,8 @@ func (b *Bridge) SyncSidebarCategory(h Headers, userID, teamID string, ntfyIDs [
 		b.logf("ntfy sidebar category exists: left as is")
 		return nil
 	}
-	r, err = b.mm("POST", catPath(userID, teamID), h, obj{"user_id": userID, "team_id": teamID, "display_name": b.Cfg.CatNtfy, "type": "custom", "sorting": "alpha", "channel_ids": sorted})
-	if err != nil {
-		return err
-	}
-	if r.OK() {
-		b.logf("Created ntfy sidebar category with %d channels", len(sorted))
-	} else {
-		b.logf("Failed to create ntfy category: %s", trunc(r.Text(), 100))
-	}
+	// #2211 P3 (as ntfy-bridge.py): the bridge never creates a sidebar category; it re-created the stale "Infra" on every start.
+	b.logf("ntfy sidebar category absent: not created (the provisioner owns the sidebar)")
 	return nil
 }
 
@@ -926,7 +919,7 @@ func (b *Bridge) ReconcileCategories(h Headers, userID, teamID string) error {
 	if err != nil {
 		return err
 	}
-	renames := map[string]string{"ntfy": b.Cfg.CatNtfy, "C3": b.Cfg.CatAgents}
+	renames := map[string]string{"C3": b.Cfg.CatAgents} // #2211 P3: no ntfy -> Infra rename (as ntfy-bridge.py)
 	for _, c := range list(o(v)["categories"]) {
 		cat := o(c)
 		cur, _ := cat["display_name"].(string)
