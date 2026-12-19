@@ -118,6 +118,34 @@ r, api, hooks = router([dup])
 r.handle("ci_dagu", m("[Dagu FAIL] health_disk-guard", "exit 1", 4))
 check("A a different title in the same channel posts", len(hooks) == 1)
 
+# F #2201 families: app-<name>, web-<name> (site, svc and pages alike), c3_*; an existing site-/svc-/pages- channel is renamed in place
+fr = [{"id": "site:example-com", "section": "websites", "kind": "website", "name": "example-com", "label": "example.com"}, {"id": "svc:alerts-api", "section": "websites", "kind": "web-service", "name": "alerts-api", "label": "alerts-api"},
+      {"id": "pages:cloud-spec", "section": "websites", "kind": "pages", "name": "cloud-spec", "label": "spec"}, {"id": "app:cloud-chat", "section": "apps", "kind": "app", "name": "cloud-chat", "label": "cloud-chat"}]
+fp = [p for p in mmp.plan_channels(fr, G, R) if p["kind"] != "layout"]
+check("F site-, svc- and pages- rows plan as web-<name>; apps stay app-<name>", [p["name"] for p in fp] == ["web-example-com", "web-alerts-api", "web-cloud-spec", "app-cloud-chat"])
+check("F the web family stays in the Websites category and the catalogue ids are untouched", all(p["category"] == "Websites" for p in fp[:3]) and [p["id"] for p in fp[:3]] == ["site:example-com", "svc:alerts-api", "pages:cloud-spec"])
+fr2 = fr + [{"id": "svc:example-com", "section": "websites", "kind": "web-service", "name": "example-com", "label": "x"}]
+fn = [p["name"] for p in mmp.plan_channels(fr2, G, R) if p["kind"] != "layout"]
+check("F a site and a service of one name never share a channel (the second gets a hash)", len(set(fn)) == len(fn) and fn[0] == "web-example-com" and fn[4].startswith("web-example-com-"))
+class FP:
+    def __init__(s, names): s.channels_by_name = {n: {"id": "id-" + n, "name": n} for n in names}; s.calls = []; s.mm = s
+    def api(s, method, path, **kw):
+        s.calls.append((method, path, kw))
+        class Rs:
+            ok, text = True, ""
+            def json(z): return {"id": path.split("/")[2], "name": kw["json"]["name"]}
+        return Rs()
+fprov = FP(["site-example-com", "svc-alerts-api", "app-cloud-chat", "pages-cloud-spec", "web-cloud-spec"])
+n = mmp.rename_families(fprov, fr, R)
+ren = {c[1]: c[2]["json"]["name"] for c in fprov.calls}
+check("F an existing site-/svc- channel is renamed in place (same channel id, history kept); an existing target is never overwritten", n == 2 and ren == {"/channels/id-site-example-com/patch": "web-example-com", "/channels/id-svc-alerts-api/patch": "web-alerts-api"} and "pages-cloud-spec" in fprov.channels_by_name)
+fprov.calls.clear()
+check("F a second pass writes nothing", mmp.rename_families(fprov, fr, R) == 0 and not fprov.calls)
+LIVE = json.load(open(os.path.join(HERE, "..", "..", "..", "infra-api_cloudy-c3-api", "src", "code", "api", "alert-channels.json")))["channels"]
+webrows = [r for r in LIVE if r["kind"] in ("website", "web-service", "pages")]
+webplan = [p for p in mmp.plan_channels(LIVE, G, R) if p["id"] in {r["id"] for r in webrows}]
+check("F #2201 route parity over the live catalogue: every site/svc/pages row keeps exactly one channel, all web-<name>, none lost or doubled", len(webplan) == len(webrows) and len({p["name"] for p in webplan}) == len(webrows) and all(p["name"].startswith("web-") for p in webplan))
+
 # T #2201 defense in depth: a tier1 event for a service the host does not declare is one config warning in the host channel, never a page
 DECL = {"hosts": {"oci-apps": ["stalwart", "stalwart-sorter", "caddy"], "oci-mail": ["maddy", "caddy-l4"], "oci-analytics": ["umami"]}, "all": ["gha-agent"]}
 def trouter(posts, decl=DECL):
