@@ -17,13 +17,18 @@ t("D1 grouped by host, sorted, service name and every container", () => {
   assert.deepEqual(d.hosts, { "oci-apps": ["stalwart", "stalwart-sorter", "x"], "oci-mail": ["caddy", "caddy-l4"] });
   assert.equal(d.generated_at, "1970-01-01T00:00:00.000Z");
 });
+t("D1b a service whose containers field is not a string list (object, missing) never throws", () => {
+  const d = declaredContainers({ a: { vm: "oci-apps", containers: { app: { container_name: "a-app" } } as any }, b: { vm: "oci-apps", containers: null as any } }, 0);
+  assert.deepEqual(d.hosts, { "oci-apps": ["a", "b"] });
+});
 t("D2 'all' is declared on every host, 'local' and empty hosts nowhere", () => {
   const d = declaredContainers({ a: { vm: "all", containers: ["a-agent"] }, b: { vm: "local" }, c: { vm: "" }, d: {} }, 0);
   assert.deepEqual(d.all, ["a", "a-agent"]); assert.deepEqual(d.hosts, {});
 });
 t("R1 the route is registered and serves declaredContainers(config.services)", () => {
   const src = readFileSync(join(here, "code/api/routes/alertChannels.ts"), "utf8");
-  assert.match(src, /app\.get\("\/alerts\/declared-containers",[^\n]*declaredContainers\(getConfig\(\)\.services/);
+  assert.match(src, /app\.get\("\/alerts\/declared-containers"[\s\S]*declaredContainers\([\s\S]*getConfig\(\)\.services[\s\S]*serviceContainerNames\(s, name\)/);
+  assert.doesNotMatch(src, /declaredContainers\(getConfig\(\)\.services/, "config.services holds containers as objects too: never passed raw (500 on 2026-12-19)");
 });
 t("L1 stalwart and stalwart-sorter are declared on oci-apps, not on oci-mail (the false page of 2026-12-19)", () => {
   const root = join(here, "..", ".."), services: Record<string, any> = {};

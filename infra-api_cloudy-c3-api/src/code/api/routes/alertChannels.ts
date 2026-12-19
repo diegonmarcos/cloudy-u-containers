@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { getConfig } from "../../shared/libs/config.js";
+import { getConfig, serviceContainerNames } from "../../shared/libs/config.js";
 import { declaredContainers } from "../../shared/libs/declared-containers.js";
 import { openAlerts, channelRows, channelMessages, channelById, forceDown, runAlertProbes, catalogue, NtfyRateLimited } from "../../shared/libs/alert-engine.js";
 
@@ -25,7 +25,8 @@ import { openAlerts, channelRows, channelMessages, channelById, forceDown, runAl
 export async function registerAlertChannelsRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { posts?: string } }>("/alerts/channels", async (req) => channelRows(Date.now(), req.query.posts !== "0"));
 
-  app.get("/alerts/declared-containers", async () => declaredContainers(getConfig().services as any));
+  app.get("/alerts/declared-containers", async () => declaredContainers(Object.fromEntries(
+    Object.entries(getConfig().services as Record<string, any>).map(([name, s]) => [name, { vm: s?.vm, containers: serviceContainerNames(s, name) }]))));
 
   app.get<{ Querystring: { channel?: string; since?: string } }>("/alerts/open", async (req) => {
     const since = /^(\d{1,4}[smh]|\d{9,11})$/.test(req.query.since ?? "") ? req.query.since! : "168h";

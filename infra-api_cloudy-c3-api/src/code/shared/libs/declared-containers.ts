@@ -11,7 +11,7 @@ export function declaredContainers(services: Record<string, DeclSvc>, now = Date
   for (const [name, s] of Object.entries(services ?? {})) {
     const vm = String(s?.vm ?? "").trim();
     if (!vm || vm === "local") continue;
-    const names = [name, ...((s.containers ?? []).filter((c) => typeof c === "string" && c))];
+    const names = [name, ...(Array.isArray(s.containers) ? s.containers : []).filter((c) => typeof c === "string" && c)];
     for (const n of names) (vm === "all" ? all : (hosts[vm] ??= new Set())).add(n);
   }
   const sorted = (x: Set<string>) => [...x].sort();
