@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { channelRows, channelMessages, channelById, forceDown, runAlertProbes, catalogue, NtfyRateLimited } from "../../shared/libs/alert-engine.js";
+import { openAlerts, channelRows, channelMessages, channelById, forceDown, runAlertProbes, catalogue, NtfyRateLimited } from "../../shared/libs/alert-engine.js";
 
 // ── #2119 /alerts/channels (owned by Obsv > Logs > Alerts `/alerts/*` in the vendored hierarchy) — Cloud C3 > Obsv > Alerts (Channels Apps | Channels Websites | Channels Infra) ──────────
 //   GET  /alerts/channels[?posts=0]            (posts=0: the list only, no ntfy read: the phone reads ntfy itself) every channel of the GENERATED catalogue (api/alert-channels.json): name,
@@ -11,10 +11,20 @@ import { channelRows, channelMessages, channelById, forceDown, runAlertProbes, c
 //                                             down forces its probe to fail (expires after 30 min) and runs the state
 //                                             machine down_after times, so the real down post goes out; clear lifts it and
 //                                             runs the real probe once, so the real recovered post goes out
+//   GET  /alerts/open[?channel=<c3 channel name>&since=168h]   #2201 the OPEN alerts per Cloud C3 channel (c3_infra_<peer>, c3_network_*, c3_stores_*, c3_obsv_*):
+//                                             {generated_at, window, read_error, counts{channels,open,clean,unread,open_items}, channels:[{channel, id, group, label,
+//                                             status: "open"|"clean"|"unread", reason, open_count, since, last_event, severity: critical|error|warning|null,
+//                                             items:[{key, title, host, severity, since, last_event, count, topic}]}]}; times are unix seconds. The same errors-only rules
+//                                             as the Cloud Chat router (alert-open.ts): an error opens an item, a recovery of the same subject closes it, all-good changes nothing.
 //   POST /alerts/channels/probe                one full probe run now (and the consolidated report with ?report=1)
 // AUTH is plugins/auth.ts, unchanged: the mesh is trusted, the public c3-pvt path needs the bearer or the cookie.
 export async function registerAlertChannelsRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { posts?: string } }>("/alerts/channels", async (req) => channelRows(Date.now(), req.query.posts !== "0"));
+
+  app.get<{ Querystring: { channel?: string; since?: string } }>("/alerts/open", async (req) => {
+    const since = /^(\d{1,4}[smh]|\d{9,11})$/.test(req.query.since ?? "") ? req.query.since! : "168h";
+    return openAlerts(Date.now(), since, /^[a-z0-9_-]{1,80}$/.test(req.query.channel ?? "") ? req.query.channel : undefined);
+  });
 
   app.get<{ Params: { id: string }; Querystring: { since?: string; limit?: string } }>("/alerts/channels/:id/messages", async (req, reply) => {
     const since = /^(\d{1,4}[smh]|all|\d{9,11})$/.test(req.query.since ?? "") ? req.query.since! : "168h";

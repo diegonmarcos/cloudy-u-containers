@@ -180,6 +180,11 @@
       "cwd": "src",
       "_doc": "#2119 alert channel catalogue (generator drift + the guard: every declared app, Pages site, website and web service has a channel), unguessable topics, probe state machine (posts only on a change of state), redaction, de-dup/rate gate, consolidated report, wiring; 20 planted mutants must all be caught."
     },
+    "alert-open": {
+      "cmd": "node test-alert-open.ts",
+      "cwd": "src",
+      "_doc": "#2201 GET /alerts/open contract: the errors-only rule constants equal the Cloud Chat router's declaration, an error opens an item (since/last_event/severity), a recovery closes it, all-good opens nothing, host routing (title, alias, host field, body), unreadable ntfy is unread not clean, route wiring."
+    },
     "crash-rate": {
       "cmd": "node test-crash-rate.ts",
       "cwd": "src",

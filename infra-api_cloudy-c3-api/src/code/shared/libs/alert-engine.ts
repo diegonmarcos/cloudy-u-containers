@@ -437,3 +437,34 @@ export async function channelMessages(id: string, since = "168h", limit = 200) {
   const msgs = (await poll([topic], since)).sort((a, b) => b.time - a.time).slice(0, Math.max(1, Math.min(1000, limit)));
   return { id, topic, messages: msgs.map((m) => ({ id: m.id, time: m.time, title: m.title ?? null, message: m.message ?? "", priority: m.priority ?? 3, tags: m.tags ?? [] })) };
 }
+
+// ── #2201 GET /alerts/open: the open alerts per Cloud C3 channel (alert-open.ts folds the channels' ntfy topics through the router's errors-only rules) ──
+import { openByChannel, type ChannelOpen, type Msg } from "./alert-open.js";
+let _open: { at: number; key: string; out: unknown } | null = null;
+const OPEN_FLOOR_MS = 60_000;
+export async function openAlerts(nowMs = Date.now(), since = "168h", only?: string) {
+  const key = `${since}|${only ?? ""}`;
+  if (_open && _open.key === key && nowMs - _open.at < OPEN_FLOOR_MS) return _open.out;
+  const all = catalogue().channels.filter((c) => c.kind === "c3-channel");
+  const chans = all.map((c) => ({ id: c.id, name: c.name, group: c.group, label: c.label, aliases: c.aliases ?? [] }));
+  const topics = [...new Set(chans.flatMap((c) => c.aliases))];
+  const msgs: Msg[] = [];
+  let reason: string | null = null;
+  if (nowMs < _blockedUntil) reason = `ntfy HTTP 429 (back-off, next read in ${Math.ceil((_blockedUntil - nowMs) / 1000)}s)`;
+  else for (let i = 0; i < topics.length && !reason; i += POLL_BATCH) {
+    try { msgs.push(...(await poll(topics.slice(i, i + POLL_BATCH), since))); }
+    catch (e) {
+      if (e instanceof NtfyRateLimited) { _blockedUntil = nowMs + e.retryAfterS * 1000; reason = `ntfy HTTP 429 (Retry-After ${e.retryAfterS}s)`; }
+      else reason = `ntfy read failed: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+  let rows: ChannelOpen[] = openByChannel(chans, msgs, { readOk: !reason, reason });
+  if (only) rows = rows.filter((r) => r.channel === only);
+  const out = {
+    generated_at: new Date(nowMs).toISOString(), window: since, read_error: reason, topics_read: topics.length, messages_read: msgs.length,
+    counts: { channels: rows.length, open: rows.filter((r) => r.status === "open").length, clean: rows.filter((r) => r.status === "clean").length, unread: rows.filter((r) => r.status === "unread").length, open_items: rows.reduce((n, r) => n + r.open_count, 0) },
+    channels: rows,
+  };
+  if (!reason) _open = { at: nowMs, key, out };
+  return out;
+}
