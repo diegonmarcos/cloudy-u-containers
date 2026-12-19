@@ -468,6 +468,12 @@ if [ -n "$CONSOLIDATED" ] && command -v jq >/dev/null 2>&1; then
       | select((.sni // "") | ascii_downcase | startswith("smtp"))
       | (.upstream | split(":")[0])
     ' "$BUILD_CADDY" 2>/dev/null | head -1)
+    # #2201 the L4 smtps upstream is declared as an address (10.0.0.6:3465), not a VM name: use it as the Stalwart address. Without this the
+    # lookup below matched no VM, STALWART_WG stayed at oci-mail's 10.0.0.3, and every report ended 'FAILED local delivery to Stalwart
+    # (smtp://10.0.0.3:3465)' (report_daily, report_analytics, health_cloud-full ...)
+    case "$STALWART_VM" in
+      [0-9]*.[0-9]*.[0-9]*.[0-9]*) STALWART_WG="$STALWART_VM"; STALWART_VM="" ;;
+    esac
     if [ -n "$STALWART_VM" ]; then
       _SW=$(jq -r --arg vm "$STALWART_VM" '
         .vms | to_entries[]
