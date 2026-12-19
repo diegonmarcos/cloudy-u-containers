@@ -391,6 +391,9 @@ class Provisioner:
         cats = [dict(c) for c in r.json().get("categories", [])]
         names = list(OrderedDict.fromkeys(want.values()))
         legacy = self.cfg.get("alert_groups", {}).get("legacy_categories") or []
+        if not getattr(self, "_cats_logged", None) == user_id:        # the sidebar of the owner, once per start: name (channels), so a stale category is visible in the log
+            self._cats_logged = user_id
+            log.info("Sidebar categories of %s: %s", user_id, ", ".join(f"{c.get('display_name')}({len(c.get('channel_ids') or [])})" for c in cats if c.get("type") == "custom"))
         writes = 0
         gone = redundant_categories(cats, set(names), legacy)
         for cid in gone:
