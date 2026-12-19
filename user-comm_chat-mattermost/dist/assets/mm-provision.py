@@ -61,6 +61,47 @@ def layout_category(name, routing):
     return (routing or {}).get("layout_category", "C3 Obsv")
 
 
+def row_channel_name(rid, routing=None, legacy=False):
+    """The channel name of a catalogue row id ('site:x', 'svc:x', 'pages:x', 'app:x'). The owner's families are app-<name>, web-<name>, c3_*: the
+    declared alert_routing.name_family maps a row kind to its family (site, svc and pages are all web-), so the web family is one prefix.
+    legacy=True gives the name before the mapping (what an existing channel is still called). Pure."""
+    kind, _, rest = str(rid).partition(":")
+    fam = (routing or {}).get("name_family") or {}
+    if not legacy and kind in fam and rest:
+        return sanitize_channel(f"{fam[kind]}-{rest}")
+    return sanitize_channel(str(rid).replace(":", "-"))
+
+
+def rename_families(prov, rows, routing):
+    """Existing channels still under their pre-family name (site-x, svc-x, pages-x) are renamed in place to web-x: history, members and
+    sidebar filing kept (a rename keeps the channel id). A target that already exists is never overwritten: the old one stays for the
+    operator and is logged. Returns the number of write calls."""
+    fam = (routing or {}).get("name_family") or {}
+    if not fam:
+        return 0
+    writes = 0
+    for r in rows or []:
+        rid = str(r.get("id") or "")
+        if rid.partition(":")[0] not in fam or r.get("kind") == "c3-channel":
+            continue
+        old, new = row_channel_name(rid, routing, legacy=True), row_channel_name(rid, routing)
+        src = prov.channels_by_name.get(old)
+        if old == new or src is None:
+            continue
+        if new in prov.channels_by_name:
+            log.warning("Family rename: %s -> %s skipped, the target exists", old, new)
+            continue
+        rr = prov.mm.api("PUT", f"/channels/{src['id']}/patch", json={"name": new})
+        if rr.ok:
+            writes += 1
+            prov.channels_by_name[new] = rr.json() if hasattr(rr, "json") else src
+            prov.channels_by_name.pop(old, None)
+            log.info("Family rename: %s -> %s (history kept)", old, new)
+        else:
+            log.warning("Family rename %s -> %s failed: %s", old, new, rr.text[:100])
+    return writes
+
+
 def plan_channels(rows, groups_cfg, routing=None):
     """One planned channel per catalogue row, in catalogue order. Never drops a row; names are unique (a clash gets a short hash).
     With the declared layout (routing), an infra topic that the layout renames or merges takes its layout channel (several topics
@@ -84,7 +125,7 @@ def plan_channels(rows, groups_cfg, routing=None):
             display = host_display(r["peer"], routing or {})
             purpose = f"Alert channel (host): {r['peer']}. Errors only: resources, journal, containers, tier1, disk, peer up/down."
         else:
-            name = sanitize_channel(rid.replace(":", "-"))
+            name = row_channel_name(rid, routing)
             display = (r.get("label") or r.get("name") or rid)[:64]
             purpose = f"{ALERT_MARKER} ({r.get('kind') or section}): {r.get('name') or rid}. Posts only when its state changes."
         if name in taken:
@@ -1287,6 +1328,9 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
         writes += apply_layout(prov, routing, cfg.get("peers"))
         prov.refresh_channels()
     rows = list(rows or [])
+    if rows and routing.get("name_family"):
+        writes += rename_families(prov, rows, routing)
+        prov.refresh_channels()
     if rows:
         rows += plan_hosts(cfg.get("peers"), routing, groups_cfg)
     if rows:
