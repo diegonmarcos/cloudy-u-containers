@@ -456,6 +456,9 @@ check(len(_hops) == 1 and _base and _smtp and {_base[0], _smtp[0]} == _hops,
       "Stalwart step: JMAP base, SMTP ingest and SSH hop are one host (%s)" % sorted(_hops))
 check("Stalwart JMAP store on oci-mail" not in cmd_all if "cmd_all" in globals() else "Stalwart JMAP store on oci-mail" not in open(DAG).read(),
       "the Stalwart alert no longer names oci-mail")
+# #2197 a single failed read (Stalwart restart, IO stall) is retried once, and the failure log shows the exception (tail), not the first frames (head)
+check("for attempt in 1 2; do" in _sw_step and "sleep 30" in _sw_step, "the Stalwart read is attempted twice before the DAG alerts")
+check('tail -n 4 "$TMP/stalwart.err"' in _sw_step and 'head -5 "$TMP/stalwart.err"' not in _sw_step, "the failure log shows the LAST lines of the error (the exception)")
 
 print()
 if failures:
