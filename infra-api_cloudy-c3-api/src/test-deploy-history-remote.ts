@@ -6,15 +6,17 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deployHistoryUrl, remoteDeployHistory } from "./code/shared/libs/deploy-history-remote.ts";
+import { deployHistoryUrl, remoteDeployHistory, deployEventBody, parseDeployEvent, postDeployEvent } from "./code/shared/libs/deploy-history-remote.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 let n = 0;
 const t = async (name: string, fn: () => void | Promise<void>) => { await fn(); n++; console.log("ok   " + name); };
 const ROWS = [{ id: 115, ts: "2026-12-19T11:16:58Z", service: "ship-run", step: "run 1", success: true, duration_ms: 145000, output: "Ship | success" }, { id: 114, ts: "2026-12-19T11:10:46Z", service: "chat-mattermost", step: "run 1", success: true, duration_ms: null, output: "" }];
 const seen: string[] = [];
+const posted: unknown[] = [];
 const srv = createServer((req, res) => {
   seen.push(req.url ?? "");
+  if (req.method === "POST" && req.url === "/db/deploy/history") { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { posted.push(JSON.parse(b)); res.writeHead(200); res.end("{}"); }); return; }
   if (req.url?.startsWith("/db/deploy/history")) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(ROWS)); }
   res.writeHead(500); res.end("x");
 });
@@ -33,6 +35,23 @@ try {
     await assert.rejects(remoteDeployHistory({}, { base, fetchImpl: (async () => new Response("nope", { status: 502 })) as typeof fetch }), /HTTP 502/);
     await assert.rejects(remoteDeployHistory({}, { base, fetchImpl: (async () => new Response("{}", { status: 200 })) as typeof fetch }), /did not answer a list/);
     await assert.rejects(remoteDeployHistory({}, { base: "http://127.0.0.1:1" }));
+  });
+  await t("P1 field parity: every field recordDeploy wrote locally reaches the route's writer unchanged", async () => {
+    const ev = deployEventBody("cloudy-c3-api", "ship", false, 1234.6, "log tail");
+    assert.deepEqual(ev, { service: "cloudy-c3-api", step: "ship", success: false, duration_ms: 1235, output: "log tail" });
+    await postDeployEvent(ev, { base });
+    assert.deepEqual(posted.at(-1), ev);
+    assert.deepEqual(parseDeployEvent(posted.at(-1)), ev, "the route accepts exactly what the tool posts");
+    assert.deepEqual(parseDeployEvent(deployEventBody("s", "docker", true)), { service: "s", step: "docker", success: true, duration_ms: null, output: null }, "optional fields are null, as the local insert wrote them");
+    const route = readFileSync(join(here, "code/api/routes/observability.ts"), "utf8");
+    assert.match(route, /recordDeploy\(ev\.service, ev\.step, ev\.success, ev\.duration_ms \?\? undefined, ev\.output \?\? undefined\)/, "the route writes through the same recordDeploy (same table, same output slice)");
+  });
+  await t("P2 the route refuses a malformed event and the post throws on a refusal", async () => {
+    for (const bad of [{}, { service: "a b", step: "x", success: true }, { service: "a", step: "", success: true }, { service: "a", step: "x", success: "yes" }, { service: "a", step: "x", success: true, duration_ms: -1 }]) assert.throws(() => parseDeployEvent(bad));
+    await assert.rejects(postDeployEvent(deployEventBody("a", "x", true), { base, fetchImpl: (async () => new Response("no", { status: 400 })) as typeof fetch }), /HTTP 400/);
+  });
+  await t("W2 the MCP deploy tool posts to the c3 API", () => {
+    assert.match(readFileSync(join(here, "..", "..", "infra-api_cloud-infra-mcp/src/code/mcp/tools/delivery.ts"), "utf8"), /postDeployEvent\(deployEventBody\(service, step, success, durationMs, output\)\)/);
   });
   await t("W1 both MCP registrations read the route and neither reads the local deploy table", () => {
     for (const f of ["observability-read.ts", "meta.ts"]) {

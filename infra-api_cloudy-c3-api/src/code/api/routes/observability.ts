@@ -1,6 +1,7 @@
 // ── Observability Routes — "How it's doing" ──
 // Health, profiling, diagnostics, testing, alerting, database
 
+import { parseDeployEvent } from "../../shared/libs/deploy-history-remote.ts";
 import { runShipIngest } from "../../shared/libs/ship-ingest-live.ts";
 import { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -41,6 +42,7 @@ import {
   getUptimeReport,
   getAuditLog,
   getDeployHistory,
+  recordDeploy,
   getAlertState,
   updateAlertState,
   pruneOldRecords,
@@ -557,6 +559,18 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
       // #2208 ?ingest=1 reads the finished Ship runs into the history first (idempotent: written once per run), so a caller can prove the latest Ship is in
       if ((req.query as { ingest?: string }).ingest === "1") await runShipIngest({ pages: 2 }).catch(() => undefined);
       return getDeployHistory({ service, limit });
+    }
+  );
+
+  // #2201 the single writer path of the deploy history: the MCP deploy tool posts here (mesh) instead of writing its own sqlite
+  app.post(
+    "/db/deploy/history",
+    { schema: { tags: ["Observability"], summary: "Record one deploy event (service, step, success, duration_ms, output)" } },
+    async (req, reply) => {
+      let ev;
+      try { ev = parseDeployEvent(req.body); } catch (e) { return reply.code(400).send({ error: e instanceof Error ? e.message : String(e) }); }
+      recordDeploy(ev.service, ev.step, ev.success, ev.duration_ms ?? undefined, ev.output ?? undefined);
+      return { ok: true };
     }
   );
 

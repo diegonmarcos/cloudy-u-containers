@@ -12,6 +12,7 @@ import { BUILD_SCRIPT, SOLUTIONS_DIR, getSolutionRoots } from "../../shared/libs
 import { audit } from "../../shared/libs/audit.js";
 import { describeSecretsStatus } from "../../shared/libs/secrets-status.js";
 import { recordDeploy } from "../../shared/libs/db.js";
+import { deployEventBody, postDeployEvent } from "../../shared/libs/deploy-history-remote.js"; // #2201 the c3 API owns the deploy history table
 
 const SAFE_NAME_RE = /^[a-zA-Z0-9_.-]+$/;
 
@@ -25,6 +26,11 @@ const DEPLOY_STEPS = new Set(["ship", "deploy", "compose", "docker", "all"]);
  * fail the deployment itself.
  */
 function recordDeployAttempt(service: string, step: string, success: boolean, durationMs: number, output?: string): void {
+  // #2201 the c3 API's table is the one the route serves: post there first (best-effort, never blocks the deploy). The local write stays until
+  // the remote write is proven live, then it is retired.
+  void postDeployEvent(deployEventBody(service, step, success, durationMs, output)).catch((error) => {
+    process.stderr.write(`[cloud-infra] [DEPLOY] could not post deploy history for ${service} ${step}: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
   try {
     recordDeploy(service, step, success, durationMs, output);
   } catch (error) {
