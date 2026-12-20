@@ -27,6 +27,10 @@
     "2026-12-19": {
      "result": "fail",
      "run": "50478142852"
+    },
+    "2026-12-20": {
+     "result": "fail",
+     "run": "50615682665"
     }
    },
    "clean_since": null,
@@ -59,10 +63,14 @@
     "2026-12-19": {
      "result": "pass",
      "run": "50478142852"
+    },
+    "2026-12-20": {
+     "result": "pass",
+     "run": "50615682665"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 4,
+   "clean_days": 5,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -90,10 +98,14 @@
     "2026-12-19": {
      "result": "pass",
      "run": "50478142852"
+    },
+    "2026-12-20": {
+     "result": "pass",
+     "run": "50615682665"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 4,
+   "clean_days": 5,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -121,10 +133,14 @@
     "2026-12-19": {
      "result": "pass",
      "run": "50478142852"
+    },
+    "2026-12-20": {
+     "result": "pass",
+     "run": "50615682665"
     }
    },
    "clean_since": "2026-12-19",
-   "clean_days": 1,
+   "clean_days": 2,
    "eligible": false,
    "eligible_on": "2026-12-26"
   },
@@ -152,10 +168,14 @@
     "2026-12-19": {
      "result": "pass",
      "run": "50478142852"
+    },
+    "2026-12-20": {
+     "result": "pass",
+     "run": "50615682665"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 4,
+   "clean_days": 5,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -183,10 +203,14 @@
     "2026-12-19": {
      "result": "pass",
      "run": "50478142852"
+    },
+    "2026-12-20": {
+     "result": "pass",
+     "run": "50615682665"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 4,
+   "clean_days": 5,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -215,10 +239,14 @@
     "2026-12-19": {
      "result": "pass",
      "run": "50478142852"
+    },
+    "2026-12-20": {
+     "result": "pass",
+     "run": "50615682665"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 4,
+   "clean_days": 5,
    "eligible": false,
    "eligible_on": "2026-12-23"
   }
