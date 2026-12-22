@@ -31,6 +31,8 @@ ev = block(cmd("ops_backup-evidence.yaml", "verify-and-prune"), "evidence-verdic
 # as the local shell hands the unquoted heredoc to the remote bash
 remote = subprocess.run(["bash", "-c", "cat <<REMOTE\n" + ev + "\nREMOTE\n"], capture_output=True, text=True).stdout
 
+# the collector host's date is busybox, which rejects the ISO "T" form
+stub("date", 'case "$*" in *[0-9]T[0-9]*) echo "date: invalid date" >&2; exit 1 ;; esac\nexec /bin/date "$@"\n')
 def evidence(age_h):
     t = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=age_h)).strftime("%Y-%m-%dT%H:%M:%S.68854186Z") if age_h is not None else None  # nanoseconds, as restic writes them
     stub("restic", "printf '%s' '" + ('[[{}, [{"time": "%s"}]]]' % t if t else "[]") + "'\n")
