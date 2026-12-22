@@ -1,7 +1,6 @@
 schedule: "*/5 * * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
   # #2184: HELD = stopped on purpose (gcp-proxy: TERMINATED, GCP project reinstated 2026-12-18). Skipped, one "held" post,
   # reversible by emptying the list.
   - HELD_VMS: gcp-proxy

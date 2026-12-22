@@ -16,7 +16,6 @@ env:
   - PUBLIC_RESOLVERS: 1.1.1.1 8.8.8.8
   - MESH_RESOLVER: 10.0.0.1
   - RETRY_SECONDS: "30"
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
   - MON_TARGETS: /var/lib/dagu/data/cloud-data/_cloud-data-consolidated.json
 mail_on:
   failure: false

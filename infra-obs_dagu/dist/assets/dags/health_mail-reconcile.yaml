@@ -85,8 +85,7 @@ max_active_runs: 1
 env:
   - SSH: "ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=10"
   - NTFY_URL: "http://10.0.0.6:8090"
-  # Stalwart JMAP read (me@) for the reconcile-stalwart step.
-  - STALWART_LOGIN_PASSWORD: ${STALWART_LOGIN_PASSWORD}
+  # STALWART_LOGIN_PASSWORD (Stalwart JMAP read of me@ in reconcile-stalwart) comes through DAGU_ENV_PASSTHROUGH (compose.nix).
   # Days of history to verify each run. The window ends LAG_MINUTES before
   # now so mail still in flight is never counted as lost.
   - WINDOW_DAYS: "8"

@@ -1,10 +1,6 @@
 schedule: "17 7 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
-  - AUTHELIA_TOKEN_URL: ${AUTHELIA_TOKEN_URL}
-  - AUTHELIA_OIDC_CLIENT_ID: ${AUTHELIA_OIDC_CLIENT_ID}
-  - AUTHELIA_OIDC_CLIENT_SECRET: ${AUTHELIA_OIDC_CLIENT_SECRET}
   - REPORT_IMAGE: ghcr.io/diegonmarcos/cloud-data-reports:latest
 mail_on:
   failure: true

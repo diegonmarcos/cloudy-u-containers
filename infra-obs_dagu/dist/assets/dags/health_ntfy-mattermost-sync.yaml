@@ -2,7 +2,6 @@ schedule: "0 */6 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
   - MM_URL: http://10.0.0.6:8065
-  - MM_BOT_TOKEN: ${MM_BOT_TOKEN}
   - NTFY_TOPICS: dev_commits,dev_pull-requests,dev_releases,deploy_ship,deploy_containers,health_mesh,health_endpoints,health_dns,health_resources,health_containers,ops_backups,ops_reports,sec_audit,sec_tls,sec_connections,sec_yara
 mail_on:
   failure: true
@@ -38,8 +37,8 @@ steps:
     command: |
       echo "── Channel sync check ──"
       if [ -z "$(printenv MM_BOT_TOKEN)" ]; then
-        echo "SKIP: MM_BOT_TOKEN not configured in dagu secrets — add it to secrets.yaml to enable channel checks"
-        exit 0
+        echo "ERROR: MM_BOT_TOKEN is not provisioned in the dagu secrets: this check cannot run"
+        exit 1
       fi
       MISSING=""
       FOUND=0

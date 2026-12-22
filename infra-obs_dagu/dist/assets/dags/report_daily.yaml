@@ -2,16 +2,9 @@ schedule: "0 7 * * *"
 type: graph
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
-  - NOREPLY_PASSWORD: ${NOREPLY_PASSWORD}
   # Stalwart leg authenticates as me@ (its no-reply@ password is unmanaged at
   # runtime and drifts); me@'s password IS managed. See send.sh.
-  - STALWART_LOGIN_PASSWORD: ${STALWART_LOGIN_PASSWORD}
   - HTTP_TO_SMTP_PROXY_API_URL: http://10.0.0.1:8090/
-  - HTTP_TO_SMTP_PROXY_API_KEY: ${HTTP_TO_SMTP_PROXY_API_KEY}
-  - GITHUB_TOKEN: ${GITHUB_TOKEN}
-  - UMAMI_USERNAME: ${UMAMI_USERNAME}
-  - UMAMI_PASSWORD: ${UMAMI_PASSWORD}
   # umami is deployed to oci-analytics (wg 10.0.0.4). 10.0.0.6 is oci-apps,
   # where nothing answers on 3006 — the umami section of this report has
   # been silently empty for as long as this line has been wrong.

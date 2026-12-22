@@ -6,8 +6,6 @@ schedule: "0 4 * * 1"   # Mondays 04:00
 type: graph
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - GITHUB_TOKEN: ${GITHUB_TOKEN}
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
 mail_on:
   failure: true
   success: false
@@ -37,7 +35,7 @@ steps:
         -v octocode_repos:/repos:ro \
         -w /var/lib/dagu/data/cloud-source/a_solutions/infra-obs_reports/src \
         -e GITHUB_TOKEN="$(printenv GITHUB_TOKEN)" \
-        -e CLOUD_DATA_DIR=/repos/cloud-infra/1_cloud-configs/dist \
+        -e CLOUD_DATA_DIR=/var/lib/dagu/data/cloud-source/1_cloud-configs/dist \
         `# Declared, never derived — see the CLOUD_REPO_DIR note in
          # report_daily.yaml. entrypoint.sh would infer /repos/cloud-infra
          # from CLOUD_DATA_DIR, whose a_solutions/ is an untracked husk

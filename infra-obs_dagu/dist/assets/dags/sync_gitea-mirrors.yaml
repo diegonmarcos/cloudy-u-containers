@@ -4,12 +4,10 @@
 schedule: "0 6 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
   - SSH_OPTS: "-i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=30 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
   - GITEA_HOST: 10.0.0.6
   - GITEA_PORT: 3002   # gitea-gate (caddy) — gitea itself only listens on a unix socket since the reverse-proxy-auth gate; 3017 is gone
   - GITEA_ORG: diego
-  - GITEA_TOKEN: ${GITEA_TOKEN}
 mail_on:
   failure: true
   success: false
@@ -20,8 +18,8 @@ steps:
       SSH="ssh $SSH_OPTS ubuntu@$GITEA_HOST"
 
       if [ -z "$(printenv GITEA_TOKEN)" ]; then
-        echo "SKIP: GITEA_TOKEN not configured in dagu secrets — add it to secrets.yaml to enable mirror sync"
-        exit 0
+        echo "ERROR: GITEA_TOKEN is not provisioned in the dagu secrets: this check cannot run"
+        exit 1
       fi
       AUTH="-H \"Authorization: token $(printenv GITEA_TOKEN)\""
 

@@ -6,7 +6,8 @@
 # files. ONE repo at a time so the disk (oci-apps ~94%) never holds more than one repo.
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
-W="${GDB_WORK:-/var/tmp/git-drive-backup/work}"
+# #2225 never under /tmp or /var/tmp: the export keeps commit mtimes, and disk-watchdog deletes old-atime files there while they upload.
+W="${GDB_WORK:-$HOME/.cache/git-drive-backup/work}"
 GIT_IMAGE="${GIT_IMAGE:-alpine/git:latest}"
 GWS_IMAGE="${GWS_IMAGE:-ghcr.io/diegonmarcos/google-workspace-mcp-binaries:latest}"
 KEY_FILE="${GDB_KEY_FILE:-/opt/containers/google-workspace-mcp/.secrets.d/GOOGLE_SERVICE_ACCOUNT_KEY}"
@@ -26,9 +27,10 @@ for repo in $REPOS; do
   docker run --rm -v "$W:/w" -v "$SSH_DIR:/ssh:ro" --entrypoint sh "$GIT_IMAGE" -c '
     export GIT_SSH_COMMAND="ssh -i /ssh/vault_id_rsa -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
     umask 0; export GIT_LFS_SKIP_SMUDGE=1; git clone -q --depth 1 --single-branch git@github.com:diegonmarcos/'"$repo"'.git /w/src/r || exit 11
+    set -o pipefail
     cd /w/src/r && git rev-parse HEAD > /w/sha && git archive --format=zip -o /w/zips/'"$repo"'.zip HEAD &&
-    mkdir -p /w/tree/x && git archive --format=tar HEAD | tar -x -C /w/tree/x 2>/dev/null; true
-    rm -rf /w/src/r; chmod -R a+rwX /w' || { echo "FAIL clone $repo"; FAIL=1; continue; }
+    mkdir -p /w/tree/x && git archive --format=tar HEAD | tar -x -C /w/tree/x; rc=$?
+    rm -rf /w/src/r; chmod -R a+rwX /w; exit $rc' || { echo "FAIL clone or export $repo"; FAIL=1; continue; }
   [ -s "$W/zips/$repo.zip" ] || { echo "FAIL zip $repo"; FAIL=1; continue; }
   docker run --rm -v "$W:/w" -v "$D:/job:ro" -v "$KEY_FILE:/run/secrets/GOOGLE_SERVICE_ACCOUNT_KEY:ro" \
     --entrypoint /app/.venv/bin/python "$GWS_IMAGE" -W ignore /job/git-drive-backup.py repo \
