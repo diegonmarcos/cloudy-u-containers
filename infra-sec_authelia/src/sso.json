@@ -1,0 +1,43 @@
+{
+  "_doc": "#2218 THE SSO DECLARATION of the fleet: what each protocol, factor, tool and product is, which containers carry it and where the fact is read from. It names structure only; every value a page shows (a factor's period, a client's policy, a container's state) is read by cloud-u-android ac_cloud-c3/data/gen_sso_decl.py from the file named in `evidence` (file relative to this repo, `needle` must occur in it) or from the container declarations, and the live state of each container comes from the c3 API. An item whose containers are not declared anywhere in the fleet is shown as NOT IN THE FLEET, never as healthy. No secret value is carried.",
+  "protocols": [
+    {"id": "oauth2", "label": "OAuth 2.0", "what": "Authorization code with PKCE S256 and pushed authorization requests; refresh tokens; client secrets are referenced by secret_var, never carried.",
+     "issuer": "authelia", "clients_from": "infra-sec_authelia/src/oidc-clients.json",
+     "containers": ["authelia", "mcp-oauth"], "evidence": [{"file": "infra-sec_authelia/src/oidc-clients.json", "needle": "require_pkce"}, {"file": "infra-sec_mcp-oauth/build.json", "needle": "OAuth 2.1"}]},
+    {"id": "oidc", "label": "OpenID Connect", "what": "Authelia is the OpenID provider of the fleet: discovery, JWKS, userinfo, scopes openid profile email groups.",
+     "issuer": "authelia", "clients_from": "infra-sec_authelia/src/oidc-clients.json",
+     "containers": ["authelia"], "evidence": [{"file": "infra-sec_authelia/src/templates/configuration.yml.tpl", "needle": "identity_providers:"}]}
+  ],
+  "factors": [
+    {"id": "passwords", "label": "Passwords", "what": "First factor: the file user database of Authelia.", "enforced": "authentication_backend.file of every Authelia login (access_control default_policy two_factor needs it first)",
+     "containers": ["authelia"], "evidence": [{"file": "infra-sec_authelia/src/templates/configuration.yml.tpl", "needle": "authentication_backend:"}]},
+    {"id": "webauthn", "label": "WebAuthn (passkey)", "what": "Second factor offered first (default_2fa_method).", "enforced": "Authelia two_factor policy on every host except the declared bypass rules",
+     "containers": ["authelia"], "evidence": [{"file": "infra-sec_authelia/src/templates/configuration.yml.tpl", "needle": "default_2fa_method: 'webauthn'"}, {"file": "infra-sec_authelia/src/templates/configuration.yml.tpl", "needle": "webauthn:"}]},
+    {"id": "totp", "label": "TOTP", "what": "Second factor, the fallback; the seed is converged to the declared vault seed at container start (init.sh).", "enforced": "Authelia two_factor policy (fallback of WebAuthn)",
+     "containers": ["authelia"], "evidence": [{"file": "infra-sec_authelia/src/templates/configuration.yml.tpl", "needle": "totp:"}, {"file": "infra-sec_authelia/src/templates/init.sh.tpl", "needle": "totp import"}]}
+  ],
+  "tools": [
+    {"id": "smtp", "label": "SMTP / transactional email", "what": "Authelia sends reset and identity mails through the fleet's maddy submission port.", "containers": ["maddy"],
+     "evidence": [{"file": "infra-sec_authelia/src/templates/configuration.yml.tpl", "needle": "submissions://"}]},
+    {"id": "forward_auth", "label": "Forward Auth", "what": "Caddy asks Authelia (forward_auth) before it proxies a gated host; the verdict and the user headers come back.", "containers": ["caddy", "caddy-public", "authelia"],
+     "evidence": [{"file": "infra-sec_caddy/dist/configs/Caddyfile", "needle": "forward_auth"}]},
+    {"id": "social_login", "label": "Social login", "what": "The auth broker: Google, GitHub, Cloudflare and e-mail sign-in as OAuth proxies.", "containers": ["auth-broker-google", "auth-broker-github", "auth-broker-cloudflare", "auth-broker-email"],
+     "evidence": [{"file": "infra-sec_auth-broker/build.json", "needle": "auth-broker"}]},
+    {"id": "lldap", "label": "LLDAP", "what": "Lightweight LDAP directory for users and groups. Authelia reads a file backend today.", "containers": ["lldap"],
+     "evidence": []}
+  ],
+  "products": [
+    {"id": "authelia", "label": "Authelia", "what": "The identity provider and 2FA portal of the fleet (OIDC provider, forward-auth endpoint).", "containers": ["authelia", "authelia-redis", "postlite-authelia"],
+     "evidence": [{"file": "infra-sec_authelia/build.json", "needle": "authelia"}]},
+    {"id": "rauthy", "label": "Rauthy", "what": "OIDC provider with passkeys; a candidate product, not declared as a container.", "containers": ["rauthy"],
+     "evidence": []}
+  ],
+  "redis": [
+    {"id": "authelia-redis", "label": "Authelia sessions", "what": "Session store of Authelia (session.redis); a static IP on auth-net.", "containers": ["authelia-redis"],
+     "evidence": [{"file": "infra-sec_authelia/src/templates/configuration.yml.tpl", "needle": "redis:"}]},
+    {"id": "redis", "label": "Fleet Redis", "what": "The shared Redis service of the fleet (infra-db_redis).", "containers": ["redis"],
+     "evidence": [{"file": "infra-db_redis/build.json", "needle": "redis"}]},
+    {"id": "send_redis", "label": "Send Redis", "what": "The Redis of the Send file-transfer app.", "containers": ["send_redis"],
+     "evidence": []}
+  ]
+}
