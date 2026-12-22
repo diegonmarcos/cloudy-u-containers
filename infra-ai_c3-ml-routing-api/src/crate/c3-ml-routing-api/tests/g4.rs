@@ -9,7 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use c3_ml_core::registry::{Expert, ModelFile, Registry};
 use c3_ml_routing_api::log::{Capture, Logger};
-use c3_ml_routing_api::models::Models;
+use c3_ml_routing_api::models::{MemoryOptions, Models};
 use c3_ml_routing_api::{build_state, router, Settings};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -351,4 +351,43 @@ async fn an_idle_session_is_unloaded_and_loads_again_on_use() {
     assert_eq!(m.unload_idle(), vec!["e5-small".to_string()]);
     assert!(!m.is_loaded("e5-small"));
     assert!(m.installed(&e), "unloading never deletes files");
+}
+
+// ── #2217 G4 memory (risk 11): arena and memory pattern off, heap trimmed after an idle unload ─────────────────
+
+#[test]
+fn build_json_declares_the_memory_options_and_the_limit_stays_768m() {
+    let bj: Value = serde_json::from_str(&std::fs::read_to_string(repo_root().join("infra-ai_c3-ml-routing-api/build.json")).unwrap()).unwrap();
+    let m = &bj["runtime"]["gateway"]["models"];
+    assert_eq!(m["cpu_arena"], json!(false));
+    assert_eq!(m["memory_pattern"], json!(false));
+    assert_eq!(m["trim_on_unload"], json!(true));
+    assert_eq!(bj["resources"]["mem_limit"], json!("768M"), "the memory slice keeps the 768M limit");
+    assert_eq!(MemoryOptions::default(), MemoryOptions { cpu_arena: false, memory_pattern: false, trim_on_unload: true });
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_arena_off_session_embeds_exactly_like_an_arena_on_one_and_still_unloads() {
+    let dir = real_models_dir().await;
+    let e = Registry::declared().by_id("e5-small").unwrap().clone();
+    let texts: Vec<String> = ["query: ¿dónde está mi factura de marzo?", "passage: Ihre Rechnung für März ist angehängt", "passage: Your password was changed"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let mut out = Vec::new();
+    for mem in [MemoryOptions { cpu_arena: true, memory_pattern: true, trim_on_unload: false }, MemoryOptions::default()] {
+        let m = Arc::new(Models::new(dir.clone(), 0, 0, 2, 512).with_memory(mem));
+        let (m2, e2, t2) = (m.clone(), e.clone(), texts.clone());
+        let (v, _) = tokio::task::spawn_blocking(move || m2.e5(&e2).unwrap().embed(&t2).unwrap()).await.unwrap();
+        assert!(m.is_loaded("e5-small"));
+        assert_eq!(m.unload_idle(), vec!["e5-small".to_string()], "{mem:?}");
+        assert!(!m.is_loaded("e5-small"));
+        assert!(m.installed(&e), "unloading never deletes files");
+        out.push(v);
+    }
+    for (a, b) in out[0].iter().zip(&out[1]) {
+        let a: Vec<f64> = a.iter().map(|x| *x as f64).collect();
+        let b: Vec<f64> = b.iter().map(|x| *x as f64).collect();
+        assert!(cos(&a, &b) > 0.99999, "the allocator settings move no vector: cos {}", cos(&a, &b));
+    }
 }

@@ -137,12 +137,15 @@
         "max_tokens": 512,
         "max_inputs": 256,
         "auto_pull": true,
+        "cpu_arena": false,
+        "memory_pattern": false,
+        "trim_on_unload": true,
         "embeddings_api": {
           "base": "http://cloudy-ai-embeddings-api.mesh.diegonmarcos.com:7997",
           "timeout_s": 480,
           "_doc": "bge-m3 and the reranker are proxied to the fleet embeddings service (6.9 GB already on disk there, 0 new here). Its front wakes the model container on a request (up to 420 s), so the timeout covers a cold wake."
         },
-        "_doc": "disk_budget_mb (release 1) and ceiling_mb (all releases) bound the declared bytes of data/models.json (test). A pull is refused under min_free_gb free on the volume filesystem. A loaded session is dropped after idle_unload_s without a call; files stay. auto_pull: the first call to a model that is not installed starts its pull in the background and answers expert_not_installed."
+        "_doc": "disk_budget_mb (release 1) and ceiling_mb (all releases) bound the declared bytes of data/models.json (test). A pull is refused under min_free_gb free on the volume filesystem. A loaded session is dropped after idle_unload_s without a call; files stay. auto_pull: the first call to a model that is not installed starts its pull in the background and answers expert_not_installed. #2217 G4 memory (risk 11, measured 2026-12-22 with the arena on: 457 MiB loaded, 349 MiB after the unload): cpu_arena and memory_pattern off (the arena keeps every peak buffer for the session's life; one text per run gives the planner nothing to reuse), trim_on_unload hands the freed heap back to the kernel after an idle unload. mem_limit stays 768M."
       },
       "aliases": {
         "c3/cheap-json": "mistralai/mistral-small-3.2-24b-instruct",

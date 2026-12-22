@@ -90,6 +90,10 @@ pub struct Models {
     pub max_tokens: usize,
     pub max_inputs: usize,
     pub auto_pull: bool,
+    /// #2217 G4 memory: ONNX Runtime's CPU arena, its memory-pattern planner, malloc_trim after an idle unload.
+    pub cpu_arena: bool,
+    pub memory_pattern: bool,
+    pub trim_on_unload: bool,
     pub embeddings_api: EmbeddingsApi,
 }
 

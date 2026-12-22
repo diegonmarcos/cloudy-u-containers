@@ -36,7 +36,10 @@ pub struct E5 {
 }
 
 impl E5 {
-    pub fn load(dir: &Path, threads: usize, max_tokens: usize, dimensions: usize) -> Result<E5, String> {
+    /// #2217 G4 memory: [mem] turns ONNX Runtime's CPU arena and its memory-pattern planner on or off (both off by
+    /// default in build.json: the arena keeps every peak buffer for the life of the session, and one text per run
+    /// gives the planner nothing to reuse).
+    pub fn load(dir: &Path, threads: usize, max_tokens: usize, dimensions: usize, mem: MemoryOptions) -> Result<E5, String> {
         let tokenizer = tokenizers::Tokenizer::from_file(dir.join("tokenizer.json")).map_err(|e| format!("tokenizer: {e}"))?;
         let env = ort_env()?;
         let session = ort::session::Session::builder(&env)
@@ -45,6 +48,10 @@ impl E5 {
             .map_err(|e| format!("ort opt: {e}"))?
             .with_intra_threads(threads.max(1))
             .map_err(|e| format!("ort threads: {e}"))?
+            .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(mem.cpu_arena).build()])
+            .map_err(|e| format!("ort cpu arena: {e}"))?
+            .with_memory_pattern(mem.memory_pattern)
+            .map_err(|e| format!("ort memory pattern: {e}"))?
             .commit_from_file(dir.join("model.onnx"))
             .map_err(|e| format!("ort load: {e}"))?;
         let input_names = session.inputs().iter().map(|o| o.name().to_string()).collect();
@@ -154,12 +161,42 @@ impl Latencies {
     }
 }
 
+/// #2217 G4 memory options of a loaded model (build.json runtime.gateway.models).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemoryOptions {
+    /// ONNX Runtime's CPU arena allocator.
+    pub cpu_arena: bool,
+    /// ONNX Runtime's memory-pattern planner.
+    pub memory_pattern: bool,
+    /// Hand freed heap pages back to the kernel (glibc malloc_trim) after an idle unload.
+    pub trim_on_unload: bool,
+}
+
+impl Default for MemoryOptions {
+    fn default() -> Self {
+        MemoryOptions { cpu_arena: false, memory_pattern: false, trim_on_unload: true }
+    }
+}
+
+/// Return the heap's free pages to the kernel (glibc only; a no-op elsewhere). True when memory was released.
+pub fn trim_heap() -> bool {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe { libc::malloc_trim(0) == 1 }
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    {
+        false
+    }
+}
+
 pub struct Models {
     pub root: PathBuf,
     pub min_free_gb: u64,
     pub idle_unload: Duration,
     pub threads: usize,
     pub max_tokens: usize,
+    pub memory: MemoryOptions,
     loaded: Mutex<HashMap<String, (Arc<E5>, Instant)>>,
     pulling: Mutex<HashSet<String>>,
     pub latencies: Mutex<Latencies>,
@@ -187,6 +224,7 @@ impl Models {
             idle_unload: Duration::from_secs(idle_unload_s),
             threads,
             max_tokens,
+            memory: MemoryOptions::default(),
             loaded: Mutex::new(HashMap::new()),
             pulling: Mutex::new(HashSet::new()),
             latencies: Mutex::new(Latencies::default()),
@@ -306,19 +344,34 @@ impl Models {
         if !self.installed(e) {
             return Err(ApiError::ExpertNotInstalled(e.id.clone()));
         }
-        let m = Arc::new(E5::load(&self.dir(e), self.threads, self.max_tokens, e.dimensions.unwrap_or(384)).map_err(ApiError::Internal)?);
+        let m = Arc::new(E5::load(&self.dir(e), self.threads, self.max_tokens, e.dimensions.unwrap_or(384), self.memory).map_err(ApiError::Internal)?);
         self.loaded.lock().unwrap().insert(e.id.clone(), (m.clone(), Instant::now()));
         Ok(m)
     }
 
+    /// The same models with [mem] for every session loaded from now on.
+    pub fn with_memory(mut self, mem: MemoryOptions) -> Models {
+        self.memory = mem;
+        self
+    }
+
     /// Drop sessions idle longer than idle_unload (RAM back; files stay). Returns the ids unloaded.
+    ///
+    /// #2217 G4 dropping a session frees its buffers to the allocator, not to the kernel: measured on oci-apps the
+    /// process stayed at 349 MiB after the unload (13 MiB before the first load). With trim_on_unload the freed pages
+    /// are handed back (malloc_trim) once the dropped sessions are gone.
     pub fn unload_idle(&self) -> Vec<String> {
-        let mut l = self.loaded.lock().unwrap();
-        let idle: Vec<String> = l.iter().filter(|(_, (_, at))| at.elapsed() >= self.idle_unload).map(|(k, _)| k.clone()).collect();
-        for k in &idle {
-            l.remove(k);
+        let dropped: Vec<(String, Arc<E5>)> = {
+            let mut l = self.loaded.lock().unwrap();
+            let idle: Vec<String> = l.iter().filter(|(_, (_, at))| at.elapsed() >= self.idle_unload).map(|(k, _)| k.clone()).collect();
+            idle.into_iter().filter_map(|k| l.remove(&k).map(|(m, _)| (k, m))).collect()
+        };
+        let ids: Vec<String> = dropped.iter().map(|(k, _)| k.clone()).collect();
+        drop(dropped);
+        if !ids.is_empty() && self.memory.trim_on_unload {
+            trim_heap();
         }
-        idle
+        ids
     }
 
     /// Path of a declared file of an installed device model (Cloud SI's runtime install).

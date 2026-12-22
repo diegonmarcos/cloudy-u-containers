@@ -106,7 +106,12 @@ pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
             cfg.models.idle_unload_s,
             cfg.models.intra_threads,
             cfg.models.max_tokens,
-        ),
+        )
+        .with_memory(models::MemoryOptions {
+            cpu_arena: cfg.models.cpu_arena,
+            memory_pattern: cfg.models.memory_pattern,
+            trim_on_unload: cfg.models.trim_on_unload,
+        }),
         lanes: state::Lanes {
             interactive: Arc::new(Semaphore::new(cfg.lanes.interactive)),
             bulk: Arc::new(Semaphore::new(cfg.lanes.bulk)),
