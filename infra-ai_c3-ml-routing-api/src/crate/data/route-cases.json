@@ -26,7 +26,7 @@
     { "id": "pii-phone-es-national", "task": "nlp/pii-redact", "payload": { "text": "móvil 612345678." }, "expect": { "text": "móvil [PHONE_1]." } },
     { "id": "pii-phone-de-national", "task": "nlp/pii-redact", "payload": { "text": "Tel. 030 12345678" }, "expect": { "text": "Tel. [PHONE_1]" } },
     { "id": "pii-phone-br", "task": "nlp/pii-redact", "payload": { "text": "ligue (11) 91234-5678" }, "expect": { "text": "ligue [PHONE_1]" } },
-    { "id": "pii-url-token", "task": "nlp/pii-redact", "payload": { "text": "reset: https://example.com/r?token=abc123def456 ok" }, "expect": { "text": "reset: [URL_1] ok" } },
+    { "id": "pii-url-token", "task": "nlp/pii-redact", "payload": { "text": "reset: https://example.com/r?token=aaaaaaaa ok" }, "expect": { "text": "reset: [URL_1] ok" } },
     { "id": "pii-url-plain-kept", "task": "nlp/pii-redact", "payload": { "text": "see https://example.com/docs/page" }, "expect": { "count": 0 } },
     { "id": "pii-secret-openrouter", "task": "nlp/pii-redact", "payload": { "text": "key sk-or-v1-0123456789abcdef0123456789abcdef here" }, "expect": { "text": "key [REDACTED] here", "entities.0.kind": "SECRET" } },
     { "id": "pii-known-entities", "task": "nlp/pii-redact", "payload": { "text": "Hola Ana María, soy Pedro.", "known_entities": ["Ana María", "Pedro"] }, "expect": { "text": "Hola [NAME_1], soy [NAME_2]." } },

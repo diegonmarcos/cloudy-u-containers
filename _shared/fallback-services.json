@@ -29,6 +29,15 @@
       "bearer": true
     },
     {
+      "slug": "c3-ml-routing-api",
+      "dir": "infra-ai_c3-ml-routing-api",
+      "description": "C3 ML Routing API (#2217): the fleet's one AI gateway. OpenAI-compatible chat front door (whole and SSE), Decisions passthrough, model catalogue and key test in OpenRouter's shapes, and a typed POST /v1/route to self-hosted tiny and lite ex",
+      "mesh": "c3-ml-routing-api.mesh.diegonmarcos.com",
+      "hosts": [],
+      "signin": false,
+      "bearer": true
+    },
+    {
       "slug": "cloudy-ai-api",
       "dir": "infra-ai_cloudy-ai-api",
       "description": "AI gateway: /ai/{tokens,embeddings,agents,claude,memory} -> separate backend containers (cloudy-ai-*-api); legacy /<old-name>/ paths kept for one release.",
