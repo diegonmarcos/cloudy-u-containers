@@ -20,6 +20,9 @@ if [ -z "${REPOS:-}" ]; then  # SoT list: 0_registry/repos-github.json in the in
     umask 0; export GIT_LFS_SKIP_SMUDGE=1; git clone -q --depth 1 git@github.com:diegonmarcos/_git-repos-master.git /t && grep -o "\"url\": *\"https://github.com/diegonmarcos/[^\"]*" /t/0_registry/repos-github.json | sed "s|.*/||"' | tr '\n' ' ')
   [ -n "$REPOS" ] || { echo "FAIL: cannot read SoT repo list"; exit 1; }
 fi
+# a killed run (dagu redeploy) must not leave a checkout on the disk
+trap 'docker run --rm -v "$W:/w" --entrypoint sh "$GIT_IMAGE" -c "rm -rf /w/src /w/tree /w/zips"' EXIT
+trap 'exit 130' HUP INT TERM
 for repo in $REPOS; do
   free=$(df -Pm "$W" | awk 'NR==2{print $4}')
   if [ "$free" -lt "$MIN_FREE_MB" ]; then echo "STOP: only ${free}MB free"; FAIL=1; break; fi
