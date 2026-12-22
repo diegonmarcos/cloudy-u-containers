@@ -237,7 +237,7 @@ r, posts = run_step("ops_backup-check", env, s, backup_data(3))
 check("B4 local stale but offsite fresh: priority 2 notice, not silent", posts == ["ops_backups|2|Backup Alert: gcp-proxy"], posts)
 src = open(os.path.join(HERE, "ops_backup-databases.yaml")).read()
 check("B5 every sqlite dump is touched after gzip (mtime = dump time)", src.count("&& touch /var/backups/databases/") == 4)
-check("B6 a successful rustic upload stamps offsite freshness", "offsite-db-ok" in src and "rustic upload OK" in src)
+check("B6 a successful offsite upload stamps offsite freshness", "offsite-db-ok" in src and "offsite upload OK" in src)
 
 print("PASS" if not fails else "FAILED %d" % fails)
 sys.exit(1 if fails else 0)
