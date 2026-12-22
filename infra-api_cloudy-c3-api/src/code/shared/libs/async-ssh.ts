@@ -9,6 +9,7 @@
 import { execAsync } from "./async-exec.js";
 import type { ExecResult } from "./async-exec.js";
 import { resolveVmId, getVmSshAlias } from "./config.js";
+import { sshArgv } from "./ssh-argv.js";
 import { remoteShellWrap } from "./shell-quote.js";
 
 /** Error result with context */
@@ -55,17 +56,10 @@ export async function sshExecAsync(
 
   const result = await execAsync(
     "ssh",
-    [
-      "-o", "BatchMode=yes",
-      // /root/.ssh is a read-only bind mount — without this, accept-new warns
-      // on every connection and that stderr contaminates tool output.
-      "-o", "UserKnownHostsFile=/dev/null",
-      "-o", "LogLevel=ERROR",
-      "-o", "ConnectTimeout=10",
-      // #2152 the login shell of the VMs is fish, which rejects `$(...)` after `&&` ("command substitutions not allowed here"): every VM probe of the
-      // poller failed, so /v2/health/uptime read 0 percent. Same wrapper as ssh.ts: bash -c with one quoted body.
-      alias, remoteShellWrap(command),
-    ],
+    // #2152 the login shell of the VMs is fish, which rejects `$(...)` after `&&` ("command substitutions not allowed here"): every VM probe of the
+    // poller failed, so /v2/health/uptime read 0 percent. Same wrapper as ssh.ts: bash -c with one quoted body. #2229 same options too
+    // (one reused connection per VM).
+    sshArgv(alias, remoteShellWrap(command)),
     { timeout: timeout ?? 15_000 },
   );
 

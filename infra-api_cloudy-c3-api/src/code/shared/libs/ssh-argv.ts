@@ -1,5 +1,18 @@
 // Pure (import-free) so node --experimental-strip-types tests can load it.
+// #2229 connection reuse. The poller and the probes open several commands to one VM at once (container state plus one curl per
+// endpoint); each was a new SSH login, and sshd drops unauthenticated connections past MaxStartups (the VM's own connections,
+// posted to the alert channel every 6 h). One master connection per VM carries them all. The short keepalive retires a dead
+// master (VM reboot) in about 10 s instead of hanging every later command on it.
+export const SSH_MUX_OPTS = [
+  "-o", "ControlMaster=auto",
+  "-o", "ControlPath=/tmp/c3-ssh-%C",
+  "-o", "ControlPersist=600",
+  "-o", "ServerAliveInterval=5",
+  "-o", "ServerAliveCountMax=2",
+];
+
 export const SSH_BASE_OPTS = (connectTimeout: number | string) => [
+  ...SSH_MUX_OPTS,
   "-o", "BatchMode=yes",
   "-o", "UserKnownHostsFile=/dev/null",
   // ...which makes every host "new", so accept-new logs a Warning each time.

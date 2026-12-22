@@ -72,7 +72,8 @@ export function checkVmReachable(vmNameOrAlias: string): ExecResult {
   const alias = getVmSshAlias(vmId);
 
   // Same alias, options and wrapper as sshExec (mesh path via ~/.ssh/config).
-  const result = exec("ssh", sshArgv(alias, remoteShellWrap("echo ok"), 10), { timeout: 15_000 });
+  // #2229 a reachability check must prove a full login, so it never rides the shared master (the first -o wins).
+  const result = exec("ssh", ["-o", "ControlPath=none", ...sshArgv(alias, remoteShellWrap("echo ok"), 10)], { timeout: 15_000 });
   audit("ssh", `${alias}: reachability`, `exit ${result.exitCode}`);
   return result;
 }
