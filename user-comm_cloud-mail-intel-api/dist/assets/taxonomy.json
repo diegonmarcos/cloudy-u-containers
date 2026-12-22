@@ -795,6 +795,24 @@
       "parent": "3C___ ⭐ Priority"
     },
     {
+      "axis": "priority_kept",
+      "code": "3C5",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "3C5 ⭐ Important",
+      "parent": "3C___ ⭐ Priority"
+    },
+    {
+      "axis": "priority_kept",
+      "code": "3C6",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "3C6 📄 Normal",
+      "parent": "3C___ ⭐ Priority"
+    },
+    {
       "axis": null,
       "code": "3C",
       "fallback": false,
@@ -846,6 +864,15 @@
       "keyword": null,
       "kind": "view",
       "name": "4A4 🐘 Large (> 10 MB)",
+      "parent": "4A___ 📏 SIZE"
+    },
+    {
+      "axis": "size_kept",
+      "code": "4A5",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4A5 📏 Under 1 MB",
       "parent": "4A___ 📏 SIZE"
     },
     {
@@ -1047,6 +1074,24 @@
       "parent": "4D___ 📎 ATTACH"
     },
     {
+      "axis": "attach",
+      "code": "4D7",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D7 📎 PDF",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
+      "axis": "attach",
+      "code": "4D8",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D8 📎 Docs",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
       "axis": null,
       "code": "4D",
       "fallback": false,
@@ -1192,12 +1237,12 @@
     },
     {
       "axis": null,
-      "code": "90",
+      "code": "4H",
       "fallback": false,
       "keyword": null,
-      "kind": "folder",
-      "name": "90 📬 Others",
-      "parent": "20___ 📁 PROJ"
+      "kind": "header",
+      "name": "4H___ 📇 SENDER category",
+      "parent": "40___ ⚙️ META"
     },
     {
       "axis": null,
@@ -1207,6 +1252,123 @@
       "kind": "routing",
       "name": "92    📥 Archive",
       "parent": null
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fa    🏛️ Gov & Official",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fb    💬 Socials",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fc    💰 Finance",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fd    💼 Work & Professional",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fe    💻 Dev & Tech",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Ff    🛍️ Shopping & Commerce",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fg    📰 Subscriptions & Newsletters",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fh    ✈️ Travel",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fi    🏠 Utilities & Services",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fj    👪 Personal",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fk    🎓 Education",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fl    🏠 House",
+      "parent": "4H___ 📇 SENDER category"
+    },
+    {
+      "axis": "sender",
+      "code": null,
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "Fz    📭 Others",
+      "parent": "4H___ 📇 SENDER category"
     }
   ],
   "keyword_scheme": {
