@@ -348,7 +348,8 @@ echo "===END==="
                     return VmData {
                         name: vm.name.clone(),
                         ip: vm.ip.clone(),
-                        status: VmStatus::Critical,
+                        // #2228 a declared HELD VM is stopped on purpose: unknown, never a critical finding.
+                        status: if held_vms().contains(&vm.name) { VmStatus::Unknown } else { VmStatus::Critical },
                         ..Default::default()
                     };
                 }
@@ -631,4 +632,34 @@ echo "===END==="
     };
 
     data
+}
+
+/// #2228 the VMs the fleet declares HELD (notify-policy.json alert_layout.held, derived into build-notify.json in CLOUD_DATA_DIR).
+fn held_vms() -> Vec<String> {
+    std::env::var("CLOUD_DATA_DIR")
+        .ok()
+        .and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join("build-notify.json")).ok())
+        .map(|t| parse_held(&t))
+        .unwrap_or_default()
+}
+
+fn parse_held(text: &str) -> Vec<String> {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| {
+            v["alert_layout"]["held"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|h| h["id"].as_str().map(String::from)).collect())
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod held_tests {
+    #[test]
+    fn held_ids_are_read_from_the_declaration() {
+        assert_eq!(super::parse_held(r#"{"alert_layout":{"held":[{"id":"gcp-proxy"}]}}"#), vec!["gcp-proxy".to_string()]);
+        assert!(super::parse_held("{}").is_empty());
+        assert!(super::parse_held("not json").is_empty());
+    }
 }
