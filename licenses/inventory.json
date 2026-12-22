@@ -7,23 +7,24 @@
    "LicenseRef-NoLicenseGranted": 1
   },
   "cargo": {
-   "MIT OR Apache-2.0": 45,
-   "MIT": 25,
+   "MIT OR Apache-2.0": 46,
+   "MIT": 26,
    "Apache-2.0": 14,
-   "Apache-2.0 OR MIT": 4,
+   "Apache-2.0 OR MIT": 6,
    "Unlicense OR MIT": 3,
    "Apache-2.0 OR ISC OR MIT": 2,
+   "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
    "BSD-3-Clause": 1,
    "CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception": 1,
    "CDLA-Permissive-2.0": 1,
    "LicenseRef-NoLicenseGranted": 1
   },
   "dir": {
-   "LicenseRef-NoLicenseGranted": 134,
+   "LicenseRef-NoLicenseGranted": 135,
    "AGPL-3.0-or-later OR LicenseRef-Fincept-Commercial": 1
   },
   "docker": {
-   "LicenseRef-NoLicenseGranted": 79,
+   "LicenseRef-NoLicenseGranted": 80,
    "Apache-2.0": 9,
    "MIT": 6,
    "AGPL-3.0-only": 5,
@@ -1188,6 +1189,7 @@
   "cargo:axum": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "infra-api_cloudy-mail-http-to-smtp-api/src/code/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/Cargo.toml",
@@ -1202,6 +1204,8 @@
   "cargo:base64": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-core/Cargo.toml",
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "user-comm_mail-puller/src/crate/Cargo.toml",
     "user-comm_tools-stalwart/src/crate/Cargo.toml"
    ],
@@ -1226,6 +1230,7 @@
   "cargo:bytes": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/Cargo.toml"
    ],
@@ -1256,7 +1261,18 @@
    "version": "1",
    "scope": "build",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "crates.io 1.14.0",
+   "licence_source": "crates.io 1.15.0",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
+  "cargo:chacha20poly1305": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml"
+   ],
+   "version": "0.10",
+   "scope": "shipped",
+   "licence": "Apache-2.0 OR MIT",
+   "licence_source": "crates.io 0.11.0",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:chrono": {
@@ -1414,7 +1430,7 @@
    "version": "5",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "crates.io 7.8.2",
+   "licence_source": "crates.io 8.0.0",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:flate2": {
@@ -1466,6 +1482,7 @@
   "cargo:futures-util": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-proxy/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/crates/headroom-proxy/Cargo.toml"
    ],
@@ -1786,6 +1803,17 @@
    "licence_source": "crates.io 0.30.1",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
+  "cargo:rand": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml"
+   ],
+   "version": "0.8",
+   "scope": "shipped",
+   "licence": "MIT OR Apache-2.0",
+   "licence_source": "crates.io 0.10.5",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
   "cargo:rayon": {
    "kind": "cargo",
    "declared_in": [
@@ -1813,6 +1841,8 @@
   "cargo:regex": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-core/Cargo.toml",
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-core/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/crates/headroom-core/Cargo.toml",
@@ -1828,6 +1858,7 @@
   "cargo:reqwest": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "infra-obs_reports/src/src/cloud-health-full-daily/Cargo.toml",
     "infra-obs_reports/src/src/cloud-mail-health-full/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
@@ -1851,6 +1882,7 @@
   "cargo:rusqlite": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-core/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/crates/headroom-core/Cargo.toml",
     "user-comm_mail-puller/src/crate/Cargo.toml",
@@ -1924,6 +1956,8 @@
   "cargo:serde": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-core/Cargo.toml",
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "infra-api_cloudy-mail-http-to-smtp-api/src/code/Cargo.toml",
     "infra-obs_reports/src/src/cloud-health-full-daily/Cargo.toml",
     "infra-obs_reports/src/src/cloud-mail-health-full/Cargo.toml",
@@ -1947,6 +1981,8 @@
   "cargo:serde_json": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-core/Cargo.toml",
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "infra-api_cloudy-mail-http-to-smtp-api/src/code/Cargo.toml",
     "infra-obs_reports/src/src/cloud-health-full-daily/Cargo.toml",
     "infra-obs_reports/src/src/cloud-mail-health-full/Cargo.toml",
@@ -1971,6 +2007,8 @@
   "cargo:sha2": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-core/Cargo.toml",
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "infra-obs_reports/src/src/cloud-sec-data-report/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-core/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-proxy/Cargo.toml",
@@ -2092,6 +2130,7 @@
   "cargo:tokio": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "infra-api_cloudy-mail-http-to-smtp-api/src/code/Cargo.toml",
     "infra-obs_reports/src/src/cloud-health-full-daily/Cargo.toml",
     "infra-obs_reports/src/src/cloud-mail-health-full/Cargo.toml",
@@ -2108,7 +2147,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "crates.io 1.54.2",
+   "licence_source": "crates.io 1.55.0",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:tokio-rustls": {
@@ -2249,6 +2288,17 @@
    "licence_source": "crates.io 0.23.2",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
+  "cargo:unicode-normalization": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-core/Cargo.toml"
+   ],
+   "version": "0.1",
+   "scope": "shipped",
+   "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
+   "licence_source": "crates.io 0.1.26",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
   "cargo:unidiff": {
    "kind": "cargo",
    "declared_in": [
@@ -2309,6 +2359,17 @@
    "licence_source": "crates.io 1.0.12",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
+  "cargo:whatlang": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-core/Cargo.toml"
+   ],
+   "version": "0.16",
+   "scope": "shipped",
+   "licence": "MIT",
+   "licence_source": "crates.io 0.18.0",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
   "cargo:wiremock": {
    "kind": "cargo",
    "declared_in": [
@@ -2320,6 +2381,17 @@
    "scope": "dev",
    "licence": "MIT OR Apache-2.0",
    "licence_source": "crates.io 0.6.5",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
+  "cargo:zeroize": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml"
+   ],
+   "version": "1",
+   "scope": "shipped",
+   "licence": "Apache-2.0 OR MIT",
+   "licence_source": "crates.io 1.9.2",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "dir:.claude": {
@@ -2406,6 +2478,14 @@
    "licence_source": "licenses/curated.json::directories"
   },
   "dir:infra-ai_am-api": {
+   "kind": "dir",
+   "declared_in": [
+    "(tree)"
+   ],
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::directories"
+  },
+  "dir:infra-ai_c3-ml-routing-api": {
    "kind": "dir",
    "declared_in": [
     "(tree)"
@@ -3416,10 +3496,13 @@
     "infra-dat_backup-bup/build.json",
     "infra-dat_backup-bup/src/build.json",
     "infra-net_mesh-v6-shim-analytics/build.json",
+    "infra-net_mesh-v6-shim-analytics/dist/code/amd64/Dockerfile",
     "infra-net_mesh-v6-shim-analytics/src/build.json",
     "infra-net_mesh-v6-shim-mail/build.json",
+    "infra-net_mesh-v6-shim-mail/dist/code/amd64/Dockerfile",
     "infra-net_mesh-v6-shim-mail/src/build.json",
     "infra-net_mesh-v6-shim/build.json",
+    "infra-net_mesh-v6-shim/dist/code/arm64/Dockerfile",
     "infra-net_mesh-v6-shim/src/build.json",
     "infra-net_mesh-v6-shim/src/code/Dockerfile",
     "infra-obs_configs-sync/build.json",
@@ -3556,6 +3639,8 @@
   "docker:debian": {
    "kind": "docker",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/build.json",
+    "infra-ai_c3-ml-routing-api/src/build.json",
     "infra-api_cloud-me-go-api/build.json",
     "infra-api_cloud-me-go-api/dist/code/amd64/Dockerfile",
     "infra-api_cloud-me-go-api/src/build.json",
@@ -3804,6 +3889,18 @@
     "infra-ops_c3-execd/src/build.json"
    ],
    "version": "ghcr.io/diegonmarcos/c3-execd:latest",
+   "scope": "runtime",
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::docker_licences[ghcr.io/diegonmarcos/]",
+   "note": "Image built by this fleet. The licence is that of the packaging (own code); the software inside keeps its upstream licence - see the same service's upstream image / vendored-source entries."
+  },
+  "docker:ghcr.io/diegonmarcos/c3-ml-routing-api": {
+   "kind": "docker",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/build.json",
+    "infra-ai_c3-ml-routing-api/src/build.json"
+   ],
+   "version": "ghcr.io/diegonmarcos/c3-ml-routing-api:latest",
    "scope": "runtime",
    "licence": "LicenseRef-NoLicenseGranted",
    "licence_source": "licenses/curated.json::docker_licences[ghcr.io/diegonmarcos/]",
@@ -5185,6 +5282,8 @@
   "docker:rust": {
    "kind": "docker",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/build.json",
+    "infra-ai_c3-ml-routing-api/src/build.json",
     "infra-api_cloudy-mail-http-to-smtp-api/src/code/Dockerfile",
     "infra-obs_reports/src/Dockerfile",
     "user-comm_tools-maddy/build.json",
@@ -5195,8 +5294,8 @@
     "user-fin_capital-stack-finterm-api/src/build.json",
     "user-fin_capital-stack-finterm-api/src/code/Dockerfile.native"
    ],
-   "version": "rust:1.86-slim-bookworm",
-   "scope": "base",
+   "version": "rust:1-bookworm",
+   "scope": "build",
    "licence": "(MIT OR Apache-2.0) AND LicenseRef-OS-Distribution",
    "licence_source": "licenses/curated.json::docker_licences[rust]",
    "note": "Rust toolchain; build stage."
@@ -5306,6 +5405,7 @@
    "declared_in": [
     "bc-obs_alerts-api/src/flake.nix",
     "infra-ai_am-api/src/flake.nix",
+    "infra-ai_c3-ml-routing-api/src/flake.nix",
     "infra-ai_cloudy-ai-api/src/flake.nix",
     "infra-ai_cloudy-ai-embeddings-api/src/flake.nix",
     "infra-ai_jev-sidecar-go/src/flake.nix",
@@ -5827,7 +5927,7 @@
    "version": "^10.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (11.3.0)",
+   "licence_source": "registry.npmjs.org latest (11.3.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:@fastify/static": {
@@ -5894,7 +5994,7 @@
    "version": "^1.12.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (1.32.2)",
+   "licence_source": "registry.npmjs.org latest (1.32.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:@mozilla/readability": {
@@ -5916,7 +6016,7 @@
    "version": "^1.59.1",
    "scope": "dev",
    "licence": "Apache-2.0",
-   "licence_source": "registry.npmjs.org latest (1.66.0)",
+   "licence_source": "registry.npmjs.org latest (1.66.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -5940,7 +6040,7 @@
    "version": "^3.13.24",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.15.0)",
+   "licence_source": "registry.npmjs.org latest (3.15.4)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6054,7 +6154,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6066,7 +6166,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6078,7 +6178,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6090,7 +6190,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6102,7 +6202,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6114,7 +6214,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6126,7 +6226,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6138,7 +6238,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6150,7 +6250,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6162,7 +6262,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6174,7 +6274,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6186,7 +6286,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6198,7 +6298,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6210,7 +6310,7 @@
    "version": "^3.22.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.35.2)",
+   "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6336,7 +6436,7 @@
    "version": "^8.59.0",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (8.76.0)",
+   "licence_source": "registry.npmjs.org latest (8.77.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6348,7 +6448,7 @@
    "version": "^8.59.0",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (8.76.0)",
+   "licence_source": "registry.npmjs.org latest (8.77.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6360,7 +6460,7 @@
    "version": "^6.0.1",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (6.3.1)",
+   "licence_source": "registry.npmjs.org latest (6.4.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6434,7 +6534,7 @@
    "version": "^3.4.12",
    "scope": "shipped",
    "licence": "(MPL-2.0 OR Apache-2.0)",
-   "licence_source": "registry.npmjs.org latest (3.5.1)",
+   "licence_source": "registry.npmjs.org latest (3.5.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6550,7 +6650,7 @@
    "version": "^17.5.0",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (17.15.0)",
+   "licence_source": "registry.npmjs.org latest (17.15.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6576,7 +6676,7 @@
    "version": "^1.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (2.15.0)",
+   "licence_source": "registry.npmjs.org latest (2.15.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:jalaali-js": {
@@ -6624,7 +6724,7 @@
    "version": "^1.8.0",
    "scope": "shipped",
    "licence": "ISC",
-   "licence_source": "registry.npmjs.org latest (1.92.0)",
+   "licence_source": "registry.npmjs.org latest (1.95.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6638,7 +6738,7 @@
    "version": "^3.7.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.15.5)",
+   "licence_source": "registry.npmjs.org latest (3.15.8)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:next": {
@@ -6649,7 +6749,7 @@
    "version": "^16.2.6",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (16.5.2)",
+   "licence_source": "registry.npmjs.org latest (16.5.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6661,7 +6761,7 @@
    "version": "^4.13.3",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (4.17.3)",
+   "licence_source": "registry.npmjs.org latest (4.17.4)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6676,7 +6776,7 @@
    "version": "^6.9.16",
    "scope": "shipped",
    "licence": "MIT-0",
-   "licence_source": "registry.npmjs.org latest (10.6.7)",
+   "licence_source": "registry.npmjs.org latest (11.1.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:nunjucks": {
@@ -6746,7 +6846,7 @@
    "version": "1.55.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "registry.npmjs.org latest (1.66.0)",
+   "licence_source": "registry.npmjs.org latest (1.66.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:postal-mime": {
@@ -6757,7 +6857,7 @@
    "version": "^2.7.4",
    "scope": "shipped",
    "licence": "MIT-0",
-   "licence_source": "registry.npmjs.org latest (4.2.1)",
+   "licence_source": "registry.npmjs.org latest (4.3.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6818,7 +6918,7 @@
    "version": "^1.77.0",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (1.109.0)",
+   "licence_source": "registry.npmjs.org latest (2.3.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:sonner": {
@@ -6954,7 +7054,7 @@
    "version": "^5.7.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "registry.npmjs.org latest (7.0.2)",
+   "licence_source": "registry.npmjs.org latest (7.1.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:undici": {
@@ -7000,7 +7100,7 @@
    "version": "4.144.0",
    "scope": "shipped",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "registry.npmjs.org latest (4.173.1)",
+   "licence_source": "registry.npmjs.org latest (4.177.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:yaml": {
@@ -7068,7 +7168,7 @@
    "version": "^5.0.12",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (5.1.0)",
+   "licence_source": "registry.npmjs.org latest (5.1.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -7093,7 +7193,7 @@
    "version": "agno>=1.0.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 3.3.4 classifiers",
+   "licence_source": "pypi.org 3.3.5 classifiers",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:anthropic": {
@@ -7105,7 +7205,7 @@
    "version": "anthropic>=0.18.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 2.21.0 license",
+   "licence_source": "pypi.org 2.24.0 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:any-llm-sdk": {
@@ -7117,7 +7217,7 @@
    "version": "any-llm-sdk>=1.0.0; python_version >= '3.11'",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.59.1 license",
+   "licence_source": "pypi.org 1.59.3 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:ast-grep-cli": {
@@ -7141,7 +7241,7 @@
    "version": "boto3>=1.28.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.45.1 license",
+   "licence_source": "pypi.org 1.45.6 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:click": {
@@ -7206,7 +7306,7 @@
    "version": "fastapi==0.115.6",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 0.168.1 license_expression",
+   "licence_source": "pypi.org 0.168.4 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:fastembed": {
@@ -7229,7 +7329,7 @@
    "version": "fastmcp>=3.1.1",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 4.2.10 license_expression",
+   "licence_source": "pypi.org 4.2.11 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "google-workspace-mcp"
   },
@@ -7268,7 +7368,7 @@
    "version": "gallery-dl==1.28.5",
    "scope": "shipped",
    "licence": "GPL-2.0-only",
-   "licence_source": "pypi.org 1.32.22 license",
+   "licence_source": "pypi.org 1.32.23 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:google-api-python-client": {
@@ -7361,7 +7461,7 @@
    "version": "huggingface-hub>=1.5.0,<2.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 2.7.0 license",
+   "licence_source": "pypi.org 2.8.0 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:infinity-emb": {
@@ -7407,7 +7507,7 @@
    "version": "langchain-core>=1.3.3,<4.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 1.9.5 license",
+   "licence_source": "pypi.org 1.9.6 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:langchain-ollama": {
@@ -7431,7 +7531,7 @@
    "version": "langchain-openai>=1.1.14,<2.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 1.8.10 license",
+   "licence_source": "pypi.org 1.8.11 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:litellm": {
@@ -7443,7 +7543,7 @@
    "version": "litellm>=1.86.2,<2.0; python_version < '3.14'",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 1.113.5 license_expression",
+   "licence_source": "pypi.org 1.114.2 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:lm-eval": {
@@ -7479,7 +7579,7 @@
    "version": "mcp>=1.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 2.3.0 license",
+   "licence_source": "pypi.org 2.4.0 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:mem0ai": {
@@ -7503,7 +7603,7 @@
    "version": "mypy>=1.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 2.4.1 license_expression",
+   "licence_source": "pypi.org 2.5.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:neo4j": {
@@ -7564,7 +7664,7 @@
    "version": "openai>=2.14.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 3.70.0 license_expression",
+   "licence_source": "pypi.org 3.74.1 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:opentelemetry-api": {
@@ -7576,7 +7676,7 @@
    "version": "opentelemetry-api>=1.24.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.46.1 license_expression",
+   "licence_source": "pypi.org 1.46.2 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:opentelemetry-exporter-otlp-proto-http": {
@@ -7588,7 +7688,7 @@
    "version": "opentelemetry-exporter-otlp-proto-http>=1.24.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.46.1 license_expression",
+   "licence_source": "pypi.org 1.46.2 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:opentelemetry-sdk": {
@@ -7600,7 +7700,7 @@
    "version": "opentelemetry-sdk>=1.24.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.46.1 license_expression",
+   "licence_source": "pypi.org 1.46.2 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:paddleocr": {
@@ -7697,7 +7797,7 @@
    "version": "pypdf==5.1.0",
    "scope": "shipped",
    "licence": "BSD-3-Clause",
-   "licence_source": "pypi.org 7.4.0 license_expression",
+   "licence_source": "pypi.org 7.4.2 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:pytest": {
@@ -7760,7 +7860,7 @@
    "version": "python-multipart==0.0.20",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 0.0.34 license_expression",
+   "licence_source": "pypi.org 0.0.37 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:pyyaml": {
@@ -7784,7 +7884,7 @@
    "version": "qdrant-client>=1.9.0,<2.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.20.1 license",
+   "licence_source": "pypi.org 1.21.0 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:rapidocr": {
@@ -7848,7 +7948,7 @@
    "version": "ruff>=0.12.4",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 0.17.7 license_expression",
+   "licence_source": "pypi.org 0.17.8 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "google-workspace-mcp"
   },
@@ -7972,7 +8072,7 @@
    "version": "torch==2.5.1",
    "scope": "shipped",
    "licence": "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib",
-   "licence_source": "pypi.org 2.15.0 license_expression",
+   "licence_source": "pypi.org 2.16.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:trafilatura": {
@@ -8036,7 +8136,7 @@
    "version": "uvicorn>=0.23.0,<1.0",
    "scope": "shipped",
    "licence": "BSD-3-Clause",
-   "licence_source": "pypi.org 0.57.0 license_expression",
+   "licence_source": "pypi.org 0.58.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:watchdog": {

@@ -1,0 +1,257 @@
+{
+  "name": "c3-ml-routing-api",
+  "taxonomy": {
+    "group": "Cloud Apps",
+    "category": "AGI"
+  },
+  "description": "C3 ML Routing API (#2217): the fleet's one AI gateway. OpenAI-compatible chat front door (whole and SSE), Decisions passthrough, model catalogue and key test in OpenRouter's shapes, and a typed POST /v1/route to self-hosted tiny and lite experts (language detection, PII redaction, prompt guard, a linear classifier trained in the gateway, an escalation gate). OpenRouter is the external escalation: every external call passes the service switch, the budget pre-check (every cap starts at 0 USD), PII redaction and the prompt guard, and lands in a per-service, per-model cost ledger. The provider key is entered once on the phone and sealed at rest under a SOPS key; it never appears in a log, an error or a response. One Rust binary, no model baked into the image. Mesh only; the public address is /ai/ml behind cloudy-ai-api (slice G5).",
+  "dns": "c3-ml-routing-api.mesh.diegonmarcos.com",
+  "ports": {
+    "app": 4190
+  },
+  "category": "agi",
+  "agent": {
+    "_comment": "#2217: category agi but NOT an agent (no CLI, no toolbelt, no shared tree): a stateless model server, the same opt-out as cloudy-ai-embeddings-api.",
+    "git_tree": false
+  },
+  "docker": {
+    "image": "c3-ml-routing-api",
+    "dockerfile": "Dockerfile",
+    "registry": "ghcr.io/diegonmarcos",
+    "platform": "linux/arm64",
+    "arch": "arm64",
+    "native_build": {
+      "type": "binary",
+      "app_dir": "crate",
+      "builder_image": "rust:1-bookworm",
+      "_doc_builder_image": "In-container multi-stage compile (the jmap-sorter and fin-api pattern), so the binary is always the target arch. app_dir keeps the build context to the cargo workspace; the gateway's declared data (services, budgets, switches, the jev-gate redact list) reaches the binary through compose environment, never baked in.",
+      "cmd": "cargo build --release --locked --bin c3-ml-routing-api",
+      "binary": "target/release/c3-ml-routing-api",
+      "base_image": "debian:bookworm-slim",
+      "apt": "ca-certificates",
+      "_doc_apt": "rustls does the TLS and SQLite is bundled, so ca-certificates only. The healthcheck is the binary's own --healthcheck mode (no curl in the image)."
+    }
+  },
+  "deploy": {
+    "host": "oci-apps",
+    "remote_path": "/opt/containers/c3-ml-routing-api",
+    "compose_flags": "--no-build"
+  },
+  "proxy": {
+    "_doc": "No route of its own (#2217 plan section 3): mesh first at http://c3-ml-routing-api.mesh.diegonmarcos.com:4190 (owned Hickory row, wg0 bind). The public address is one ROUTES row in cloudy-ai-api (/ai/ml on c3-pvt, cookie or bearer at the hub Caddy), added in slice G5. The admin plane checks a fleet bearer itself on the mesh too.",
+    "app_hub": false
+  },
+  "containers": {
+    "app": {
+      "container_name": "c3-ml-routing-api",
+      "image": "ghcr.io/diegonmarcos/c3-ml-routing-api:latest",
+      "port": 4190,
+      "port_env": "PORT",
+      "dns": "c3-ml-routing-api.mesh.diegonmarcos.com",
+      "public": false,
+      "healthcheck": "/health",
+      "monitoring": null,
+      "env_file": true,
+      "depends_on": [],
+      "resources": null,
+      "read_only": false,
+      "protocol": "http"
+    }
+  },
+  "resources": {
+    "mem_limit": "768M",
+    "mem_reservation": "48M",
+    "cpus": "2.0"
+  },
+  "runtime": {
+    "oom_score_adj": 600,
+    "_why_oom_score_adj": "#2217 sacrificial tier: every caller falls back (the phone to the direct path or Cloud SI, the server consumers to their own copy until G5), and the state (ledger, sealed key, switches, classifiers) is on the c3-ml-data volume. Ordering: _shared/oom-priority.json.",
+    "gateway": {
+      "_doc": "The gateway's declaration (#2217 plan sections 4 to 6), rendered by compose.nix into C3ML_CONFIG. Runtime overrides from the admin API live in /data (switches.json, budgets.json) and never edit this file. Budgets: every cap is 0 USD until the owner sets one on the OpenRouter page; a cap of 0 refuses every paid call before any byte leaves.",
+      "upstream": {
+        "openrouter_base": "https://openrouter.ai/api",
+        "timeout_s": 120,
+        "connect_timeout_s": 10,
+        "models_ttl_s": 21600,
+        "default_price_per_mtok_usd": 20.0,
+        "_doc_default_price": "Pre-estimate for a model the cached catalogue does not price: deliberately high, so an unknown model meets the cap before it can overspend.",
+        "default_completion_tokens": 1024,
+        "decisions_est_call_cost_usd": 0.0005,
+        "_doc_decisions": "The same per-call estimate the jev gate uses (_shared/jev-gate/jev-gate.json budget.est_call_cost), charged when an answer carries no usage.cost."
+      },
+      "admin": {
+        "verify_url": "http://10.0.0.6:4192/auth",
+        "_doc_verify": "The fleet's bearer verifier (infra-sec_introspect-proxy /auth on oci-apps wg0): fleet ft_ tokens through the token engine, Authelia JWTs through the JWKS. 2xx = owner tooling allowed; anything else, or no answer, refuses (fail closed). Verdicts are cached for cache_s, keyed by a sha256 of the token.",
+        "cache_s": 60,
+        "timeout_s": 5
+      },
+      "lanes": {
+        "interactive": 8,
+        "bulk": 2,
+        "queue_timeout_s": 30,
+        "_doc": "Separate semaphores: interactive = chat and decisions, bulk = route, train and embeddings. A bulk backfill can never take an interactive permit."
+      },
+      "budgets": {
+        "global": {
+          "daily_usd": 0,
+          "monthly_usd": 0
+        },
+        "services": {},
+        "models": {},
+        "_doc": "A service without its own entry has caps of 0 (fail closed). A model cap applies only where one is declared."
+      },
+      "switches": {
+        "external_calls": true,
+        "services": {},
+        "experts": {},
+        "_doc": "Three independent layers; OFF always answers switched_off. A service or expert absent here is ON."
+      },
+      "free_models": {
+        "_doc": "#2217 decision 4: OpenRouter :free models are refused (model_not_allowed) unless the service declares free_models true.",
+        "default": false
+      },
+      "media": {
+        "_doc": "#2217 decision 5: images and audio cannot be redacted. A service may send them only when declared media allow; every such call is marked in the ledger (media = 1).",
+        "default": "block"
+      },
+      "meta_gate": {
+        "min_confidence": 0.8,
+        "min_margin": 0.2,
+        "max_pii_for_escalation": 50,
+        "require_reliable_language": false,
+        "_doc": "tabular/meta-gate thresholds: escalate to the external model when the local answer is unsure (confidence or margin under the floor). A 5-feature logistic replaces them once outcomes exist (plan 5.1)."
+      },
+      "classifiers": {
+        "max_artifacts": 8,
+        "max_artifact_mb": 16,
+        "keep_previous": 2,
+        "device_max_bytes": 2000000
+      },
+      "models": {
+        "disk_budget_mb": 400,
+        "ceiling_mb": 1000,
+        "min_free_gb": 6
+      },
+      "aliases": {
+        "c3/cheap-json": "mistralai/mistral-small-3.2-24b-instruct",
+        "c3/mail-triage": "meta-llama/llama-3.1-8b-instruct",
+        "_doc": "Declared model aliases a caller may send as model; resolved before pricing and before the free-model rule."
+      },
+      "services": {
+        "relay-search-chat": {
+          "label": "Cloud Search chat (engine relay use search_ai_chat)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "relay-browser-search": {
+          "label": "Cloud Browser Search add-on (relay use browser_search_ai)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "relay-calc-jev": {
+          "label": "Cloud Calc Jev, camera Vision and SoundFlow (relay use calc_jev)",
+          "pii": "mask",
+          "media": "allow"
+        },
+        "relay-writer-routes": {
+          "label": "Cloud Keyboard Writer routes (relay use writer_routes)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "relay-keyboard-text-tools": {
+          "label": "Cloud Keyboard text tools for Mail and Browser (relay use keyboard_text_tools)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "relay-image-scan": {
+          "label": "lib-ml-l-image-mlkit image recognition for Camera, Calc and Mail (relay use image_scan_recognize)",
+          "pii": "mask",
+          "media": "allow"
+        },
+        "decisions-engine": {
+          "label": "Cloud-Lib-Decisions-Engine own uses (updater, folders, shelves, routes, styles, scopes, mail targets, alerts)",
+          "pii": "mask",
+          "media": "block"
+        },
+        "agents-api": {
+          "label": "cloudy-ai-agents-api (goose, OpenAI/Ollama/Anthropic mimic), upstream in G5",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "jev-sidecar": {
+          "label": "jev-sidecar host Jev gate, upstream in G5",
+          "pii": "mask",
+          "media": "block"
+        },
+        "si-engine": {
+          "label": "Cloud SuperIntel engine and image flow (IAiEngine provider c3ml)",
+          "pii": "reversible",
+          "media": "allow"
+        },
+        "small-llms": {
+          "label": "Cloud Tools Small LLMs (chat, decisions, catalogue, key test)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "canvas-enhance": {
+          "label": "Cloud Canvas Draw Enhancer (relay use canvas_enhance)",
+          "pii": "mask",
+          "media": "allow"
+        },
+        "notes": {
+          "label": "Cloud Notes AI (relay use notes_ai)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "omniverse-avatar": {
+          "label": "CG Omniverse describe-your-avatar (relay use omniverse_avatar)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "cloud-code-chat": {
+          "label": "Cloud Code chat (through the Cloud SI binder)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "mail-smart-folders": {
+          "label": "Mail Intelligence tier 1 and 2 folders (#2214)",
+          "pii": "mask",
+          "media": "block"
+        },
+        "mail-search-semantic": {
+          "label": "Mail semantic search embeddings (#2214)",
+          "pii": "mask",
+          "media": "block"
+        },
+        "mail-search-graph": {
+          "label": "Mail search graph (#2214)",
+          "pii": "mask",
+          "media": "block"
+        }
+      }
+    }
+  },
+  "build": {
+    "headers_enforced": true
+  },
+  "health": {
+    "path": "/health"
+  },
+  "monitoring": {
+    "tls_check": false,
+    "dns_check": true,
+    "endpoint_check": true
+  },
+  "api": {
+    "type": "openapi",
+    "spec_path": "/openapi.json",
+    "base_path": "/",
+    "display_name": "C3 ML Routing API",
+    "description": "OpenAI-compatible chat, OpenRouter Decisions, catalogue and key shapes; typed /v1/route to local tiny and lite experts; /v1/train; usage ledger; owner admin plane (keys, budgets, switches, classifiers) behind a fleet bearer.",
+    "auth": "none",
+    "_doc_auth": "Data plane: no auth on the mesh; the public path (G5) takes the fleet bearer at the edge. Admin plane: a fleet bearer always, checked by the service.",
+    "endpoint_count": 21
+  },
+  "_doc_volumes": "Declared in src/compose.nix: c3-ml-models:/models (model files, budgeted by runtime.gateway.models, filled from slice G4) and c3-ml-data:/data (ledger, sealed keys, switch and budget overrides, trained classifiers).",
+  "_doc_secrets": "Private vault cloud-me-pvt-vault Linux-Containers/infra-ai_c3-ml-routing-api/src/secrets.yaml (sops, fleet age recipient). C3ML_KEK: 32 random bytes, base64, the key that seals what the owner enters at runtime. C3ML_OPENROUTER_API_KEY: optional bootstrap until the first app entry (an app-entered key wins). Keys the binary reads: C3ML_KEK (required for key entry), C3ML_OPENROUTER_API_KEY (optional)."
+}

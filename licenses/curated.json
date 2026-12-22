@@ -455,6 +455,9 @@
   "infra-api_cloudy-all-go-api/src/code/swaggerui/licences/fastify-swagger-ui": {
    "licence": "MIT",
    "note": "@fastify/swagger-ui 5.2.5: the static index, favicons and logo the package ships beside the bundles, embedded unmodified."
+  },
+  "infra-ai_c3-ml-routing-api": {
+   "licence": "LicenseRef-NoLicenseGranted"
   }
  },
  "assets": {

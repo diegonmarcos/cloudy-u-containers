@@ -1,0 +1,60 @@
+name: c3-ml-routing-api tests
+
+# #2217 the C3 ML Routing gateway (infra-ai_c3-ml-routing-api/src/crate): cargo tests of c3-ml-core (featurizer,
+# MurmurHash3 reference vectors, PII validators, the shared golden file data/route-cases.json, reproducible training,
+# device export, disk budget) and of the gateway over real HTTP against a fake OpenRouter (attribution, cap 0, no key,
+# redaction as the upstream saw it, SSE keep-alives and split placeholders, mid-stream error, the key absent from every
+# log line and response, admin bearer fail-closed, switches, free models, media, lane isolation, train/route/rollback).
+# The tests read _shared/jev-gate/jev-gate.json and the service's build.json from the checkout, so a change to either
+# re-runs them. Own workflow (the stalwart-sorter-guard pattern): per-service-tests has no cargo cache.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infra-ai_c3-ml-routing-api/**'
+      - '_shared/jev-gate/jev-gate.json'
+      - '.github/workflows/c3-ml-routing-tests.yml'
+  pull_request:
+    paths: ['infra-ai_c3-ml-routing-api/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c3-ml-routing-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: infra-ai_c3-ml-routing-api/src/crate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: infra-ai_c3-ml-routing-api/src/crate
+      - name: the lock file is current (the image builds with --locked)
+        run: cargo metadata --locked --format-version 1 > /dev/null
+      - name: workspace tests
+        shell: bash
+        run: cargo test --locked 2>&1 | tee test.log; test "${PIPESTATUS[0]}" = 0
+      - name: every suite ran (a zero-test run is not a pass)
+        shell: bash
+        run: |
+          set -e
+          need() { n=$(grep -cE "^test $1.* ok$" test.log || true); echo "$1: $n (need >= $2)"; [ "$n" -ge "$2" ]; }
+          need 'g1_' 2
+          need 'g2_' 13
+          need 'g3_' 2
+          need 'every_route_case_holds' 1
+          need 'same_rows_and_options_reproduce' 1
+          need 'murmur::tests::reference_vectors' 1
+          need 'pii::tests::' 3
+          need 'featurizer::tests::' 6
+      - name: release build of the shipped binary (same command as the image)
+        run: cargo build --release --locked --bin c3-ml-routing-api && ls -l target/release/c3-ml-routing-api

@@ -1,0 +1,11 @@
+{
+  "_doc": "#2217 plan 5.5: the ONE declaration of the gateway's experts and model files. Per entry: id, label, tier (tiny: under about 2 MB or pure code; lite: about 5 to 200 MB, the Cloud Store's own words), task, runtime (builtin = code in the binary, trained = artifacts made by POST /v1/train, onnx = a model file, proxy = forwarded to another fleet service), url (pinned to a commit hash), sha256, bytes, licence, device (true = Cloud SI can install or run it, Specialists Lite / Tiny read exactly these rows). The disk-budget test sums bytes against build.json runtime.gateway.models.disk_budget_mb. Release 1 later adds e5-small (onnx, lite) and the bge-m3 / rerank proxies in slice G4.",
+  "version": 1,
+  "models": [
+    { "id": "lang-detect", "label": "Language detection", "tier": "tiny", "task": "nlp/lang-detect", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "MIT (whatlang crate)", "device": true },
+    { "id": "pii-redact", "label": "PII redaction (patterns with validators)", "tier": "tiny", "task": "nlp/pii-redact", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code; secret patterns from _shared/jev-gate)", "device": true },
+    { "id": "prompt-guard", "label": "Prompt injection guard (declared rules)", "tier": "tiny", "task": "nlp/prompt-guard", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code)", "device": true },
+    { "id": "linear-classify", "label": "Linear classifier (trained in the gateway)", "tier": "tiny", "task": "tabular/linear-classify", "runtime": "trained", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code; artifacts are owner data)", "device": true },
+    { "id": "meta-gate", "label": "Escalation gate (declared thresholds)", "tier": "tiny", "task": "tabular/meta-gate", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code)", "device": true }
+  ]
+}

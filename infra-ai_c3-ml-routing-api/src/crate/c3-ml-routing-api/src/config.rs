@@ -1,0 +1,165 @@
+//! The gateway's declaration: build.json runtime.gateway, rendered by compose.nix into C3ML_CONFIG.
+
+use c3_ml_core::metagate::Thresholds;
+use c3_ml_core::pii::Policy;
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Upstream {
+    pub openrouter_base: String,
+    pub timeout_s: u64,
+    pub connect_timeout_s: u64,
+    pub models_ttl_s: u64,
+    pub default_price_per_mtok_usd: f64,
+    pub default_completion_tokens: u64,
+    pub decisions_est_call_cost_usd: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Admin {
+    pub verify_url: String,
+    pub cache_s: u64,
+    pub timeout_s: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Lanes {
+    pub interactive: usize,
+    pub bulk: usize,
+    pub queue_timeout_s: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, serde::Serialize, PartialEq)]
+pub struct Cap {
+    #[serde(default)]
+    pub daily_usd: Option<f64>,
+    #[serde(default)]
+    pub monthly_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct BudgetDecl {
+    pub global: Cap,
+    #[serde(default)]
+    pub services: BTreeMap<String, Cap>,
+    #[serde(default)]
+    pub models: BTreeMap<String, Cap>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SwitchDecl {
+    pub external_calls: bool,
+    #[serde(default)]
+    pub services: BTreeMap<String, bool>,
+    #[serde(default)]
+    pub experts: BTreeMap<String, bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DefaultFlag {
+    pub default: bool,
+}
+#[derive(Debug, Clone, Deserialize)]
+pub struct DefaultMedia {
+    pub default: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Classifiers {
+    pub max_artifacts: usize,
+    pub max_artifact_mb: usize,
+    pub keep_previous: usize,
+    pub device_max_bytes: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Models {
+    pub disk_budget_mb: u64,
+    pub ceiling_mb: u64,
+    pub min_free_gb: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ServiceDecl {
+    pub label: String,
+    pub pii: String,
+    pub media: String,
+    #[serde(default)]
+    pub free_models: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Config {
+    pub upstream: Upstream,
+    pub admin: Admin,
+    pub lanes: Lanes,
+    pub budgets: BudgetDecl,
+    pub switches: SwitchDecl,
+    pub free_models: DefaultFlag,
+    pub media: DefaultMedia,
+    pub meta_gate: Thresholds,
+    pub classifiers: Classifiers,
+    pub models: Models,
+    #[serde(default)]
+    pub aliases: BTreeMap<String, Value>,
+    pub services: BTreeMap<String, ServiceDecl>,
+}
+
+impl Config {
+    pub fn parse(s: &str) -> Result<Config, String> {
+        let c: Config = serde_json::from_str(s).map_err(|e| format!("C3ML_CONFIG: {e}"))?;
+        c.validate()?;
+        Ok(c)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.services.is_empty() {
+            return Err("C3ML_CONFIG: no services declared (every call must be attributed)".into());
+        }
+        for (id, s) in &self.services {
+            if Policy::parse(&s.pii).is_none() {
+                return Err(format!("service {id}: pii must be reversible, mask or block"));
+            }
+            if s.media != "allow" && s.media != "block" {
+                return Err(format!("service {id}: media must be allow or block"));
+            }
+        }
+        if self.lanes.interactive == 0 || self.lanes.bulk == 0 {
+            return Err("lanes: both lanes need at least one permit".into());
+        }
+        let caps = std::iter::once(&self.budgets.global).chain(self.budgets.services.values()).chain(self.budgets.models.values());
+        for c in caps {
+            for v in [c.daily_usd, c.monthly_usd].into_iter().flatten() {
+                if !(v >= 0.0 && v.is_finite()) {
+                    return Err("budgets: caps are finite and >= 0".into());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn alias(&self, model: &str) -> String {
+        match self.aliases.get(model) {
+            Some(Value::String(s)) if !model.starts_with('_') => s.clone(),
+            _ => model.to_string(),
+        }
+    }
+
+    pub fn service(&self, id: &str) -> Option<&ServiceDecl> {
+        self.services.get(id)
+    }
+
+    pub fn policy(&self, id: &str) -> Policy {
+        self.service(id).and_then(|s| Policy::parse(&s.pii)).unwrap_or(Policy::Block)
+    }
+
+    pub fn media_allowed(&self, id: &str) -> bool {
+        self.service(id).map(|s| s.media == "allow").unwrap_or(self.media.default == "allow")
+    }
+
+    pub fn free_allowed(&self, id: &str) -> bool {
+        self.service(id).and_then(|s| s.free_models).unwrap_or(self.free_models.default)
+    }
+}

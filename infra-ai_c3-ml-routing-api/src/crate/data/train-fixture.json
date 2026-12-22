@@ -1,0 +1,7011 @@
+{
+ "_doc": "#2217 deterministic training fixture written by gen-train-fixture.py (seed 2217), then frozen: 600 mail-like rows in en/es/de/pt, 92% alerts like the real corpus, four labels. Used by the reproduction test (same rows and options give the same metrics and the same artifact bytes) and the class-balance test.",
+ "name": "fixture-mail",
+ "labels": [
+  "alerts",
+  "finance",
+  "personal",
+  "newsletter"
+ ],
+ "rows": [
+  {
+   "fields": {
+    "from_domain": "billing.stripe.com",
+    "subject": "Factura 7606 disponible",
+    "body": "Valor a pagar 7606 euros por débito direto.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for db-2",
+    "body": "Pipeline run 6619 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Pipeline run 3099 failed with exit code 1.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em api",
+    "body": "The monitor api reported an incident at 2513.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 7280 Minuten.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "The monitor oci-apps reported an incident at 9472.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning mail",
+    "body": "Der Dienst mail antwortet nicht seit 3417 Minuten.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em api",
+    "body": "O serviço api está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 3213",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "The monitor db-2 reported an incident at 2365.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "The monitor oci-apps reported an incident at 5954.",
+    "flags": [
+     "bulk",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor ci is DOWN",
+    "body": "Der Dienst ci antwortet nicht seit 2335 Minuten.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for web-01",
+    "body": "The monitor web-01 reported an incident at 5640.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "Pipeline run 6503 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Pipeline run 8393 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "invoices.aws.com",
+    "subject": "Recibo de pago 6764",
+    "body": "Valor a pagar 6764 euros por débito direto.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 6553",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Der Dienst api antwortet nicht seit 5866 Minuten.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Pipeline run 1489 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Der Dienst db-2 antwortet nicht seit 5222 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning web-01",
+    "body": "Pipeline run 935 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.medium.com",
+    "subject": "Top 1738 reads for you",
+    "body": "Read the top stories of the week and unsubscribe at any time.",
+    "flags": []
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning web-01",
+    "body": "The monitor web-01 reported an incident at 3396.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "Der Dienst web-01 antwortet nicht seit 2518 Minuten.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for web-01",
+    "body": "Pipeline run 7761 failed with exit code 1.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Pipeline run 3568 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "Pipeline run 4795 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "The monitor oci-apps reported an incident at 3067.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor mail is DOWN",
+    "body": "The monitor mail reported an incident at 9747.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 3946",
+    "body": "Pipeline run 3946 failed with exit code 1.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor mail is DOWN",
+    "body": "Pipeline run 9770 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning web-01",
+    "body": "The monitor web-01 reported an incident at 9231.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning oci-apps",
+    "body": "The monitor oci-apps reported an incident at 8270.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "Der Dienst oci-apps antwortet nicht seit 5789 Minuten.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Der Dienst mail antwortet nicht seit 1767 Minuten.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Pipeline run 1648 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 8826 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 5968 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for api",
+    "body": "The monitor api reported an incident at 9715.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "outlook.com",
+    "subject": "Photos from the trip",
+    "body": "Hola, ¿te apetece cenar el viernes con nosotros?",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "facturas.iberdrola.es",
+    "subject": "Factura 1112 disponible",
+    "body": "Importe total 1112 euros, fecha de cargo.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Pipeline run 2197 failed with exit code 1.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "Der Dienst mail antwortet nicht seit 8227 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for mail",
+    "body": "Der Dienst mail antwortet nicht seit 233 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "outlook.com",
+    "subject": "Re: birthday plans",
+    "body": "Hi, are you free this weekend for a coffee?",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "The monitor mail reported an incident at 9405.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "The monitor mail reported an incident at 9913.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "Pipeline run 4079 failed with exit code 1.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for api",
+    "body": "The monitor api reported an incident at 2200.",
+    "flags": [
+     "attachment",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 3188",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 6058",
+    "body": "Der Dienst web-01 antwortet nicht seit 6058 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 5317",
+    "body": "Pipeline run 5317 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning mail",
+    "body": "The monitor mail reported an incident at 6942.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "The monitor ci reported an incident at 8544.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "Pipeline run 4884 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor mail is DOWN",
+    "body": "Der Dienst mail antwortet nicht seit 8098 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 8413",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "billing.stripe.com",
+    "subject": "Recibo de pago 7980",
+    "body": "Thanks for your payment of 7980 USD.",
+    "flags": []
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "The monitor db-2 reported an incident at 116.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "The monitor api reported an incident at 5260.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "Pipeline run 8695 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "The monitor db-2 reported an incident at 4147.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning mail",
+    "body": "The monitor mail reported an incident at 7539.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor ci is DOWN",
+    "body": "Pipeline run 4083 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "Der Dienst ci antwortet nicht seit 723 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor api is DOWN",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 7277",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 7032",
+    "body": "The monitor db-2 reported an incident at 7032.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning api",
+    "body": "Der Dienst api antwortet nicht seit 4369 Minuten.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 9714 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 6897 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning db-2",
+    "body": "The monitor db-2 reported an incident at 4405.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "The monitor api reported an incident at 7031.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning oci-apps",
+    "body": "The monitor oci-apps reported an incident at 8204.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "gmail.com",
+    "subject": "¿Quedamos el sábado?",
+    "body": "Hi, are you free this weekend for a coffee?",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 874 Minuten.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "The monitor ci reported an incident at 5359.",
+    "flags": [
+     "reply",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for ci",
+    "body": "Pipeline run 681 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "web.de",
+    "subject": "Photos from the trip",
+    "body": "Hallo, hast du am Sonntag Zeit für einen Spaziergang?",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "Pipeline run 2456 failed with exit code 1.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "The monitor ci reported an incident at 1888.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "The monitor oci-apps reported an incident at 8820.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Pipeline run 2375 failed with exit code 1.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "Pipeline run 6838 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 9149 Minuten.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "digest.substack.com",
+    "subject": "Unsubscribe anytime: weekly digest",
+    "body": "Our weekly digest with recommended articles.",
+    "flags": []
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for mail",
+    "body": "Der Dienst mail antwortet nicht seit 1336 Minuten.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "boletin.elpais.es",
+    "subject": "Ihr Newsletter Ausgabe 530",
+    "body": "Read the top stories of the week and unsubscribe at any time.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "facturas.iberdrola.es",
+    "subject": "Payment received for order 369",
+    "body": "Importe total 369 euros, fecha de cargo.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor mail is DOWN",
+    "body": "Pipeline run 4134 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Pipeline run 7616 failed with exit code 1.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "The monitor db-2 reported an incident at 9602.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Pipeline run 2794 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "Pipeline run 713 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning db-2",
+    "body": "The monitor db-2 reported an incident at 5554.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 3667 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for ci",
+    "body": "Pipeline run 7236 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor mail is DOWN",
+    "body": "Der Dienst mail antwortet nicht seit 4860 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "The monitor api reported an incident at 8416.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "rechnung.telekom.de",
+    "subject": "Ihre Rechnung 5865",
+    "body": "Valor a pagar 5865 euros por débito direto.",
+    "flags": []
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 371",
+    "body": "The monitor api reported an incident at 371.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Der Dienst mail antwortet nicht seit 6616 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "The monitor oci-apps reported an incident at 9090.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for api",
+    "body": "Pipeline run 5387 failed with exit code 1.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 8415",
+    "body": "The monitor oci-apps reported an incident at 8415.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "Pipeline run 4624 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "The monitor db-2 reported an incident at 1428.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 4598 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "boletin.elpais.es",
+    "subject": "This week in tech: 3876 stories",
+    "body": "Las noticias más leídas de la semana, darse de baja aquí.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "Pipeline run 9275 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor api is DOWN",
+    "body": "The monitor api reported an incident at 3166.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for ci",
+    "body": "Pipeline run 9451 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for oci-apps",
+    "body": "The monitor oci-apps reported an incident at 8586.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Der Dienst mail antwortet nicht seit 7489 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.publico.pt",
+    "subject": "Boletín semanal número 2017",
+    "body": "Our weekly digest with recommended articles.",
+    "flags": []
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "reply",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "Pipeline run 7314 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 9551 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "reply",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "Der Dienst ci antwortet nicht seit 9133 Minuten.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for mail",
+    "body": "Der Dienst mail antwortet nicht seit 8404 Minuten.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "The monitor db-2 reported an incident at 4408.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning ci",
+    "body": "Pipeline run 5738 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 4051",
+    "body": "The monitor ci reported an incident at 4051.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "The monitor ci reported an incident at 9883.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Der Dienst mail antwortet nicht seit 1979 Minuten.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor ci is DOWN",
+    "body": "The monitor ci reported an incident at 1465.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 5073 Minuten.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 1825",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 1004",
+    "body": "Pipeline run 1004 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "gmail.com",
+    "subject": "Re: birthday plans",
+    "body": "Hallo, hast du am Sonntag Zeit für einen Spaziergang?",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "Pipeline run 9421 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning db-2",
+    "body": "Pipeline run 1818 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Der Dienst mail antwortet nicht seit 6753 Minuten.",
+    "flags": [
+     "reply",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 7528 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "The monitor db-2 reported an incident at 1569.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "The monitor db-2 reported an incident at 5015.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for mail",
+    "body": "Pipeline run 6354 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor api is DOWN",
+    "body": "The monitor api reported an incident at 648.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 7491",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 7149 Minuten.",
+    "flags": [
+     "attachment",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 146 Minuten.",
+    "flags": [
+     "bulk",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em api",
+    "body": "Der Dienst api antwortet nicht seit 4481 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "The monitor db-2 reported an incident at 8527.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em api",
+    "body": "Pipeline run 1865 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "Pipeline run 236 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 4465 Minuten.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "Pipeline run 8605 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 9397 Minuten.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "newsletter.spiegel.de",
+    "subject": "This week in tech: 257 stories",
+    "body": "Die wichtigsten Artikel der Woche, abbestellen jederzeit.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Pipeline run 8884 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "Der Dienst ci antwortet nicht seit 7258 Minuten.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 6519 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor mail is DOWN",
+    "body": "Pipeline run 5267 failed with exit code 1.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "facturas.iberdrola.es",
+    "subject": "A sua fatura 4884",
+    "body": "Amount due: 4884 EUR, payment by direct debit.",
+    "flags": [
+     "attachment",
+     "seen"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "Pipeline run 7425 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.medium.com",
+    "subject": "Boletín semanal número 5084",
+    "body": "As notícias mais lidas da semana, cancelar subscrição.",
+    "flags": []
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 7134",
+    "body": "The monitor oci-apps reported an incident at 7134.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor api is DOWN",
+    "body": "O serviço api está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "The monitor oci-apps reported an incident at 2675.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Pipeline run 4470 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "The monitor mail reported an incident at 3140.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "faturas.edp.pt",
+    "subject": "Your invoice 8261 is available",
+    "body": "Valor a pagar 8261 euros por débito direto.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "faturas.edp.pt",
+    "subject": "A sua fatura 5851",
+    "body": "Valor a pagar 5851 euros por débito direto.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 9380 Minuten.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 8879",
+    "body": "Der Dienst ci antwortet nicht seit 8879 Minuten.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Pipeline run 4053 failed with exit code 1.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for oci-apps",
+    "body": "Pipeline run 3370 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 7060",
+    "body": "Der Dienst api antwortet nicht seit 7060 Minuten.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for mail",
+    "body": "Pipeline run 5414 failed with exit code 1.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "The monitor api reported an incident at 3979.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "The monitor db-2 reported an incident at 6388.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 5392",
+    "body": "The monitor web-01 reported an incident at 5392.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning api",
+    "body": "Pipeline run 6922 failed with exit code 1.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 4239 Minuten.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "The monitor oci-apps reported an incident at 4923.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "O serviço api está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "web.de",
+    "subject": "Photos from the trip",
+    "body": "Hola, ¿te apetece cenar el viernes con nosotros?",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 7851",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning mail",
+    "body": "Der Dienst mail antwortet nicht seit 4121 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em api",
+    "body": "The monitor api reported an incident at 1539.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 5636",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 3747 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "faturas.edp.pt",
+    "subject": "Recibo de pago 1551",
+    "body": "Thanks for your payment of 1551 USD.",
+    "flags": []
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "The monitor db-2 reported an incident at 7258.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Pipeline run 8338 failed with exit code 1.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em api",
+    "body": "Der Dienst api antwortet nicht seit 3403 Minuten.",
+    "flags": [
+     "attachment",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "outlook.com",
+    "subject": "Re: birthday plans",
+    "body": "Olá, vamos jantar amanhã à noite?",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "newsletter.spiegel.de",
+    "subject": "Top 1349 reads for you",
+    "body": "Las noticias más leídas de la semana, darse de baja aquí.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "hotmail.es",
+    "subject": "Jantar amanhã?",
+    "body": "I attached the photos from our trip, love you all.",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "The monitor oci-apps reported an incident at 4602.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 521",
+    "body": "Pipeline run 521 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "The monitor web-01 reported an incident at 364.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "The monitor oci-apps reported an incident at 2567.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "Pipeline run 3752 failed with exit code 1.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 7110",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "The monitor oci-apps reported an incident at 9363.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 9886",
+    "body": "Pipeline run 9886 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "The monitor api reported an incident at 9635.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for web-01",
+    "body": "The monitor web-01 reported an incident at 7096.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Pipeline run 5008 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "Pipeline run 9984 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "The monitor ci reported an incident at 4264.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 8889 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 2784",
+    "body": "Der Dienst api antwortet nicht seit 2784 Minuten.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Pipeline run 8141 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Pipeline run 8418 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 6634 Minuten.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 3693 Minuten.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.publico.pt",
+    "subject": "Boletín semanal número 9864",
+    "body": "Our weekly digest with recommended articles.",
+    "flags": []
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Pipeline run 7186 failed with exit code 1.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "Pipeline run 3832 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 7015",
+    "body": "The monitor web-01 reported an incident at 7015.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 8231 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 3506 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "Pipeline run 3231 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning web-01",
+    "body": "The monitor web-01 reported an incident at 2142.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "The monitor web-01 reported an incident at 113.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.publico.pt",
+    "subject": "Newsletter semanal 9563",
+    "body": "Las noticias más leídas de la semana, darse de baja aquí.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 5304 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor api is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 3628 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Pipeline run 6969 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Pipeline run 6461 failed with exit code 1.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "billing.stripe.com",
+    "subject": "Recibo de pago 9398",
+    "body": "Amount due: 9398 EUR, payment by direct debit.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 7920",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.medium.com",
+    "subject": "Boletín semanal número 8880",
+    "body": "Die wichtigsten Artikel der Woche, abbestellen jederzeit.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 4639",
+    "body": "The monitor db-2 reported an incident at 4639.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 1877 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Der Dienst db-2 antwortet nicht seit 4200 Minuten.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor mail is DOWN",
+    "body": "Pipeline run 6782 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Pipeline run 9820 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning api",
+    "body": "Pipeline run 1355 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "The monitor api reported an incident at 9637.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 4044",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 5185",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "Der Dienst mail antwortet nicht seit 3493 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "Pipeline run 6039 failed with exit code 1.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Der Dienst api antwortet nicht seit 8282 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Pipeline run 465 failed with exit code 1.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor ci is DOWN",
+    "body": "Pipeline run 2205 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "The monitor ci reported an incident at 1932.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning oci-apps",
+    "body": "The monitor oci-apps reported an incident at 7716.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "faturas.edp.pt",
+    "subject": "Ihre Rechnung 7492",
+    "body": "Rechnungsbetrag 7492 Euro, fällig am Monatsende.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "Der Dienst ci antwortet nicht seit 2246 Minuten.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for api",
+    "body": "The monitor api reported an incident at 3240.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Der Dienst ci antwortet nicht seit 2246 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "Der Dienst mail antwortet nicht seit 3795 Minuten.",
+    "flags": [
+     "reply",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "The monitor mail reported an incident at 7465.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 9406",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 7958 Minuten.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 6615",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "The monitor oci-apps reported an incident at 939.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "The monitor mail reported an incident at 6909.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 3334",
+    "body": "Der Dienst db-2 antwortet nicht seit 3334 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for web-01",
+    "body": "Pipeline run 9736 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 9634",
+    "body": "Der Dienst db-2 antwortet nicht seit 9634 Minuten.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning mail",
+    "body": "Der Dienst mail antwortet nicht seit 525 Minuten.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 6773",
+    "body": "Pipeline run 6773 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "Pipeline run 8727 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 9937 Minuten.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 7550 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "The monitor mail reported an incident at 6556.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 4928 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning ci",
+    "body": "Pipeline run 844 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "Der Dienst web-01 antwortet nicht seit 8375 Minuten.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Pipeline run 4432 failed with exit code 1.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "outlook.com",
+    "subject": "Jantar amanhã?",
+    "body": "Hallo, hast du am Sonntag Zeit für einen Spaziergang?",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "Der Dienst ci antwortet nicht seit 581 Minuten.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 661 Minuten.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for ci",
+    "body": "Der Dienst ci antwortet nicht seit 4649 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor ci is DOWN",
+    "body": "The monitor ci reported an incident at 4111.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 199",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "web.de",
+    "subject": "¿Quedamos el sábado?",
+    "body": "Olá, vamos jantar amanhã à noite?",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 6002",
+    "body": "Pipeline run 6002 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "faturas.edp.pt",
+    "subject": "Payment received for order 2145",
+    "body": "Valor a pagar 2145 euros por débito direto.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "Der Dienst ci antwortet nicht seit 1928 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "Pipeline run 6952 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 864 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning mail",
+    "body": "The monitor mail reported an incident at 9303.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "Pipeline run 772 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Der Dienst api antwortet nicht seit 1369 Minuten.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.publico.pt",
+    "subject": "Ihr Newsletter Ausgabe 6079",
+    "body": "As notícias mais lidas da semana, cancelar subscrição.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "digest.substack.com",
+    "subject": "Ihr Newsletter Ausgabe 1216",
+    "body": "As notícias mais lidas da semana, cancelar subscrição.",
+    "flags": []
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for api",
+    "body": "Der Dienst api antwortet nicht seit 5382 Minuten.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 8960",
+    "body": "Der Dienst oci-apps antwortet nicht seit 8960 Minuten.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en mail",
+    "body": "Der Dienst mail antwortet nicht seit 5383 Minuten.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 7562",
+    "body": "Der Dienst mail antwortet nicht seit 7562 Minuten.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "Pipeline run 2567 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning api",
+    "body": "Pipeline run 4917 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for ci",
+    "body": "Der Dienst ci antwortet nicht seit 6600 Minuten.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "reply",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 2130 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "The monitor oci-apps reported an incident at 2647.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "The monitor db-2 reported an incident at 9733.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "Der Dienst mail antwortet nicht seit 9361 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 4796",
+    "body": "Pipeline run 4796 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "The monitor oci-apps reported an incident at 1575.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning web-01",
+    "body": "The monitor web-01 reported an incident at 632.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for api",
+    "body": "O serviço api está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "hotmail.es",
+    "subject": "¿Quedamos el sábado?",
+    "body": "Olá, vamos jantar amanhã à noite?",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 8800",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for ci",
+    "body": "The monitor ci reported an incident at 478.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": [
+     "attachment",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for api",
+    "body": "Pipeline run 6312 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.medium.com",
+    "subject": "Top 1327 reads for you",
+    "body": "Die wichtigsten Artikel der Woche, abbestellen jederzeit.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "news.medium.com",
+    "subject": "Top 5378 reads for you",
+    "body": "Our weekly digest with recommended articles.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 6125",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Pipeline run 5346 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "Der Dienst oci-apps antwortet nicht seit 1095 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Pipeline run 6302 failed with exit code 1.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning oci-apps",
+    "body": "The monitor oci-apps reported an incident at 3501.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "The monitor api reported an incident at 2241.",
+    "flags": [
+     "attachment",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "outlook.com",
+    "subject": "Photos from the trip",
+    "body": "Hola, ¿te apetece cenar el viernes con nosotros?",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 3717 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor api is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "The monitor web-01 reported an incident at 9909.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning web-01",
+    "body": "The monitor web-01 reported an incident at 8172.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "The monitor oci-apps reported an incident at 3950.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "attachment",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning ci",
+    "body": "The monitor ci reported an incident at 9281.",
+    "flags": [
+     "seen",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "bulk",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for api",
+    "body": "The monitor api reported an incident at 9464.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Der Dienst mail antwortet nicht seit 800 Minuten.",
+    "flags": [
+     "list",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 5820 Minuten.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 7941 failed with exit code 1.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor mail is DOWN",
+    "body": "The monitor mail reported an incident at 6838.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "digest.substack.com",
+    "subject": "Boletín semanal número 9894",
+    "body": "Las noticias más leídas de la semana, darse de baja aquí.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "newsletter",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 7340",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 8414",
+    "body": "The monitor db-2 reported an incident at 8414.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Der Dienst api antwortet nicht seit 9463 Minuten.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "The monitor oci-apps reported an incident at 2550.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "The monitor oci-apps reported an incident at 8006.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "The monitor mail reported an incident at 2347.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "Der Dienst mail antwortet nicht seit 5747 Minuten.",
+    "flags": [
+     "seen",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "The monitor oci-apps reported an incident at 3227.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for api",
+    "body": "O serviço api está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor ci is DOWN",
+    "body": "Pipeline run 9007 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 5428",
+    "body": "Der Dienst web-01 antwortet nicht seit 5428 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "Der Dienst mail antwortet nicht seit 4692 Minuten.",
+    "flags": [
+     "seen",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 6643 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning oci-apps",
+    "body": "Pipeline run 9937 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "Der Dienst web-01 antwortet nicht seit 7794 Minuten.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 3061 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 9678",
+    "body": "The monitor oci-apps reported an incident at 9678.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "billing.stripe.com",
+    "subject": "Recibo de pago 3137",
+    "body": "Thanks for your payment of 3137 USD.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em api",
+    "body": "The monitor api reported an incident at 6194.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning web-01",
+    "body": "The monitor web-01 reported an incident at 8144.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Der Dienst ci antwortet nicht seit 5057 Minuten.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor ci is DOWN",
+    "body": "O serviço ci está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning mail",
+    "body": "The monitor mail reported an incident at 6467.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 5372",
+    "body": "Der Dienst db-2 antwortet nicht seit 5372 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Monitor api is DOWN",
+    "body": "Pipeline run 8262 failed with exit code 1.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for oci-apps",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 7112",
+    "body": "Der Dienst api antwortet nicht seit 7112 Minuten.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Pipeline run 7029 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Der Dienst api antwortet nicht seit 7896 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Build failed on main for api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "gmail.com",
+    "subject": "Jantar amanhã?",
+    "body": "Hola, ¿te apetece cenar el viernes con nosotros?",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for oci-apps",
+    "body": "The monitor oci-apps reported an incident at 1348.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Pipeline run 7321 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Pipeline run 4350 failed with exit code 1.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 6641",
+    "body": "The monitor mail reported an incident at 6641.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "hotmail.es",
+    "subject": "Jantar amanhã?",
+    "body": "Hola, ¿te apetece cenar el viernes con nosotros?",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em ci",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "The monitor db-2 reported an incident at 2152.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for oci-apps",
+    "body": "O serviço oci-apps está indisponível.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor api is DOWN",
+    "body": "The monitor api reported an incident at 5001.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning api",
+    "body": "Pipeline run 7626 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em db-2",
+    "body": "The monitor db-2 reported an incident at 757.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 3981",
+    "body": "Der Dienst mail antwortet nicht seit 3981 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on oci-apps",
+    "body": "The monitor oci-apps reported an incident at 2281.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor oci-apps is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde oci-apps.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 17 failed with exit code 1.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "hotmail.es",
+    "subject": "¿Quedamos el sábado?",
+    "body": "Hallo, hast du am Sonntag Zeit für einen Spaziergang?",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: backup falhou em api",
+    "body": "Pipeline run 604 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "The monitor oci-apps reported an incident at 7462.",
+    "flags": [
+     "bulk",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "Der Dienst ci antwortet nicht seit 5051 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for db-2",
+    "body": "The monitor db-2 reported an incident at 6585.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "O serviço db-2 está indisponível.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for mail",
+    "body": "Der Dienst mail antwortet nicht seit 8868 Minuten.",
+    "flags": [
+     "attachment",
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 8900",
+    "body": "Pipeline run 8900 failed with exit code 1.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 6754",
+    "body": "Pipeline run 6754 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en ci",
+    "body": "Pipeline run 1788 failed with exit code 1.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Der Dienst api antwortet nicht seit 5462 Minuten.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on ci",
+    "body": "The monitor ci reported an incident at 7944.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 3597",
+    "body": "Der Dienst db-2 antwortet nicht seit 3597 Minuten.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning web-01",
+    "body": "Pipeline run 955 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 9436 failed with exit code 1.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 706 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "O serviço api está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Pipeline run 6184 failed with exit code 1.",
+    "flags": [
+     "seen",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Der Dienst oci-apps antwortet nicht seit 2529 Minuten.",
+    "flags": [
+     "attachment",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: backup falhou em mail",
+    "body": "Der Dienst mail antwortet nicht seit 1210 Minuten.",
+    "flags": [
+     "attachment",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for oci-apps",
+    "body": "Pipeline run 2082 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Warnung: Speicher fast voll auf api",
+    "body": "Der Dienst api antwortet nicht seit 3023 Minuten.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 1528",
+    "body": "Der Dienst web-01 antwortet nicht seit 1528 Minuten.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning web-01",
+    "body": "Pipeline run 9060 failed with exit code 1.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "Pipeline run 4364 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "[ALERT] CPU usage above 90% on api",
+    "body": "O serviço api está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 8430",
+    "body": "The monitor ci reported an incident at 8430.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "O serviço mail está indisponível.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Warnung: Speicher fast voll auf db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 8060 Minuten.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Build failed on main for mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 6047 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "[ALERT] CPU usage above 90% on db-2",
+    "body": "Se ha detectado un acceso nuevo desde db-2.",
+    "flags": [
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 9097",
+    "body": "O serviço api está indisponível.",
+    "flags": [
+     "reply",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Se ha detectado un acceso nuevo desde web-01.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Build failed on main for api",
+    "body": "Pipeline run 575 failed with exit code 1.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Monitor web-01 is DOWN",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 6055",
+    "body": "Der Dienst web-01 antwortet nicht seit 6055 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Alerta: inicio de sesión nuevo en db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 9066 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Disk usage warning db-2",
+    "body": "Der Dienst db-2 antwortet nicht seit 3534 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "hotmail.es",
+    "subject": "Treffen am Wochenende",
+    "body": "Hola, ¿te apetece cenar el viernes con nosotros?",
+    "flags": []
+   },
+   "label": "personal",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf mail",
+    "body": "The monitor mail reported an incident at 5428.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em web-01",
+    "body": "The monitor web-01 reported an incident at 7900.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 7855",
+    "body": "The monitor oci-apps reported an incident at 7855.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "[ALERT] CPU usage above 90% on web-01",
+    "body": "The monitor web-01 reported an incident at 4650.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Your security code is 7295",
+    "body": "The monitor oci-apps reported an incident at 7295.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Your security code is 7515",
+    "body": "O serviço ci está indisponível.",
+    "flags": [
+     "list",
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Monitor db-2 is DOWN",
+    "body": "Der Dienst db-2 antwortet nicht seit 2760 Minuten.",
+    "flags": [
+     "bulk"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for ci",
+    "body": "Der Dienst ci antwortet nicht seit 2853 Minuten.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en api",
+    "body": "Se ha detectado un acceso nuevo desde api.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Alerta: backup falhou em oci-apps",
+    "body": "Pipeline run 408 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "faturas.edp.pt",
+    "subject": "Ihre Rechnung 4595",
+    "body": "Rechnungsbetrag 4595 Euro, fällig am Monatsende.",
+    "flags": []
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Build failed on main for ci",
+    "body": "Pipeline run 4333 failed with exit code 1.",
+    "flags": [
+     "bulk",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning db-2",
+    "body": "The monitor db-2 reported an incident at 4555.",
+    "flags": [
+     "reply",
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 91",
+    "body": "The monitor db-2 reported an incident at 91.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Disk usage warning api",
+    "body": "Pipeline run 5338 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Disk usage warning mail",
+    "body": "Se ha detectado un acceso nuevo desde mail.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "billing.stripe.com",
+    "subject": "Your invoice 3142 is available",
+    "body": "Importe total 3142 euros, fecha de cargo.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "finance",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Build failed on main for mail",
+    "body": "Der Dienst mail antwortet nicht seit 4621 Minuten.",
+    "flags": [
+     "list"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "[ALERT] CPU usage above 90% on mail",
+    "body": "Der Dienst mail antwortet nicht seit 7954 Minuten.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Alerta: inicio de sesión nuevo en web-01",
+    "body": "Pipeline run 4903 failed with exit code 1.",
+    "flags": [
+     "reply",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "alerts.github.com",
+    "subject": "Disk usage warning mail",
+    "body": "Pipeline run 4944 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 6243",
+    "body": "Se ha detectado un acceso nuevo desde ci.",
+    "flags": [
+     "list",
+     "attachment"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "mailer.uptime.dev",
+    "subject": "Your security code is 1679",
+    "body": "O serviço web-01 está indisponível.",
+    "flags": [
+     "list",
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "notify.bank-es.com",
+    "subject": "Your security code is 1920",
+    "body": "Pipeline run 1920 failed with exit code 1.",
+    "flags": []
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "noreply.monitor.io",
+    "subject": "Warnung: Speicher fast voll auf web-01",
+    "body": "The monitor web-01 reported an incident at 3663.",
+    "flags": [
+     "reply"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  },
+  {
+   "fields": {
+    "from_domain": "status.cloudhost.net",
+    "subject": "Your security code is 5529",
+    "body": "Pipeline run 5529 failed with exit code 1.",
+    "flags": [
+     "seen"
+    ]
+   },
+   "label": "alerts",
+   "weight": 1.0
+  }
+ ]
+}

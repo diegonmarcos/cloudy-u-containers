@@ -1,0 +1,778 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "C3 ML Routing API",
+  "version": "0.1.0",
+  "description": "#2217 the fleet's AI gateway. Data plane: no auth on the mesh (the public /ai/ml path takes the fleet bearer at the edge); every spending call names X-C3-Service. Admin plane: a fleet bearer always. Typed errors: over_budget 402, switched_off 503, no_key 424, blocked_pii 422, blocked_media 422, model_not_allowed 403, expert_not_installed 409, unknown_service 400, unknown_task 400, upstream_error 502, lane_busy 503, auth_unavailable 503, no_kek 503."
+ },
+ "servers": [
+  {
+   "url": "http://c3-ml-routing-api.mesh.diegonmarcos.com:4190"
+  }
+ ],
+ "paths": {
+  "/health": {
+   "get": {
+    "summary": "Liveness",
+    "tags": [
+     "ops"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/ready": {
+   "get": {
+    "summary": "Readiness: ledger, sealing key, key held, ready experts, lane permits",
+    "tags": [
+     "ops"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/openapi.json": {
+   "get": {
+    "summary": "This document",
+    "tags": [
+     "ops"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/chat/completions": {
+   "post": {
+    "summary": "OpenAI-compatible chat; SSE passthrough when stream is true. Switch, budget, PII redaction, prompt guard (X-C3-Prompt-Guard), ledger.",
+    "tags": [
+     "openrouter"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Service"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "OpenAI chat body; model is an OpenRouter slug or a declared alias; optional c3 {known_entities[]}"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/models": {
+   "get": {
+    "summary": "OpenRouter's public catalogue (cached 6 h), same shape, plus local experts as local/<id>",
+    "tags": [
+     "openrouter"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/decisions": {
+   "post": {
+    "summary": "OpenRouter Decisions API passthrough (Jev); state strings redacted",
+    "tags": [
+     "openrouter"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Service"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "Decisions body {model, state, questions}"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/key": {
+   "get": {
+    "summary": "OpenRouter /api/v1/key shape (label masked), for the existing Test buttons",
+    "tags": [
+     "openrouter"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Service"
+     }
+    ]
+   }
+  },
+  "/v1/route": {
+   "post": {
+    "summary": "Typed envelope to a local expert: {task, payload, options} -> {task, result, route_taken, latency_ms, cost_usd, request_id}",
+    "tags": [
+     "experts"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Service"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "{task, payload, options}"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/experts": {
+   "get": {
+    "summary": "Every expert: id, tier, task, runtime, state, bytes on disk, licence, device",
+    "tags": [
+     "experts"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/train": {
+   "post": {
+    "summary": "Train a named linear classifier; returns version and held-out metrics",
+    "tags": [
+     "experts"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Service"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "{name, labels[], rows[{fields, label, weight}], options{epochs, lr, l2, seed, holdout, promote}}"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/classifiers/{name}/artifact": {
+   "get": {
+    "summary": "A trained artifact (format=full|device, version=N); X-C3-Artifact-Sha256",
+    "tags": [
+     "experts"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "classifier name"
+     },
+     {
+      "name": "format",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "full or device"
+     },
+     {
+      "name": "version",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "artifact version"
+     }
+    ]
+   }
+  },
+  "/v1/usage": {
+   "get": {
+    "summary": "Ledger sums grouped by service, model, day or service_model between from and to (YYYY-MM-DD)",
+    "tags": [
+     "ledger"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "group",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "service|model|day|service_model"
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "YYYY-MM-DD"
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "YYYY-MM-DD inclusive"
+     }
+    ]
+   }
+  },
+  "/v1/admin/keys": {
+   "get": {
+    "summary": "Per provider: held, last four characters, source (app or sops), set-at. Never the key.",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   }
+  },
+  "/v1/admin/keys/{provider}": {
+   "put": {
+    "summary": "Store a provider key (JSON body only; sealed under C3ML_KEK)",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "provider",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "openrouter"
+     }
+    ],
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "{\"key\": \"...\"}"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Remove the app-entered provider key",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "provider",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "openrouter"
+     }
+    ],
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   }
+  },
+  "/v1/admin/budgets": {
+   "get": {
+    "summary": "Caps (declared, overrides, effective) with today's and this month's spend",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   },
+   "put": {
+    "summary": "Set caps: {global?, services?{id: cap}, models?{slug: cap}}, cap = {daily_usd?, monthly_usd?}",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "budget overrides"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/admin/switches": {
+   "get": {
+    "summary": "External-call, per-service and per-expert switches",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   },
+   "put": {
+    "summary": "Set switches: {external_calls?, services?{id: bool}, experts?{id: bool}}",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "switch overrides"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/admin/ledger": {
+   "get": {
+    "summary": "The most recent ledger rows (no prompt, answer or key is ever stored)",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "rows, at most 1000"
+     }
+    ],
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   }
+  },
+  "/v1/admin/classifiers/{name}/rollback": {
+   "post": {
+    "summary": "Serve the version before the current one",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "classifier name"
+     }
+    ],
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "fleetBearer": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  },
+  "parameters": {
+   "Service": {
+    "name": "X-C3-Service",
+    "in": "header",
+    "required": true,
+    "schema": {
+     "type": "string"
+    },
+    "description": "A declared service id (build.json runtime.gateway.services)"
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}
