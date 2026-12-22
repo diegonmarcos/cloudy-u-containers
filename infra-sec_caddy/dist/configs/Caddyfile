@@ -176,6 +176,7 @@
         auth.diegonmarcos.com authelia/
         authelia.mesh.diegonmarcos.com authelia/
         c3-infra-mcp.mesh.diegonmarcos.com cloud-infra-mcp/
+        c3-ml-routing-api.mesh.diegonmarcos.com c3-ml-routing-api/
         c3-public-api.mesh.diegonmarcos.com c3-public-api/
         c3-services-mcp.mesh.diegonmarcos.com cloud-services-mcp/
         c3-spec.mesh.diegonmarcos.com cloud-spec/
@@ -188,6 +189,7 @@
         capital-stack-finterminal-web.mesh.diegonmarcos.com capital-stack-finterminal-web/
         chat.diegonmarcos.com chat-mattermost/
         cloud-cgc-pub-mcp.mesh.diegonmarcos.com cloud-cgc-pub-mcp/
+        cloud-mail-intel-api.mesh.diegonmarcos.com cloud-mail-intel-api/
         cloud-me-api.mesh.diegonmarcos.com cloud-me-api/
         cloud-notes-sync.mesh.diegonmarcos.com cloud-notes-sync/
         cloud-notes-web.mesh.diegonmarcos.com cloud-notes-web/
@@ -197,6 +199,7 @@
         cloud.auth-broker.mesh.diegonmarcos.com auth-broker/
         cloud.authelia.mesh.diegonmarcos.com authelia/
         cloud.c3-infra-mcp.mesh.diegonmarcos.com cloud-infra-mcp/
+        cloud.c3-ml-routing-api.mesh.diegonmarcos.com c3-ml-routing-api/
         cloud.c3-public-api.mesh.diegonmarcos.com c3-public-api/
         cloud.c3-services-mcp.mesh.diegonmarcos.com cloud-services-mcp/
         cloud.c3-spec.mesh.diegonmarcos.com cloud-spec/
@@ -207,6 +210,7 @@
         cloud.capital-stack-finterm-api.mesh.diegonmarcos.com capital-stack-finterm-api/
         cloud.capital-stack-finterminal-web.mesh.diegonmarcos.com capital-stack-finterminal-web/
         cloud.cloud-cgc-pub-mcp.mesh.diegonmarcos.com cloud-cgc-pub-mcp/
+        cloud.cloud-mail-intel-api.mesh.diegonmarcos.com cloud-mail-intel-api/
         cloud.cloud-me-api.mesh.diegonmarcos.com cloud-me-api/
         cloud.cloud-notes-sync.mesh.diegonmarcos.com cloud-notes-sync/
         cloud.cloud-notes-web.mesh.diegonmarcos.com cloud-notes-web/
