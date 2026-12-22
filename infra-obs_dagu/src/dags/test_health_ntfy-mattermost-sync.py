@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 step = [s for s in yaml.safe_load(open(os.path.join(HERE, "health_ntfy-mattermost-sync.yaml")))["steps"] if s["name"] == "check-channels-exist"][0]["command"]
 tmp = tempfile.mkdtemp()
 policy = os.path.join(tmp, "build-notify.json")
-json.dump({"alert_layout": {"channels": {"c3-new": {"legacy_names": ["c3_old"]}, "c3-other": {}, "c3-host-<peer>": {}}}}, open(policy, "w"))
+json.dump({"alert_layout": {"channels": {"c3-new": {"legacy_names": ["c3_old"]}, "c3-other": {}, "c3-host-<peer>": {}, "all": {"kept": True}}}}, open(policy, "w"))
 ssh = os.path.join(tmp, "ssh")
 open(ssh, "w").write('#!/bin/sh\nprintf \'%s\\n\' $HAVE_CHANNELS\n')
 os.chmod(ssh, os.stat(ssh).st_mode | stat.S_IEXEC)
