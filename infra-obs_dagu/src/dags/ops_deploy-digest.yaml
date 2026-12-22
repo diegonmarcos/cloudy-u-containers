@@ -17,7 +17,7 @@ steps:
         name=${temp%:*}
         user=${temp#*:}
         RESTARTS=$($SSH $user@$ip "journalctl -u docker --since '24 hours ago' 2>/dev/null | grep 'Container.*Started' | awk '{print \$NF}' | sort | uniq -c | sort -rn | head -5 | awk '{print \"    \" \$2 \" (\" \$1 \"x)\"}'" 2>/dev/null || echo "")
-        COUNT_RAW=$($SSH $user@$ip "journalctl -u docker --since '24 hours ago' 2>/dev/null | grep -c 'Container.*Started' || echo 0" 2>/dev/null || echo 0)
+        COUNT_RAW=$($SSH $user@$ip "journalctl -u docker --since '24 hours ago' 2>/dev/null | grep -c 'Container.*Started'; true" 2>/dev/null || true)
         COUNT=$(echo "$COUNT_RAW" | tr -dc '0-9')
         COUNT=${COUNT:-0}
         TOTAL=$((TOTAL + COUNT))
