@@ -40,7 +40,7 @@
     {
       "slug": "cloudy-ai-api",
       "dir": "infra-ai_cloudy-ai-api",
-      "description": "AI gateway: /ai/{tokens,embeddings,agents,claude,memory} -> separate backend containers (cloudy-ai-*-api); legacy /<old-name>/ paths kept for one release.",
+      "description": "AI gateway: /ai/{tokens,embeddings,agents,claude,memory,ml} -> separate backend containers (cloudy-ai-*-api); legacy /<old-name>/ paths kept for one release.",
       "mesh": "cloudy-ai-api.mesh.diegonmarcos.com",
       "hosts": [],
       "signin": false,
@@ -67,7 +67,7 @@
     {
       "slug": "jev-sidecar-go",
       "dir": "infra-ai_jev-sidecar-go",
-      "description": "Go port of jev-gate (the Jev pre-flight gate: agent hooks, decide/outcome/precision and the sidecar `serve` with POST /decide/<use>, POST /outcome/<use>, GET /health, GET /precision), shadow stage: runs next to the Python jev-sidecar on its",
+      "description": "Go jev-gate sidecar, live since the #1879 cutover: POST /decide/<use>, POST /outcome/<use>, GET /health, GET /precision on the WireGuard mesh :3110, on the jev-sidecar-data volume (journal, answer cache, budget ledger). The Python jev-sidec",
       "mesh": null,
       "hosts": [],
       "signin": false,
