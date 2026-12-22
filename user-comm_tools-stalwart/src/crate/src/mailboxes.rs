@@ -445,12 +445,26 @@ pub(crate) fn valid_names(rules: &Rules) -> HashSet<String> {
 }
 
 /// Delete folders the rules no longer declare, plus duplicates of ones they do.
-pub fn cleanup_stale(
-    client: &Client,
+/// #2214 what cleanup does with one stale mailbox's mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StaleTarget {
+    /// A true orphan (a name nothing declares): its mail is given Inbox, then it is destroyed.
+    Inbox,
+    /// A DUPLICATE of a declared name: every mail is MERGED into the canonical copy (membership moved,
+    /// never to Inbox), then the emptied duplicate is destroyed. M1b 2026-12-22: Sieve `:create` made the
+    /// declared path before the sorter's first pass, the renamed old GH Workflows (29k mails) became the
+    /// non-canonical copy and the old Inbox path stripped a page of its mail of the folder.
+    Merge(String),
+    /// A duplicate of a declared name with NO canonical copy to merge into: left alone (never emptied).
+    Keep,
+}
+
+/// #2214 the stale mailboxes and, for each, where its mail goes. Pure: the unit tests execute it.
+pub(crate) fn plan_stale<'a>(
     rules: &Rules,
     name_to_id: &HashMap<String, String>,
-    mailboxes: &[Mailbox],
-) -> Result<()> {
+    mailboxes: &'a [Mailbox],
+) -> Vec<(&'a Mailbox, StaleTarget)> {
     let valid = valid_names(rules);
 
     // #2180 sender tags are created at run time (one per sender), so they are
@@ -523,33 +537,83 @@ pub fn cleanup_stale(
             && !is_canonical(mb)
     }));
 
+    stale
+        .into_iter()
+        .map(|mb| {
+            if !valid.contains(&mb.name) {
+                return (mb, StaleTarget::Inbox);
+            }
+            match mailboxes.iter().find(|m| m.name == mb.name && m.id != mb.id && is_canonical(m)) {
+                Some(c) => (mb, StaleTarget::Merge(c.id.clone())),
+                None => (mb, StaleTarget::Keep),
+            }
+        })
+        .collect()
+}
+
+pub fn cleanup_stale(
+    client: &Client,
+    rules: &Rules,
+    name_to_id: &HashMap<String, String>,
+    mailboxes: &[Mailbox],
+) -> Result<()> {
+    let plan = plan_stale(rules, name_to_id, mailboxes);
+    for (mb, t) in &plan {
+        if *t == StaleTarget::Keep {
+            tracing::warn!("Keeping duplicate {:?} ({}): no canonical copy to merge it into, its mail stays", mb.name, mb.id);
+        }
+    }
+    let stale: Vec<&Mailbox> = plan.iter().filter(|(_, t)| *t != StaleTarget::Keep).map(|(m, _)| *m).collect();
+    let target_of: HashMap<&str, &StaleTarget> = plan.iter().map(|(m, t)| (m.id.as_str(), t)).collect();
+
     if stale.is_empty() {
         return Ok(());
     }
     tracing::info!("Found {} stale folders to clean", stale.len());
 
-    // Move emails from stale folders to INBOX first, then delete.
+    // Orphans: their mail is given Inbox first (one page per poll), then they are deleted.
+    // #2214 duplicates of a declared name: ALL their mail is MERGED into the canonical copy first.
     let inbox_id = find_inbox_id(mailboxes).map(str::to_string);
     for mb in &stale {
-        let Some(inbox_id) = &inbox_id else { break };
-        let moved = (|| -> Result<()> {
-            let eids = client.email_query_in(&[mb.id.clone()], Some(PAGE))?;
-            if eids.is_empty() {
-                return Ok(());
+        let target = match target_of.get(mb.id.as_str()) {
+            Some(StaleTarget::Merge(c)) => c.clone(),
+            _ => match &inbox_id {
+                Some(i) => i.clone(),
+                None => continue,
+            },
+        };
+        let merge = matches!(target_of.get(mb.id.as_str()), Some(StaleTarget::Merge(_)));
+        let moved = (|| -> Result<usize> {
+            let mut total = 0;
+            // bounded: a merge pages through the whole duplicate, never forever
+            for _ in 0..1000 {
+                let eids = client.email_query_in(&[mb.id.clone()], Some(PAGE))?;
+                if eids.is_empty() {
+                    return Ok(total);
+                }
+                let emails = client.email_get(&eids, &["mailboxIds"])?;
+                let mut updates: Map<String, Value> = Map::new();
+                for em in &emails {
+                    updates.insert(
+                        em.id.clone(),
+                        Value::Object(crate::inbox_guard::membership_patch(&[target.as_str()], &[mb.id.as_str()])),
+                    );
+                }
+                let res = client.email_set(updates)?;
+                total += eids.len();
+                if !merge || !res.not_updated.is_empty() {
+                    for (eid, err) in &res.not_updated {
+                        tracing::warn!("Move failed {eid}: {err}");
+                    }
+                    return Ok(total);
+                }
             }
-            let emails = client.email_get(&eids, &["mailboxIds"])?;
-            let mut updates: Map<String, Value> = Map::new();
-            for em in &emails {
-                updates.insert(
-                    em.id.clone(),
-                    Value::Object(crate::inbox_guard::membership_patch(&[inbox_id.as_str()], &[mb.id.as_str()])),
-                );
-            }
-            client.email_set(updates)?;
-            Ok(())
+            Ok(total)
         })();
-        if let Err(e) = moved {
-            tracing::warn!("Error moving emails from {}: {e}", mb.name);
+        match moved {
+            Ok(n) if merge && n > 0 => tracing::info!("Merging duplicate {:?} into its canonical copy {target} ({n} message(s))", mb.name),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("Error moving emails from {}: {e}", mb.name),
         }
     }
 
@@ -676,6 +740,91 @@ mod tests {
                     .unwrap()
             })
             .collect()
+    }
+
+    /// #2214 M1b: the declared 2A3F-2 under its declared parents, plus the renamed old GH Workflows still
+    /// under the old parent chain (the copy holding the mail), an orphan, and a declared name with no
+    /// canonical copy at all.
+    fn dup_rules() -> Rules {
+        serde_json::from_value(json!({
+            "account": "me",
+            "folders": {},
+            "root_folders": ["20___ PROJ"],
+            "folder_parents": {
+                "2A___ Proj": "20___ PROJ",
+                "2A3___ C3": "2A___ Proj",
+                "2A3F___ STORES": "2A3___ C3",
+                "2A3F-2 Build": "2A3F___ STORES",
+                "2A2 Work": "2A___ Proj"
+            }
+        }))
+        .unwrap()
+    }
+
+    fn dup_tree() -> Vec<Mailbox> {
+        mb(&[
+            ("p", "20___ PROJ", None), ("pa", "2A___ Proj", Some("p")), ("c3", "2A3___ C3", Some("pa")),
+            ("st", "2A3F___ STORES", Some("c3")), ("canon", "2A3F-2 Build", Some("st")),
+            // the renamed old chain: 2A3___ and 2A3F___ directly under the root, the 29k mails below them
+            ("oc3", "2A3___ C3", Some("p")), ("ost", "2A3F___ STORES", Some("oc3")), ("old", "2A3F-2 Build", Some("ost")),
+            ("orph", "41    CI & CD", Some("p")),
+            // two copies of a declared name, neither under its declared parent: nothing to merge into
+            ("w1", "2A2 Work", None), ("w2", "2A2 Work", Some("orph")),
+        ])
+    }
+
+    fn plan_of(rules: &Rules, tree: &[Mailbox]) -> BTreeMap<String, StaleTarget> {
+        let name_to_id: HashMap<String, String> = tree.iter().map(|m| (m.name.clone(), m.id.clone())).collect();
+        plan_stale(rules, &name_to_id, tree).into_iter().map(|(m, t)| (m.id.clone(), t)).collect()
+    }
+
+    /// The invariant the M1b incident broke: mail in a copy of a DECLARED name never loses that folder.
+    /// Every such stale copy must be merged into a same-name copy, or kept; never given Inbox.
+    fn declared_mail_keeps_its_folder(tree: &[Mailbox], plan: &BTreeMap<String, StaleTarget>) -> Result<(), String> {
+        let rules = dup_rules();
+        let valid = valid_names(&rules);
+        for (id, t) in plan {
+            let m = tree.iter().find(|m| &m.id == id).unwrap();
+            if !valid.contains(&m.name) {
+                continue;
+            }
+            match t {
+                StaleTarget::Merge(c) if tree.iter().any(|x| &x.id == c && x.name == m.name && x.id != m.id) => {}
+                StaleTarget::Keep => {}
+                other => return Err(format!("{} ({}) -> {:?}", m.name, id, other)),
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_duplicate_holding_mail_merges_into_its_canonical_copy_never_into_inbox() {
+        let tree = dup_tree();
+        let plan = plan_of(&dup_rules(), &tree);
+        assert_eq!(plan.get("old"), Some(&StaleTarget::Merge("canon".into())), "{plan:?}");
+        assert_eq!(plan.get("ost"), Some(&StaleTarget::Merge("st".into())));
+        assert_eq!(plan.get("oc3"), Some(&StaleTarget::Merge("c3".into())));
+        assert_eq!(plan.get("orph"), Some(&StaleTarget::Inbox), "a true orphan still goes to Inbox");
+        assert!(!plan.contains_key("canon") && !plan.contains_key("st") && !plan.contains_key("c3"), "the canonical copies are never stale");
+        assert!(declared_mail_keeps_its_folder(&tree, &plan).is_ok());
+    }
+
+    #[test]
+    fn a_duplicate_with_no_canonical_copy_is_kept_not_emptied() {
+        let tree = dup_tree();
+        let plan = plan_of(&dup_rules(), &tree);
+        let w: Vec<&StaleTarget> = ["w1", "w2"].iter().filter_map(|i| plan.get(*i)).collect();
+        assert!(w.iter().all(|t| matches!(t, StaleTarget::Keep | StaleTarget::Merge(_))), "{w:?}");
+        assert!(w.iter().all(|t| **t != StaleTarget::Inbox));
+    }
+
+    /// Mutant: the pre-#2214 behaviour (every stale mailbox emptied into Inbox) must be caught by the invariant.
+    #[test]
+    fn the_old_inbox_for_every_stale_copy_plan_is_caught() {
+        let tree = dup_tree();
+        let mutant: BTreeMap<String, StaleTarget> = plan_of(&dup_rules(), &tree).into_keys().map(|k| (k, StaleTarget::Inbox)).collect();
+        let err = declared_mail_keeps_its_folder(&tree, &mutant).unwrap_err();
+        assert!(err.contains("2A3"), "{err}");
     }
 
     fn tree_rules() -> Rules {
