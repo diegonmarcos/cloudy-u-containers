@@ -100,6 +100,18 @@
       "google_compute_engine.pub"
     ]
   },
+  "secrets_from": [
+    {
+      "service": "user-media_photoprism",
+      "keys": {"OCI_S3_ACCESS_KEY": "BACKUP_S3_ACCESS_KEY", "OCI_S3_SECRET_KEY": "BACKUP_S3_SECRET_KEY"},
+      "_doc": "#2235 the S3 pair of the offsite backups (it lists cloud-backups-db). Imported under its own names: the dagu fragment holds an OCI_S3_ACCESS_KEY without its secret."
+    },
+    {
+      "shared": "bc-obs_dagu-secrets.yaml",
+      "keys": {"RESTIC_PASSWORD": "RUSTIC_PASSWORD"},
+      "_doc": "#2235 the rustic repository password, in the legacy shared vault file."
+    }
+  ],
   "tests": {
     "health_mail-reconcile": {
       "cmd": "python3 src/dags/test_health_mail-reconcile.py"
