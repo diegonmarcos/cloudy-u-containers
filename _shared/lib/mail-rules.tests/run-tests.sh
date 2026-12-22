@@ -773,10 +773,17 @@ check(nxt["sender_tags"]["fallback"]["name"] == "1Z9 🗣️ Unknown" and all(pa
 
 # 2A3 C3: one tier 0 subject-tag route per #2215 channel slug
 slugs = [r for r in gen.get("rules", []) if r["id"].startswith("route.c3.slug.")]
-srules = [r for r in nxt["routing"] if r["match"].get("header") == "Subject" and len(r["match"]["values"]) == 1 and r["match"]["values"][0].startswith("[c3-")]
+srules = [r for r in src.get("rules", []) if r["id"].startswith("route.c3.slug.")]
 want = {"[c3-bot-%d-%s]" % (i, n) for i, n in enumerate(["approvals", "questions", "summary", "running", "waiting", "done"], 1)} | {"[c3-infra]", "[c3-network]", "[c3-obsv-analytics]", "[c3-obsv-sec]", "[c3-obsv-engines]", "[c3-obsv-alerts]", "[c3-stores-1-src]", "[c3-stores-2-build]", "[c3-stores-3-deploy]", "[c3-stores-4-run]"}
-got = {r["match"]["values"][0] for r in srules}
-check(got == want and all(r["folder"].startswith("2A3") for r in srules) and not slugs, "every #2215 channel slug has one tier 0 subject-tag route into its 2A3 folder (missing: %s)" % (sorted(want - got) or "-"))
+got = {r["when"]["values"][0] for r in srules if r["when"].get("type") == "subject_contains" and len(r["when"]["values"]) == 1}
+nsieve = open(sys.argv[2].replace("stalwart-rules.next.json", "stalwart.next.sieve")).read()
+in_sieve = all(('header :contains "Subject" "%s"' % w) in nsieve for w in want)
+check(got == want and in_sieve and not slugs, "every #2215 channel slug has one tier 0 subject-tag route into its 2A3 folder, filed by Sieve (missing: %s)" % (sorted(want - got) or "-"))
+# The backfill (sorter routing) must not gain a target the live backfill lacks: such a folder would be
+# stripped of the mail Sieve filed there by rules the backfill cannot evaluate (2A3F-2 Build, 29,527 CI mails).
+live_rt = {ren.get(r["folder"], r["folder"]) for r in live["routing"]}
+new_rt = sorted({r["folder"] for r in nxt["routing"]} - live_rt)
+check(not new_rt, "the candidate's backfill routes into exactly the live backfill folders, renamed (new: %s)" % (new_rt or "-"))
 # M2: the ML decision keywords ($c3<axis>_<code>) and their precedence inputs
 import re as _re
 kv = [v for v in nxt["filters"]["views"] if v.get("keyword")]

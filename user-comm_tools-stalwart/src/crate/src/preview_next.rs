@@ -20,7 +20,7 @@
 
 use anyhow::Result;
 use regex::Regex;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::filters::{
     body_attachment_types, email_matches, fill_sender_seen, headers_referenced, sender_tag_counts,
@@ -290,6 +290,10 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
     let mut axis_bad: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut attach_uncovered = 0usize;
     let mut regroup: BTreeMap<(String, String, String), usize> = BTreeMap::new();
+    let mut moves: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut lost_by: BTreeMap<String, usize> = BTreeMap::new();
+    // Raw inputs of the 4E relationship axis, so its counts can be read against them.
+    let (mut d_from, mut d_first, mut d_rcpt2, mut d_cc) = (0usize, 0usize, 0usize, 0usize);
     let (mut scanned, mut in_scope_n, mut routing_lost) = (0usize, 0usize, 0usize);
 
     for batch in ids.chunks(100) {
@@ -314,10 +318,18 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
         for em in &emails {
             scanned += 1;
             let mut after: HashSet<String> = em.mailbox_ids.keys().filter_map(|id| next_name(id.as_str())).collect();
+            // The routing folders this mail is in today, under their candidate names.
+            let routing_before: BTreeSet<String> =
+                after.iter().filter(|n| next_routing_decl.contains(*n)).cloned().collect();
             after.retain(|n| !view_names.contains(n.as_str()));
             let in_src = after.iter().any(|n| in_scope(n, next, &src_re));
             if in_src {
                 in_scope_n += 1;
+                let hdr = |h: &str| em.headers.get(&format!("header:{h}:asText")).and_then(|v| v.as_str()).is_some();
+                d_from += usize::from(hdr("From"));
+                d_cc += usize::from(hdr("Cc"));
+                d_first += usize::from(em.sender_seen.is_some_and(|n| n <= 1));
+                d_rcpt2 += usize::from(em.to.len() + em.cc.len() >= 2);
                 if let Some(f) = crate::routing::chosen_folder(next, em, now) {
                     after.retain(|n| !routing_folders.contains(n.as_str()));
                     after.insert(f.to_string());
@@ -326,6 +338,10 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
                 let wants = crate::keywords::view_wants(em, &next_views, now);
                 for (vi, v) in next_views.iter().enumerate() {
                     if wants[vi] {
+                        // A view kept ON a routing folder (2C2 Spam): its membership is the view's.
+                        if next_routing_decl.contains(&v.folder) {
+                            after.insert(v.folder.clone());
+                        }
                         *view_counts.entry(v.folder.clone()).or_default() += 1;
                         if let Some(a) = v.axis.as_deref() {
                             *axis_hits.entry(a.to_string()).or_default() += 1;
@@ -346,8 +362,21 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
                 }
             }
             let had_routing = em.mailbox_ids.keys().any(|id| live_routing_ids.contains(id.as_str()));
-            if had_routing && !after.iter().any(|n| next_routing_decl.contains(n)) {
+            let routing_after: BTreeSet<String> =
+                after.iter().filter(|n| next_routing_decl.contains(*n)).cloned().collect();
+            if had_routing && routing_after.is_empty() {
                 routing_lost += 1;
+                let from: Vec<String> = em
+                    .mailbox_ids
+                    .keys()
+                    .filter(|id| live_routing_ids.contains(id.as_str()))
+                    .filter_map(|id| by_id.get(id.as_str()).map(|m| m.name.clone()))
+                    .collect();
+                *lost_by.entry(from.join(" + ")).or_default() += 1;
+            }
+            if routing_before != routing_after {
+                let j = |s: &BTreeSet<String>| if s.is_empty() { "(none)".to_string() } else { s.iter().cloned().collect::<Vec<_>>().join(" + ") };
+                *moves.entry((j(&routing_before), j(&routing_after))).or_default() += 1;
             }
             for n in &after {
                 *after_counts.entry(n.clone()).or_default() += 1;
@@ -404,14 +433,27 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
         tracing::info!("PREVIEW-NEXT partition axis={axis} in_scope={in_scope_n} in_none={none} in_many={many}");
     }
     tracing::info!("PREVIEW-NEXT partition axis=attach-coverage in_scope={in_scope_n} in_none={attach_uncovered}");
-    let mut moves: Vec<(&(String, String, String), &usize)> = regroup.iter().collect();
-    moves.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-    for ((label, from, to), n) in moves.iter().take(60) {
+    let mut regroups: Vec<(&(String, String, String), &usize)> = regroup.iter().collect();
+    regroups.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    for ((label, from, to), n) in regroups.iter().take(60) {
         tracing::info!("PREVIEW-NEXT regroup tag={label:?} from={from:?} to={to:?} mails={n}");
+    }
+    // Routing membership that changes beyond the declared renames (the backfill re-filing).
+    let mut moved: Vec<(&(String, String), &usize)> = moves.iter().collect();
+    moved.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    for ((from, to), n) in moved.iter().take(40) {
+        tracing::info!("PREVIEW-NEXT move from={from:?} to={to:?} mails={n}");
+    }
+    tracing::info!(
+        "PREVIEW-NEXT diag relationship-inputs in_scope={in_scope_n} from_header={d_from} cc_header={d_cc} recipients_2plus={d_rcpt2} sender_tag_at_most_1={d_first}"
+    );
+    for (from, n) in &lost_by {
+        tracing::warn!("PREVIEW-NEXT lost from={from:?} mails={n}");
     }
     let in_place = plan.values().filter(|(_, p)| *p).count();
     tracing::info!(
-        "PREVIEW-NEXT totals scanned={scanned} in_scope={in_scope_n} routing_lost={routing_lost} unmapped={} renames_in_place={in_place} merges={} merged_mails={merged_mails} regrouped_tags={} took={:.0}s",
+        "PREVIEW-NEXT totals scanned={scanned} in_scope={in_scope_n} routing_lost={routing_lost} routing_moved={} unmapped={} renames_in_place={in_place} merges={} merged_mails={merged_mails} regrouped_tags={} took={:.0}s",
+        moves.values().sum::<usize>(),
         tally.get("UNMAPPED").copied().unwrap_or(0),
         plan.len() - in_place,
         regroup.len(),

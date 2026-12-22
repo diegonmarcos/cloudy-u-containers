@@ -4990,8 +4990,7 @@
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-bot-1-approvals]"
         ]
@@ -5003,15 +5002,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-1-approvals] files into 2A3B1 C3-Bot: 1-Approvals. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-1-approvals] files into 2A3B1 C3-Bot: 1-Approvals at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-bot-2-questions",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-bot-2-questions]"
         ]
@@ -5023,15 +5021,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-2-questions] files into 2A3B2 C3-Bot: 2-Questions. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-2-questions] files into 2A3B2 C3-Bot: 2-Questions at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-bot-3-summary",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-bot-3-summary]"
         ]
@@ -5043,15 +5040,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-3-summary] files into 2A3B3 C3-Bot: 3-Summary. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-3-summary] files into 2A3B3 C3-Bot: 3-Summary at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-bot-4-running",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-bot-4-running]"
         ]
@@ -5063,15 +5059,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-4-running] files into 2A3B4 C3-Bot: 4-Running. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-4-running] files into 2A3B4 C3-Bot: 4-Running at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-bot-5-waiting",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-bot-5-waiting]"
         ]
@@ -5083,15 +5078,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-5-waiting] files into 2A3B5 C3-Bot: 5-Waiting. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-5-waiting] files into 2A3B5 C3-Bot: 5-Waiting at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-bot-6-done",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-bot-6-done]"
         ]
@@ -5103,15 +5097,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-6-done] files into 2A3B6 C3-Bot: 6-Done. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-6-done] files into 2A3B6 C3-Bot: 6-Done at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-infra",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-infra]"
         ]
@@ -5123,15 +5116,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-infra] files into 2A3C-1 C3-Infra: Host & VPS. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-infra] files into 2A3C-1 C3-Infra: Host & VPS at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-network",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-network]"
         ]
@@ -5143,15 +5135,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-network] files into 2A3D-1 C3-Network: Network. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-network] files into 2A3D-1 C3-Network: Network at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-obsv-analytics",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-obsv-analytics]"
         ]
@@ -5163,15 +5154,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-analytics] files into 2A3E-1 C3-Obsv: Analytics. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-analytics] files into 2A3E-1 C3-Obsv: Analytics at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-obsv-sec",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-obsv-sec]"
         ]
@@ -5183,15 +5173,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-sec] files into 2A3E-2 C3-Obsv: Sec. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-sec] files into 2A3E-2 C3-Obsv: Sec at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-obsv-engines",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-obsv-engines]"
         ]
@@ -5203,15 +5192,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-engines] files into 2A3E-3 C3-Obsv: Engines. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-engines] files into 2A3E-3 C3-Obsv: Engines at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-obsv-alerts",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-obsv-alerts]"
         ]
@@ -5223,15 +5211,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-alerts] files into 2A3E-4 C3-Obsv: Alerts. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-alerts] files into 2A3E-4 C3-Obsv: Alerts at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-stores-1-src",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-stores-1-src]"
         ]
@@ -5243,15 +5230,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-1-src] files into 2A3F-1 C3-Stores: 1-Src. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-1-src] files into 2A3F-1 C3-Stores: 1-Src at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-stores-2-build",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-stores-2-build]"
         ]
@@ -5263,15 +5249,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-2-build] files into 2A3F-2 C3-Stores: 2-Build. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-2-build] files into 2A3F-2 C3-Stores: 2-Build at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-stores-3-deploy",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-stores-3-deploy]"
         ]
@@ -5283,15 +5268,14 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-3-deploy] files into 2A3F-3 C3-Stores: 3-Deploy. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-3-deploy] files into 2A3F-3 C3-Stores: 3-Deploy at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     },
     {
       "id": "route.c3.slug.c3-stores-4-run",
       "kind": "route",
       "priority": 40,
       "when": {
-        "type": "header_contains",
-        "header": "Subject",
+        "type": "subject_contains",
         "values": [
           "[c3-stores-4-run]"
         ]
@@ -5303,7 +5287,7 @@
         "stalwart": "route_only",
         "maddy": "drop"
       },
-      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-4-run] files into 2A3F-4 C3-Stores: 4-Run. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-4-run] files into 2A3F-4 C3-Stores: 4-Run at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     }
   ],
   "_folders_2214": "#2214 the declared tree of the Mail Intelligence asset: 10___ SENDER, 20___ PROJ, 30___ PIPES, 40___ META. This file is the CANDIDATE (M1): derive-mail-rules.ts embeds it in the live asset as `preview_next`, the live sorter keeps applying mail-rules-general.json and only LOGS the plan of this tree (PREVIEW-NEXT lines: per-folder counts before and after, partitions). M1b promotes it to mail-rules-general.json. Routing keys are unchanged (rules and the profile overlay keep their copy_to keys); only the folder each key names changes. 92 Archive stays a system mailbox outside the tree (decision 2).",
