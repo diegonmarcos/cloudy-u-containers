@@ -52,6 +52,15 @@ def checks(script):
     for key, bad in (("V1", {"a-secrets.yaml": ENC, "e-secrets.yaml": ""}), ("V2", {"a-secrets.yaml": ENC, "p-secrets.yaml": "k: plain\n"})):
         w, s, b = world(bad); n0 = commits(b); r = run(w, s, b, script)
         out[key] = r.returncode == 1 and commits(b) == n0 and "nothing was mirrored" in r.stderr
+    # R: a declared retired file passes while empty; another empty file, or the retired one with plain content, still fails
+    def retired(files):
+        w, s, b = world(files)
+        open(os.path.join(s, "2_secrets/build.json"), "w").write('{"retired_files": {"old-secrets.yaml": "why"}}')
+        return run(w, s, b, script)
+    ok = retired({"a-secrets.yaml": ENC, "old-secrets.yaml": ""})
+    other = retired({"a-secrets.yaml": ENC, "old-secrets.yaml": "", "e-secrets.yaml": ""})
+    filled = retired({"a-secrets.yaml": ENC, "old-secrets.yaml": "k: plain\n"})
+    out["R"] = ok.returncode == 0 and "retired (declared): old-secrets.yaml" in ok.stdout and other.returncode == 1 and filled.returncode == 1
     w, s, b = world(); run(w, s, b, script)
     for f in ("b-secrets.yaml",): os.remove(os.path.join(s, "2_secrets/src/builds", f))
     n0 = commits(b); r = run(w, s, b, script)
@@ -73,6 +82,7 @@ MUT = {
  "C": lambda s: s.replace('if git -C "$MIRROR" diff --cached --quiet; then', 'if false; then'),
  "V1": lambda s: s.replace("bad=$((bad+1))", "bad=0"),
  "V2": lambda s: s.replace("bad=$((bad+1))", "bad=0"),
+ "R": lambda s: s.replace('if [ ! -s "$f" ] && printf', 'if printf'),
  "S": lambda s: s.replace('if [ "$total" -lt "$existing" ]', 'if false'),
  "E": lambda s: s.replace('if [ "$sources" -ge "$tracked" ] && [ "$sources" -gt 0 ]', 'if true'),
  "N": lambda s: s.replace('echo "verified $total', 'cat "$BUILDS"/*.yaml; echo "verified $total'),
@@ -80,7 +90,7 @@ MUT = {
 bad = 0
 real = checks(SCRIPT)
 real["D"] = dag_ok()
-for k in ("P", "C", "V1", "V2", "S", "E", "N", "D"):
+for k in ("P", "C", "V1", "V2", "R", "S", "E", "N", "D"):
     print(("ok   " if real[k] else "FAIL ") + k); bad += 0 if real[k] else 1
 for k, m in MUT.items():
     caught = not checks(m(SCRIPT))[k]
