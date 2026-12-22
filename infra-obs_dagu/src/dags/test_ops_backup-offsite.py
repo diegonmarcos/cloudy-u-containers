@@ -32,7 +32,7 @@ ev = block(cmd("ops_backup-evidence.yaml", "verify-and-prune"), "evidence-verdic
 remote = subprocess.run(["bash", "-c", "cat <<REMOTE\n" + ev + "\nREMOTE\n"], capture_output=True, text=True).stdout
 
 def evidence(age_h):
-    t = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=age_h)).strftime("%Y-%m-%dT%H:%M:%S.68854186Z")  # nanoseconds, as restic writes them: `date -d` rejects the bare fraction if age_h is not None else None
+    t = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=age_h)).strftime("%Y-%m-%dT%H:%M:%S.68854186Z") if age_h is not None else None  # nanoseconds, as restic writes them
     stub("restic", "printf '%s' '" + ('[[{}, [{"time": "%s"}]]]' % t if t else "[]") + "'\n")
     return sh(remote)[0]
 check("evidence: a snapshot of today passes", evidence(2).returncode == 0, remote)
