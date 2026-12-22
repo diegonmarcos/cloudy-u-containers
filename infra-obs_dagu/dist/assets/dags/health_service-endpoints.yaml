@@ -1,7 +1,7 @@
 schedule: "*/5 * * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - MON_TARGETS: /var/lib/dagu/data/cloud-data/_cloud-data-consolidated.json
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
 mail_on:
   failure: false
   success: false
@@ -16,27 +16,20 @@ steps:
                /app/_cloud-data-consolidated.json; do
         [ -f "$p" ] && CONS="$p" && break
       done
-      if [ -n "$CONS" ]; then
-        MON_TARGETS="${RUNNER_TEMP:-/tmp}/derived-mon-targets.$$.json"
-        jq '{
-          endpoint_checks: [.services | to_entries[]
-            | select(.value.monitoring.endpoint_check == true and .value.domain)
-            | {service: .key, url: ("https://" + .value.domain + "/")}]
-        }' "$CONS" > "$MON_TARGETS"
-      else
-        for p in /var/lib/dagu/data/cloud-data/cloud-data-monitoring-targets.json \
-                 /var/lib/dagu/data/cloud-data/1_cicd/dist/cloud-data-monitoring-targets.json \
-                 /app/cloud-data-monitoring-targets.json; do
-          [ -f "$p" ] && MON_TARGETS="$p" && break
-        done
-      fi
-      FAILED=""
-      ENDPOINTS=$(if [ -f "$MON_TARGETS" ]; then jq -r '.endpoint_checks[] | "\(.url):\(.service)"' "$MON_TARGETS"; else echo -e "https://auth.diegonmarcos.com/api/health:Authelia 2FA\nhttps://vault.diegonmarcos.com/:Vaultwarden\nhttps://api.diegonmarcos.com/c3-api/health:C3 API"; fi)
+      # #2200 no fallback targets file and no hardcoded list: the fallback had no `service` field (endpoints named "null"), and a
+      # probe without the declaration is not a probe.
+      if [ -z "$CONS" ]; then echo "ERROR: _cloud-data-consolidated.json not found: no endpoint was checked" >&2; exit 1; fi
+      ENDPOINTS=$(jq -r '.services | to_entries[] | select(.value.monitoring.endpoint_check == true and .value.domain)
+        | "https://\(.value.domain)/:\(.value.service // .value.name // .key)"' "$CONS")
+      if [ -z "$ENDPOINTS" ]; then echo "ERROR: $CONS declares no endpoint to check" >&2; exit 1; fi
+      RES=$(mktemp); trap 'rm -f "$RES"' EXIT
       echo "$ENDPOINTS" | while IFS=: read -r proto rest; do
         [ -z "$proto" ] && continue
         svc=${rest##*:}
         url="$proto:${rest%:*}"
-        HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "$url" 2>/dev/null || echo "000")
+        # #2194 curl itself prints 000 when nothing answered: `|| echo 000` made it "000000", which matched no case.
+        HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "$url" 2>/dev/null) || true
+        HTTP_CODE=${HTTP_CODE:-000}
         # DOWN only if unreachable (000) or backend dead (502/503/504). An
         # auth-gated endpoint answers 401/403 UNAUTHENTICATED — that proves the
         # endpoint is ALIVE and correctly gating, NOT down. Treating >=400 as
@@ -44,19 +37,27 @@ steps:
         # false outage → this DAG exit-1'd every 5 min on healthy auth gates.
         # 2xx/3xx = up; 401/403 = up-and-gated; 000/502/503/504 = genuinely down.
         case "$HTTP_CODE" in
-          000|502|503|504)
-            echo "  - $svc ($url) -> HTTP $HTTP_CODE" >> /tmp/endpoints-failed.$$
-            ;;
+          000|502|503|504) echo "down $svc $url $HTTP_CODE" >> "$RES" ;;
+          *) echo "up $svc $url $HTTP_CODE" >> "$RES" ;;
         esac
       done
-      if [ -f /tmp/endpoints-failed.$$ ]; then
-        FAILED=$(cat /tmp/endpoints-failed.$$)
-        rm -f /tmp/endpoints-failed.$$
-        MSG=$(printf "DOWN endpoints:\n%s\n\nAction:\n  curl -v https://<domain>\n  ssh gcp-proxy 'docker logs caddy --tail 20'\n\nDagu: https://workflows.diegonmarcos.com" "$FAILED")
-        curl -s -X POST "$NTFY_URL/health_endpoints" \
-          -H "Title: Service Endpoint DOWN" \
-          -H "Priority: 5" \
-          -H "Tags: rotating_light" \
-          -d "$MSG"
+      . "$ALERT_LIB"
+      TOTAL=$(grep -c . "$RES" || true)
+      DOWN=$(grep -c '^down ' "$RES" || true)
+      # #2194 everything failing at once is the probing host losing egress or DNS: ONE incident, not one page per endpoint.
+      if [ "$TOTAL" -ge 3 ] && [ "$DOWN" = "$TOTAL" ]; then
+        alert_fire endpoints-probe-blind health_endpoints 4 "Endpoint probe cannot reach anything" \
+          "$(printf 'All %s endpoints failed at once from the probe host (oci-apps): it has no egress or DNS. Endpoint states are unknown.\n\nDagu: https://workflows.diegonmarcos.com' "$TOTAL")" "warning"
         exit 1
       fi
+      alert_clear endpoints-probe-blind health_endpoints "Endpoint probe OK" "The endpoint probe reaches the fleet again."
+      # one incident per endpoint: posted when it goes down (then a daily reminder), resolved once when it answers again
+      while read -r state svc url code; do
+        if [ "$state" = down ]; then
+          alert_fire "endpoint-$svc" health_endpoints 5 "Service Endpoint DOWN: $svc" \
+            "$(printf 'DOWN endpoint: %s (%s) -> HTTP %s\n\nAction:\n  curl -v %s\n  ssh gcp-proxy docker logs caddy --tail 20\n\nDagu: https://workflows.diegonmarcos.com' "$svc" "$url" "$code" "$url")" "rotating_light"
+        else
+          alert_clear "endpoint-$svc" health_endpoints "Service Endpoint OK: $svc" "$svc ($url) answers again: HTTP $code."
+        fi
+      done < "$RES"
+      if [ "$DOWN" -gt 0 ]; then grep '^down ' "$RES"; exit 1; fi
