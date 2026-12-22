@@ -22,7 +22,8 @@ ck "an unreadable declaration fails loudly (never reported fresh)" "$rc$(printf 
 # the workflow wires the script, the render, the marker commit and the skip-ci
 wf=.github/workflows/caddy-dist-refresh.yml
 ck "the workflow decides with the script" "$(grep -c 'caddy-dist-refresh.sh decide' $wf)" 1
-ck "it renders both Caddyfile dists through render-dist without a Ship (courier=false)" "$([ "$(grep -c 'courier=false' $wf)" -ge 1 ] && [ "$(grep -c 'infra-sec_caddy infra-sec_caddy-public' $wf)" -ge 1 ] && echo yes || echo no)" yes
+ck "it renders both Caddyfile dists through render-dist without a Ship (courier=false)" "$([ "$(grep -c 'courier=false' $wf)" -ge 1 ] && [ "$(grep -c 'for svc in infra-sec_caddy infra-sec_caddy-public' $wf)" -ge 1 ] && echo yes || echo no)" yes
+ck "one render-dist run per service (render-dist refuses several with reinject_secret_mounts: every run failed until this)" "$(grep -c 'exactly ONE service' $wf)$(grep -c -- '-f service="\$svc"' $wf)" 11
 ck "the marker is written only after the render succeeded (a failed render exits before the commit step)" "$(grep -c 'the marker is NOT written' $wf)" 1
 ck "the commit message carries [skip ci]" "$([ "$(grep -c '\[skip ci\]' $wf)" -ge 1 ] && echo yes || echo no)" yes
 echo "caddy-dist-refresh: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

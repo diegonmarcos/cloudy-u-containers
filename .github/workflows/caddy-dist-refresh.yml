@@ -32,29 +32,33 @@ jobs:
         id: decide
         run: bash _shared/caddy-dist-refresh.sh decide . | tee -a "$GITHUB_OUTPUT"
 
-      - name: Render both Caddyfile dists (no Ship) and wait for the result
+      - name: Render both Caddyfile dists (no Ship) and wait for each result
         if: steps.decide.outputs.stale == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run render-dist.yml --ref main -f service="infra-sec_caddy infra-sec_caddy-public" -f courier=false -f reinject_secret_mounts=true
-          run_id=""
-          for _ in $(seq 1 30); do
-            sleep 10
-            run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/render-dist.yml/runs?event=workflow_dispatch&per_page=10" \
-              --jq "[.workflow_runs[] | select(.created_at >= \"${started}\")] | sort_by(.created_at) | last | .id // empty")
-            [ -n "$run_id" ] && break
+          # render-dist takes exactly ONE service when reinject_secret_mounts is set (the first versions of this job passed both and every run failed)
+          for svc in infra-sec_caddy infra-sec_caddy-public; do
+            started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run render-dist.yml --ref main -f service="$svc" -f courier=false -f reinject_secret_mounts=true
+            run_id=""
+            for _ in $(seq 1 30); do
+              sleep 10
+              run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/render-dist.yml/runs?event=workflow_dispatch&per_page=10" \
+                --jq "[.workflow_runs[] | select(.created_at >= \"${started}\")] | sort_by(.created_at) | last | .id // empty")
+              [ -n "$run_id" ] && break
+            done
+            [ -n "$run_id" ] || { echo "::error::the render-dist run for $svc did not appear"; exit 1; }
+            echo "render-dist $svc run $run_id"
+            st=""
+            for _ in $(seq 1 120); do
+              sleep 20
+              st=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '.status + " " + (.conclusion // "")')
+              case "$st" in completed*) break;; esac
+            done
+            case "$st" in "completed success") echo "render-dist $svc run $run_id: success";; *) echo "::error::render-dist run $run_id ($svc) ended '$st': the marker is NOT written, the next tick retries"; exit 1;; esac
           done
-          [ -n "$run_id" ] || { echo "::error::the render-dist run did not appear"; exit 1; }
-          echo "render-dist run $run_id"
-          for _ in $(seq 1 240); do
-            sleep 20
-            st=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '.status + " " + (.conclusion // "")')
-            case "$st" in completed*) break;; esac
-          done
-          case "$st" in "completed success") echo "render-dist run $run_id: success";; *) echo "::error::render-dist run $run_id ended '$st': the marker is NOT written, the next tick retries"; exit 1;; esac
 
       - name: Commit the marker
         if: steps.decide.outputs.stale == 'true'
