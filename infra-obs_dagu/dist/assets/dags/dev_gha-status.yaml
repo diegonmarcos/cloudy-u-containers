@@ -41,6 +41,9 @@ steps:
         BRANCH=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].head_branch // "?"')
 
         [ -z "$HTML_URL" ] || [ "$HTML_URL" = "null" ] && continue
+        # a queued or running run is not an outcome (c3_stores_gha is errors-only): only a finished run is published, a success resolving
+        # the earlier failure.
+        [ "$STATUS" = completed ] || continue
 
         case "$CONCLUSION" in
           success)  PRIORITY=2; TAG="white_check_mark" ;;
