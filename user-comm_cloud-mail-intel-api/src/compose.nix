@@ -7,8 +7,8 @@
 # Declared data reaches the binary as environment, rendered here from build.json runtime.mail_intel:
 #   MAIL_INTEL_SWITCHES  the module switch defaults (every module OFF at start)
 #   JMAP_URL, VERIFY_URL, POLL_INTERVAL, QUEUE_MAX
-# The JMAP credential (JMAP_USER, JMAP_PASSWORD) comes from the vault's sops file once it exists (see
-# build.json containers.app._doc_env_file); without it the service runs and reports no_credential.
+# The JMAP credential: JMAP_USER is declared (build.json runtime.mail_intel.jmap_user); JMAP_PASSWORD is the
+# sorter's ME_PASSWORD, imported per key into .secrets by the Ship step (build.json secrets_from).
 # Volumes: cloud-mail-intel-data (one SQLite file per module, switches.json); the taxonomy asset read-only.
 { buildJson, container }:
 
@@ -28,6 +28,8 @@ in
       image = binariesImage;
       container_name = app.container_name;
       network_mode = "host";
+      # .secrets: JMAP_PASSWORD only, imported per key from the Stalwart secrets (build.json secrets_from).
+      env_file = [ ".secrets" ];
       environment = {
         PORT                = port;
         BIND_HOST           = wgIp;
@@ -35,6 +37,7 @@ in
         TAXONOMY_PATH       = "/assets/taxonomy.json";
         MAIL_INTEL_SWITCHES = builtins.toJSON mi.switches;
         JMAP_URL            = mi.jmap_url;
+        JMAP_USER           = mi.jmap_user;
         VERIFY_URL          = mi.verify_url;
         POLL_INTERVAL       = toString mi.poll_interval_s;
         QUEUE_MAX           = toString mi.queue_max;

@@ -47,8 +47,8 @@
       "public": false,
       "healthcheck": "/health",
       "monitoring": null,
-      "env_file": false,
-      "_doc_env_file": "M3 ships WITHOUT a secrets file: the JMAP credential (the sorter's account, JMAP_USER + JMAP_PASSWORD, and nothing else) is a vault entry Linux-Containers/user-comm_cloud-mail-intel-api/src/secrets.yaml that needs the SOPS key holder. Until it exists every module reports health no_credential and no feed runs; the env_file is declared true in the same commit that adds the vault file.",
+      "env_file": true,
+      "_doc_env_file": "#2214 .secrets holds only JMAP_PASSWORD, imported from the Stalwart secrets by build.json secrets_from (no vault file of its own).",
       "depends_on": [],
       "resources": null,
       "read_only": false,
@@ -76,7 +76,9 @@
       "jmap_url": "https://10.0.0.6:2443",
       "_doc_jmap_url": "Stalwart's JMAP listener on the oci-apps wg0 address (build.json extra_ports jmap_tls 2443, self-signed): the same server and account the jmap-sorter uses.",
       "verify_url": "http://10.0.0.6:4192/auth",
-      "_doc_verify_url": "The fleet's bearer verifier (infra-sec_introspect-proxy /auth on wg0). 2xx = allowed; anything else, or no answer, refuses."
+      "_doc_verify_url": "The fleet's bearer verifier (infra-sec_introspect-proxy /auth on wg0). 2xx = allowed; anything else, or no answer, refuses.",
+      "jmap_user": "me@diegonmarcos.com",
+      "_doc_jmap_user": "The sorter's account (mail-rules-profile-diego.json account), not a secret."
     },
     "volumes": {
       "data_budget_mb": 400,
@@ -88,6 +90,17 @@
     "git_tree": false
   },
   "tests": {
-    "taxonomy": { "cmd": "node ../_shared/lib/derive-mail-rules.ts --check" }
-  }
+    "taxonomy": {
+      "cmd": "node ../_shared/lib/derive-mail-rules.ts --check"
+    }
+  },
+  "secrets_from": [
+    {
+      "service": "user-comm_tools-stalwart",
+      "keys": {
+        "ME_PASSWORD": "JMAP_PASSWORD"
+      },
+      "_doc": "#2214 the jmap-sorter's own account credential (ME_PASSWORD of the Stalwart sops file), imported per key by the Ship step (step_secrets secrets_from): this service receives that one key as JMAP_PASSWORD and nothing else of Stalwart's secrets, and the vault keeps one copy."
+    }
+  ]
 }
