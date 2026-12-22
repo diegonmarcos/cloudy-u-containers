@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "f279b6a13e7052dbf65b7192ae1e61f068ac7bb64be22cf87f4942001f9d60ee";
+const HIERARCHY_SHA256 = "ed05e07d091ddaee8b61473cfc2e0cfd0c531d1c50e41b439f00f8a16d062b85";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {

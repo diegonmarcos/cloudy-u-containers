@@ -87,6 +87,10 @@
       "cmd": "node test-ai-usage.ts",
       "cwd": "src"
     },
+    "ai-sessions": {
+      "cmd": "node test-ai-sessions.ts",
+      "cwd": "src"
+    },
     "async-ssh-wrap": {
       "cmd": "node test-async-ssh-wrap.ts",
       "cwd": "src"

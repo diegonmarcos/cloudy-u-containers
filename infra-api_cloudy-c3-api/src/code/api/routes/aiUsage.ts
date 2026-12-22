@@ -3,11 +3,13 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { applySample, claudeView, getOpenRouter, loadStore, saveStore, validateClaudeBody } from "../../shared/libs/ai-usage.js";
+import { applySession, loadSessions, saveSessions, sessionsView } from "../../shared/libs/ai-sessions.js";
 import { applyTokens, loadTokStore, saveTokStore, tokensView, validateTokensBody } from "../../shared/libs/ai-tokens.js";
 
 // Cloud SuperApp Notify > Resources AI card (ticket #1151).
 //   POST /ai/usage/claude  pushed by Claude Code posters (auth: the global auth plugin; bearer via Caddy, or mesh)
 //   POST /ai/usage/claude/tokens  per UTC day x model token totals from `my-ai usage` (ai-usage-post.sh tokens, #1543)
+//   GET  /agents/sessions  the agent sessions the beacon reported, with their state (#2219)
 //   GET  /ai/usage         Claude (latest + small history) merged with OpenRouter (server-side, cached ~5 min)
 const DIR = join(process.env.C3_DATA_DIR ?? (existsSync("/app/data") ? "/app/data" : join(homedir(), ".local/share/c3")), "ai-usage");
 
@@ -15,7 +17,9 @@ export async function registerAiUsageRoutes(app: FastifyInstance) {
   app.post("/ai/usage/claude", { schema: { tags: ["AI"], summary: "Record a Claude Code usage sample (five_hour / seven_day rate limits, or rate_limited)" } }, async (req, reply) => {
     const v = validateClaudeBody(req.body, Math.floor(Date.now() / 1000));
     if (!v.ok) return reply.code(400).send({ error: "invalid body", details: v.errors });
-    saveStore(DIR, applySample(loadStore(DIR), v.sample));
+    // an `ended` sample only closes a session: it carries no usage, so it never becomes the latest sample of the usage card
+    if (!v.sample.ended || v.sample.five_hour || v.sample.seven_day || v.sample.rate_limited) saveStore(DIR, applySample(loadStore(DIR), v.sample));
+    saveSessions(DIR, applySession(loadSessions(DIR), v.sample));   // #2219 the session this beacon belongs to (Stores > Agents)
     return reply.code(202).send({ ok: true });
   });
 
@@ -25,6 +29,12 @@ export async function registerAiUsageRoutes(app: FastifyInstance) {
     if (!v.ok) return reply.code(400).send({ error: "invalid body", details: v.errors });
     saveTokStore(DIR, applyTokens(loadTokStore(DIR), v.sample, now));
     return reply.code(202).send({ ok: true, rows: v.sample.days.length });
+  });
+
+  // #2219 GET /agents/sessions?state=active|idle|history: the agent sessions the usage beacon reported (Cloud C3 Stores > Agents)
+  app.get("/agents/sessions", { schema: { tags: ["AI"], summary: "Agent sessions: session id, agent, repo, last activity, state (active within 10 min, idle, history) and ended" } }, async (req, reply) => {
+    const q = (req.query as { state?: string } | undefined)?.state;
+    return reply.send(sessionsView(loadSessions(DIR), Math.floor(Date.now() / 1000), q));
   });
 
   app.get("/ai/usage", { schema: { tags: ["AI"], summary: "Claude + OpenRouter usage for the SuperApp AI card" } }, async (_req, reply) => {

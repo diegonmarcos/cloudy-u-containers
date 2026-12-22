@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 
 export interface Window { used_percentage: number; resets_at: number }
-export interface ClaudeSample { source: string; host?: string; session_id?: string; model?: string;
+export interface ClaudeSample { source: string; host?: string; session_id?: string; model?: string; agent?: string; repo?: string; ended?: boolean;
   five_hour?: Window; seven_day?: Window; rate_limited?: boolean; observed_at: number }
 export interface ClaudeHistoryPoint { ts: number; five_hour: number | null; seven_day: number | null }
 export interface ClaudeStore { latest: ClaudeSample | null; five_hour: (Window & { observed_at: number }) | null;
@@ -40,9 +40,13 @@ export function validateClaudeBody(body: unknown, now: number): { ok: true; samp
   if (!source || !/^[a-z0-9._-]+$/i.test(source)) errors.push("source is required (1..32 chars of [a-z0-9._-])");
   for (const k of ["host", "session_id", "model"]) if (o[k] !== undefined && !str(o[k], 96)) errors.push(`${k} must be a string up to 96 chars`);
   if (o.rate_limited !== undefined && typeof o.rate_limited !== "boolean") errors.push("rate_limited must be a boolean");
+  // #2219 the session fields of the beacon (Stores > Agents): which agent, in which repo, and whether the session ended
+  if (o.agent !== undefined && !(typeof o.agent === "string" && ["claude", "goose", "hermes"].includes(o.agent))) errors.push("agent must be claude, goose or hermes");
+  if (o.repo !== undefined && !str(o.repo, 96)) errors.push("repo must be a string up to 96 chars");
+  if (o.ended !== undefined && typeof o.ended !== "boolean") errors.push("ended must be a boolean");
   const five = parseWindow("five_hour", o.five_hour, errors);
   const seven = parseWindow("seven_day", o.seven_day, errors);
-  if (!five && !seven && o.rate_limited !== true && !errors.length) errors.push("need five_hour, seven_day or rate_limited=true");
+  if (!five && !seven && o.rate_limited !== true && o.ended !== true && !errors.length) errors.push("need five_hour, seven_day, rate_limited=true or ended=true");
   let observed = now;
   if (o.observed_at !== undefined) {
     const t = o.observed_at;
@@ -51,7 +55,8 @@ export function validateClaudeBody(body: unknown, now: number): { ok: true; samp
   }
   if (errors.length) return { ok: false, errors };
   const sample: ClaudeSample = { source: source as string, observed_at: observed };
-  for (const k of ["host", "session_id", "model"] as const) if (typeof o[k] === "string") sample[k] = o[k] as string;
+  for (const k of ["host", "session_id", "model", "agent", "repo"] as const) if (typeof o[k] === "string") sample[k] = o[k] as string;
+  if (o.ended === true) sample.ended = true;
   if (five) sample.five_hour = five;
   if (seven) sample.seven_day = seven;
   if (o.rate_limited === true) sample.rate_limited = true;
