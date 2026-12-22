@@ -1,7 +1,9 @@
 # compose.nix — pure attrset describing docker-compose.yml for jev-sidecar-go.
 # engine.nix serialises it via lib.generators.toYAML, merging compose-defaults.json.
 #
-# Shadow stage of ticket #1879: the Go jev-gate runs `serve` beside the Python jev-sidecar on the same host, own port (3143), own container name, HOME on a tmpfs so its journal, cache and budget ledger are its own. NO OPENROUTER_API_KEY and no env_file: it can never spend, so every decision answers no_key and the live comparison covers /health, /precision, bad requests and the decision envelope; the key paths are covered by the parity harness against a mock Decisions server. It is NOT in Caddy's path and no client dials it.
+# LIVE since the #1879 cutover: the Go jev-gate `serve` holds the sidecar port 10.0.0.6:3110 (host network, WG address only, no
+# Caddy route) and the jev_sidecar_data volume the Python sidecar wrote (journal, answer cache, budget ledger), so a switch
+# loses none of it; it runs as the uid:gid that owns those files. The Python jev-sidecar is the rollback on :3147.
 { buildJson, container }:
 
 let
@@ -17,13 +19,14 @@ in
       network_mode = "host";
       read_only = true;
       command = [ bin "serve" ];
-      tmpfs = [ "/home/nonroot:uid=65532,gid=65532,mode=0700,size=64m" ];
+      user = "10001:999";
+      volumes = [ "jev_sidecar_data:/home/appuser" ];
       environment = {
         PORT = toString buildJson.ports.app;
         TZ   = "Europe/Paris";
-        HOME = "/home/nonroot";
+        HOME = "/home/appuser";
         JEV_GATE_BIND = "10.0.0.6";
-        JEV_GATE_PORT = "3143";
+        JEV_GATE_PORT = toString buildJson.ports.app;
       };
       healthcheck = {
         # distroless: no shell or curl; the binary probes itself.
@@ -38,4 +41,6 @@ in
         // (if buildJson.resources ? mem_reservation then { reservations = { memory = buildJson.resources.mem_reservation; }; } else {});
     };
   };
+  # The volume belongs to the jev-sidecar compose project (name jev-sidecar-data); shared, never recreated here.
+  volumes.jev_sidecar_data = { external = true; name = "jev-sidecar-data"; };
 }

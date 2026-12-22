@@ -30,10 +30,7 @@ in
         JEV_GATE_BIND     = wgIp;
         JEV_GATE_PORT     = toString buildJson.ports.app;
         JEV_GATE_CONFIG   = "/app/jev-gate/jev-gate.json";
-        # #1879 mirrored parity: every answered /decide and /outcome is replayed AFTER the answer on the Go shadow
-        # (jev-sidecar-go, :3143) with the Jev answers this process got; the Go answer is never used, a dead shadow
-        # changes nothing (the gate keeps failing closed). Tally: GET /mirror (clean_days, verdict counts).
-        JEV_MIRROR_URL    = "http://${wgIp}:3143";
+        # #1879: the Go jev-sidecar-go is live on :3110; this container is its rollback on :3147 (no mirror).
       };
       volumes = [ "jev_sidecar_data:${home}" ];
       healthcheck = {
