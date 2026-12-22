@@ -18,10 +18,8 @@
 # ══════════════════════════════════════════════════════════════════════
 schedule: "0 8 * * *"
 type: graph
-env:
-  - NOREPLY_PASSWORD: ${NOREPLY_PASSWORD}
   # Stalwart leg authenticates as me@ — see send.sh.
-  - STALWART_LOGIN_PASSWORD: ${STALWART_LOGIN_PASSWORD}
+  # The mail passwords come through DAGU_ENV_PASSTHROUGH (compose.nix, #2222).
 mail_on:
   failure: true
   success: false

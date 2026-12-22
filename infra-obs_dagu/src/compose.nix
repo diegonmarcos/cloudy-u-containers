@@ -11,6 +11,27 @@ let
   # NO compose-side `build:` — that re-used a stale amd64 dagu:latest and never
   # rebuilt on the aarch64 host. The engine builds ghcr.io/…/dagu-binaries:latest.
   image = "ghcr.io/diegonmarcos/${buildJson.name}-binaries:latest";
+  # #2222 the container variables a DAG step may read. A scheduled run does NOT inherit the container environment, and a DAG env
+  # entry `X: ''${X}` is resolved at load time without it, so the step got the literal text (mail reconcile: HTTP 401 on every run
+  # while a manual `dagu start` passed). Steps read these with `$(printenv X)`. test_dag-secret-text.py guards this list.
+  stepEnv = [
+    "AM_LIFECYCLE_TOKEN"
+    "AUTHELIA_BEARER_TOKEN"
+    "AUTHELIA_OIDC_CLIENT_ID"
+    "AUTHELIA_OIDC_CLIENT_SECRET"
+    "AUTHELIA_TOKEN_URL"
+    "GITEA_TOKEN"
+    "GITHUB_TOKEN"
+    "HTTP_TO_SMTP_PROXY_API_KEY"
+    "MM_BOT_TOKEN"
+    "NOREPLY_PASSWORD"
+    "OCI_S3_ACCESS_KEY"
+    "OCI_S3_SECRET_KEY"
+    "RUSTIC_PASSWORD"
+    "STALWART_LOGIN_PASSWORD"
+    "UMAMI_PASSWORD"
+    "UMAMI_USERNAME"
+  ];
 in
 {
   services = {
@@ -24,6 +45,7 @@ in
         "DAGU_HOST=${svc.dagu.ip}"
         "DAGU_DAGS_DIR=/var/lib/dagu/dags"
         "DAGU_BASE_CONFIG=/var/lib/dagu/base.yaml"
+        "DAGU_ENV_PASSTHROUGH=${builtins.concatStringsSep "," stepEnv}"
         # SSO (#1147): dagu has no "oidc" auth mode; OIDC is part of mode "builtin" (docs.dagu.sh,
         # server-admin/authentication/oidc). Mode stays "none" until the sso-oidc-issue bundle delivers
         # DAGU_AUTH_MODE=builtin together with DAGU_OIDC_CLIENT_SECRET and the break-glass admin

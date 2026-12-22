@@ -1,7 +1,6 @@
 schedule: "0 8 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
   - MON_TARGETS: /var/lib/dagu/data/cloud-data/_cloud-data-consolidated.json
 mail_on:
   failure: false
@@ -34,8 +33,8 @@ steps:
       ALERTS=""
       TLS_DOMAINS=$(if [ -f "$MON_TARGETS" ]; then jq -r '.tls_checks[].domain' "$MON_TARGETS"; else echo -e "auth.diegonmarcos.com\nvault.diegonmarcos.com\nproxy.diegonmarcos.com\napi.diegonmarcos.com\nanalytics.diegonmarcos.com\nmail.diegonmarcos.com\nsync.diegonmarcos.com"; fi)
       for domain in $TLS_DOMAINS; do
-        CERT=$(echo | openssl s_client -servername $domain -connect $domain:443 2>/dev/null)
-        EXPIRY=$(printf '%s\n' "$CERT" | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+        CERT=$(echo | openssl s_client -servername $domain -connect $domain:443 2>/dev/null) || true
+        EXPIRY=$(printf '%s\n' "$CERT" | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2) || true
         if [ -n "$EXPIRY" ]; then
           # openssl decides "within 14 days", not `date -d "$EXPIRY"`: this
           # step runs under busybox, whose date cannot parse openssl's

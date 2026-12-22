@@ -4,11 +4,7 @@
 schedule: "0 3 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - AUTHELIA_BEARER_TOKEN: ${AUTHELIA_BEARER_TOKEN}
-  - AWS_ACCESS_KEY_ID: ${OCI_S3_ACCESS_KEY}
-  - AWS_SECRET_ACCESS_KEY: ${OCI_S3_SECRET_KEY}
   - RUSTIC_REPO: "s3:https://axpmn3qtq4ig.compat.objectstorage.eu-marseille-1.oraclecloud.com/cloud-backups-db"
-  - RUSTIC_PASSWORD: ${RUSTIC_PASSWORD}
   - BACKUP_JSON: /var/lib/dagu/data/cloud-data/_cloud-data-consolidated.json
   - SSH_OPTS: "-i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=30 -o ServerAliveInterval=10 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 mail_on:
@@ -479,8 +475,8 @@ steps:
 
       # Restic backup to OCI Object Storage
       UPLOAD_OUT=$(ssh $SSH_OPTS "$COLLECT_USER@$COLLECT_IP" bash <<REMOTE
-        export AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID"
-        export AWS_SECRET_ACCESS_KEY="$(printenv AWS_SECRET_ACCESS_KEY)"
+        export AWS_ACCESS_KEY_ID="$(printenv OCI_S3_ACCESS_KEY)"
+        export AWS_SECRET_ACCESS_KEY="$(printenv OCI_S3_SECRET_KEY)"
         export RUSTIC_REPO="$RUSTIC_REPO"
         export RUSTIC_PASSWORD="$(printenv RUSTIC_PASSWORD)"
 
