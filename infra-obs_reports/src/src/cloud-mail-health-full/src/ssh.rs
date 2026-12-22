@@ -170,51 +170,28 @@ async fn ssh_failure_diagnostic(vm_alias: &str, initial_error: &str) -> Result<S
 /// caller must NOT treat that the same as a real API failure, since it says
 /// nothing about VM health, only about this environment's tooling.
 pub async fn cloud_vm_status(vm_alias: &str) -> String {
-    let is_gcp = vm_alias.starts_with("gcp-");
-
-    if is_gcp {
-        let gcloud_name = match vm_alias {
-            "gcp-proxy" => "arch-1",
-            _ => vm_alias,
-        };
-        let result = timeout(
-            Duration::from_secs(8),
-            tokio::process::Command::new("gcloud")
-                .args(["compute", "instances", "describe", gcloud_name,
-                       "--zone=us-central1-a", "--format=value(status)"])
-                .output(),
-        ).await;
-        match result {
-            Ok(Ok(o)) => {
-                let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                if s.is_empty() { "API_FAIL".into() } else { s }
-            }
-            Ok(Err(_)) => "CLI_UNAVAILABLE".into(), // spawn failed — gcloud not installed
-            Err(_) => "API_FAIL".into(),            // spawned but timed out
+    // #2067 the instance comes from the declaration (vms.<id>.gcloud_instance / instance_id). The CLI is run here when this
+    // environment has it, otherwise in the declared cloud-CLI container on oci-apps (the report image ships none).
+    let data = crate::decl::consolidated();
+    let Some(cmd) = crate::decl::state_command(&data, vm_alias) else {
+        return "unknown instance".into();
+    };
+    let local = timeout(
+        Duration::from_secs(20),
+        tokio::process::Command::new("sh").args(["-c", &cmd]).output(),
+    )
+    .await;
+    if let Ok(Ok(o)) = local {
+        let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        if !s.is_empty() {
+            return s;
         }
-    } else {
-        // OCI
-        let instance_id = match vm_alias {
-            "oci-mail" => "ocid1.instance.oc1.eu-marseille-1.anwxeljruadvczacbwylmkqr253ay7binepapgsyopllfayovkzaky6oigbq",
-            "oci-apps" => "ocid1.instance.oc1.eu-marseille-1.anwxeljruadvczacj7dfxl7uifar574je7fzlvtdjp4ghljdwuwdemsdbiva",
-            "oci-analytics" => "ocid1.instance.oc1.eu-marseille-1.anwxeljruadvczacgwg5rkrjyomuxvjtvtuk5xrbmy7hmslwn4pse4kw5jkq",
-            _ => return "unknown instance".into(),
-        };
-        let result = timeout(
-            Duration::from_secs(10),
-            tokio::process::Command::new("oci")
-                .args(["compute", "instance", "get", "--instance-id", instance_id,
-                       "--query", "data.\"lifecycle-state\"", "--raw-output"])
-                .output(),
-        ).await;
-        match result {
-            Ok(Ok(o)) => {
-                let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                if s.is_empty() { "API_FAIL".into() } else { s }
-            }
-            Ok(Err(_)) => "CLI_UNAVAILABLE".into(), // spawn failed — oci CLI not installed
-            Err(_) => "API_FAIL".into(),            // spawned but timed out
-        }
+    }
+    let container = crate::decl::container_of(&data, crate::decl::CLOUD_CLI_SERVICE);
+    let remote = format!("docker exec {} sh -c '{}' 2>/dev/null", container, cmd.replace('\'', r#"'\''"#));
+    match ssh_exec_once(APPS_ALIAS, &remote, 30).await {
+        Ok(out) if !out.trim().is_empty() => out.trim().lines().last().unwrap_or("").to_string(),
+        _ => "CLI_UNAVAILABLE".into(),
     }
 }
 
@@ -549,12 +526,15 @@ cat /etc/resolv.conf 2>/dev/null || true
 
 /// Batch SSH to oci-apps -- cloud-mail-mcp container tests via node
 pub async fn ssh_batch_apps() -> Result<RemoteDataApps, String> {
-    // Node scripts run inside cloud-mail-mcp container
-    let node_script = |code: &str| -> String {
+    // #2067 the node probes run in the declared mail-tooling container (successor of the retired cloud-mail-mcp).
+    let data = crate::decl::consolidated();
+    let mail_tools = crate::decl::container_of(&data, crate::decl::MAIL_TOOLS_SERVICE);
+    let container = mail_tools.clone();
+    let node_script = move |code: &str| -> String {
         let escaped = code.replace('"', r#"\""#).replace('\n', "");
         format!(
-            r#"docker exec cloud-mail-mcp node -e "{}" 2>&1 | head -5"#,
-            escaped
+            r#"docker exec {} node -e "{}" 2>&1 | head -5"#,
+            container, escaped
         )
     };
 
@@ -595,7 +575,7 @@ pub async fn ssh_batch_apps() -> Result<RemoteDataApps, String> {
 
     let script = format!(
         r#"echo "===mailMcpStatus==="
-docker ps --filter name=cloud-mail-mcp --format '{{{{.Status}}}}' 2>/dev/null || echo "NOT FOUND"
+docker ps --filter name=^{}$ --format '{{{{.Status}}}}' 2>/dev/null || echo "NOT FOUND"
 echo "===dnsResolve==="
 {}
 echo "===imapTls==="
@@ -610,7 +590,7 @@ echo "===smtpAuth==="
 {}
 echo "===stalwartBanRegistry==="
 {}"#,
-        dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js, ban_registry
+        mail_tools, dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js, ban_registry
     );
 
     eprintln!("[mail-health] SSH batch oci-apps: connecting...");

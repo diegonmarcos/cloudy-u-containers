@@ -14,6 +14,7 @@
 mod blockcheck;
 mod checks;
 mod constants;
+mod decl;
 mod output;
 mod phases;
 mod ssh;

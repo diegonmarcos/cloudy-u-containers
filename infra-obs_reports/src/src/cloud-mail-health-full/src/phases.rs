@@ -577,7 +577,9 @@ pub async fn preflight(
         ssh::cloud_vm_status("gcp-proxy"),
     );
     for (alias, status) in [("oci-mail", &mail_cloud), ("oci-apps", &apps_cloud), ("gcp-proxy", &proxy_cloud)] {
-        let ok = status.eq_ignore_ascii_case("RUNNING");
+        // #2067 a VM declared HELD is expected to be stopped; any other state than the declared one fails.
+        let held = crate::decl::held_vms().iter().any(|h| *h == alias);
+        let ok = crate::decl::state_is_expected(status, held);
         let cli_unavailable = status == "CLI_UNAVAILABLE";
         // #392: a check that cannot run is scored as FAILED, never as passed.
         // cloud_vm_status reports CLI_UNAVAILABLE when the provider CLI is not
@@ -589,6 +591,8 @@ pub async fn preflight(
             passed: ok,
             details: if cli_unavailable {
                 format!("{}: cloud CLI not installed in this environment (not a VM health signal)", alias)
+            } else if held {
+                format!("{}: {} (declared held)", alias, status)
             } else {
                 format!("{}: {}", alias, status)
             },
@@ -713,8 +717,8 @@ pub async fn preflight(
     {
         let t = Instant::now();
         let (ok, detail) = match &apps_result {
-            Ok(d) if d.mail_mcp_status.contains("Up") => (true, format!("cloud-mail-mcp: {}", &d.mail_mcp_status[..d.mail_mcp_status.len().min(30)])),
-            Ok(d) => (false, format!("cloud-mail-mcp: {}", &d.mail_mcp_status[..d.mail_mcp_status.len().min(30)])),
+            Ok(d) if d.mail_mcp_status.contains("Up") => (true, format!("mail tools: {}", &d.mail_mcp_status[..d.mail_mcp_status.len().min(30)])),
+            Ok(d) => (false, format!("mail tools: {}", &d.mail_mcp_status[..d.mail_mcp_status.len().min(30)])),
             Err(e) => (false, e.clone()),
         };
         checks.push(Check {
@@ -957,7 +961,8 @@ pub fn container_health(
         }
     }
 
-    // cloud-mail-mcp on oci-apps
+    // the declared mail-tooling container on oci-apps
+    let mail_tools = crate::decl::container_of(&crate::decl::consolidated(), crate::decl::MAIL_TOOLS_SERVICE);
     let mcp_ok = apps_data
         .as_ref()
         .map(|d| d.mail_mcp_status.contains("Up"))
@@ -967,7 +972,7 @@ pub fn container_health(
         .map(|d| d.mail_mcp_status[..d.mail_mcp_status.len().min(40)].to_string())
         .unwrap_or_else(|| "no data".into());
     checks.push(Check {
-        name: "cloud-mail-mcp".into(),
+        name: mail_tools,
         passed: mcp_ok,
         details: mcp_detail.clone(),
         duration_ms: 0,
@@ -1403,7 +1408,7 @@ echo "$r993" | grep "Not After" | head -1"#,
         })),
         ("mcp->IMAP LOGIN", Box::new(|d: &RemoteDataApps| {
             if d.imap_login == "NO_CREDS" {
-                return (false, "MAIL_USER/MAIL_PASSWORD not set in cloud-mail-mcp".into());
+                return (false, "MAIL_USER/MAIL_PASSWORD not set in the mail-tooling container".into());
             }
             (d.imap_login.contains("LOGIN_OK"), d.imap_login.clone())
         })),

@@ -20,6 +20,8 @@ RUN cargo test --release --bin cloud-health-full-daily health_full2::tests -- --
 # health_full2, so the image build compiled them and executed none ("11
 # filtered out", run 36016356510). Same name-scoping, same reason.
 RUN cargo test --release -p reports-common fleet::tests -- --nocapture
+# #2067 the mail report probes what the declarations name
+RUN cargo test --release --bin cloud-mail-health-full decl::tests -- --nocapture
 
 FROM debian:bookworm-slim
 # WireGuard stack: wireguard-tools provides wg/wg-quick; iproute2 provides ip
