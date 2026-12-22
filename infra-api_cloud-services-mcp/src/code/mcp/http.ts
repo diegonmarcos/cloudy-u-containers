@@ -29,7 +29,7 @@ import { registerSnappymailTools } from "./tools/snappymail.js";
 import { registerRadicaleTools } from "./tools/radicale.js";
 import { registerVaultwardenTools } from "./tools/vaultwarden.js";
 // ── Proxied ─────────────────────────────────────
-import { registerProxiedInfraTools, registerProxiedUserTools, startProxyRetryLoop, connectedChildren } from "./tools/proxy-mcp.js";
+import { registerProxiedInfraTools, registerProxiedUserTools, registerCachedProxiedTools, startProxyRetryLoop, connectedChildren } from "./tools/proxy-mcp.js";
 
 const log = (msg: string) => process.stderr.write(`[mcp-http] ${msg}\n`);
 const SESSION_ID = "c3-services-mcp-session";
@@ -103,9 +103,9 @@ async function handleMcpRequest(req: IncomingMessage, res: ServerResponse): Prom
       try { await session.transport.close?.(); } catch { /* already closed */ }
       try { await session.server.close?.(); } catch { /* already closed */ }
     }
-    connectedChildren.clear();
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => SESSION_ID });
     const server = await createNativeServer();
+    registerCachedProxiedTools(server);
     await server.connect(transport);
     session = { transport, server };
     // Proxy tools connect in background, send listChanged when ready.

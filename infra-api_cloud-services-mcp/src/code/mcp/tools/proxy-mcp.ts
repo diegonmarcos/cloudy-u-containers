@@ -103,6 +103,21 @@ function touchRetryEntry(name: string, entry: RetryEntry): void {
 // ── Connected-children tracking ──────────────────────────────────────
 export const connectedChildren = new Set<string>();
 
+// Children already reached once, shared by every session: a new session gets their tools at once (#1874). Without it
+// tools/list answered 116 to a fast client and 141 to a slow one, depending on how many children had reconnected.
+const childCache = new Map<string, { client: Client; tools: ChildTool[] }>();
+const refreshing = new Map<string, Promise<void>>();
+type ChildTool = Awaited<ReturnType<Client["listTools"]>>["tools"][number];
+
+/** Register every already-known child tool on a new session's server, synchronously, before it answers anything. */
+export function registerCachedProxiedTools(server: McpServer): void {
+  connectedChildren.clear();
+  activeServer = server;
+  for (const child of [...INFRA_MCPS, ...USER_MCPS]) {
+    if (childCache.has(child.name)) registerChild(server, child);
+  }
+}
+
 // Single-timer guard: http.ts recreates the MCP server on every client
 // `initialize`, but we MUST NOT spawn a new setInterval on each recreate
 // — that was the other half of the OOM leak.
@@ -178,16 +193,15 @@ export function startProxyRetryLoop(server: McpServer): void {
 async function connectChildren(server: McpServer, children: ChildMcp[]): Promise<void> {
   for (const child of children) {
     try {
-      await connectChild(server, child);
+      if (connectedChildren.has(child.name)) await refreshChild(child);
+      else await connectChild(server, child);
     } catch (err) {
       log(`${child.name}: failed to connect (${err}) — will retry in background`);
     }
   }
 }
 
-async function connectChild(server: McpServer, child: ChildMcp): Promise<void> {
-  if (connectedChildren.has(child.name)) return;
-
+async function dialChild(child: ChildMcp): Promise<{ client: Client; tools: ChildTool[] }> {
   const transport = new StreamableHTTPClientTransport(new URL(child.url));
   const client = new Client(
     { name: "c3-services-proxy", version: "1.0.0" },
@@ -196,6 +210,9 @@ async function connectChild(server: McpServer, child: ChildMcp): Promise<void> {
 
   try {
     await client.connect(transport);
+    const { tools } = await client.listTools();
+    log(`${child.name}: discovered ${tools.length} tools at ${child.url}`);
+    return { client, tools };
   } catch (err) {
     // Close transport + client on failure so retries don't leak sockets /
     // AbortControllers into the container's memory cgroup.
@@ -203,10 +220,42 @@ async function connectChild(server: McpServer, child: ChildMcp): Promise<void> {
     await transport.close().catch(() => { /* ignore */ });
     throw err;
   }
-  const { tools } = await client.listTools();
-  log(`${child.name}: discovered ${tools.length} tools at ${child.url}`);
+}
 
-  for (const tool of tools) {
+/** Re-dial a cached child (it may have restarted); the next session gets its current tool list, a dead one is dropped. */
+function refreshChild(child: ChildMcp): Promise<void> {
+  let p = refreshing.get(child.name);
+  if (!p) {
+    p = (async () => {
+      const old = childCache.get(child.name);
+      try {
+        childCache.set(child.name, await dialChild(child));
+      } catch (err) {
+        childCache.delete(child.name);
+        connectedChildren.delete(child.name);
+        throw err;
+      } finally {
+        // calls already in flight on the old client get a minute to finish
+        if (old) setTimeout(() => { old.client.close().catch(() => {}); }, 60_000).unref();
+      }
+    })().finally(() => refreshing.delete(child.name));
+    refreshing.set(child.name, p);
+  }
+  return p;
+}
+
+async function connectChild(server: McpServer, child: ChildMcp): Promise<void> {
+  if (connectedChildren.has(child.name)) return;
+  if (!childCache.has(child.name)) childCache.set(child.name, await dialChild(child));
+  // the session may have changed while dialling: register on the live one
+  registerChild(activeServer ?? server, child);
+}
+
+function registerChild(server: McpServer, child: ChildMcp): void {
+  const cached = childCache.get(child.name);
+  if (!cached || connectedChildren.has(child.name)) return;
+
+  for (const tool of cached.tools) {
     const zodShape = jsonSchemaToZod(tool.inputSchema);
 
     server.tool(
@@ -214,7 +263,8 @@ async function connectChild(server: McpServer, child: ChildMcp): Promise<void> {
       tool.description ?? `[${child.name}] ${tool.name}`,
       zodShape,
       async (args) => {
-        const result = await client.callTool({
+        const current = childCache.get(child.name)?.client ?? cached.client;
+        const result = await current.callTool({
           name: tool.name,
           arguments: args,
         });
@@ -224,7 +274,7 @@ async function connectChild(server: McpServer, child: ChildMcp): Promise<void> {
   }
 
   connectedChildren.add(child.name);
-  log(`${child.name}: registered ${tools.length} proxied tools`);
+  log(`${child.name}: registered ${cached.tools.length} proxied tools`);
 }
 
 /** Convert JSON Schema inputSchema to Zod shape for server.tool() */
