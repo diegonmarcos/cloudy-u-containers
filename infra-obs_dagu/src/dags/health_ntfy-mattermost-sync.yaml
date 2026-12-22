@@ -2,7 +2,7 @@ schedule: "0 */6 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
   - MM_URL: http://10.0.0.6:8065
-  - NTFY_TOPICS: dev_commits,dev_pull-requests,dev_releases,deploy_ship,deploy_containers,health_mesh,health_endpoints,health_dns,health_resources,health_containers,ops_backups,ops_reports,sec_audit,sec_tls,sec_connections,sec_yara
+  - MM_TEAM: main
 mail_on:
   failure: true
   success: false
@@ -35,31 +35,28 @@ steps:
       - check-ntfy-alive
       - check-mattermost-alive
     command: |
+      # #2226 the expected channels are the DECLARED ones (notify-policy.json alert_layout, derived into build-notify.json), each under
+      # its new slug or one of its legacy names (the #2215 rename is applied in place), and the server is asked over its local admin
+      # socket (mmctl --local on the Mattermost host), so no bot token is needed. Templated per-host / per-app entries are skipped.
       echo "── Channel sync check ──"
-      if [ -z "$(printenv MM_BOT_TOKEN)" ]; then
-        echo "ERROR: MM_BOT_TOKEN is not provisioned in the dagu secrets: this check cannot run"
-        exit 1
-      fi
-      MISSING=""
-      FOUND=0
-      TOTAL=0
-      for topic in $(echo "$NTFY_TOPICS" | tr ',' ' '); do
-        TOTAL=$((TOTAL + 1))
-        RESP=$(curl -sf --max-time 5 -H "Authorization: Bearer $(printenv MM_BOT_TOKEN)" \
-          "$MM_URL/api/v4/teams/$(curl -sf -H "Authorization: Bearer $(printenv MM_BOT_TOKEN)" "$MM_URL/api/v4/teams" | jq -r '.[0].id')/channels/name/$topic" 2>/dev/null)
-        if echo "$RESP" | jq -e '.id' >/dev/null 2>&1; then
-          FOUND=$((FOUND + 1))
-        else
-          MISSING="$MISSING $topic"
-        fi
-      done
-
-      echo "Channels: $FOUND/$TOTAL present"
-      if [ -n "$MISSING" ]; then
-        echo "MISSING:$MISSING"
-        exit 1
-      fi
-      echo "OK: All channels synced"
+      POLICY="${NOTIFY_JSON:-/var/lib/dagu/data/cloud-source/1_cloud-configs/dist/build-notify.json}"
+      [ -f "$POLICY" ] || { echo "ERROR: $POLICY not found"; exit 1; }
+      SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=5 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+      HAVE=$($SSH ubuntu@10.0.0.6 "docker exec mattermost mmctl --local channel list $MM_TEAM" | grep -v "(archived)" | awk '{print $1}')
+      [ -n "$HAVE" ] || { echo "ERROR: could not list the channels"; exit 1; }
+      WANT=$(mktemp)
+      jq -r '.alert_layout.channels | to_entries[] | select(.key | contains("<") | not) | [.key] + (.value.legacy_names // []) | join(" ")' "$POLICY" > "$WANT"
+      TOTAL=0; OK=0; MISSING=""
+      while read -r names; do
+        TOTAL=$((TOTAL + 1)); found=0
+        for n in $names; do printf '%s\n' "$HAVE" | grep -qxF "$n" && found=1; done
+        if [ "$found" = 1 ]; then OK=$((OK + 1)); else MISSING="$MISSING ${names%% *}"; fi
+      done < "$WANT"
+      rm -f "$WANT"
+      [ "$TOTAL" -gt 0 ] || { echo "ERROR: the declaration lists no channel"; exit 1; }
+      echo "Channels: $OK/$TOTAL present"
+      if [ -n "$MISSING" ]; then echo "MISSING:$MISSING"; exit 1; fi
+      echo "OK: All declared channels exist"
 
   - name: check-ntfy-bridge
     depends:

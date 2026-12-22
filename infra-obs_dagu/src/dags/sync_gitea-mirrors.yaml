@@ -1,104 +1,55 @@
-# Trigger Gitea mirror sync for all GitHub repos + verify freshness
-# Mirrors declared in ca-dat_gitea/build.json — Gitea syncs automatically every 1h,
-# this DAG forces a daily sync and alerts if any mirror is stale (>24h behind).
+# Gitea mirror freshness (#2227). Gitea syncs every declared mirror itself (hourly); this check alerts when a mirror LAGS ITS GITHUB HEAD
+# by more than MAX_LAG_HOURS. It does not force a sync: that needs a write:repository token, and the provisioned GITEA_TOKEN is
+# read-only by design (vault-provision refuses write scopes). Mirrors and their GitHub origin are read from Gitea itself.
 schedule: "0 6 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
-  - SSH_OPTS: "-i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=30 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
-  - GITEA_HOST: 10.0.0.6
-  - GITEA_PORT: 3002   # gitea-gate (caddy) — gitea itself only listens on a unix socket since the reverse-proxy-auth gate; 3017 is gone
-  - GITEA_ORG: diego
+  - GITEA_API: http://10.0.0.6:3002/api/v1   # gitea-gate
+  - GITHUB_API: https://api.github.com
+  - MAX_LAG_HOURS: "24"
 mail_on:
   failure: true
   success: false
-type: graph
 steps:
-  - name: trigger-mirrors
+  - name: check-mirror-freshness
     command: |
-      SSH="ssh $SSH_OPTS ubuntu@$GITEA_HOST"
-
-      if [ -z "$(printenv GITEA_TOKEN)" ]; then
-        echo "ERROR: GITEA_TOKEN is not provisioned in the dagu secrets: this check cannot run"
-        exit 1
-      fi
-      AUTH="-H \"Authorization: token $(printenv GITEA_TOKEN)\""
-
-      echo "=== Triggering mirror sync for all repos ==="
-      SYNCED=0
-      FAILED=0
-
-      # List all repos in org and trigger mirror sync
-      REPOS=$($SSH "curl -sf -H 'Authorization: token $(printenv GITEA_TOKEN)' http://localhost:$GITEA_PORT/api/v1/orgs/$GITEA_ORG/repos 2>/dev/null | jq -r '.[].name'" 2>/dev/null)
-
-      if [ -z "$REPOS" ]; then
-        # Fallback: try listing user repos
-        REPOS=$($SSH "curl -sf -H 'Authorization: token $(printenv GITEA_TOKEN)' http://localhost:$GITEA_PORT/api/v1/user/repos 2>/dev/null | jq -r '.[].name'" 2>/dev/null)
-      fi
-
-      if [ -z "$REPOS" ]; then
-        echo "ERROR: Cannot list repos from Gitea API"
-        exit 1
-      fi
-
-      for repo in $REPOS; do
-        echo -n "  $repo: "
-        RESULT=$($SSH "curl -sf -X POST -H 'Authorization: token $(printenv GITEA_TOKEN)' http://localhost:$GITEA_PORT/api/v1/repos/$GITEA_ORG/$repo/mirror-sync 2>&1" || echo "FAIL")
-        if echo "$RESULT" | grep -q "FAIL\|error\|404"; then
-          echo "FAIL ($RESULT)"
-          FAILED=$((FAILED + 1))
-        else
-          echo "OK"
-          SYNCED=$((SYNCED + 1))
-        fi
+      [ -n "$(printenv GITEA_TOKEN)" ] && [ -n "$(printenv GITHUB_TOKEN)" ] || { echo "ERROR: GITEA_TOKEN or GITHUB_TOKEN is not provisioned: mirrors cannot be checked"; exit 1; }
+      W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+      gitea() { printf 'header = "Authorization: token %s"\n' "$(printenv GITEA_TOKEN)" | curl -sf -m 30 -K - "$GITEA_API/$1"; }
+      github() { printf 'header = "Authorization: Bearer %s"\n' "$(printenv GITHUB_TOKEN)" | curl -sf -m 30 -K - "$GITHUB_API/$1"; }
+      # ISO time with "Z" or a +hh:mm offset -> epoch (jq: busybox date cannot read the "T" form)
+      epoch() { jq -rn --arg t "$1" '$t | (.[0:19] + "Z" | fromdateiso8601) - (if test("[+-][0-9]{2}:[0-9]{2}$") then ((.[-5:-3] | tonumber) * 3600 + (.[-2:] | tonumber) * 60) * (if .[-6:-5] == "+" then 1 else -1 end) else 0 end)'; }
+      : > "$W/mirrors"
+      page=1
+      while :; do
+        BODY=$(gitea "repos/search?mirror=true&limit=50&page=$page") || { echo "ERROR: cannot list the Gitea mirrors"; exit 1; }
+        [ "$(printf '%s' "$BODY" | jq '.data | length')" -gt 0 ] || break
+        printf '%s' "$BODY" | jq -r '.data[] | select(.mirror) | [.full_name, (.default_branch // "main"), (.original_url // ""), (.empty // false | tostring)] | join(" ")' >> "$W/mirrors"
+        page=$((page + 1))
       done
-
-      echo ""
-      echo "Synced: $SYNCED, Failed: $FAILED"
-      [ "$FAILED" -gt 0 ] && exit 1 || true
-
-  - name: verify-freshness
-    depends:
-      - trigger-mirrors
-    command: |
-      SSH="ssh $SSH_OPTS ubuntu@$GITEA_HOST"
-      STALE=0
+      TOTAL=$(grep -c . "$W/mirrors" || true)
+      [ "$TOTAL" -gt 0 ] || { echo "ERROR: Gitea reports no mirror at all"; exit 1; }
+      : > "$W/bad"
       NOW=$(date +%s)
-      THRESHOLD=$((24 * 3600))
-
-      echo "=== Checking mirror freshness (max 24h) ==="
-
-      REPOS=$($SSH "curl -sf -H 'Authorization: token $(printenv GITEA_TOKEN)' http://localhost:$GITEA_PORT/api/v1/orgs/$GITEA_ORG/repos 2>/dev/null | jq -r '.[] | \"\(.name)|\(.updated_at)\"'" 2>/dev/null)
-
-      for entry in $REPOS; do
-        REPO=$(echo "$entry" | cut -d'|' -f1)
-        UPDATED=$(echo "$entry" | cut -d'|' -f2)
-        if [ -n "$UPDATED" ] && [ "$UPDATED" != "null" ]; then
-          UPDATED_TS=$(date -d "$UPDATED" +%s 2>/dev/null || echo 0)
-          AGE=$(( (NOW - UPDATED_TS) / 3600 ))
-          if [ "$AGE" -gt 24 ]; then
-            echo "  STALE: $REPO (${AGE}h old)"
-            STALE=$((STALE + 1))
-          else
-            echo "  OK: $REPO (${AGE}h ago)"
-          fi
-        else
-          echo "  UNKNOWN: $REPO (no updated_at)"
+      while read -r name branch origin empty; do
+        slug=$(printf '%s' "$origin" | sed -n 's|^https://github.com/\(.*\)$|\1|p' | sed 's|\.git$||')
+        [ -n "$slug" ] || continue
+        GH=$(github "repos/$slug/commits/$branch" </dev/null) || { echo "$name: cannot read the GitHub head of $slug" >> "$W/bad"; continue; }
+        MINE=$(gitea "repos/$name/branches/$branch" </dev/null) || { echo "$name: no $branch branch on the mirror" >> "$W/bad"; continue; }
+        gh_sha=$(printf '%s' "$GH" | jq -r .sha); my_sha=$(printf '%s' "$MINE" | jq -r .commit.id)
+        [ "$gh_sha" = "$my_sha" ] && continue
+        gh_t=$(epoch "$(printf '%s' "$GH" | jq -r .commit.committer.date)")
+        my_t=$(epoch "$(printf '%s' "$MINE" | jq -r .commit.timestamp)")
+        # lagging: the newest GitHub commit is older than the limit and still missing, or the mirror trails it by more than the limit
+        if [ $((NOW - gh_t)) -gt $((MAX_LAG_HOURS * 3600)) ] || [ $((gh_t - my_t)) -gt $((MAX_LAG_HOURS * 3600)) ]; then
+          echo "$name: behind $slug by $(( (gh_t - my_t) / 3600 )) h" >> "$W/bad"
         fi
-      done
-
-      echo ""
-      if [ "$STALE" -gt 0 ]; then
-        echo "WARNING: $STALE stale mirrors"
-      else
-        echo "All mirrors fresh"
+      done < "$W/mirrors"
+      BAD=$(grep -c . "$W/bad" || true)
+      echo "mirrors checked: $TOTAL, lagging or unreadable: $BAD"
+      if [ "$BAD" -gt 0 ]; then
+        head -20 "$W/bad"
+        curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Gitea mirrors lagging ($BAD of $TOTAL)" -H "Priority: 4" -H "Tags: warning,mirror" \
+          -d "$(printf 'More than %s h behind GitHub:\n%s\n\nDagu: https://workflows.diegonmarcos.com' "$MAX_LAG_HOURS" "$(head -20 "$W/bad")")"
+        exit 1
       fi
-
-  - name: notify
-    depends:
-      - verify-freshness
-    command: |
-      curl -s -X POST "$NTFY_URL/ops_backups" \
-        -H "Title: Gitea Mirror Sync OK" \
-        -H "Priority: 1" \
-        -H "Tags: mirror,white_check_mark" \
-        -d "Daily mirror sync completed. Repos: $GITEA_ORG on Gitea"
