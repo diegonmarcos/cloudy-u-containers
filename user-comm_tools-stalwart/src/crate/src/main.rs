@@ -16,6 +16,7 @@ mod filters;
 mod inbox_guard;
 mod jmap;
 mod mailboxes;
+mod preview_next;
 mod routing;
 mod rules;
 mod senders;
@@ -160,6 +161,18 @@ fn main() -> Result<()> {
             senders::all_groups(&rules.sender_tags).len(),
             if rules.is_preview() { "preview" } else { "apply" },
         );
+        if let Some(next) = rules.preview_next.as_deref() {
+            println!(
+                "{path}: preview_next OK — {} routing folders, {} tree entries, {} filter views ({} internal), {} sender groups, {} renames, {} retired",
+                next.folders.len(),
+                next.folder_parents.len(),
+                next.filters.views.len(),
+                next.filters.views.iter().filter(|v| v.internal).count(),
+                senders::all_groups(&next.sender_tags).len(),
+                next.folder_renames.map.len(),
+                next.folder_renames.retired.len(),
+            );
+        }
         return Ok(());
     }
 
@@ -218,6 +231,19 @@ fn main() -> Result<()> {
                     break;
                 }
                 tracing::error!("Sort error: {e:#}");
+            }
+            // #2214 a staged candidate tree: AFTER the live pass, read-only, so live
+            // filing never waits on it and never pauses for it (see preview_next.rs).
+            if let Some(next) = rules.preview_next.as_deref() {
+                if this_poll % preview_next::EVERY_POLLS == 0 {
+                    if let Err(e) = preview_next::run(&client, &rules, next, &mut attach_cache) {
+                        if is_transport_error(&e) {
+                            tracing::warn!("Connection lost during PREVIEW-NEXT: {e:#}, reconnecting...");
+                            break;
+                        }
+                        tracing::error!("PREVIEW-NEXT failed: {e:#}");
+                    }
+                }
             }
 
             // Sleep in ticks so the sentinel is noticed in ~10s rather than up

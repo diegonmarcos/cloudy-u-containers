@@ -32,6 +32,10 @@ pub struct Mailbox {
     /// measured 53 of 60 unsubscribed on oci-mail.
     #[serde(rename = "isSubscribed", default, deserialize_with = "null_default")]
     pub is_subscribed: bool,
+    /// #2214 message count (Mailbox/get returns it with no property list), for
+    /// the PREVIEW-NEXT before counts and the first-time-sender atom.
+    #[serde(rename = "totalEmails", default, deserialize_with = "null_default")]
+    pub total_emails: u64,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -75,6 +79,15 @@ pub struct Email {
     pub attach_types: Option<std::collections::HashSet<String>>,
     #[serde(default, deserialize_with = "null_default")]
     pub from: Vec<EmailAddress>,
+    /// #2214 recipients, fetched only when a predicate counts them.
+    #[serde(default, deserialize_with = "null_default")]
+    pub to: Vec<EmailAddress>,
+    #[serde(default, deserialize_with = "null_default")]
+    pub cc: Vec<EmailAddress>,
+    /// #2214 mails in this sender's tag mailbox, filled by the caller when a
+    /// view uses `first_time_sender`. Never on the wire.
+    #[serde(skip)]
+    pub sender_seen: Option<u64>,
     /// Catches every `header:X:asText`-shaped property a view's predicate
     /// asked for (see `filters::headers_referenced`) — header names are
     /// data-driven, so a fixed field per header would need a Rust edit every

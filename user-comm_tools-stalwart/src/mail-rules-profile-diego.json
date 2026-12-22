@@ -5,6 +5,25 @@
   "requires_general": true,
   "description": "Diego's overlay: 42 Berlin school, DE+ES regional services (housing, postal, tax, banks, insurance), localized subject keywords, homelab domain.",
   "account": "me@diegonmarcos.com",
+  "predicates": {
+    "own_domains": {
+      "_doc": "#2214 1C4 Own Domains: the owner's own sending domains (the homelab domain route.profile.homelab already names). Overrides the general file's empty placeholder; only the #2214 candidate tree reads it (sender group 1C4 from_predicates).",
+      "any_of": [
+        {
+          "type": "from_domain",
+          "values": [
+            "diegonmarcos.com"
+          ]
+        },
+        {
+          "type": "from_domain_suffix",
+          "values": [
+            ".diegonmarcos.com"
+          ]
+        }
+      ]
+    }
+  },
   "rules": [
     {
       "id": "route.profile.42_school",

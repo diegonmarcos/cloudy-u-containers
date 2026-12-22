@@ -101,9 +101,54 @@ pub fn uses_attach_type(node: &PredicateNode) -> bool {
             children.iter().any(uses_attach_type)
         }
         PredicateNode::Not(child) => uses_attach_type(child),
-        PredicateNode::Atom(Predicate::AttachType { .. }) => true,
+        PredicateNode::Atom(Predicate::AttachType { .. } | Predicate::AttachTypePrefix { .. }) => true,
         PredicateNode::Atom(_) => false,
     }
+}
+
+/// #2214 true if any atom in `node` satisfies `f` (combinators walked).
+pub fn uses_atom(node: &PredicateNode, f: &dyn Fn(&Predicate) -> bool) -> bool {
+    match node {
+        PredicateNode::AnyOf(children) | PredicateNode::AllOf(children) => children.iter().any(|c| uses_atom(c, f)),
+        PredicateNode::Not(child) => uses_atom(child, f),
+        PredicateNode::Atom(a) => f(a),
+    }
+}
+
+/// #2214 the predicate counts recipients, so `to` and `cc` must be fetched.
+pub fn uses_recipients(node: &PredicateNode) -> bool {
+    uses_atom(node, &|a| matches!(a, Predicate::RecipientsMin { .. }))
+}
+
+/// #2214 the predicate needs `Email::sender_seen`.
+pub fn uses_first_time(node: &PredicateNode) -> bool {
+    uses_atom(node, &|a| matches!(a, Predicate::FirstTimeSender { .. }))
+}
+
+/// #2214 set `em.sender_seen` from the tag counts: the mails already filed
+/// under this sender's tag (0 when the tag does not exist yet).
+pub fn fill_sender_seen(em: &mut Email, counts: &HashMap<String, u64>, st: &crate::rules::SenderTags) {
+    let addr = em.from.first().and_then(|a| a.email.as_deref()).unwrap_or("").to_ascii_lowercase();
+    let label = crate::senders::sender_label(&addr, st);
+    em.sender_seen = Some(counts.get(&label).copied().unwrap_or(0));
+}
+
+/// #2214 mails per sender tag (tag mailbox name -> totalEmails), over the
+/// children of the named sender-category folders. The tag name is the
+/// `senders::sender_label` of the sender, so a lookup needs no extra query.
+pub fn sender_tag_counts(mailboxes: &[Mailbox], group_names: &[&str]) -> HashMap<String, u64> {
+    let groups: HashSet<&str> = mailboxes
+        .iter()
+        .filter(|m| group_names.contains(&m.name.as_str()))
+        .map(|m| m.id.as_str())
+        .collect();
+    let mut out: HashMap<String, u64> = HashMap::new();
+    for m in mailboxes {
+        if m.parent_id.as_deref().is_some_and(|p| groups.contains(p)) {
+            *out.entry(m.name.clone()).or_default() += m.total_emails;
+        }
+    }
+    out
 }
 
 fn header<'a>(em: &'a Email, name: &str) -> Option<&'a str> {
@@ -128,7 +173,9 @@ pub fn headers_referenced<'a>(preds: impl Iterator<Item = &'a PredicateNode>) ->
                 children.iter().for_each(|c| walk(c, out));
             }
             PredicateNode::Not(child) => walk(child, out),
-            PredicateNode::Atom(Predicate::HeaderContains { header, .. }) => {
+            PredicateNode::Atom(
+                Predicate::HeaderContains { header, .. } | Predicate::HeaderExists { header },
+            ) => {
                 out.insert(header.clone());
             }
             PredicateNode::Atom(_) => {}
@@ -162,7 +209,7 @@ fn attachment_types(em: &Email) -> HashSet<String> {
 }
 
 /// The bodyStructure walk behind [`attachment_types`].
-fn body_attachment_types(em: &Email) -> HashSet<String> {
+pub fn body_attachment_types(em: &Email) -> HashSet<String> {
     fn walk(part: &BodyPart, out: &mut HashSet<String>) {
         let disp = part.disposition.as_deref().unwrap_or("").to_ascii_lowercase();
         if disp == "attachment" || part.name.is_some() {
@@ -259,6 +306,17 @@ fn atom_matches(em: &Email, predicate: &Predicate, now: f64) -> bool {
             None => false,
         },
         Predicate::HasFlag { flag } => em.keywords.get(flag).copied().unwrap_or(false),
+        // asText of an absent header is JSON null; of a present but empty one, "".
+        Predicate::HeaderExists { header: name } => header(em, name).is_some(),
+        Predicate::RecipientsMin { count } => em.to.len() + em.cc.len() >= *count,
+        Predicate::AttachTypePrefix { values } => {
+            let types = attachment_types(em);
+            values.iter().any(|v| {
+                let v = v.to_ascii_lowercase();
+                types.iter().any(|t| t.starts_with(v.as_str()))
+            })
+        }
+        Predicate::FirstTimeSender { max } => em.sender_seen.is_some_and(|n| n <= *max),
         Predicate::FromDomain { values } => {
             let d = from_domain(em);
             values.iter().any(|v| d == v.to_ascii_lowercase())
@@ -278,7 +336,9 @@ pub fn maintain_filters(
     mailboxes: &[Mailbox],
     attach_cache: &mut AttachTypeCache,
 ) -> Result<usize> {
-    let views = &rules.filters.views;
+    // #2214 internal views have no mailbox: never created, never filed, even
+    // when a mailbox of the same name still exists (a retired F0 folder).
+    let views: Vec<&View> = rules.filters.views.iter().filter(|v| !v.internal).collect();
     if views.is_empty() {
         return Ok(0);
     }
@@ -381,11 +441,22 @@ pub fn maintain_filters(
     let source_set: HashSet<&str> = source_ids.iter().map(String::as_str).collect();
 
     let header_props = headers_referenced(views.iter().map(|v| &v.predicate));
+    let need_recipients = views.iter().any(|v| uses_recipients(&v.predicate));
     let props: Vec<&str> = EMAIL_PROPS
         .iter()
         .copied()
         .chain(header_props.iter().map(String::as_str))
+        .chain(if need_recipients { vec!["to", "cc"] } else { vec![] })
         .collect();
+    // #2214 first-time-sender counts come from the sender-tag mailboxes we
+    // already hold (totalEmails), so the atom costs no query.
+    let tag_counts = if views.iter().any(|v| uses_first_time(&v.predicate)) {
+        let names: Vec<&str> =
+            crate::senders::all_groups(&rules.sender_tags).into_iter().map(|g| g.name.as_str()).collect();
+        Some(sender_tag_counts(mailboxes, &names))
+    } else {
+        None
+    };
 
     let now = crate::now_epoch();
     let mut updates: Map<String, Value> = Map::new();
@@ -413,6 +484,11 @@ pub fn maintain_filters(
                 em.attach_types = attach_cache.get(&em.id).cloned();
             }
         }
+        if let Some(counts) = &tag_counts {
+            for em in emails.iter_mut() {
+                fill_sender_seen(em, counts, &rules.sender_tags);
+            }
+        }
 
         for em in &emails {
             // Membership is edited as RFC 8620 patch paths (`mailboxIds/<id>`),
@@ -434,7 +510,7 @@ pub fn maintain_filters(
             let in_source = em.mailbox_ids.keys().any(|id| source_set.contains(id.as_str()));
 
             let mut changed = false;
-            for view in views {
+            for view in &views {
                 let Some(vid) = view_ids.get(view.folder.as_str()).copied() else {
                     continue;
                 };
@@ -779,5 +855,90 @@ mod tests {
         // and left a permanently empty folder that looked like a working one.
         let bad: Result<Predicate, _> = serde_json::from_value(json!({"type": "size_mn", "bytes": 1}));
         assert!(bad.is_err(), "a typo'd predicate type must fail to parse");
+    }
+
+    // ── #2214 the atoms of the declared 40___ META tree ─────────────────
+
+    #[test]
+    fn header_exists_sees_presence_not_value() {
+        let p = pred(json!({"type": "header_exists", "header": "Cc"}));
+        let with_empty = email(json!({"id": "e", "header:Cc:asText": ""}));
+        let absent = email(json!({"id": "e", "header:Cc:asText": null}));
+        let missing = email(json!({"id": "e"}));
+        assert!(email_matches(&with_empty, &p, 0.0));
+        assert!(!email_matches(&absent, &p, 0.0));
+        assert!(!email_matches(&missing, &p, 0.0));
+        let names = headers_referenced(std::iter::once(&p));
+        assert_eq!(names, vec!["header:Cc:asText".to_string()]);
+    }
+
+    #[test]
+    fn recipients_min_counts_to_and_cc_together() {
+        let p = pred(json!({"type": "recipients_min", "count": 2}));
+        let one = email(json!({"id": "e", "to": [{"email": "me@x.org"}]}));
+        let two = email(json!({"id": "e", "to": [{"email": "me@x.org"}], "cc": [{"email": "a@y.org"}]}));
+        assert!(!email_matches(&one, &p, 0.0));
+        assert!(email_matches(&two, &p, 0.0));
+        assert!(uses_recipients(&pred(json!({"not": {"type": "recipients_min", "count": 2}}))));
+        assert!(!uses_recipients(&pred(json!({"type": "unread"}))));
+    }
+
+    #[test]
+    fn attach_type_prefix_matches_a_family_and_needs_the_mime_tree() {
+        let p = pred(json!({"type": "attach_type_prefix", "values": ["IMAGE/"]}));
+        let img = email(json!({"id": "e", "bodyStructure": {"type": "multipart/mixed",
+            "subParts": [{"type": "image/heic", "name": "a.heic"}]}}));
+        let pdf = email(json!({"id": "e", "bodyStructure": {"type": "multipart/mixed",
+            "subParts": [{"type": "application/pdf", "disposition": "attachment"}]}}));
+        assert!(email_matches(&img, &p, 0.0));
+        assert!(!email_matches(&pdf, &p, 0.0));
+        assert!(uses_attach_type(&p), "a prefix atom must trigger the bodyStructure cache");
+    }
+
+    #[test]
+    fn first_time_sender_reads_the_tag_count_and_unknown_never_matches() {
+        let p = pred(json!({"type": "first_time_sender", "max": 1}));
+        let st: crate::rules::SenderTags = serde_json::from_value(json!({
+            "section": "S", "groups": [{"code": "1C1", "name": "1C1 Dev"}],
+            "fallback": {"code": "1Z9", "name": "1Z9 Unknown"}, "personal_domains": ["gmail.com"]
+        }))
+        .unwrap();
+        let mbs: Vec<Mailbox> = serde_json::from_value(json!([
+            {"id": "g", "name": "1C1 Dev"},
+            {"id": "t1", "name": "github.com", "parentId": "g", "totalEmails": 900},
+            {"id": "z", "name": "1Z9 Unknown"},
+            {"id": "t2", "name": "new.example", "parentId": "z", "totalEmails": 1},
+            {"id": "x", "name": "github.com", "parentId": "elsewhere", "totalEmails": 5}
+        ]))
+        .unwrap();
+        let counts = sender_tag_counts(&mbs, &["1C1 Dev", "1Z9 Unknown"]);
+        assert_eq!(counts.get("github.com"), Some(&900), "only children of a sender category count");
+        let mut regular = email(json!({"id": "e", "from": [{"email": "noreply@github.com"}]}));
+        let mut newbie = email(json!({"id": "e", "from": [{"email": "hi@new.example"}]}));
+        let mut never = email(json!({"id": "e", "from": [{"email": "a@first.example"}]}));
+        let unfilled = email(json!({"id": "e", "from": [{"email": "a@first.example"}]}));
+        for em in [&mut regular, &mut newbie, &mut never] {
+            fill_sender_seen(em, &counts, &st);
+        }
+        assert!(!email_matches(&regular, &p, 0.0));
+        assert!(email_matches(&newbie, &p, 0.0));
+        assert!(email_matches(&never, &p, 0.0), "no tag yet = first mail");
+        assert!(!email_matches(&unfilled, &p, 0.0), "an unfilled count is unknown, never first-time");
+    }
+
+    #[test]
+    fn internal_views_are_never_filed() {
+        let rules: Rules = serde_json::from_value(json!({
+            "account": "me", "folders": {},
+            "filters": {"views": [
+                {"folder": "4A1 Tiny", "axis": "size", "predicate": {"type": "size_max", "bytes": 10}},
+                {"folder": "Fa Gov", "axis": "sender", "internal": true,
+                 "predicate": {"type": "from_domain", "values": ["bund.de"]}}
+            ]}
+        }))
+        .unwrap();
+        let filed: Vec<&str> = rules.filters.views.iter().filter(|v| !v.internal).map(|v| v.folder.as_str()).collect();
+        assert_eq!(filed, vec!["4A1 Tiny"]);
+        assert!(rules.filters.views[1].internal);
     }
 }

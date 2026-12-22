@@ -8,7 +8,7 @@ use crate::jmap::{Client, Mailbox, PAGE};
 use crate::rules::{FolderOptions, Rules};
 
 /// Mailbox names the server owns; never reaped, never renamed.
-const SYSTEM_FOLDERS: &[&str] = &[
+pub(crate) const SYSTEM_FOLDERS: &[&str] = &[
     "INBOX", "Sent", "Drafts", "Trash", "Junk", "Archive",
     "Sent Items", "Deleted Items", "Junk Mail", "Outbox", "Templates",
 ];
@@ -160,6 +160,10 @@ pub fn ensure_mailboxes(
         declared.push((label.as_str(), 200 + k as u32));
     }
     for (vi, view) in rules.filters.views.iter().enumerate() {
+        // #2214 an internal view is evaluated, never materialized.
+        if view.internal {
+            continue;
+        }
         declared.push((view.folder.as_str(), 300 + vi as u32));
     }
     // #2180 the sender category folders (`aa Travel` ... the fallback). The
@@ -420,7 +424,7 @@ pub fn tree_drift(existing: &[Mailbox], rules: &Rules) -> Vec<String> {
 }
 
 /// Every mailbox name the rules currently declare, plus the server's own.
-fn valid_names(rules: &Rules) -> HashSet<String> {
+pub(crate) fn valid_names(rules: &Rules) -> HashSet<String> {
     let mut valid: HashSet<String> = HashSet::new();
     valid.extend(rules.folders.values().cloned());
     for group in &rules.folder_groups {
@@ -434,7 +438,7 @@ fn valid_names(rules: &Rules) -> HashSet<String> {
         valid.insert(parent.clone());
     }
     valid.extend(rules.filters.section_headers.iter().cloned());
-    valid.extend(rules.filters.views.iter().map(|v| v.folder.clone()));
+    valid.extend(rules.filters.views.iter().filter(|v| !v.internal).map(|v| v.folder.clone()));
     valid.extend(crate::senders::all_groups(&rules.sender_tags).into_iter().map(|g| g.name.clone()));
     valid.extend(SYSTEM_FOLDERS.iter().map(|s| s.to_string()));
     valid
@@ -772,5 +776,22 @@ mod tests {
             declared,
             vec![("10 _ ADMIN", 100u32), ("11    Admin", 1), ("12    Finance", 2)]
         );
+    }
+
+    /// #2214 an internal view is not a declared mailbox: cleanup reaps a live
+    /// folder of that name (mail to Inbox first) and ensure never recreates it.
+    #[test]
+    fn internal_views_are_not_valid_mailbox_names() {
+        let rules: Rules = serde_json::from_value(json!({
+            "account": "me", "folders": {},
+            "filters": {"views": [
+                {"folder": "4A1 Tiny", "predicate": {"type": "size_max", "bytes": 10}},
+                {"folder": "Fa Gov", "internal": true, "predicate": {"type": "from_domain", "values": ["bund.de"]}}
+            ]}
+        }))
+        .unwrap();
+        let valid = valid_names(&rules);
+        assert!(valid.contains("4A1 Tiny"));
+        assert!(!valid.contains("Fa Gov"));
     }
 }

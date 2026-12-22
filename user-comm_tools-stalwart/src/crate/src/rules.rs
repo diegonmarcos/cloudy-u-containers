@@ -119,6 +119,15 @@ pub struct Rules {
     /// mailbox redesign: ship preview, read the plan, then flip to apply.
     #[serde(default, deserialize_with = "null_default")]
     pub apply_mode: String,
+
+    /// #2214 a staged CANDIDATE rule set (the next folder tree), embedded by the
+    /// generator from `mail-rules-general.next.json`. Never applied: the live
+    /// sorter keeps filing by the rules above and only logs the candidate's
+    /// plan (`PREVIEW-NEXT ...`, see `preview_next.rs`), so a tree migration is
+    /// previewed against the real mailbox without pausing live filing and
+    /// without a Sieve script that already files into the new names.
+    #[serde(default)]
+    pub preview_next: Option<Box<Rules>>,
 }
 
 impl Rules {
@@ -173,6 +182,10 @@ pub struct SenderGroup {
     /// Extra domains (exact or parent-domain suffix) claimed by this group.
     #[serde(default, deserialize_with = "null_default")]
     pub domains: Vec<String>,
+    /// #2214 a resolved predicate (the generator folds `from_predicates`, e.g.
+    /// the profile's `own_domains`, into one tree). Claims a sender like a view.
+    #[serde(default)]
+    pub predicate: Option<PredicateNode>,
 }
 
 /// Controls how the mailboxes this sorter manages present themselves to mail
@@ -236,6 +249,12 @@ pub struct FolderRenames {
     /// are applied in iteration order and a chain must not reorder per run.
     #[serde(default, deserialize_with = "null_default")]
     pub map: BTreeMap<String, String>,
+    /// #2214 `old name -> reason` for live folders the rules retire without a
+    /// successor (a derived view, an empty header). NOT applied: cleanup reaps
+    /// an undeclared folder after moving its mail to Inbox. Read by the
+    /// PREVIEW-NEXT plan so every live folder has exactly one declared fate.
+    #[serde(default, deserialize_with = "null_default")]
+    pub retired: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -303,9 +322,14 @@ pub struct View {
     /// Which axis this view belongs to (`size`, `time`, `state`, `attach`,
     /// `priority`, `sender`). Consumed by the CI partition test and by
     /// `toMaddyJson` (which selects `axis == "sender"`), not by this binary.
-    #[allow(dead_code)]
     #[serde(default, deserialize_with = "null_default")]
     pub axis: Option<String>,
+
+    /// #2214 evaluated but never materialized: no mailbox is created, kept or
+    /// filed for it. The absorbed F0 sender views stay as the inputs of
+    /// `sender_tags.groups[].from_views`.
+    #[serde(default)]
+    pub internal: bool,
 }
 
 /// A filter-view predicate.
@@ -316,7 +340,7 @@ pub struct View {
 /// that stays empty forever and looks exactly like a filter with no matches.
 /// Adding a predicate to the JSON now requires adding it here — the cost of
 /// making the failure impossible to miss.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Predicate {
     /// `size >= bytes`
@@ -373,6 +397,20 @@ pub enum Predicate {
     /// in `keywords` and this predicate silently never matches, same as any
     /// other view over data that was never computed.
     HasFlag { flag: String },
+    /// #2214 header `header` is present at all (any value, even empty).
+    /// Mirrors the route DSL's `header_exists` atom.
+    HeaderExists { header: String },
+    /// #2214 at least `count` addresses in To and Cc together.
+    RecipientsMin { count: usize },
+    /// #2214 an attachment MIME type starts with one of `values` (`image/`).
+    AttachTypePrefix {
+        #[serde(default, deserialize_with = "null_default")]
+        values: Vec<String>,
+    },
+    /// #2214 the sender's tag mailbox holds at most `max` mails (this one
+    /// included): a first-time sender. Needs `Email::sender_seen`, which the
+    /// caller fills from the sender-tag mailboxes' totalEmails; unknown = false.
+    FirstTimeSender { max: u64 },
 }
 
 /// A predicate tree: `Atom` is a leaf [`Predicate`]; `AnyOf`/`AllOf`/`Not`
@@ -383,7 +421,7 @@ pub enum Predicate {
 /// atom, and surface serde's own "unknown predicate.type" error unchanged
 /// when even that fails — preserving the same fail-loud guarantee as a bare
 /// `Predicate` for the common (atom, no combinator) case.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum PredicateNode {
     AnyOf(Vec<PredicateNode>),
     AllOf(Vec<PredicateNode>),

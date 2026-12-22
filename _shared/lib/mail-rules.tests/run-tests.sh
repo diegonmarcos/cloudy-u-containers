@@ -647,6 +647,147 @@ else
   echo "skip: mail-filter.sh end-to-end (filter or fixtures missing)"
 fi
 
+# ── #2214 the staged candidate tree (mail-rules-general.next.json) ─────
+# The candidate is never applied: the generator embeds it in the live asset as
+# `preview_next` and the live sorter only logs its plan (PREVIEW-NEXT). The live
+# artifacts are pinned above, unchanged (goldens + --check). Here: the candidate
+# itself must be a complete, consistent tree that loses no folder and no rule.
+NEXT_JSON="$TMP/stalwart-rules.next.json"
+NEXT_SIEVE="$TMP/stalwart.next.sieve"
+NEXT_SRC="$CANON_DIR/mail-rules-general.next.json"
+if [[ -f "$NEXT_JSON" ]]; then
+  NEXT_STALE="$(jq -rn --slurpfile r "$NEXT_JSON" --rawfile sieve "$NEXT_SIEVE" '
+    def fullpath($p; $n): if $p[$n] then fullpath($p; $p[$n]) + "/" + $n else $n end;
+    $r[0].folder_parents as $p
+    | [ $sieve | [scan("fileinto :copy :create \"([^\"]*)\"")] | flatten | unique | .[]
+        | . as $t | ($t | split("/") | last) as $leaf
+        | select(fullpath($p; $leaf) != $t) | "\($t) (should be: \(fullpath($p; $leaf)))" ] | join("; ")')"
+  assert "#2214 candidate: every sieve fileinto path matches the candidate tree (stale: ${NEXT_STALE:-none})" \
+    test -z "$NEXT_STALE"
+  assert "#2214 candidate: the live asset embeds exactly this candidate as preview_next" \
+    test "$(jq -S .preview_next "$CANON_DIR/../dist/assets/mail-rules.json")" = "$(jq -S . "$NEXT_JSON")"
+
+  CANDIDATE_OUT="$(python3 - "$TMP/stalwart-rules.json" "$NEXT_JSON" "$NEXT_SRC" "$GENERAL" <<'PYC'
+import json, sys
+live, nxt, src, gen = (json.load(open(p)) for p in sys.argv[1:5])
+out = []
+def check(ok, msg): out.append(("OK|" if ok else "FAIL|") + msg)
+SYSTEM = {"INBOX", "Sent", "Drafts", "Trash", "Junk", "Archive", "Sent Items", "Deleted Items", "Junk Mail", "Outbox", "Templates"}
+def declared(r):
+    d = set(r["folders"].values()) | set(r.get("folders_ui", [])) | set(r.get("root_folders", []))
+    for g in r.get("folder_groups", []):
+        d.add(g["name"]); d |= set(g["children"].values())
+    for c, p in r.get("folder_parents", {}).items():
+        d.add(c); d.add(p)
+    d |= set(r["filters"].get("section_headers", []))
+    d |= {v["folder"] for v in r["filters"]["views"] if not v.get("internal")}
+    st = r.get("sender_tags", {})
+    d |= {g["name"] for g in st.get("groups", [])} | ({st["fallback"]["name"]} if st.get("fallback") else set())
+    return d
+L, N = declared(live), declared(nxt)
+ren, ret = nxt["folder_renames"]["map"], nxt["folder_renames"].get("retired", {})
+
+# every live folder: exactly one fate
+fate = {}
+for n in sorted(L - SYSTEM):
+    f = [k for k, hit in (("renamed", n in ren), ("retired", n in ret), ("kept", n in N and n not in ren)) if hit]
+    fate[n] = f
+none = [n for n, f in fate.items() if not f]
+many = [n + "=" + "+".join(f) for n, f in fate.items() if len(f) > 1]
+check(not none and not many, "every live folder has exactly one fate: renamed/merged, kept or retired (%d folders; none: %s; several: %s)" % (len(fate), none or "-", many or "-"))
+bad_t = sorted({t for t in ren.values() if t not in N and t not in SYSTEM})
+check(not bad_t, "every rename target is a declared candidate folder (bad: %s)" % (bad_t or "-"))
+check(not [n for n in ret if n in N], "nothing retired is still declared")
+check(not [n for n in N if "/" in n], "no candidate folder name contains '/'")
+
+# the four roots (plus 92 Archive, a system mailbox outside the tree)
+par = nxt["folder_parents"]
+roots = set(nxt["root_folders"])
+def root_of(n, seen=()):
+    return root_of(par[n], seen + (n,)) if n in par and n not in seen else n
+stray = sorted(n for n in N if root_of(n) not in roots and n != nxt["folders"]["archive"])
+check(roots == {"10___ 📇 SENDER", "20___ 📁 PROJ", "30___ 🔀 PIPES", "40___ ⚙️ META"} and not stray,
+      "the tree has the four declared roots and every folder hangs from one (archive excepted; stray: %s)" % (stray or "-"))
+check(nxt["folders"]["archive"] not in par, "92 Archive stays a ROOT system mailbox outside the tree (decision 2)")
+
+# every materialized view has an EXPLICIT parent in the source tree (no prefix fallback)
+kids = {k for v in src["folder_children"].values() for k in v}
+noexp = [v["folder"] for v in nxt["filters"]["views"] if not v.get("internal") and v["folder"] not in kids]
+check(not noexp, "every candidate view is placed by folder_children, not by the prefix rule (missing: %s)" % (noexp or "-"))
+
+# size: four half-open buckets tiling [0, inf)
+def hit(p, s):
+    t = p["type"]
+    return s >= p["bytes"] if t == "size_min" else s < p["bytes"] if t == "size_max" else p["min"] <= s < p["max"]
+size = [v for v in nxt["filters"]["views"] if v.get("axis") == "size"]
+bounds = {b for v in size for k in ("bytes", "min", "max") if k in v["predicate"] for b in [v["predicate"][k]]}
+probes = sorted({0, 1 << 31} | {b + d for b in bounds for d in (-1, 0, 1)})
+badp = [s for s in probes if sum(hit(v["predicate"], s) for v in size) != 1]
+check(len(size) == 4 and not badp and nxt["filters"].get("partition_axis") == "size",
+      "4A SIZE is a strict partition of four buckets (bad sizes: %s)" % (badp or "-"))
+
+# views out of scope, routing folders in scope
+import re
+src_re = re.compile(nxt["filters"]["source_folder_regex"])
+inscope = lambda n: bool(src_re.search(n)) or (n in par and bool(src_re.search(par[n])))
+routing = set(nxt["folders"].values()) | {c for g in nxt["folder_groups"] for c in g["children"].values()}
+views = {v["folder"] for v in nxt["filters"]["views"] if not v.get("internal")}
+check(not [v for v in views - routing if inscope(v)], "no view folder is in the view source scope (a view never feeds itself)")
+check(not [r for r in routing if not inscope(r)], "every routing folder is in the view source scope")
+
+# nothing lost from the live views: content/crm chains and the F0 sender views keep their predicates
+lv = {v["folder"]: v for v in live["filters"]["views"]}
+nv = {v["folder"]: v for v in nxt["filters"]["views"]}
+lost = []
+for old, v in lv.items():
+    if v.get("axis") in ("content", "crm"):
+        new = ren.get(old)
+        if new not in nv or nv[new]["predicate"] != v["predicate"]:
+            lost.append(old)
+    if v.get("axis") == "sender":
+        if old not in nv or not nv[old].get("internal") or nv[old]["predicate"] != v["predicate"]:
+            lost.append(old)
+check(not lost, "content, CRM and F0 sender views keep their exact predicates (changed: %s)" % (lost or "-"))
+auth_ok = all(nv.get(ren.get(o), {}).get("predicate") == lv[o]["predicate"] for o in ("Ga    🔑 Code", "Gb    🔗 Link to auth", "Gc    ⚪ No Auth"))
+check(auth_ok and par.get("4G1 🔑 Code") == "4G___ 🗝️ LOGIN", "the live G0 AUTH axis is kept as 4G under META with the same pattern-derived predicates (decision 3)")
+
+# the priority axis and 2C2 Spam are one partition: every 3C view excludes exactly the Spam view
+spam = nxt["folders"]["junk"]
+sp = nv[spam]["predicate"] if spam in nv else None
+p3c = [v for v in nxt["filters"]["views"] if v["folder"].startswith("3C")]
+okp = sp is not None and len(p3c) == 4 and all(v["predicate"]["all_of"][-1] == {"not": {"any_of": [sp]}} for v in p3c)
+check(okp, "3C1..3C4 each exclude exactly the 2C2 Spam view (junk leaves the priority axis)")
+
+# sender groups: the live match order and claims, declared names, decision 1
+lg, ng = live["sender_tags"]["groups"], nxt["sender_tags"]["groups"]
+same = len(ng) == len(lg) + 1 and all(a["from_views"] == b["from_views"] and a["domains"] == b["domains"] for a, b in zip(lg, ng))
+check(same, "sender groups keep the live match order and claims (1C4 Own Domains appended)")
+byview = {g["from_views"][0]: g["name"] for g in ng if g["from_views"]}
+check(byview.get("Fd    💼 Work & Professional") == "1C3 💼 B2B & Agencies" and byview.get("Fg    📰 Subscriptions & Newsletters") == "1B4 📰 Media & Publishing",
+      "decision 1: Work & Professional -> 1C3 B2B & Agencies, Subscriptions & Newsletters -> 1B4 Media & Publishing")
+own = [g for g in ng if g["code"] == "1C4"]
+check(len(own) == 1 and own[0].get("predicate", {}).get("any_of") and own[0]["predicate"]["any_of"][0].get("any_of"),
+      "1C4 Own Domains claims through own_domains, resolved from the profile overlay (non-empty)")
+check(nxt["sender_tags"]["fallback"]["name"] == "1Z9 🗣️ Unknown" and all(par.get(g["name"], "").startswith("1") and par[g["name"]].endswith(tuple(["Services", "Media", "Corporate", "Unknown"])) for g in ng + [nxt["sender_tags"]["fallback"]]),
+      "every sender category hangs from its 1A/1B/1C/1Z header")
+
+# 2A3 C3: one tier 0 subject-tag route per #2215 channel slug
+slugs = [r for r in gen.get("rules", []) if r["id"].startswith("route.c3.slug.")]
+srules = [r for r in nxt["routing"] if r["match"].get("header") == "Subject" and len(r["match"]["values"]) == 1 and r["match"]["values"][0].startswith("[c3-")]
+want = {"[c3-bot-%d-%s]" % (i, n) for i, n in enumerate(["approvals", "questions", "summary", "running", "waiting", "done"], 1)} | {"[c3-infra]", "[c3-network]", "[c3-obsv-analytics]", "[c3-obsv-sec]", "[c3-obsv-engines]", "[c3-obsv-alerts]", "[c3-stores-1-src]", "[c3-stores-2-build]", "[c3-stores-3-deploy]", "[c3-stores-4-run]"}
+got = {r["match"]["values"][0] for r in srules}
+check(got == want and all(r["folder"].startswith("2A3") for r in srules) and not slugs, "every #2215 channel slug has one tier 0 subject-tag route into its 2A3 folder (missing: %s)" % (sorted(want - got) or "-"))
+print("\n".join(out))
+PYC
+)" || CANDIDATE_OUT="FAIL|candidate checker crashed"
+  while IFS='|' read -r verdict msg; do
+    [[ -z "$verdict" ]] && continue
+    if [[ "$verdict" == OK ]]; then echo "ok: #2214 candidate: $msg"; else echo "FAIL: #2214 candidate: $msg" >&2; FAIL=1; fi
+  done <<< "$CANDIDATE_OUT"
+else
+  echo "skip: #2214 no staged candidate tree (mail-rules-general.next.json absent)"
+fi
+
 (( FAIL == 0 )) || exit 1
 echo ""
 echo "all mail-rules tests passed"

@@ -1,0 +1,557 @@
+//! #2214 the READ-ONLY plan of a staged candidate tree (`Rules::preview_next`).
+//!
+//! A folder-tree migration renames the live mailboxes, so it is previewed
+//! first. The #2180 way (`apply_mode: preview`) paused all live filing for as
+//! long as the preview stood, and the regenerated Sieve already filed new mail
+//! into the new names. Here the live rules keep running unchanged and this
+//! module only READS: it simulates, against the real mailbox, what the
+//! candidate would do (the rename/merge plan exactly as `apply_renames` runs
+//! it, the routing backfill, every view, the sender groups) and logs it as
+//! `PREVIEW-NEXT ...` lines:
+//!
+//! * `before`: every live mailbox with its count and its ONE fate (kept,
+//!   renamed, merged, retired, system, sender-tag; `UNMAPPED` must not occur);
+//! * `after`: every candidate folder with its projected count;
+//! * `partition`: mails in zero or in several folders of each exclusive axis;
+//! * `regroup`: sender tags that change category beyond the declared rename;
+//! * `totals`: scanned, in scope, routing membership lost (must be 0).
+//!
+//! Nothing here writes: no Mailbox/set, no Email/set.
+
+use anyhow::Result;
+use regex::Regex;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use crate::filters::{
+    body_attachment_types, email_matches, fill_sender_seen, headers_referenced, sender_tag_counts,
+    uses_attach_type, uses_first_time, uses_recipients, AttachTypeCache, EMAIL_PROPS,
+};
+use crate::jmap::{Client, Mailbox};
+use crate::rules::{PredicateNode, Rules, View};
+use crate::senders::{all_groups, group_of, sender_label};
+
+/// Run the plan on the first pass and then every Nth one.
+pub const EVERY_POLLS: u64 = 20;
+
+/// Axes whose folders must hold each in-scope mail exactly once, with the view
+/// axes that make them up (priority and the 2C2 Spam view are one partition).
+pub const EXCLUSIVE_AXES: &[(&str, &[&str])] = &[
+    ("size", &["size"]),
+    ("content", &["content"]),
+    ("priority+spam", &["priority", "junk"]),
+    ("relationship", &["relationship"]),
+    ("authn", &["authn"]),
+];
+
+/// What the candidate does with one live mailbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fate {
+    /// Same name, declared in the candidate.
+    Kept,
+    /// `Mailbox/set` name update in place: mail and children kept.
+    Renamed(String),
+    /// Mail moved onto an existing (or earlier-renamed) mailbox, then destroyed.
+    Merged(String),
+    /// Declared retired (a derived view, an empty header), with the reason.
+    Retired(String),
+    /// A server role mailbox (Inbox, Sent ...): untouched.
+    System,
+    /// A per-sender tag: moves with its category folder.
+    SenderTag,
+    /// Nothing declares it: cleanup would reap it (mail to Inbox).
+    Unmapped,
+}
+
+impl Fate {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Fate::Kept => "kept",
+            Fate::Renamed(_) => "renamed",
+            Fate::Merged(_) => "merged",
+            Fate::Retired(_) => "retired",
+            Fate::System => "system",
+            Fate::SenderTag => "sender-tag",
+            Fate::Unmapped => "UNMAPPED",
+        }
+    }
+}
+
+/// The rename plan exactly as `mailboxes::apply_renames` runs it, over the live
+/// names: `old -> (new, in_place)`. In place when the new name is free and no
+/// earlier entry already took it; otherwise a MERGE into that mailbox.
+pub fn rename_plan(map: &BTreeMap<String, String>, live_names: &HashSet<&str>) -> BTreeMap<String, (String, bool)> {
+    let mut out = BTreeMap::new();
+    let mut pending: HashSet<&str> = HashSet::new();
+    for (old, new) in map {
+        if old == new || !live_names.contains(old.as_str()) {
+            continue;
+        }
+        let in_place = !live_names.contains(new.as_str()) && !pending.contains(new.as_str());
+        if in_place {
+            pending.insert(new.as_str());
+        }
+        out.insert(old.clone(), (new.clone(), in_place));
+    }
+    out
+}
+
+/// The one fate of a live mailbox under the candidate. Order matters: a role
+/// mailbox and a sender tag are never renamed; a rename beats "kept".
+pub fn fate_of(
+    name: &str,
+    has_role: bool,
+    is_sender_tag: bool,
+    plan: &BTreeMap<String, (String, bool)>,
+    next: &Rules,
+    next_valid: &HashSet<String>,
+) -> Fate {
+    if has_role {
+        return Fate::System;
+    }
+    if is_sender_tag {
+        return Fate::SenderTag;
+    }
+    if let Some((target, in_place)) = plan.get(name) {
+        return if *in_place { Fate::Renamed(target.clone()) } else { Fate::Merged(target.clone()) };
+    }
+    if next_valid.contains(name) {
+        return Fate::Kept;
+    }
+    if let Some(reason) = next.folder_renames.retired.get(name) {
+        return Fate::Retired(reason.clone());
+    }
+    Fate::Unmapped
+}
+
+/// Per exclusive axis: how many matched view hits a mail has.
+pub fn axis_verdict(axis_hits: &HashMap<String, usize>, members: &[&str]) -> usize {
+    members.iter().map(|a| axis_hits.get(*a).copied().unwrap_or(0)).sum()
+}
+
+/// `name` (a candidate folder) is in the candidate's view scope: it, or its
+/// declared parent, matches the source regex (the sorter's own rule).
+pub fn in_scope(name: &str, next: &Rules, src: &Regex) -> bool {
+    src.is_match(name) || next.folder_parents.get(name).is_some_and(|p| src.is_match(p))
+}
+
+fn path_of(m: &Mailbox, by_id: &HashMap<&str, &Mailbox>) -> String {
+    let mut segs = vec![m.name.clone()];
+    let mut cur = m.parent_id.clone();
+    for _ in 0..16 {
+        let Some(pid) = cur else { break };
+        let Some(p) = by_id.get(pid.as_str()) else { break };
+        segs.push(p.name.clone());
+        cur = p.parent_id.clone();
+    }
+    segs.reverse();
+    segs.join("/")
+}
+
+/// Log the whole plan. Read-only.
+pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut AttachTypeCache) -> Result<()> {
+    let started = std::time::Instant::now();
+    let mailboxes = client.mailbox_get()?;
+    let by_id: HashMap<&str, &Mailbox> = mailboxes.iter().map(|m| (m.id.as_str(), m)).collect();
+    let live_group_names: Vec<&str> = all_groups(&live.sender_tags).into_iter().map(|g| g.name.as_str()).collect();
+    let group_ids: HashSet<&str> = mailboxes
+        .iter()
+        .filter(|m| live_group_names.contains(&m.name.as_str()))
+        .map(|m| m.id.as_str())
+        .collect();
+    let is_tag = |m: &Mailbox| m.parent_id.as_deref().is_some_and(|p| group_ids.contains(p));
+    let live_names: HashSet<&str> = mailboxes.iter().map(|m| m.name.as_str()).collect();
+    let plan = rename_plan(&next.folder_renames.map, &live_names);
+    let next_valid = crate::mailboxes::valid_names(next);
+
+    // ── BEFORE: every live mailbox, its count and its one fate ─────────
+    let mut fates: HashMap<&str, Fate> = HashMap::new();
+    let mut tally: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let mut group_tags: BTreeMap<String, (usize, u64)> = BTreeMap::new();
+    let mut merged_mails = 0u64;
+    for m in &mailboxes {
+        let tag = is_tag(m);
+        let fate = fate_of(&m.name, m.role.is_some(), tag, &plan, next, &next_valid);
+        *tally.entry(fate.label()).or_default() += 1;
+        if tag {
+            let g = m
+                .parent_id
+                .as_deref()
+                .and_then(|p| by_id.get(p))
+                .map(|g| g.name.clone())
+                .unwrap_or_default();
+            let e = group_tags.entry(g).or_default();
+            e.0 += 1;
+            e.1 += m.total_emails;
+        } else {
+            let target = match &fate {
+                Fate::Renamed(t) | Fate::Merged(t) | Fate::Retired(t) => t.as_str(),
+                _ => "",
+            };
+            if let Fate::Merged(_) = fate {
+                merged_mails += m.total_emails;
+            }
+            tracing::info!(
+                "PREVIEW-NEXT before folder={:?} count={} fate={} target={:?}",
+                path_of(m, &by_id),
+                m.total_emails,
+                fate.label(),
+                target
+            );
+        }
+        fates.insert(m.id.as_str(), fate);
+    }
+    for (g, (tags, mails)) in &group_tags {
+        let to = plan.get(g).map(|(t, _)| t.as_str()).unwrap_or(g.as_str());
+        tracing::info!("PREVIEW-NEXT before sender-group={g:?} tags={tags} mails={mails} moves_to={to:?}");
+    }
+    tracing::info!(
+        "PREVIEW-NEXT fates {}",
+        tally.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")
+    );
+
+    // Candidate name of a live mailbox's membership (None: a tag, retired or unmapped).
+    let next_name = |id: &str| -> Option<String> {
+        let m = by_id.get(id)?;
+        match fates.get(id)? {
+            Fate::Kept | Fate::System => Some(m.name.clone()),
+            Fate::Renamed(t) | Fate::Merged(t) => Some(t.clone()),
+            _ => None,
+        }
+    };
+
+    // ── the mail: Inbox plus every live folder that is not a candidate view ──
+    let next_views: Vec<&View> = next.filters.views.iter().filter(|v| !v.internal).collect();
+    let view_names: HashSet<&str> = next_views.iter().map(|v| v.folder.as_str()).collect();
+    let Some(inbox) = crate::mailboxes::find_inbox_id(&mailboxes).map(str::to_string) else {
+        tracing::warn!("PREVIEW-NEXT: no inbox mailbox");
+        return Ok(());
+    };
+    let mut scan: Vec<String> = vec![inbox.clone()];
+    for m in &mailboxes {
+        if m.role.is_some() || is_tag(m) || m.total_emails == 0 {
+            continue;
+        }
+        if let Some(n) = next_name(m.id.as_str()) {
+            if !view_names.contains(n.as_str()) {
+                scan.push(m.id.clone());
+            }
+        }
+    }
+    let ids = client.email_query_in(&scan, None)?;
+
+    let mut preds: Vec<&PredicateNode> = next.filters.views.iter().map(|v| &v.predicate).collect();
+    preds.extend(next.routing.iter().map(|r| &r.predicate));
+    preds.extend(next.sender_tags.groups.iter().filter_map(|g| g.predicate.as_ref()));
+    let mut props: Vec<String> = EMAIL_PROPS.iter().map(|s| s.to_string()).collect();
+    props.extend(headers_referenced(preds.iter().copied()));
+    if preds.iter().any(|p| uses_recipients(p)) {
+        props.push("to".into());
+        props.push("cc".into());
+    }
+    props.sort();
+    props.dedup();
+    let props_ref: Vec<&str> = props.iter().map(String::as_str).collect();
+    let need_types = preds.iter().any(|p| uses_attach_type(p));
+    let tag_counts = if preds.iter().any(|p| uses_first_time(p)) {
+        Some(sender_tag_counts(&mailboxes, &live_group_names))
+    } else {
+        None
+    };
+
+    let src_re = Regex::new(&next.filters.source_folder_regex)?;
+    let routing_folders: HashSet<&str> = next
+        .routing
+        .iter()
+        .map(|r| r.folder.as_str())
+        .chain(next.folders.get("junk").map(String::as_str))
+        .collect();
+    let declared_routing = |rules: &Rules| -> HashSet<String> {
+        let mut s: HashSet<String> = rules.folders.values().cloned().collect();
+        for g in &rules.folder_groups {
+            s.extend(g.children.values().cloned());
+        }
+        s
+    };
+    let next_routing_decl = declared_routing(next);
+    let live_routing_decl = declared_routing(live);
+    let live_routing_ids: HashSet<&str> = mailboxes
+        .iter()
+        .filter(|m| live_routing_decl.contains(&m.name) && !is_tag(*m))
+        .map(|m| m.id.as_str())
+        .collect();
+    let next_groups: Vec<String> = all_groups(&next.sender_tags).iter().map(|g| g.name.clone()).collect();
+
+    let now = crate::now_epoch();
+    let mut after_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut view_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut group_counts: BTreeMap<String, (usize, HashSet<String>)> = BTreeMap::new();
+    let mut axis_bad: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    let mut attach_uncovered = 0usize;
+    let mut regroup: BTreeMap<(String, String, String), usize> = BTreeMap::new();
+    let (mut scanned, mut in_scope_n, mut routing_lost) = (0usize, 0usize, 0usize);
+
+    for batch in ids.chunks(100) {
+        let mut emails = client.email_get(batch, &props_ref)?;
+        if need_types {
+            let missing = attach_cache.missing(emails.iter());
+            if !missing.is_empty() {
+                for full in client.email_get(&missing, &["bodyStructure"])? {
+                    let types = body_attachment_types(&full);
+                    attach_cache.insert(full.id, types);
+                }
+            }
+            for em in emails.iter_mut() {
+                em.attach_types = attach_cache.get(&em.id).cloned();
+            }
+        }
+        if let Some(counts) = &tag_counts {
+            for em in emails.iter_mut() {
+                fill_sender_seen(em, counts, &next.sender_tags);
+            }
+        }
+        for em in &emails {
+            scanned += 1;
+            let mut after: HashSet<String> = em.mailbox_ids.keys().filter_map(|id| next_name(id.as_str())).collect();
+            after.retain(|n| !view_names.contains(n.as_str()));
+            let in_src = after.iter().any(|n| in_scope(n, next, &src_re));
+            if in_src {
+                in_scope_n += 1;
+                if let Some(r) = next.routing.iter().find(|r| email_matches(em, &r.predicate, now)) {
+                    after.retain(|n| !routing_folders.contains(n.as_str()));
+                    after.insert(r.folder.clone());
+                }
+                let mut axis_hits: HashMap<String, usize> = HashMap::new();
+                for v in &next_views {
+                    if email_matches(em, &v.predicate, now) {
+                        *view_counts.entry(v.folder.clone()).or_default() += 1;
+                        if let Some(a) = v.axis.as_deref() {
+                            *axis_hits.entry(a.to_string()).or_default() += 1;
+                        }
+                    }
+                }
+                for (name, members) in EXCLUSIVE_AXES {
+                    let n = axis_verdict(&axis_hits, members);
+                    let e = axis_bad.entry(*name).or_default();
+                    if n == 0 {
+                        e.0 += 1;
+                    } else if n > 1 {
+                        e.1 += 1;
+                    }
+                }
+                if axis_hits.get("attach").copied().unwrap_or(0) == 0 {
+                    attach_uncovered += 1;
+                }
+            }
+            let had_routing = em.mailbox_ids.keys().any(|id| live_routing_ids.contains(id.as_str()));
+            if had_routing && !after.iter().any(|n| next_routing_decl.contains(n)) {
+                routing_lost += 1;
+            }
+            for n in &after {
+                *after_counts.entry(n.clone()).or_default() += 1;
+            }
+            if let Some(gi) = group_of(em, &next.sender_tags, &next.filters.views, now) {
+                let gname = next_groups[gi].clone();
+                let addr = em.from.first().and_then(|a| a.email.as_deref()).unwrap_or("").to_ascii_lowercase();
+                let label = sender_label(&addr, &next.sender_tags);
+                let e = group_counts.entry(gname.clone()).or_default();
+                e.0 += 1;
+                e.1.insert(label.clone());
+                let live_group = em.mailbox_ids.keys().find_map(|id| {
+                    let m = by_id.get(id.as_str())?;
+                    if !is_tag(*m) {
+                        return None;
+                    }
+                    m.parent_id.as_deref().and_then(|p| by_id.get(p)).map(|g| g.name.clone())
+                });
+                if let Some(lg) = live_group {
+                    let expected = plan.get(&lg).map(|(t, _)| t.clone()).unwrap_or_else(|| lg.clone());
+                    if expected != gname {
+                        *regroup.entry((label, lg, gname)).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // ── AFTER: every candidate folder ───────────────────────────────────
+    let role_names: HashSet<&str> = mailboxes.iter().filter(|m| m.role.is_some()).map(|m| m.name.as_str()).collect();
+    let parents: HashSet<&str> = next.folder_parents.values().map(String::as_str).collect();
+    let mut names: Vec<&String> = next_valid.iter().filter(|n| !role_names.contains(n.as_str())).collect();
+    names.sort();
+    for n in names {
+        let (kind, count) = if view_names.contains(n.as_str()) {
+            ("view", view_counts.get(n).copied().unwrap_or(0))
+        } else if next_groups.contains(n) {
+            ("sender-group", group_counts.get(n).map(|g| g.0).unwrap_or(0))
+        } else if next_routing_decl.contains(n) {
+            ("routing", after_counts.get(n).copied().unwrap_or(0))
+        } else if parents.contains(n.as_str()) {
+            ("header", after_counts.get(n).copied().unwrap_or(0))
+        } else {
+            ("folder", after_counts.get(n).copied().unwrap_or(0))
+        };
+        if kind == "sender-group" {
+            let tags = group_counts.get(n).map(|g| g.1.len()).unwrap_or(0);
+            tracing::info!("PREVIEW-NEXT after folder={n:?} kind={kind} count={count} tags={tags}");
+        } else {
+            tracing::info!("PREVIEW-NEXT after folder={n:?} kind={kind} count={count}");
+        }
+    }
+    for (axis, (none, many)) in &axis_bad {
+        tracing::info!("PREVIEW-NEXT partition axis={axis} in_scope={in_scope_n} in_none={none} in_many={many}");
+    }
+    tracing::info!("PREVIEW-NEXT partition axis=attach-coverage in_scope={in_scope_n} in_none={attach_uncovered}");
+    let mut moves: Vec<(&(String, String, String), &usize)> = regroup.iter().collect();
+    moves.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    for ((label, from, to), n) in moves.iter().take(60) {
+        tracing::info!("PREVIEW-NEXT regroup tag={label:?} from={from:?} to={to:?} mails={n}");
+    }
+    let in_place = plan.values().filter(|(_, p)| *p).count();
+    tracing::info!(
+        "PREVIEW-NEXT totals scanned={scanned} in_scope={in_scope_n} routing_lost={routing_lost} unmapped={} renames_in_place={in_place} merges={} merged_mails={merged_mails} regrouped_tags={} took={:.0}s",
+        tally.get("UNMAPPED").copied().unwrap_or(0),
+        plan.len() - in_place,
+        regroup.len(),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn next_rules() -> Rules {
+        serde_json::from_value(json!({
+            "account": "me",
+            "folders": { "proj_me": "2A1 Me", "junk": "2C2 Spam" },
+            "root_folders": ["20___ PROJ"],
+            "folder_parents": { "2A1 Me": "2A___ Proj", "2A___ Proj": "20___ PROJ", "2C2 Spam": "2C___ Bulk" },
+            "folder_renames": {
+                "map": { "10 Me": "2A1 Me", "11 Admin": "2A1 Me", "VPS Oracle": "2A3C-1 Host", "VPS Git": "2A3C-1 Host" },
+                "retired": { "Bd Older": "derived view" }
+            },
+            "filters": { "views": [
+                { "folder": "4A1 Tiny", "axis": "size", "predicate": { "type": "size_max", "bytes": 10 } },
+                { "folder": "Fa Gov", "axis": "sender", "internal": true, "predicate": { "type": "from_domain", "values": ["bund.de"] } }
+            ] }
+        }))
+        .unwrap()
+    }
+
+    fn names<'a>(v: &[&'a str]) -> HashSet<&'a str> {
+        v.iter().copied().collect()
+    }
+
+    #[test]
+    fn rename_plan_is_in_place_first_then_merges_like_apply_renames() {
+        let r = next_rules();
+        let plan = rename_plan(&r.folder_renames.map, &names(&["10 Me", "11 Admin", "VPS Git", "VPS Oracle"]));
+        // BTreeMap order: "10 Me" first (in place), "11 Admin" folds into it.
+        assert_eq!(plan.get("10 Me"), Some(&("2A1 Me".to_string(), true)));
+        assert_eq!(plan.get("11 Admin"), Some(&("2A1 Me".to_string(), false)));
+        // "VPS Git" < "VPS Oracle": Git renamed in place, Oracle merged.
+        assert_eq!(plan.get("VPS Git"), Some(&("2A3C-1 Host".to_string(), true)));
+        assert_eq!(plan.get("VPS Oracle"), Some(&("2A3C-1 Host".to_string(), false)));
+    }
+
+    #[test]
+    fn rename_onto_an_existing_folder_is_a_merge_and_absent_olds_are_skipped() {
+        let r = next_rules();
+        let plan = rename_plan(&r.folder_renames.map, &names(&["11 Admin", "2A1 Me"]));
+        assert_eq!(plan.get("11 Admin"), Some(&("2A1 Me".to_string(), false)));
+        assert!(!plan.contains_key("10 Me"));
+        assert_eq!(plan.len(), 1);
+    }
+
+    #[test]
+    fn every_live_mailbox_gets_exactly_one_fate() {
+        let r = next_rules();
+        let valid = crate::mailboxes::valid_names(&r);
+        let plan = rename_plan(&r.folder_renames.map, &names(&["10 Me", "11 Admin", "Bd Older", "Stray"]));
+        assert_eq!(fate_of("Inbox", true, false, &plan, &r, &valid), Fate::System);
+        assert_eq!(fate_of("ryanair.com", false, true, &plan, &r, &valid), Fate::SenderTag);
+        assert_eq!(fate_of("10 Me", false, false, &plan, &r, &valid), Fate::Renamed("2A1 Me".into()));
+        assert_eq!(fate_of("11 Admin", false, false, &plan, &r, &valid), Fate::Merged("2A1 Me".into()));
+        assert_eq!(fate_of("2C2 Spam", false, false, &plan, &r, &valid), Fate::Kept);
+        assert_eq!(fate_of("Bd Older", false, false, &plan, &r, &valid), Fate::Retired("derived view".into()));
+        assert_eq!(fate_of("Stray", false, false, &plan, &r, &valid), Fate::Unmapped);
+        // An internal view has no mailbox: a live folder of that name is NOT kept.
+        assert_eq!(fate_of("Fa Gov", false, false, &plan, &r, &valid), Fate::Unmapped);
+    }
+
+    #[test]
+    fn scope_follows_the_name_or_the_declared_parent() {
+        let r = next_rules();
+        let re = Regex::new("^(Inbox$|2A|2C2 )").unwrap();
+        assert!(in_scope("Inbox", &r, &re));
+        assert!(in_scope("2A1 Me", &r, &re));
+        assert!(in_scope("2C2 Spam", &r, &re));
+        assert!(!in_scope("4A1 Tiny", &r, &re));
+        assert!(!in_scope("2B2 Alerts", &r, &re));
+    }
+
+    #[test]
+    fn axis_verdict_sums_the_member_axes() {
+        let hits: HashMap<String, usize> = [("priority".to_string(), 1), ("junk".to_string(), 1)].into_iter().collect();
+        assert_eq!(axis_verdict(&hits, &["priority", "junk"]), 2);
+        assert_eq!(axis_verdict(&hits, &["size"]), 0);
+    }
+
+    /// The COMMITTED asset (what the container mounts) and its staged candidate
+    /// load with THIS binary: an atom the generator emits but the sorter does not
+    /// know would be a startup crash on the host, so it fails here first.
+    fn committed_asset() -> Rules {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../dist/assets/mail-rules.json");
+        Rules::load(path).expect("committed mail-rules.json loads")
+    }
+
+    #[test]
+    fn the_committed_asset_and_its_candidate_load() {
+        let live = committed_asset();
+        if let Some(next) = live.preview_next.as_deref() {
+            assert_eq!(next.account, live.account);
+            assert!(next.preview_next.is_none(), "a candidate never nests another");
+            assert!(!next.is_preview(), "the candidate is the apply-mode target state");
+        }
+    }
+
+    /// #2214 the candidate keeps the live rules' invariants: every live mailbox
+    /// the live rules DECLARE has one fate (renamed, merged, kept or retired),
+    /// the size axis tiles, and no candidate name carries the IMAP separator.
+    #[test]
+    fn the_candidate_maps_every_declared_live_folder_and_tiles_size() {
+        let live = committed_asset();
+        let Some(next) = live.preview_next.as_deref() else { return };
+        let live_declared = crate::mailboxes::valid_names(&live);
+        let names: HashSet<&str> = live_declared.iter().map(String::as_str).collect();
+        let plan = rename_plan(&next.folder_renames.map, &names);
+        let next_valid = crate::mailboxes::valid_names(next);
+        let mut unmapped: Vec<&str> = Vec::new();
+        for n in &names {
+            // System folders are role mailboxes on the server; the declaration lists them too.
+            if crate::mailboxes::SYSTEM_FOLDERS.contains(n) {
+                continue;
+            }
+            if fate_of(n, false, false, &plan, next, &next_valid) == Fate::Unmapped {
+                unmapped.push(*n);
+            }
+        }
+        unmapped.sort();
+        assert!(unmapped.is_empty(), "live folders with no fate in the candidate: {unmapped:?}");
+        for (old, (new, _)) in &plan {
+            assert!(next_valid.contains(new), "rename {old:?} -> {new:?} names no declared candidate folder");
+        }
+        for n in &next_valid {
+            assert!(!n.contains('/'), "candidate folder {n:?} carries the IMAP hierarchy separator");
+        }
+        let size: Vec<&View> = next.filters.views.iter().filter(|v| v.axis.as_deref() == Some("size")).collect();
+        assert_eq!(size.len(), 4, "4A SIZE has four buckets");
+        for bytes in [0u64, 51199, 51200, 51201, 1048575, 1048576, 10485759, 10485760, 1 << 31] {
+            let em: crate::jmap::Email = serde_json::from_value(json!({"id": "e", "size": bytes})).unwrap();
+            let n = size.iter().filter(|v| email_matches(&em, &v.predicate, 0.0)).count();
+            assert_eq!(n, 1, "a {bytes}-byte mail lands in {n} size buckets");
+        }
+    }
+}

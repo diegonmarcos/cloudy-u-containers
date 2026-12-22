@@ -204,10 +204,13 @@ export const PATTERN_AXIS_ENGINES = ['maddy', 'stalwart'];
  * first-match ordering in the Stalwart engine), so the exclusion is in each
  * predicate rather than in rule order.
  */
-export function authAxisViews(pat: Json): Json[] {
+export function authAxisViews(pat: Json, folders: Record<string, string> = {}): Json[] {
   const code = { type: 'header_contains', header: 'Subject', values: pat.code_subject_phrases };
   const link = { type: 'header_contains', header: 'Subject', values: pat.link_phrases };
-  const c = pat.classes;
+  // #2214 a declaration may rename the three folders (`folders: {Ga, Gb, Gc}`, the 4G META placement)
+  // without touching the pattern set, which the Android app vendors and holds equal by parity test.
+  const c: Json = {};
+  for (const k of Object.keys(pat.classes)) c[k] = { ...pat.classes[k], folder: folders[k] ?? pat.classes[k].folder };
   const view = (folder: string, predicate: Json, doc: string) =>
     ({ folder, axis: 'auth', volatile: false, _doc: doc, predicate });
   return [
@@ -217,7 +220,7 @@ export function authAxisViews(pat: Json): Json[] {
   ];
 }
 
-const PATTERN_AXIS_BUILDERS: Record<string, (pat: Json) => Json[]> = { auth: authAxisViews };
+const PATTERN_AXIS_BUILDERS: Record<string, (pat: Json, folders?: Record<string, string>) => Json[]> = { auth: authAxisViews };
 
 /**
  * Expand every `filters.axes_from_patterns` declaration into its section
@@ -239,7 +242,7 @@ export function expandPatternAxes(filters: Json): Json {
     if (!a.header || !a.patterns) throw new Error(`axis ${a.axis}: needs a header and a patterns file`);
     const pat = JSON.parse(fs.readFileSync(path.join(ROOT, a.patterns), 'utf8'));
     if (!headers.includes(a.header)) headers.push(a.header);
-    for (const v of build(pat)) {
+    for (const v of build(pat, a.folders ?? {})) {
       if (v.folder[0] !== a.header[0])
         throw new Error(`axis ${a.header}: view ${v.folder} does not carry the header's class letter`);
       views.push(v);
@@ -364,7 +367,15 @@ export function folderParents(merged: Merged): Record<string, string> {
     // without a prefix ("GH Workflows"), so the rule would not fire anyway.
     for (const child of Object.values(g.children ?? {}) as string[]) out[child] = g.name;
   }
-  for (const v of (merged.filters?.views ?? []) as Json[]) attach(v.folder);
+  // #2214 an `internal` view is evaluated (sender_tags reads it) but has no mailbox, so no parent.
+  for (const v of (merged.filters?.views ?? []) as Json[]) if (!v.internal) attach(v.folder);
+
+  // #2180 sender category folders hang off sender_tags.section by default. Set BEFORE the explicit
+  // tree so a category folder folder_children places elsewhere (#2214: 1A1 under 1A___) keeps that.
+  const st = merged.sender_tags ?? {};
+  if (st.section)
+    for (const g of [...(st.groups ?? []), ...(st.fallback ? [st.fallback] : [])] as Json[])
+      out[g.name] = st.section;
 
   // #2180 the explicit tree (the 00___ PROJ / I___ ACTIONS / II___ INFOS /
   // III___ OTHERS / a___ SENDER families). It beats the prefix rule: these
@@ -372,10 +383,6 @@ export function folderParents(merged: Merged): Record<string, string> {
   // a whole group branch, which one character of prefix cannot say.
   for (const [parent, kids] of Object.entries(merged.folder_children ?? {}))
     for (const kid of kids) out[kid] = parent;
-  const st = merged.sender_tags ?? {};
-  if (st.section)
-    for (const g of [...(st.groups ?? []), ...(st.fallback ? [st.fallback] : [])] as Json[])
-      out[g.name] = st.section;
 
   return out;
 }
@@ -611,12 +618,22 @@ export function checkedSenderTags(merged: Merged): Json {
   for (const g of [...(st.groups ?? []), ...(st.fallback ? [st.fallback] : [])] as Json[]) {
     for (const v of g.from_views ?? [])
       if (!views.has(v)) throw new Error(`sender group ${g.name}: from_views names no declared view: ${v}`);
+    for (const p of g.from_predicates ?? [])
+      if (!(p in (merged.predicates ?? {}))) throw new Error(`sender group ${g.name}: from_predicates names no declared predicate: ${p}`);
     if (codes.has(g.code)) throw new Error(`sender group ${g.name}: duplicate code ${g.code}`);
     codes.add(g.code);
   }
   if ((st.groups ?? []).length > 0 && !st.fallback)
     throw new Error('sender_tags: a fallback group is required so an unknown sender is never untagged');
-  return st;
+  // #2214 `from_predicates` (named predicates, e.g. own_domains from the profile overlay) reach the
+  // sorter as ONE resolved `predicate` per group: the sorter has no predicate table.
+  const resolveGroup = (g: Json): Json => {
+    if (!g.from_predicates) return g;
+    const { from_predicates: names, ...rest } = g;
+    return { ...rest, predicate: { any_of: names.map((n: string) => resolvePredicate(merged.predicates, merged.predicates[n])) } };
+  };
+  if (!(st.groups ?? []).some((g: Json) => g.from_predicates) && !st.fallback?.from_predicates) return st;
+  return { ...st, groups: (st.groups ?? []).map(resolveGroup), ...(st.fallback ? { fallback: resolveGroup(st.fallback) } : {}) };
 }
 
 export function toLegacyJson(merged: Merged): Json {
@@ -692,6 +709,8 @@ export function toLegacyJson(merged: Merged): Json {
   const junkMirror = (f: Json): Json => {
     const src = (f.views ?? []).find((v: Json) => v.excludes_curated_senders);
     if (junkFolder === null || !src) return f;
+    // #2214 the junk view may be declared ON the junk folder itself (2C2 Spam): nothing to mirror.
+    if (src.folder === junkFolder) return f;
     return {
       ...f,
       views: [
@@ -731,6 +750,27 @@ export function toLegacyJson(merged: Merged): Json {
     };
   };
 
+  // #2214 `unless_views: [folder, ...]`: "and not in those views", folded in AFTER the carve-out so the
+  // excluded set is exactly the named views' final membership (3C1..3C4 exclude the carved 2C2 Spam,
+  // which keeps priority + spam one partition). Derived, never restated.
+  const viewExclusions = (f: Json): Json => {
+    const byFolder = new Map<string, Json>(((f.views ?? []) as Json[]).map((v: Json) => [v.folder, v]));
+    return {
+      ...f,
+      views: (f.views ?? []).map((v: Json) => {
+        if (!v.unless_views) return v;
+        const { unless_views: names, ...rest } = v;
+        const preds = names.map((n: string) => {
+          const o = byFolder.get(n);
+          if (!o) throw new Error(`view ${v.folder}: unless_views names no declared view: ${n}`);
+          if (o.unless_views) throw new Error(`view ${v.folder}: unless_views target ${n} has unless_views itself`);
+          return o.predicate;
+        });
+        return { ...rest, predicate: { all_of: [v.predicate, { not: { any_of: preds } }] } };
+      }),
+    };
+  };
+
   return {
     account: merged.account,
     sieve_require: merged.sieve_require,
@@ -749,7 +789,7 @@ export function toLegacyJson(merged: Merged): Json {
     // `axes_from_patterns` is a source declaration, already expanded into
     // section_headers + views by expandPatternAxes: the G0 _ AUTH JMAP
     // folders and filter views reach the jmap-sorter through those.
-    filters: junkMirror(curatedCarveOut(senderPartition(withoutAxisDeclarations(merged.filters ?? { views: [], section_headers: [] })))),
+    filters: junkMirror(viewExclusions(curatedCarveOut(senderPartition(withoutAxisDeclarations(merged.filters ?? { views: [], section_headers: [] }))))),
     folder_renames: merged.folder_renames ?? { map: {} },
     folder_options: merged.folder_options ?? {},
     sender_tags: checkedSenderTags(merged),
@@ -773,6 +813,26 @@ interface Artifact {
   content: string;
 }
 
+/**
+ * #2214 the CANDIDATE tree (`mail-rules-general.next.json`, same profile overlay), or null when no
+ * migration is staged. It is never applied: [withPreviewNext] embeds it in the live asset as
+ * `preview_next`, and the live sorter only logs its plan (PREVIEW-NEXT) while it keeps filing by the
+ * live rules. No new mount, no second file on the host, no pause in live filing.
+ */
+export const NEXT_GENERAL = path.join(STALWART, 'src', 'mail-rules-general.next.json');
+function loadNext(): Merged | null {
+  if (!fs.existsSync(NEXT_GENERAL)) return null;
+  return loadAndMerge(NEXT_GENERAL, path.join(STALWART, 'src', 'mail-rules-profile-diego.json'));
+}
+
+export function withPreviewNext(live: Json, next: Merged | null): Json {
+  if (!next) return live;
+  const candidate = toLegacyJson(next);
+  if (candidate.account !== live.account)
+    throw new Error(`preview_next: candidate account ${candidate.account} is not the live account ${live.account}`);
+  return { ...live, preview_next: candidate };
+}
+
 function artifacts(): Artifact[] {
   const merged = loadAndMerge(
     path.join(STALWART, 'src', 'mail-rules-general.json'),
@@ -781,7 +841,7 @@ function artifacts(): Artifact[] {
   return [
     // Compact, sorted keys, NO trailing newline: matches builtins.toJSON, so
     // the committed asset does not churn on formatting alone.
-    { file: path.join(STALWART, 'dist', 'assets', 'mail-rules.json'), content: stableStringify(toLegacyJson(merged)) },
+    { file: path.join(STALWART, 'dist', 'assets', 'mail-rules.json'), content: stableStringify(withPreviewNext(toLegacyJson(merged), loadNext())) },
     { file: path.join(MADDY, 'dist', 'assets', 'mail-rules.json'), content: stableStringify(toMaddyJson(merged)) },
     // src/templates/, not dist/: this is the engine's own file-based template
     // path (renderTemplate reads templates/<name>.tpl), so the flake only has
@@ -814,6 +874,12 @@ function emitForTests(dir: string) {
   // Sieve path being regenerated. That combination compiles perfectly and
   // misfiles every message it touches.
   fs.writeFileSync(path.join(dir, 'stalwart-rules.json'), prettyStringify(toLegacyJson(merged)) + '\n');
+  // #2214 the staged candidate tree, for the suite's next-tree assertions (absent = nothing staged).
+  const next = loadNext();
+  if (next) {
+    fs.writeFileSync(path.join(dir, 'stalwart-rules.next.json'), prettyStringify(toLegacyJson(next)) + '\n');
+    fs.writeFileSync(path.join(dir, 'stalwart.next.sieve'), toSieve(next));
+  }
 }
 
 function main() {

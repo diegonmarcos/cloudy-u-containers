@@ -83,7 +83,9 @@ pub fn group_of(em: &Email, st: &SenderTags, views: &[View], now: f64) -> Option
                 .find(|v| &v.folder == name)
                 .is_some_and(|v| email_matches(em, &v.predicate, now))
         });
-        if by_domain || by_view {
+        // #2214 a group may claim through its own resolved predicate (1C4 own_domains).
+        let by_predicate = g.predicate.as_ref().is_some_and(|p| email_matches(em, p, now));
+        if by_domain || by_view || by_predicate {
             return Some(i);
         }
     }
@@ -138,6 +140,7 @@ fn props_for(rules: &Rules) -> Vec<String> {
         .collect();
     let mut props: Vec<String> = EMAIL_PROPS.iter().map(|s| s.to_string()).collect();
     props.extend(headers_referenced(used.iter().map(|v| &v.predicate)));
+    props.extend(headers_referenced(st.groups.iter().filter_map(|g| g.predicate.as_ref())));
     props
 }
 
@@ -427,5 +430,25 @@ mod tests {
         let (ids, by_key) = tag_index(&mbs, &["g1".to_string()]);
         assert!(ids.contains("t1") && !ids.contains("x1"));
         assert_eq!(by_key.get(&("g1".to_string(), "ryanair.com".to_string())).map(String::as_str), Some("t1"));
+    }
+
+    /// #2214 1C4 Own Domains: a group claims through its own resolved predicate.
+    #[test]
+    fn a_group_can_claim_through_its_own_predicate() {
+        let s: SenderTags = serde_json::from_value(json!({
+            "section": "10___ SENDER",
+            "groups": [
+                { "code": "1C1", "name": "1C1 Dev", "domains": ["github.com"] },
+                { "code": "1C4", "name": "1C4 Own", "predicate": { "any_of": [
+                    { "type": "from_domain", "values": ["example.org"] },
+                    { "type": "from_domain_suffix", "values": [".example.org"] } ] } }
+            ],
+            "fallback": { "code": "1Z9", "name": "1Z9 Unknown" }
+        }))
+        .unwrap();
+        assert_eq!(group_of(&email("ci@mail.example.org", &[]), &s, &[], 0.0), Some(1));
+        assert_eq!(group_of(&email("x@example.org", &[]), &s, &[], 0.0), Some(1));
+        assert_eq!(group_of(&email("noreply@github.com", &[]), &s, &[], 0.0), Some(0));
+        assert_eq!(group_of(&email("a@else.net", &[]), &s, &[], 0.0), Some(2));
     }
 }
