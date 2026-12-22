@@ -474,6 +474,11 @@ if [ -n "$CONSOLIDATED" ] && command -v jq >/dev/null 2>&1; then
     case "$STALWART_VM" in
       [0-9]*.[0-9]*.[0-9]*.[0-9]*) STALWART_WG="$STALWART_VM"; STALWART_VM="" ;;
     esac
+    # #2201 the L4 upstream port (3465) is the PROXY-protocol listener: a direct client is refused ("every connection must start with a PROXY v2 header",
+    # user-comm_tools-stalwart build.json). The direct SMTPS submission port is the declared extra port with service smtp_ssl (2465); the inbound MX
+    # port derived from it below (:2465 -> :2025) then lands on Stalwart's unauthenticated local-domain MX.
+    _SP=$(jq -r '[.services.stalwart.extra_ports // {} | to_entries[] | select(.value.service == "smtp_ssl") | .key][0] // empty' "${DIST_DIR}/build-stalwart.json" 2>/dev/null)
+    [ -n "$_SP" ] && STALWART_SMTPS_PORT="$_SP"
     if [ -n "$STALWART_VM" ]; then
       _SW=$(jq -r --arg vm "$STALWART_VM" '
         .vms | to_entries[]
