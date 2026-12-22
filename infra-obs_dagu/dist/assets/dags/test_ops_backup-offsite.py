@@ -22,21 +22,25 @@ def sh(script, **env):
     return r, open(posts).read()
 
 db = block(cmd("ops_backup-databases.yaml", "collect-and-upload"), "offsite-verdict")
-r, p = sh(db, UPLOAD_OUT="x\nrustic upload OK\n")
+r, p = sh(db, UPLOAD_OUT="x\noffsite upload OK\n")
 check("DB: a good upload passes, posts nothing and stamps the offsite copy", r.returncode == 0 and p == "" and os.path.exists(os.path.join(tmp, "s", "offsite-db-ok")), p + r.stderr)
-r, p = sh(db, UPLOAD_OUT="rustic upload FAILED")
+r, p = sh(db, UPLOAD_OUT="offsite upload FAILED")
 check("DB: a failed upload fails the run and alerts", r.returncode == 1 and "Offsite DB backup FAILED" in p, p)
 
 ev = block(cmd("ops_backup-evidence.yaml", "verify-and-prune"), "evidence-verdict")
-# as the local shell hands the double-quoted string to the remote bash
-remote = subprocess.run(["bash", "-c", 'S="' + ev + '"; printf %s "$S"'], capture_output=True, text=True).stdout
+# as the local shell hands the unquoted heredoc to the remote bash
+remote = subprocess.run(["bash", "-c", "cat <<REMOTE\n" + ev + "\nREMOTE\n"], capture_output=True, text=True).stdout
+
 def evidence(age_h):
     t = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=age_h)).strftime("%Y-%m-%dT%H:%M:%S.000000+00:00") if age_h is not None else None
-    stub("rustic", "printf '%s' '" + ('[[{}, [{"time": "%s"}]]]' % t if t else "[]") + "'\n")
+    stub("restic", "printf '%s' '" + ('[[{}, [{"time": "%s"}]]]' % t if t else "[]") + "'\n")
     return sh(remote)[0]
 check("evidence: a snapshot of today passes", evidence(2).returncode == 0, remote)
 check("evidence: only an old snapshot fails", evidence(80).returncode == 1)
 check("evidence: an empty bucket fails", evidence(None).returncode == 1)
 check("evidence: the failure posts an alert and exits 1", re.search(r"if ! ssh.*?Evidence vault upload FAILED.*?exit 1", cmd("ops_backup-evidence.yaml", "verify-and-prune"), re.S) is not None)
-check("media: a failed `rustic backup | tail` fails the step", "set -eo pipefail" in cmd("ops_backup-media.yaml", "backup-media"))
+for f, st in (("ops_backup-databases.yaml", "collect-and-upload"), ("ops_backup-evidence.yaml", "verify-and-prune"), ("ops_backup-media.yaml", "backup-media")):
+    c = "\n".join(l for l in cmd(f, st).split("\n") if not l.lstrip().startswith("#"))
+    check("%s uploads with restic (rustic reads no RUSTIC_REPO and has no s3: backend)" % f, "restic backup" in c.replace("\\$R backup", "restic backup") and "rustic " not in c, c[-200:])
+check("media: a failed `restic backup | tail` fails the step", "set -eo pipefail" in cmd("ops_backup-media.yaml", "backup-media"))
 print("FAILED" if fails else "PASS"); sys.exit(1 if fails else 0)

@@ -17,10 +17,6 @@ steps:
     command: |
       echo "[evidence] Triggering capture on gcp-proxy"
       ssh $SSH_OPTS diego@10.0.0.1 bash -c "
-        export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: gcp-proxy capture failed"
 
@@ -28,10 +24,6 @@ steps:
     command: |
       echo "[evidence] Triggering capture on oci-apps"
       ssh $SSH_OPTS ubuntu@10.0.0.6 bash -c "
-        export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-apps capture failed"
 
@@ -39,10 +31,6 @@ steps:
     command: |
       echo "[evidence] Triggering capture on oci-mail"
       ssh $SSH_OPTS ubuntu@10.0.0.3 bash -c "
-        export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-mail capture failed"
 
@@ -50,10 +38,6 @@ steps:
     command: |
       echo "[evidence] Triggering capture on oci-analytics"
       ssh $SSH_OPTS ubuntu@10.0.0.4 bash -c "
-        export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-analytics capture failed"
 
@@ -65,25 +49,31 @@ steps:
       - capture-oci-mail
       - capture-oci-analytics
     command: |
-      # Run rustic operations from oci-apps (most storage). #2235: the captures swallow their own upload errors, so the run is judged
-      # here: a snapshot of the last 24 h must be in the bucket, otherwise the run FAILS (the bucket was empty while every run said OK).
-      if ! ssh $SSH_OPTS ubuntu@10.0.0.6 bash -c "
-        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
-        export RUSTIC_REPO='$RUSTIC_REPO'
-        export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-
-        echo '=== Recent evidence snapshots ==='
+      # #2235 the upload happens HERE, once, from oci-apps: today's capture of every VM is pulled over and backed up with restic (the
+      # collectors' own rustic upload never worked and is not asked for any more). The run FAILS unless a snapshot of the last 24 h
+      # is in the bucket (it was empty while every run said OK).
+      if ! ssh $SSH_OPTS ubuntu@10.0.0.6 bash <<REMOTE
+        export AWS_ACCESS_KEY_ID="$(printenv BACKUP_S3_ACCESS_KEY)"
+        export AWS_SECRET_ACCESS_KEY="$(printenv BACKUP_S3_SECRET_KEY)"
+        export AWS_DEFAULT_REGION=eu-marseille-1
+        export RESTIC_REPOSITORY="$RUSTIC_REPO"
+        export RESTIC_PASSWORD="$(printenv RUSTIC_PASSWORD)"
+        D=\$(date +%Y-%m-%d)
+        S=\$HOME/.cache/evidence-collected
+        for t in diego@10.0.0.1:gcp-proxy ubuntu@10.0.0.6:oci-apps ubuntu@10.0.0.3:oci-mail ubuntu@10.0.0.4:oci-analytics; do
+          mkdir -p "\$S/\${t##*:}"
+          rsync -a --delete -e "ssh -i \$HOME/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR" "\${t%:*}:/var/backups/evidence/\$D/" "\$S/\${t##*:}/" </dev/null || echo "WARN: no capture from \${t##*:}"
+        done
+        restic cat config >/dev/null 2>&1 || restic init
+        restic backup "\$S" --tag evidence --tag "\$D"
         # >>> evidence-verdict
-        newest=\$(rustic snapshots --tag evidence --json | grep -o '\"time\": *\"[0-9T:.+-]*' | grep -o '[0-9]\{4\}-[0-9T:.+-]*' | sort | tail -1)
-        [ -n \"\$newest\" ] && [ \$(date -d \"\$newest\" +%s) -gt \$(( \$(date +%s) - 86400 )) ] || { echo \"ERROR: no evidence snapshot in the last 24 h (newest: \${newest:-none})\"; exit 1; }
-        echo \"newest evidence snapshot: \$newest\"
+        newest=\$(restic snapshots --tag evidence --json | grep -o '"time": *"[0-9T:.+-]*' | grep -o '[0-9]\{4\}-[0-9T:.+-]*' | sort | tail -1)
+        [ -n "\$newest" ] && [ \$(date -d "\$newest" +%s) -gt \$(( \$(date +%s) - 86400 )) ] || { echo "ERROR: no evidence snapshot in the last 24 h (newest: \${newest:-none})"; exit 1; }
+        echo "newest evidence snapshot: \$newest"
         # <<< evidence-verdict
-
-        echo ''
-        echo '=== Applying retention policy ==='
-        rustic forget --keep-daily 30 --keep-weekly 12 --keep-monthly 12 --prune 2>/dev/null || echo 'Prune skipped'
-      "; then
+        restic forget --tag evidence --keep-daily 30 --keep-weekly 12 --keep-monthly 12 --prune 2>/dev/null || echo 'Prune skipped'
+      REMOTE
+      then
         curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Evidence vault upload FAILED" -H "Priority: 5" -H "Tags: rotating_light,floppy_disk" \
           -d "No evidence snapshot reached OCI in the last 24 h (cloud-backups-non-binaries). See the DAG log." || true
         exit 1
