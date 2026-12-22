@@ -37,6 +37,8 @@ in
       environment = {
         EMBED_MODEL  = m.embed;
         RERANK_MODEL = m.rerank;
+        EMBED_REVISION  = m.embed_revision;
+        RERANK_REVISION = m.rerank_revision;
         BATCH_SIZE   = toString m.batch_size;
         # No analytics from a private fleet service.
         INFINITY_ANONYMOUS_USAGE_STATS = "0";

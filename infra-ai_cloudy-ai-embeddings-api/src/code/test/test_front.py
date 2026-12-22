@@ -133,6 +133,8 @@ class Wake(unittest.TestCase):
             self.assertFalse(front.needs_wake("GET", p))
         for p in ("/embeddings", "/rerank", "/models", "/pdf"):
             self.assertTrue(front.needs_wake("POST", p))
+        for p in ("/", "/favicon.ico", "/robots.txt", "/docs"):
+            self.assertFalse(front.needs_wake("GET", p), p)
 
 
 class Idle(unittest.TestCase):

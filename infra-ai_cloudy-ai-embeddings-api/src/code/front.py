@@ -8,7 +8,8 @@ container again. The model volume is never touched, so a start is a load from di
   GET  /health   answers at once with the REAL state (stopped (on-demand) | starting | running | stopping); never wakes.
   GET  /ready    200 only while the backend is loaded; 503 {"state": ...} otherwise; never wakes.
   POST /wake     starts the container in the background (pre-warm, 202); never holds.
-  anything else  (/embeddings /rerank /models /pdf ...) wakes if needed, waits, proxies. /pdf only needs the process, not the
+  /embeddings /rerank /models /pdf wake if needed, wait, proxy; any other path is 404 and wakes nothing.
+                  /pdf only needs the process, not the
                  models, so it waits for /health instead of /ready.
 
 One request per connection (Connection: close both ways), so the proxy never parses bodies: it forwards the head and pipes bytes.
@@ -27,6 +28,9 @@ STATE_RUNNING = "running"
 STATE_STOPPING = "stopping"
 
 NO_WAKE_PATHS = {"/health", "/ready", "/wake"}
+# #2232 only the service's own endpoints are a demand for it. Anything else (a health probe on "/", a scanner) is answered 404 and
+# leaves the model container stopped: probes on "/" had woken it several times a day.
+WAKE_PATHS = {"/embeddings", "/rerank", "/models", "/pdf"}
 LIVENESS_ONLY_PATHS = {"/pdf"}  # served by the gate as soon as the process listens; needs no models
 NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
 
@@ -79,7 +83,7 @@ def rewrite_head(method, target, version, headers):
 
 
 def needs_wake(method, path):
-    return path not in NO_WAKE_PATHS
+    return path in WAKE_PATHS
 
 
 class DockerSocket:
@@ -245,7 +249,7 @@ def health_doc(ctl, state, running, ready):
 
 
 async def respond(writer, status, doc, extra=()):
-    reason = {200: "OK", 202: "Accepted", 400: "Bad Request", 502: "Bad Gateway", 503: "Service Unavailable"}.get(status, "OK")
+    reason = {200: "OK", 202: "Accepted", 400: "Bad Request", 404: "Not Found", 502: "Bad Gateway", 503: "Service Unavailable"}.get(status, "OK")
     body = json.dumps(doc).encode()
     head = ["HTTP/1.1 %d %s" % (status, reason), "Content-Type: application/json", "Content-Length: %d" % len(body),
             "Connection: close"] + list(extra)
@@ -297,6 +301,8 @@ async def handle(ctl, backend, reader, writer):
                 asyncio.get_running_loop().create_task(_wake_quietly(ctl))
                 state = STATE_STARTING
             return await respond(writer, 202, {"state": state})
+        if not needs_wake(method, path):
+            return await respond(writer, 404, {"detail": "no such endpoint"})
         try:
             await ctl.ensure_ready(path)
         except (TimeoutError, RuntimeError, OSError) as e:

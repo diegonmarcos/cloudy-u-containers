@@ -9,26 +9,39 @@ Models and sizes come from build.json via the environment (compose.nix); nothing
 import asyncio
 import os
 
-from huggingface_hub import snapshot_download
+from huggingface_hub import scan_cache_dir, snapshot_download
 from infinity_emb import create_server
 from infinity_emb.args import EngineArgs
 
 import gate
+import modelcache
 
 BATCH = int(os.environ.get("BATCH_SIZE", "8"))
 MODELS = [os.environ.get("EMBED_MODEL", "BAAI/bge-m3"), os.environ.get("RERANK_MODEL", "BAAI/bge-reranker-v2-m3")]
-SKIP = ["onnx/*", "*.onnx", "*.onnx_data", "*.msgpack", "*.h5", "*.ot", "imgs/*", "*.md"]
+# #2232 the pinned commits (build.json models.*_revision) carry model.safetensors, so the pytorch weights are never fetched twice.
+PINS = {MODELS[0]: os.environ.get("EMBED_REVISION") or None, MODELS[1]: os.environ.get("RERANK_REVISION") or None}
+SKIP = ["pytorch_model.bin", "onnx/*", "*.onnx", "*.onnx_data", "*.msgpack", "*.h5", "*.ot", "imgs/*", "*.md"]
 
 
 def _args(model: str) -> EngineArgs:
     # CPU torch, no BetterTransformer (needs optimum), no warmup (a max-batch warmup doubles peak RAM); the served name is the
     # model id, so clients send "BAAI/bge-m3" / "BAAI/bge-reranker-v2-m3".
-    return EngineArgs(model_name_or_path=model, served_model_name=model, engine="torch", device="cpu", batch_size=BATCH,
+    return EngineArgs(model_name_or_path=model, served_model_name=model, revision=PINS.get(model), engine="torch", device="cpu", batch_size=BATCH,
                       bettertransformer=False, model_warmup=False, trust_remote_code=False)
 
 
 state = gate.State()
 infinity = create_server(engine_args_list=[_args(m) for m in MODELS])
+
+
+def prune():
+    """Delete every other cached revision of the declared models (their blobs with them)."""
+    info = scan_cache_dir()
+    stale = modelcache.stale_revisions(info, {k: v for k, v in PINS.items() if v})
+    if stale:
+        plan = info.delete_revisions(*stale)
+        print("model cache: deleting %d stale revision(s), %s" % (len(stale), plan.expected_freed_size_str), flush=True)
+        plan.execute()
 
 
 async def load():
@@ -38,7 +51,8 @@ async def load():
     while True:
         try:
             for model in MODELS:
-                await loop.run_in_executor(None, lambda m=model: snapshot_download(m, ignore_patterns=SKIP))
+                await loop.run_in_executor(None, lambda m=model: snapshot_download(m, revision=PINS.get(m), ignore_patterns=SKIP))
+            await loop.run_in_executor(None, prune)
             await infinity.router.lifespan_context(infinity).__aenter__()
             state.ready, state.error = True, None
             return
