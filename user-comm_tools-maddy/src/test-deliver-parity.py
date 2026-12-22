@@ -67,6 +67,9 @@ MESSAGES = {
     "headers_only_nl": ("From: only@headers.example\nSubject: headers only\n").encode(),
     "multi_blank_then_body": ("From: a@b.example\nSubject: s\n\n\n\nbody: From: fake@evil.example\n").encode(),
     "body_has_headers": ("From: real@real.example\n\nSubject: in body\nList-Id: <body.example>\n").encode(),
+    # header values over the kernel's 128 KiB per-argument cap: the shell once failed these with exit 126 (#1883)
+    "huge_to": msg(["From: a@b.example", "To: " + ", ".join("user%d@example.org" % i for i in range(9000)), "Subject: huge recipient list"]),
+    "huge_custom_header": msg(["From: ci@github.com", "X-Big: " + "x" * 200000, "X-GitHub-Reason: mention", "Subject: huge header block"]),
     "empty": b"",
     "tab_continuation": msg(["From: t@tab.example", "Subject: one", "\ttwo"]),
     "uppercase_names": msg(["FROM: Upper <up@upper.example>", "SUBJECT: UPPER SUBJECT", "LIST-ID: <Upper.List>"]),
