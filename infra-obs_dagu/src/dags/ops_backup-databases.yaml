@@ -495,10 +495,19 @@ steps:
       REMOTE
       )
       printf '%s\n' "$UPLOAD_OUT"
-      # #2116: offsite freshness for ops_backup-check (it alerts only when local AND offsite are stale)
-      case "$UPLOAD_OUT" in *"rustic upload OK"*)
-        mkdir -p /var/lib/dagu/data/alert-state && date +%s > /var/lib/dagu/data/alert-state/offsite-db-ok ;;
+      # #2116: offsite freshness for ops_backup-check. #2235: a failed upload FAILS the run. It used to print "rustic upload FAILED"
+      # and go on to post "Daily DB Backup OK": no database snapshot reached OCI after 2026-04-17 and nothing said so.
+      # >>> offsite-verdict
+      case "$UPLOAD_OUT" in
+        *"rustic upload OK"*)
+          mkdir -p "${ALERT_STATE_DIR:-/var/lib/dagu/data/alert-state}" && date +%s > "${ALERT_STATE_DIR:-/var/lib/dagu/data/alert-state}/offsite-db-ok" ;;
+        *)
+          curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Offsite DB backup FAILED" -H "Priority: 5" -H "Tags: rotating_light,floppy_disk" \
+            -d "The rustic upload of the database dumps to OCI (cloud-backups-db) failed: the only copies are the local dumps on oci-apps (3 days). See the DAG log." || true
+          echo "ERROR: offsite upload failed" >&2
+          exit 1 ;;
       esac
+      # <<< offsite-verdict
 
   # ── Phase 3: Notify ────────────────────────────────────────────────
   - name: notify

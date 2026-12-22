@@ -106,6 +106,7 @@
     },
     "health_service-endpoints": {"cmd": "python3 src/dags/test_health_service-endpoints.py"},
     "alert-message-format": {"cmd": "python3 src/dags/test_alert-message-format.py"},
+    "ops_backup-offsite": {"cmd": "python3 src/dags/test_ops_backup-offsite.py"},
     "health_mail-ingest": {
       "cmd": "python3 src/dags/test_health_mail-ingest.py"
     },

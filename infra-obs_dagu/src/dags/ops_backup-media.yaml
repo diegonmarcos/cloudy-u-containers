@@ -11,7 +11,8 @@ steps:
     command: |
       SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
       $SSH ubuntu@10.0.0.6 bash <<REMOTE
-        set -e
+        # #2235 pipefail: `rustic backup | tail` hid a failed upload
+        set -eo pipefail
         STAMP=\$(date +%Y%m%d-%H%M)
 
         # Collect from remote VMs first
