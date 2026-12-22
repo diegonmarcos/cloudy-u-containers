@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { STOPPED_ON_DEMAND, classifyService, onDemandNames, onDemandSet, shouldAlertEvent } from "./code/shared/libs/health-match.ts";
+import { STOPPED_ON_DEMAND, classifyService, onDemandNames, onDemandSet, oneShotSet, shouldAlertEvent } from "./code/shared/libs/health-match.ts";
 
 const emb = JSON.parse(readFileSync(join(dirname(dirname(import.meta.dirname)), "infra-ai_cloudy-ai-embeddings-api", "build.json"), "utf-8"));
 const declared = Object.values(emb.containers as Record<string, { container_name: string }>).map((c) => c.container_name);
@@ -54,5 +54,11 @@ assert.equal(shouldAlertEvent("state", "other", set), false);
 assert.equal(shouldAlertEvent("restart", "other", set, "started again at 2026-12-19T13:57:45Z (was 2026-12-19T13:27:17Z)"), false, "a deploy recreate does not post");
 assert.equal(shouldAlertEvent("restart", "other", set, "restart count 2 -> 3"), true, "a crash restart posts");
 assert.equal(shouldAlertEvent("oom", "other", set, "OOM killed (exit 137)"), true);
+// #2230 a declared one-shot job (umami-setup) being removed is not an outage; an OOM kill of it still is, and any other container's removal alerts.
+const once = oneShotSet({ umami: { containers: { setup: { container_name: "umami-setup", one_shot: true }, app: { container_name: "umami" } } } });
+assert.deepEqual([...once], ["umami-setup"]);
+assert.equal(shouldAlertEvent("gone", "umami-setup", set, "no longer listed on oci-apps (was created)", once), false);
+assert.equal(shouldAlertEvent("oom", "umami-setup", set, undefined, once), true);
+assert.equal(shouldAlertEvent("gone", "umami", set, undefined, once), true);
 
 console.log("PASS: on-demand health states and alert rules");

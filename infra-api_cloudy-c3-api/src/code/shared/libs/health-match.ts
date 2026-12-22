@@ -96,13 +96,26 @@ export function classifyService(declared: string[], onDemand: string[], running:
   return { deployed, status: "missing", onDemand: stopped };
 }
 
+// #2230 the containers declared `one_shot: true` (a setup job that runs once and exits): their removal is not an outage.
+export function oneShotSet(services: Record<string, unknown>): Set<string> {
+  const out = new Set<string>();
+  for (const svc of Object.values(services ?? {})) {
+    const c = ((svc ?? {}) as Record<string, any>).containers;
+    if (!c || typeof c !== "object" || Array.isArray(c)) continue;
+    for (const r of Object.values(c as Record<string, any>))
+      if (r && typeof r === "object" && r.one_shot === true && typeof r.container_name === "string") out.add(r.container_name);
+  }
+  return out;
+}
+
 // The poller posts crash-class events to a service's alert channel. A "restart" of an on-demand container is its wake (the
 // start time changed because a request started it), not a crash: no alert. OOM and gone stay alerts for every container.
 // #2201 (alert audit) a "started again at <time> (was <time>)" restart with the restart count UNCHANGED is a recreate (a Ship deploy, a manual compose
 // up): the new container starts at count 0. It is history, not an error, and it posted a warning to the service's channel after every deploy (12 in a
 // day on cloud-cgc-pub-mcp). A crash the restart policy brought back raises the restart count ("restart count 2 -> 3") and still alerts. `detail`
 // undefined keeps the older answer.
-export function shouldAlertEvent(kind: string, name: string, onDemand: ReadonlySet<string>, detail?: string): boolean {
+export function shouldAlertEvent(kind: string, name: string, onDemand: ReadonlySet<string>, detail?: string, oneShot: ReadonlySet<string> = new Set()): boolean {
+  if (kind === "gone" && oneShot.has(name)) return false;
   if (kind === "restart") return !onDemand.has(name) && (detail === undefined || /^restart count \d+ -> \d+/.test(detail));
   return kind === "oom" || kind === "gone";
 }
