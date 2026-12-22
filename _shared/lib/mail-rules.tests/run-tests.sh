@@ -800,6 +800,28 @@ check(len(rk) == 15 and all(r["keyword"] == "$c3p_" + code(r["folder"]) and root
 check(nxt["sender_tags"].get("keyword_prefix") == "$c3s_", "M2: sender categories take $c3s_<code> decisions")
 check("routing_keywords" not in live and not live["sender_tags"].get("keyword_prefix") and not [v for v in live["filters"]["views"] if v.get("keyword") or v.get("unless")],
       "M2: the live rules carry no keyword input (live filing is unchanged until M1b)")
+# Nothing is lost (coordinator condition 1): every live folder is renamed, merged into a stated home, kept,
+# or an F0 view whose stated home is its sender category; no live category is dropped.
+homes = nxt["folder_renames"].get("homes", {})
+groups_n = {g["name"] for g in nxt["sender_tags"]["groups"]} | {nxt["sender_tags"]["fallback"]["name"]}
+check(set(ret) == set(homes) and all(h in groups_n for h in homes.values()) and set(homes) == {v["folder"] for v in live["filters"]["views"] if v.get("axis") == "sender"},
+      "every retired folder is an F0 sender view with its sender category as stated home (no other category dropped)")
+kept = {"Bd    ⏱️ Older than 7 days": "4B8 ⏳ Older than 7 days", "Cb    📩 Read": "4C6 📖 Read", "Da    📎 With attachments": "4D6 📎 With Attachments", "Dc    📎 Docs": "4D1 📑 Docs & PDFs", "Ec    🚫 Junk": "2C2 ❕ Spam"}
+check(all(ren.get(k) == v and v in N for k, v in kept.items()) and "90 📬 Others" in N,
+      "Bd, Cb, Da kept as extra nodes, Dc and Ec merged into their stated homes, the 90 header kept")
+# Rollback (condition 2): the reverse renames bring every live folder back by name, or the restored live rules
+# re-derive it (a view recomputed, a merged sibling re-filed by its own routing rule, an F0 view recreated).
+rb = nxt["folder_renames"].get("rollback", {})
+live_views = {v["folder"] for v in live["filters"]["views"]}
+live_route = {r["folder"] for r in live["routing"]}
+bad_rb = []
+for L in sorted(set(declared(live)) - SYSTEM):
+    f = ren.get(L, L)
+    if rb.get(f, f) == L or L in live_views or L in live_route:
+        continue
+    bad_rb.append(L)
+check(not bad_rb, "rollback: every live folder comes back by reverse rename or is re-derived by the restored rules (bad: %s)" % (bad_rb or "-"))
+check(all(k in N for k in rb), "rollback: every reverse rename starts from a declared candidate folder")
 print("\n".join(out))
 PYC
 )" || CANDIDATE_OUT="FAIL|candidate checker crashed"
@@ -807,6 +829,24 @@ PYC
     [[ -z "$verdict" ]] && continue
     if [[ "$verdict" == OK ]]; then echo "ok: #2214 candidate: $msg"; else echo "FAIL: #2214 candidate: $msg" >&2; FAIL=1; fi
   done <<< "$CANDIDATE_OUT"
+  # The one-command rollback itself, on copies: previous rules + the reverse map, nothing else changed.
+  RB="$TMP/rollback"; mkdir -p "$RB"
+  cp "$GENERAL" "$RB/mail-rules-general.pre2214.json"; cp "$NEXT_SRC" "$RB/mail-rules-general.json"
+  rollback_ok() {
+    bash "$CANON_DIR/rollback-2214.sh" --dir "$RB" --no-derive >/dev/null || return 1
+    python3 - "$RB/mail-rules-general.json" "$GENERAL" "$NEXT_SRC" <<'PYR'
+import json, sys
+r, g, n = (json.load(open(p)) for p in sys.argv[1:4])
+rev = n["folder_renames"]["rollback"]
+m = r["folder_renames"]["map"]
+assert all(m.get(k) == v for k, v in rev.items()), "reverse map not merged"
+assert all(m.get(k) == v for k, v in g["folder_renames"]["map"].items()), "previous renames lost"
+r2 = dict(r); r2["folder_renames"] = dict(r["folder_renames"]); r2["folder_renames"].pop("_doc_rollback_2214")
+r2["folder_renames"]["map"] = {k: v for k, v in m.items() if k not in rev}
+assert r2 == g, "rollback changed more than the rename map"
+PYR
+  }
+  assert "#2214 rollback-2214.sh restores the previous rules plus the reverse renames, nothing else" rollback_ok
 else
   echo "skip: #2214 no staged candidate tree (mail-rules-general.next.json absent)"
 fi

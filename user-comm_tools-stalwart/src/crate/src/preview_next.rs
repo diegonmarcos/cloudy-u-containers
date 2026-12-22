@@ -292,6 +292,8 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
     let mut regroup: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     let mut moves: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut lost_by: BTreeMap<String, usize> = BTreeMap::new();
+    // retired folder -> (home, its mails, of which in that home)
+    let mut homed: BTreeMap<String, (String, usize, usize)> = BTreeMap::new();
     // Raw inputs of the 4E relationship axis, so its counts can be read against them.
     let (mut d_from, mut d_first, mut d_rcpt2, mut d_cc) = (0usize, 0usize, 0usize, 0usize);
     let (mut scanned, mut in_scope_n, mut routing_lost) = (0usize, 0usize, 0usize);
@@ -388,6 +390,16 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
                 let e = group_counts.entry(gname.clone()).or_default();
                 e.0 += 1;
                 e.1.insert(label.clone());
+                for id in em.mailbox_ids.keys() {
+                    let Some(m) = by_id.get(id.as_str()) else { continue };
+                    if let Some(home) = next.folder_renames.homes.get(&m.name) {
+                        let h = homed.entry(m.name.clone()).or_insert_with(|| (home.clone(), 0, 0));
+                        h.1 += 1;
+                        if *home == gname {
+                            h.2 += 1;
+                        }
+                    }
+                }
                 let live_group = em.mailbox_ids.keys().find_map(|id| {
                     let m = by_id.get(id.as_str())?;
                     if !is_tag(*m) {
@@ -447,6 +459,9 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
     tracing::info!(
         "PREVIEW-NEXT diag relationship-inputs in_scope={in_scope_n} from_header={d_from} cc_header={d_cc} recipients_2plus={d_rcpt2} sender_tag_at_most_1={d_first}"
     );
+    for (folder, (home, n, ok)) in &homed {
+        tracing::info!("PREVIEW-NEXT home folder={folder:?} home={home:?} mails={n} in_home={ok} outside_home={}", n - ok);
+    }
     for (from, n) in &lost_by {
         tracing::warn!("PREVIEW-NEXT lost from={from:?} mails={n}");
     }

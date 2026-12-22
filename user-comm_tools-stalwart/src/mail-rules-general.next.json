@@ -111,7 +111,8 @@
     "20___ 📁 PROJ": [
       "2A___ 🗂️ Proj",
       "2B___ ℹ️ Info",
-      "2C___ 📦 Bulk"
+      "2C___ 📦 Bulk",
+      "90 📬 Others"
     ],
     "2A___ 🗂️ Proj": [
       "2A1___ 👤 Me (Cloud Me)",
@@ -119,6 +120,7 @@
       "2A3___ ☁️ C3",
       "2AZ 📁 Others"
     ],
+    "90 📬 Others": [],
     "2A1___ 👤 Me (Cloud Me)": [
       "2A1A___ 🏢 Buro",
       "2A1B___ 🔐 Vault"
@@ -216,6 +218,7 @@
       "4B2 📅 This Week (7d)",
       "4B3 🗓️ This Month (30d)",
       "4B4 🍂 This Year",
+      "4B8 ⏳ Older than 7 days",
       "4B9 🏛️ Archive (> 1y)"
     ],
     "4C___ 📩 STATE": [
@@ -223,7 +226,8 @@
       "4C2 🚩 Flagged & Starred",
       "4C3 ↩️ Replied",
       "4C4 ➡️ Forwarded",
-      "4C5 📝 Draft & Pending"
+      "4C5 📝 Draft & Pending",
+      "4C6 📖 Read"
     ],
     "4D___ 📎 ATTACH": [
       "4D0 🚫 No Attachment",
@@ -231,6 +235,7 @@
       "4D2 📊 Sheets & Data",
       "4D3 🖼️ Images & Media",
       "4D4 📅 Calendar Invites (.ics)",
+      "4D6 📎 With Attachments",
       "4D5 🗜️ Archives & Binaries (.zip)"
     ],
     "4E___ 👥 SENDER": [
@@ -462,11 +467,13 @@
       "41    ⚙️ CI/CD": "2A3F___ 🗄️ C3-STORES",
       "42    📊 Reports": "2A3E___ 📡 C3-OBSV",
       "43    ☁️ VPS": "2A3C___ 🖥️ C3-INFRA",
+      "90 _ OTHERS": "90 📬 Others",
       "91    📬 Others (fallback)": "2AZ 📁 Others",
       "93    🚫 Junk": "2C2 ❕ Spam",
       "A.___": "40___ ⚙️ META",
       "A0 _ SIZE": "4A___ 📏 SIZE",
       "A0 📏 SIZE": "4A___ 📏 SIZE",
+      "AA _ OTHERS": "90 📬 Others",
       "A___ 🗂️ META": "40___ ⚙️ META",
       "Aa    📏 Large (≥10MB)": "4A4 🐘 Large (> 10 MB)",
       "Aa    📬 Others (fallback)": "2AZ 📁 Others",
@@ -478,18 +485,23 @@
       "B0 ⏱️ TIME": "4B___ ⏱️ TIME",
       "Ba    ⏱️ Last 24h": "4B1 ⚡ Today (24h)",
       "Bc    ⏱️ Last 7 days": "4B2 📅 This Week (7d)",
+      "Bd    ⏱️ Older than 7 days": "4B8 ⏳ Older than 7 days",
       "C0 _ STATE": "4C___ 📩 STATE",
       "C0 📩 STATE": "4C___ 📩 STATE",
       "Ca    📩 Unread": "4C1 🔵 Unread",
+      "Cb    📩 Read": "4C6 📖 Read",
       "Cloud Reports": "2A3E-1 C3-Obsv: Analytics",
       "D0 _ ATTACH": "4D___ 📎 ATTACH",
       "D0 📎 ATTACH": "4D___ 📎 ATTACH",
+      "Da    📎 With attachments": "4D6 📎 With Attachments",
       "Db    📎 PDF": "4D1 📑 Docs & PDFs",
+      "Dc    📎 Docs": "4D1 📑 Docs & PDFs",
       "Dd    📎 No attachments": "4D0 🚫 No Attachment",
       "E0 _ PRIORITY": "3C___ ⭐ Priority",
       "E0 ⭐ PRIORITY": "3C___ ⭐ Priority",
       "Ea    ⭐ Important": "3C2 ⬆️ P2 High",
       "Eb    📄 Normal": "3C3 ➖ P3 Normal",
+      "Ec    🚫 Junk": "2C2 ❕ Spam",
       "F0 _ SENDER": "4E___ 👥 SENDER",
       "F0 👥 SENDER": "4E___ 👥 SENDER",
       "G0 _ AUTH": "4G___ 🗝️ LOGIN",
@@ -543,25 +555,103 @@
     "_doc_slash": "No managed folder name may contain '/': Sieve fileinto and IMAP read it as the hierarchy separator, so `40 _ C3/41 CI/CD/GH Workflows` created 41 CI > CD > GH Workflows, which the sorter then reaped as stale every poll while re-filing the mail it had just misfiled. Same fix as the F* names before it: '/' becomes '&'. run-tests.sh rejects any declared name carrying one.",
     "_doc_502": "Ticket #502 renumbers 30 CLOUD to 40 C3 and splits its one 'Reports & CI' group into two (41 CI/CD, 42 Reports). 'Cloud Reports' and 'Rss Notifications' keep their own leaf names -- only their PARENT changes (31 -> 42), which is a folder_groups.children move, not a rename, so they need no entry here; the compiler's folderParents() re-derives the new parent from the group declaration and a live run applies it as a Mailbox/set parentId update, same as any other reparent. NOT applied here -- this ticket declares the migration, it does not run it against the live server.",
     "retired": {
-      "90 📬 Others": "empty section header; its children move (91 -> 2AZ Others, 93 -> 2C2 Spam, 92 Archive to ROOT)",
-      "Bd    ⏱️ Older than 7 days": "derived view; the complement of 4B2 This Week, recomputed from the declared time windows",
-      "Cb    📩 Read": "derived view; Read is the complement of 4C1 Unread",
-      "Da    📎 With attachments": "derived view; exactly the union of 4D1..4D5",
-      "Dc    📎 Docs": "derived view; its types are in 4D1 Docs & PDFs",
-      "Ec    🚫 Junk": "derived view; the same set is the 2C2 Spam view (and route)",
-      "Fa    🏛️ Gov & Official": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fb    💬 Socials": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fc    💰 Finance": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fd    💼 Work & Professional": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fe    💻 Dev & Tech": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Ff    🛍️ Shopping & Commerce": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fg    📰 Subscriptions & Newsletters": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fh    ✈️ Travel": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fi    🏠 Utilities & Services": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fj    👪 Personal": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fk    🎓 Education": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fl    🏠 House": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)",
-      "Fz    📭 Others": "derived view; absorbed by 10___ SENDER (kept as an internal input of sender_tags)"
+      "Fa    🏛️ Gov & Official": "internal view (no mailbox); home: 1A2 🏛️ Gov & Legal, under each mail's sender tag",
+      "Fb    💬 Socials": "internal view (no mailbox); home: 1C2 💬 Social Networks, under each mail's sender tag",
+      "Fc    💰 Finance": "internal view (no mailbox); home: 1A1 💰 Finance & Banking, under each mail's sender tag",
+      "Fd    💼 Work & Professional": "internal view (no mailbox); home: 1C3 💼 B2B & Agencies, under each mail's sender tag",
+      "Fe    💻 Dev & Tech": "internal view (no mailbox); home: 1C1 💻 Dev, Cloud & SaaS, under each mail's sender tag",
+      "Ff    🛍️ Shopping & Commerce": "internal view (no mailbox); home: 1B1 🛍️ Retail & Commerce, under each mail's sender tag",
+      "Fg    📰 Subscriptions & Newsletters": "internal view (no mailbox); home: 1B4 📰 Media & Publishing, under each mail's sender tag",
+      "Fh    ✈️ Travel": "internal view (no mailbox); home: 1B2 ✈️ Travel & Hospitality, under each mail's sender tag",
+      "Fi    🏠 Utilities & Services": "internal view (no mailbox); home: 1A3 ⚡ Utilities & Telecom, under each mail's sender tag",
+      "Fj    👪 Personal": "internal view (no mailbox); home: 1Z1 🧑‍🤝‍🧑 Personal & Human, under each mail's sender tag",
+      "Fk    🎓 Education": "internal view (no mailbox); home: 1A4 🎓 Education & Health, under each mail's sender tag",
+      "Fl    🏠 House": "internal view (no mailbox); home: 1B3 🏡 Property & Home, under each mail's sender tag",
+      "Fz    📭 Others": "internal view (no mailbox); home: 1Z9 🗣️ Unknown, under each mail's sender tag"
+    },
+    "homes": {
+      "Fa    🏛️ Gov & Official": "1A2 🏛️ Gov & Legal",
+      "Fb    💬 Socials": "1C2 💬 Social Networks",
+      "Fc    💰 Finance": "1A1 💰 Finance & Banking",
+      "Fd    💼 Work & Professional": "1C3 💼 B2B & Agencies",
+      "Fe    💻 Dev & Tech": "1C1 💻 Dev, Cloud & SaaS",
+      "Ff    🛍️ Shopping & Commerce": "1B1 🛍️ Retail & Commerce",
+      "Fg    📰 Subscriptions & Newsletters": "1B4 📰 Media & Publishing",
+      "Fh    ✈️ Travel": "1B2 ✈️ Travel & Hospitality",
+      "Fi    🏠 Utilities & Services": "1A3 ⚡ Utilities & Telecom",
+      "Fj    👪 Personal": "1Z1 🧑‍🤝‍🧑 Personal & Human",
+      "Fk    🎓 Education": "1A4 🎓 Education & Health",
+      "Fl    🏠 House": "1B3 🏡 Property & Home",
+      "Fz    📭 Others": "1Z9 🗣️ Unknown"
+    },
+    "rollback": {
+      "10___ 📇 SENDER": "a___ 📇 SENDER",
+      "1A1 💰 Finance & Banking": "ad 💰 Finance",
+      "1A2 🏛️ Gov & Legal": "ab 🏛️ Gov & Official",
+      "1A3 ⚡ Utilities & Telecom": "ai 🏠 Utilities & Services",
+      "1A4 🎓 Education & Health": "ak 🎓 Education",
+      "1B1 🛍️ Retail & Commerce": "ag 🛍️ Shopping & Commerce",
+      "1B2 ✈️ Travel & Hospitality": "aa ✈️ Travel",
+      "1B3 🏡 Property & Home": "al 🏡 House",
+      "1B4 📰 Media & Publishing": "ah 📰 Subscriptions & Newsletters",
+      "1C1 💻 Dev, Cloud & SaaS": "af 💻 Dev & Tech",
+      "1C2 💬 Social Networks": "ac 💬 Socials",
+      "1C3 💼 B2B & Agencies": "ae 💼 Work & Professional",
+      "1Z1 🧑‍🤝‍🧑 Personal & Human": "aj 👪 Personal",
+      "1Z9 🗣️ Unknown": "zz 📭 Others (unknown senders)",
+      "20___ 📁 PROJ": "00___ 📁 PROJ",
+      "2A1___ 👤 Me (Cloud Me)": "10    👤 Me",
+      "2A2 💼 Work": "20    💼 Work",
+      "2A3C-1 C3-Infra: Host & VPS": "🔴 VPS Oracle",
+      "2A3C___ 🖥️ C3-INFRA": "43    ☁️ VPS",
+      "2A3E-1 C3-Obsv: Analytics": "📋 Cloud Reports",
+      "2A3E-4 C3-Obsv: Alerts": "📡 Rss Notifications",
+      "2A3E___ 📡 C3-OBSV": "42    📊 Reports",
+      "2A3F-2 C3-Stores: 2-Build": "🐙 GH Workflows",
+      "2A3F___ 🗄️ C3-STORES": "41    ⚙️ CI & CD",
+      "2A3___ ☁️ C3": "30 ☁️ C3",
+      "2AZ 📁 Others": "91    📬 Others (fallback)",
+      "2B1 📰 Newsletters": "IIc 📰 Newsletters",
+      "2B2 🔔 Alerts": "IIa 🚨 Alerts",
+      "2B3 ℹ️ Informs": "IIb 📣 Informs",
+      "2BZ 📁 Others": "IIIa 📦 Others",
+      "2B___ ℹ️ Info": "II___ ℹ️ INFOS",
+      "2C1 🏷️ Ads": "IIIb 🏷️ Ads",
+      "2C2 ❕ Spam": "93    🚫 Junk",
+      "2C___ 📦 Bulk": "III___ 📦 OTHERS",
+      "3A1 💬 Questions": "Ia ❓ Questions",
+      "3A2 🕒 Waiting": "Ib ⏳ Waiting on Me",
+      "3A3 ✅ Done": "Ic ✅ Done",
+      "3A___ ⚡ Actions": "I___ ⚡ ACTIONS",
+      "3B1 📈 Lead": "IVa 🌱 Lead",
+      "3B2 📨 Proposed": "IVb 📨 Proposed",
+      "3B3 ↔️ Neg": "IVc ⚖️ Neg",
+      "3B4 🏆 Closed": "IVd 🏁 Closed",
+      "3B___ 🤝 CRM": "IV___ 🤝 CRM",
+      "3C2 ⬆️ P2 High": "Ea    ⭐ Important",
+      "3C3 ➖ P3 Normal": "Eb    📄 Normal",
+      "3C___ ⭐ Priority": "E0 ⭐ PRIORITY",
+      "40___ ⚙️ META": "A___ 🗂️ META",
+      "4A2 📄 Small (50 KB – 1 MB)": "Ac    📏 Small (<1MB)",
+      "4A3 📦 Medium (1 – 10 MB)": "Ab    📏 Medium (1–10MB)",
+      "4A4 🐘 Large (> 10 MB)": "Aa    📏 Large (≥10MB)",
+      "4A___ 📏 SIZE": "A0 📏 SIZE",
+      "4B1 ⚡ Today (24h)": "Ba    ⏱️ Last 24h",
+      "4B2 📅 This Week (7d)": "Bc    ⏱️ Last 7 days",
+      "4B8 ⏳ Older than 7 days": "Bd    ⏱️ Older than 7 days",
+      "4B___ ⏱️ TIME": "B0 ⏱️ TIME",
+      "4C1 🔵 Unread": "Ca    📩 Unread",
+      "4C6 📖 Read": "Cb    📩 Read",
+      "4C___ 📩 STATE": "C0 📩 STATE",
+      "4D0 🚫 No Attachment": "Dd    📎 No attachments",
+      "4D1 📑 Docs & PDFs": "Db    📎 PDF",
+      "4D6 📎 With Attachments": "Da    📎 With attachments",
+      "4D___ 📎 ATTACH": "D0 📎 ATTACH",
+      "4E___ 👥 SENDER": "F0 👥 SENDER",
+      "4G1 🔑 Code": "Ga    🔑 Code",
+      "4G2 🔗 Link to auth": "Gb    🔗 Link to auth",
+      "4G3 ⚪ No Auth": "Gc    ⚪ No Auth",
+      "4G___ 🗝️ LOGIN": "G0 🔑 AUTH"
     },
     "_doc_2214": "#2214 every live mailbox has exactly one fate here: renamed in place, MERGED (several old folders onto one new one: the three VPS folders onto 2A3C-1), or retired (a derived view or an empty header; mail is never deleted, a retired view's mail is in Inbox already). The historical #2180 / #502 entries are composed onto their final 2214 name. `retired` is read by the preview and the tests, not applied: cleanup reaps an undeclared folder after moving its mail to Inbox."
   },
@@ -1121,6 +1211,16 @@
         }
       },
       {
+        "folder": "4B8 ⏳ Older than 7 days",
+        "axis": "time",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Bd): an extra node beside the declared windows; the exact complement of 4B2.",
+        "predicate": {
+          "type": "older_than_hours",
+          "hours": 168
+        }
+      },
+      {
         "folder": "4B9 🏛️ Archive (> 1y)",
         "axis": "time",
         "volatile": true,
@@ -1180,6 +1280,15 @@
         }
       },
       {
+        "folder": "4C6 📖 Read",
+        "axis": "state",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Cb): an extra node, the exact complement of 4C1 Unread.",
+        "predicate": {
+          "type": "read"
+        }
+      },
+      {
         "folder": "4D0 🚫 No Attachment",
         "axis": "attach",
         "volatile": false,
@@ -1222,6 +1331,15 @@
         "_doc": "#2214 calendar invites.",
         "predicate": {
           "ref": "att_calendar"
+        }
+      },
+      {
+        "folder": "4D6 📎 With Attachments",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 KEPT from the live tree (was Da): an extra node, the union view of every mail with an attachment.",
+        "predicate": {
+          "type": "has_attachment"
         }
       },
       {
@@ -1309,18 +1427,8 @@
               }
             },
             {
-              "any_of": [
-                {
-                  "type": "first_time_sender",
-                  "max": 1
-                },
-                {
-                  "not": {
-                    "type": "header_exists",
-                    "header": "From"
-                  }
-                }
-              ]
+              "type": "first_time_sender",
+              "max": 1
             }
           ]
         }
@@ -1342,33 +1450,15 @@
                     "ref": "rel_automated"
                   },
                   {
-                    "any_of": [
-                      {
-                        "type": "first_time_sender",
-                        "max": 1
-                      },
-                      {
-                        "not": {
-                          "type": "header_exists",
-                          "header": "From"
-                        }
-                      }
-                    ]
+                    "type": "first_time_sender",
+                    "max": 1
                   }
                 ]
               }
             },
             {
-              "any_of": [
-                {
-                  "type": "recipients_min",
-                  "count": 2
-                },
-                {
-                  "type": "header_exists",
-                  "header": "Cc"
-                }
-              ]
+              "type": "recipients_min",
+              "count": 2
             }
           ]
         }
@@ -1388,30 +1478,12 @@
                 "ref": "rel_automated"
               },
               {
-                "any_of": [
-                  {
-                    "type": "first_time_sender",
-                    "max": 1
-                  },
-                  {
-                    "not": {
-                      "type": "header_exists",
-                      "header": "From"
-                    }
-                  }
-                ]
+                "type": "first_time_sender",
+                "max": 1
               },
               {
-                "any_of": [
-                  {
-                    "type": "recipients_min",
-                    "count": 2
-                  },
-                  {
-                    "type": "header_exists",
-                    "header": "Cc"
-                  }
-                ]
+                "type": "recipients_min",
+                "count": 2
               }
             ]
           }

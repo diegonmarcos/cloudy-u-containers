@@ -272,6 +272,16 @@ pub struct FolderRenames {
     /// PREVIEW-NEXT plan so every live folder has exactly one declared fate.
     #[serde(default, deserialize_with = "null_default")]
     pub retired: BTreeMap<String, String>,
+    /// #2214 `old name -> home folder` for a retired folder whose mail already
+    /// lives elsewhere in the tree (an F0 view -> its sender category). The
+    /// PREVIEW-NEXT plan verifies every such mail is in its home.
+    #[serde(default, deserialize_with = "null_default")]
+    pub homes: BTreeMap<String, String>,
+    /// #2214 the reverse of every rename (`new -> old`), merged into the
+    /// restored live rules by the one-command rollback (rollback-2214.sh).
+    #[serde(default, deserialize_with = "null_default")]
+    #[allow(dead_code)]
+    pub rollback: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

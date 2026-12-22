@@ -129,6 +129,11 @@ pub fn uses_first_time(node: &PredicateNode) -> bool {
 /// under this sender's tag (0 when the tag does not exist yet).
 pub fn fill_sender_seen(em: &mut Email, counts: &HashMap<String, u64>, st: &crate::rules::SenderTags) {
     let addr = em.from.first().and_then(|a| a.email.as_deref()).unwrap_or("").to_ascii_lowercase();
+    // No sender address at all: nothing is known about the sender, so it counts as first-time (0).
+    if !addr.contains('@') {
+        em.sender_seen = Some(0);
+        return;
+    }
     let label = crate::senders::sender_label(&addr, st);
     em.sender_seen = Some(counts.get(&label).copied().unwrap_or(0));
 }
@@ -923,6 +928,9 @@ mod tests {
         let mut newbie = email(json!({"id": "e", "from": [{"email": "hi@new.example"}]}));
         let mut never = email(json!({"id": "e", "from": [{"email": "a@first.example"}]}));
         let unfilled = email(json!({"id": "e", "from": [{"email": "a@first.example"}]}));
+        let mut anonymous = email(json!({"id": "e"}));
+        fill_sender_seen(&mut anonymous, &counts, &st);
+        assert!(email_matches(&anonymous, &p, 0.0), "no sender address = first-time / unknown");
         for em in [&mut regular, &mut newbie, &mut never] {
             fill_sender_seen(em, &counts, &st);
         }
