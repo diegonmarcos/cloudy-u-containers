@@ -111,8 +111,7 @@
     "20___ 📁 PROJ": [
       "2A___ 🗂️ Proj",
       "2B___ ℹ️ Info",
-      "2C___ 📦 Bulk",
-      "90 📬 Others"
+      "2C___ 📦 Bulk"
     ],
     "2A___ 🗂️ Proj": [
       "2A1___ 👤 Me (Cloud Me)",
@@ -120,7 +119,6 @@
       "2A3___ ☁️ C3",
       "2AZ 📁 Others"
     ],
-    "90 📬 Others": [],
     "2A1___ 👤 Me (Cloud Me)": [
       "2A1A___ 🏢 Buro",
       "2A1B___ 🔐 Vault"
@@ -196,7 +194,9 @@
       "3C1 🔥 P1 Critical & Urgent",
       "3C2 ⬆️ P2 High",
       "3C3 ➖ P3 Normal",
-      "3C4 ⬇️ P4 Low & Bulk"
+      "3C4 ⬇️ P4 Low & Bulk",
+      "3C5 ⭐ Important",
+      "3C6 📄 Normal"
     ],
     "40___ ⚙️ META": [
       "4A___ 📏 SIZE",
@@ -205,13 +205,26 @@
       "4D___ 📎 ATTACH",
       "4E___ 👥 SENDER",
       "4F___ 🔑 AUTH",
-      "4G___ 🗝️ LOGIN"
+      "4G___ 🗝️ LOGIN",
+      "4H___ 📇 SENDER category"
     ],
     "4A___ 📏 SIZE": [
+      "4A5 📏 Under 1 MB",
       "4A1 🪶 Tiny (< 50 KB)",
       "4A2 📄 Small (50 KB – 1 MB)",
       "4A3 📦 Medium (1 – 10 MB)",
       "4A4 🐘 Large (> 10 MB)"
+    ],
+    "4D___ 📎 ATTACH": [
+      "4D7 📎 PDF",
+      "4D8 📎 Docs",
+      "4D0 🚫 No Attachment",
+      "4D1 📑 Docs & PDFs",
+      "4D2 📊 Sheets & Data",
+      "4D3 🖼️ Images & Media",
+      "4D4 📅 Calendar Invites (.ics)",
+      "4D6 📎 With Attachments",
+      "4D5 🗜️ Archives & Binaries (.zip)"
     ],
     "4B___ ⏱️ TIME": [
       "4B1 ⚡ Today (24h)",
@@ -229,15 +242,6 @@
       "4C5 📝 Draft & Pending",
       "4C6 📖 Read"
     ],
-    "4D___ 📎 ATTACH": [
-      "4D0 🚫 No Attachment",
-      "4D1 📑 Docs & PDFs",
-      "4D2 📊 Sheets & Data",
-      "4D3 🖼️ Images & Media",
-      "4D4 📅 Calendar Invites (.ics)",
-      "4D6 📎 With Attachments",
-      "4D5 🗜️ Archives & Binaries (.zip)"
-    ],
     "4E___ 👥 SENDER": [
       "4E1 ⭐ VIP & Inner Circle",
       "4E4 🤖 Automated & No-Reply",
@@ -250,6 +254,21 @@
       "4F2 🔐 Signed & Encrypted (PGP, S-MIME)",
       "4F1 🛡️ Verified (DMARC + DKIM + SPF Pass)",
       "4F3 ⚠️ Partial & Softfail"
+    ],
+    "4H___ 📇 SENDER category": [
+      "Fa    🏛️ Gov & Official",
+      "Fb    💬 Socials",
+      "Fc    💰 Finance",
+      "Fd    💼 Work & Professional",
+      "Fe    💻 Dev & Tech",
+      "Ff    🛍️ Shopping & Commerce",
+      "Fg    📰 Subscriptions & Newsletters",
+      "Fh    ✈️ Travel",
+      "Fi    🏠 Utilities & Services",
+      "Fj    👪 Personal",
+      "Fk    🎓 Education",
+      "Fl    🏠 House",
+      "Fz    📭 Others"
     ],
     "4G___ 🗝️ LOGIN": [
       "4G1 🔑 Code",
@@ -467,19 +486,20 @@
       "41    ⚙️ CI/CD": "2A3F___ 🗄️ C3-STORES",
       "42    📊 Reports": "2A3E___ 📡 C3-OBSV",
       "43    ☁️ VPS": "2A3C___ 🖥️ C3-INFRA",
-      "90 _ OTHERS": "90 📬 Others",
+      "90 _ OTHERS": "2AZ 📁 Others",
+      "90 📬 Others": "2AZ 📁 Others",
       "91    📬 Others (fallback)": "2AZ 📁 Others",
       "93    🚫 Junk": "2C2 ❕ Spam",
       "A.___": "40___ ⚙️ META",
       "A0 _ SIZE": "4A___ 📏 SIZE",
       "A0 📏 SIZE": "4A___ 📏 SIZE",
-      "AA _ OTHERS": "90 📬 Others",
+      "AA _ OTHERS": "2AZ 📁 Others",
       "A___ 🗂️ META": "40___ ⚙️ META",
       "Aa    📏 Large (≥10MB)": "4A4 🐘 Large (> 10 MB)",
       "Aa    📬 Others (fallback)": "2AZ 📁 Others",
       "Ab    📏 Medium (1–10MB)": "4A3 📦 Medium (1 – 10 MB)",
       "Ab    📥 Archive": "92    📥 Archive",
-      "Ac    📏 Small (<1MB)": "4A2 📄 Small (50 KB – 1 MB)",
+      "Ac    📏 Small (<1MB)": "4A5 📏 Under 1 MB",
       "Ac    🚫 Junk": "2C2 ❕ Spam",
       "B0 _ TIME": "4B___ ⏱️ TIME",
       "B0 ⏱️ TIME": "4B___ ⏱️ TIME",
@@ -494,16 +514,22 @@
       "D0 _ ATTACH": "4D___ 📎 ATTACH",
       "D0 📎 ATTACH": "4D___ 📎 ATTACH",
       "Da    📎 With attachments": "4D6 📎 With Attachments",
-      "Db    📎 PDF": "4D1 📑 Docs & PDFs",
-      "Dc    📎 Docs": "4D1 📑 Docs & PDFs",
+      "Db    📎 PDF": "4D7 📎 PDF",
+      "Dc    📎 Docs": "4D8 📎 Docs",
       "Dd    📎 No attachments": "4D0 🚫 No Attachment",
       "E0 _ PRIORITY": "3C___ ⭐ Priority",
       "E0 ⭐ PRIORITY": "3C___ ⭐ Priority",
-      "Ea    ⭐ Important": "3C2 ⬆️ P2 High",
-      "Eb    📄 Normal": "3C3 ➖ P3 Normal",
+      "Ea    ⭐ Important": "3C5 ⭐ Important",
+      "Eb    📄 Normal": "3C6 📄 Normal",
       "Ec    🚫 Junk": "2C2 ❕ Spam",
       "F0 _ SENDER": "4E___ 👥 SENDER",
       "F0 👥 SENDER": "4E___ 👥 SENDER",
+      "Fa    🏛️ Gov / Official": "Fa    🏛️ Gov & Official",
+      "Fd    💼 Work / Professional": "Fd    💼 Work & Professional",
+      "Fe    💻 Dev / Tech": "Fe    💻 Dev & Tech",
+      "Ff    🛍️ Shopping / Commerce": "Ff    🛍️ Shopping & Commerce",
+      "Fg    📰 Subscriptions / Newsletters": "Fg    📰 Subscriptions & Newsletters",
+      "Fi    🏠 Utilities / Services": "Fi    🏠 Utilities & Services",
       "G0 _ AUTH": "4G___ 🗝️ LOGIN",
       "G0 🔑 AUTH": "4G___ 🗝️ LOGIN",
       "GH Workflows": "2A3F-2 C3-Stores: 2-Build",
@@ -554,35 +580,35 @@
     },
     "_doc_slash": "No managed folder name may contain '/': Sieve fileinto and IMAP read it as the hierarchy separator, so `40 _ C3/41 CI/CD/GH Workflows` created 41 CI > CD > GH Workflows, which the sorter then reaped as stale every poll while re-filing the mail it had just misfiled. Same fix as the F* names before it: '/' becomes '&'. run-tests.sh rejects any declared name carrying one.",
     "_doc_502": "Ticket #502 renumbers 30 CLOUD to 40 C3 and splits its one 'Reports & CI' group into two (41 CI/CD, 42 Reports). 'Cloud Reports' and 'Rss Notifications' keep their own leaf names -- only their PARENT changes (31 -> 42), which is a folder_groups.children move, not a rename, so they need no entry here; the compiler's folderParents() re-derives the new parent from the group declaration and a live run applies it as a Mailbox/set parentId update, same as any other reparent. NOT applied here -- this ticket declares the migration, it does not run it against the live server.",
-    "retired": {
-      "Fa    🏛️ Gov & Official": "internal view (no mailbox); home: 1A2 🏛️ Gov & Legal, under each mail's sender tag",
-      "Fb    💬 Socials": "internal view (no mailbox); home: 1C2 💬 Social Networks, under each mail's sender tag",
-      "Fc    💰 Finance": "internal view (no mailbox); home: 1A1 💰 Finance & Banking, under each mail's sender tag",
-      "Fd    💼 Work & Professional": "internal view (no mailbox); home: 1C3 💼 B2B & Agencies, under each mail's sender tag",
-      "Fe    💻 Dev & Tech": "internal view (no mailbox); home: 1C1 💻 Dev, Cloud & SaaS, under each mail's sender tag",
-      "Ff    🛍️ Shopping & Commerce": "internal view (no mailbox); home: 1B1 🛍️ Retail & Commerce, under each mail's sender tag",
-      "Fg    📰 Subscriptions & Newsletters": "internal view (no mailbox); home: 1B4 📰 Media & Publishing, under each mail's sender tag",
-      "Fh    ✈️ Travel": "internal view (no mailbox); home: 1B2 ✈️ Travel & Hospitality, under each mail's sender tag",
-      "Fi    🏠 Utilities & Services": "internal view (no mailbox); home: 1A3 ⚡ Utilities & Telecom, under each mail's sender tag",
-      "Fj    👪 Personal": "internal view (no mailbox); home: 1Z1 🧑‍🤝‍🧑 Personal & Human, under each mail's sender tag",
-      "Fk    🎓 Education": "internal view (no mailbox); home: 1A4 🎓 Education & Health, under each mail's sender tag",
-      "Fl    🏠 House": "internal view (no mailbox); home: 1B3 🏡 Property & Home, under each mail's sender tag",
-      "Fz    📭 Others": "internal view (no mailbox); home: 1Z9 🗣️ Unknown, under each mail's sender tag"
+    "retired": {},
+    "kept": {
+      "Ac    📏 Small (<1MB)": "4A5 📏 Under 1 MB",
+      "Bd    ⏱️ Older than 7 days": "4B8 ⏳ Older than 7 days",
+      "Cb    📩 Read": "4C6 📖 Read",
+      "Da    📎 With attachments": "4D6 📎 With Attachments",
+      "Db    📎 PDF": "4D7 📎 PDF",
+      "Dc    📎 Docs": "4D8 📎 Docs",
+      "Ea    ⭐ Important": "3C5 ⭐ Important",
+      "Eb    📄 Normal": "3C6 📄 Normal",
+      "Fa    🏛️ Gov & Official": "Fa    🏛️ Gov & Official",
+      "Fb    💬 Socials": "Fb    💬 Socials",
+      "Fc    💰 Finance": "Fc    💰 Finance",
+      "Fd    💼 Work & Professional": "Fd    💼 Work & Professional",
+      "Fe    💻 Dev & Tech": "Fe    💻 Dev & Tech",
+      "Ff    🛍️ Shopping & Commerce": "Ff    🛍️ Shopping & Commerce",
+      "Fg    📰 Subscriptions & Newsletters": "Fg    📰 Subscriptions & Newsletters",
+      "Fh    ✈️ Travel": "Fh    ✈️ Travel",
+      "Fi    🏠 Utilities & Services": "Fi    🏠 Utilities & Services",
+      "Fj    👪 Personal": "Fj    👪 Personal",
+      "Fk    🎓 Education": "Fk    🎓 Education",
+      "Fl    🏠 House": "Fl    🏠 House",
+      "Fz    📭 Others": "Fz    📭 Others"
     },
-    "homes": {
-      "Fa    🏛️ Gov & Official": "1A2 🏛️ Gov & Legal",
-      "Fb    💬 Socials": "1C2 💬 Social Networks",
-      "Fc    💰 Finance": "1A1 💰 Finance & Banking",
-      "Fd    💼 Work & Professional": "1C3 💼 B2B & Agencies",
-      "Fe    💻 Dev & Tech": "1C1 💻 Dev, Cloud & SaaS",
-      "Ff    🛍️ Shopping & Commerce": "1B1 🛍️ Retail & Commerce",
-      "Fg    📰 Subscriptions & Newsletters": "1B4 📰 Media & Publishing",
-      "Fh    ✈️ Travel": "1B2 ✈️ Travel & Hospitality",
-      "Fi    🏠 Utilities & Services": "1A3 ⚡ Utilities & Telecom",
-      "Fj    👪 Personal": "1Z1 🧑‍🤝‍🧑 Personal & Human",
-      "Fk    🎓 Education": "1A4 🎓 Education & Health",
-      "Fl    🏠 House": "1B3 🏡 Property & Home",
-      "Fz    📭 Others": "1Z9 🗣️ Unknown"
+    "merged": {
+      "Ec    🚫 Junk": "2C2 ❕ Spam",
+      "90 📬 Others": "2AZ 📁 Others",
+      "🔵 VPS Google": "2A3C-1 C3-Infra: Host & VPS",
+      "🟠 VPS Git": "2A3C-1 C3-Infra: Host & VPS"
     },
     "rollback": {
       "10___ 📇 SENDER": "a___ 📇 SENDER",
@@ -628,13 +654,13 @@
       "3B3 ↔️ Neg": "IVc ⚖️ Neg",
       "3B4 🏆 Closed": "IVd 🏁 Closed",
       "3B___ 🤝 CRM": "IV___ 🤝 CRM",
-      "3C2 ⬆️ P2 High": "Ea    ⭐ Important",
-      "3C3 ➖ P3 Normal": "Eb    📄 Normal",
+      "3C5 ⭐ Important": "Ea    ⭐ Important",
+      "3C6 📄 Normal": "Eb    📄 Normal",
       "3C___ ⭐ Priority": "E0 ⭐ PRIORITY",
       "40___ ⚙️ META": "A___ 🗂️ META",
-      "4A2 📄 Small (50 KB – 1 MB)": "Ac    📏 Small (<1MB)",
       "4A3 📦 Medium (1 – 10 MB)": "Ab    📏 Medium (1–10MB)",
       "4A4 🐘 Large (> 10 MB)": "Aa    📏 Large (≥10MB)",
+      "4A5 📏 Under 1 MB": "Ac    📏 Small (<1MB)",
       "4A___ 📏 SIZE": "A0 📏 SIZE",
       "4B1 ⚡ Today (24h)": "Ba    ⏱️ Last 24h",
       "4B2 📅 This Week (7d)": "Bc    ⏱️ Last 7 days",
@@ -644,8 +670,9 @@
       "4C6 📖 Read": "Cb    📩 Read",
       "4C___ 📩 STATE": "C0 📩 STATE",
       "4D0 🚫 No Attachment": "Dd    📎 No attachments",
-      "4D1 📑 Docs & PDFs": "Db    📎 PDF",
       "4D6 📎 With Attachments": "Da    📎 With attachments",
+      "4D7 📎 PDF": "Db    📎 PDF",
+      "4D8 📎 Docs": "Dc    📎 Docs",
       "4D___ 📎 ATTACH": "D0 📎 ATTACH",
       "4E___ 👥 SENDER": "F0 👥 SENDER",
       "4G1 🔑 Code": "Ga    🔑 Code",
@@ -1129,6 +1156,102 @@
         "keyword": "$c3r_3c4"
       },
       {
+        "folder": "4A5 📏 Under 1 MB",
+        "axis": "size_kept",
+        "volatile": false,
+        "predicate": {
+          "type": "size_max",
+          "bytes": 1048576
+        },
+        "_doc": "#2214 KEPT from the live tree (was Ac): an extra node, the live predicate unchanged. "
+      },
+      {
+        "folder": "4D7 📎 PDF",
+        "axis": "attach",
+        "volatile": false,
+        "predicate": {
+          "type": "attach_type",
+          "values": [
+            "application/pdf"
+          ]
+        },
+        "_doc": "#2214 KEPT from the live tree (was Db): an extra node, the live predicate unchanged. "
+      },
+      {
+        "folder": "4D8 📎 Docs",
+        "axis": "attach",
+        "volatile": false,
+        "predicate": {
+          "type": "attach_type",
+          "values": [
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.oasis.opendocument.text",
+            "text/plain"
+          ]
+        },
+        "_doc": "#2214 KEPT from the live tree (was Dc): an extra node, the live predicate unchanged. "
+      },
+      {
+        "folder": "3C5 ⭐ Important",
+        "axis": "priority_kept",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Ea): an extra node, the live predicate unchanged. Any tag flag that already marks 'this matters': the star the owner presses in the app, login/security alerts, money (invoices, receipts, subscriptions, insurance, bank mail), explicit review requests. Needs those specific rules' engines.stalwart flipped to full/tag_only (see rules[] below) -- they were all 'drop'/'route_only' before, so these flags were never emitted on Stalwart. The list itself is predicates.important_flags, referenced here and negated in Eb so the two can never disagree.",
+        "predicate": {
+          "ref": "important_flags"
+        }
+      },
+      {
+        "folder": "3C6 📄 Normal",
+        "axis": "priority_kept",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Eb): an extra node, the live predicate unchanged. Everything that is neither Junk nor Important -- NOT(Ec) AND NOT(Ea), kept in sync by referencing the same two predicate trees rather than a third hand-written definition.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "any_of": [
+                  {
+                    "type": "header_contains",
+                    "header": "X-Spam-Status",
+                    "values": [
+                      "Yes"
+                    ]
+                  },
+                  {
+                    "type": "header_contains",
+                    "header": "X-Spam-Flag",
+                    "values": [
+                      "YES"
+                    ]
+                  },
+                  {
+                    "type": "header_contains",
+                    "header": "X-Microsoft-Antispam-Message-Info",
+                    "values": [
+                      "spam"
+                    ]
+                  },
+                  {
+                    "type": "header_contains",
+                    "header": "Authentication-Results",
+                    "values": [
+                      "dmarc=fail",
+                      "spf=fail"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "not": {
+                "ref": "important_flags"
+              }
+            }
+          ]
+        }
+      },
+      {
         "folder": "4A1 🪶 Tiny (< 50 KB)",
         "axis": "size",
         "volatile": false,
@@ -1606,7 +1729,7 @@
         "folder": "Fa    🏛️ Gov & Official",
         "axis": "sender",
         "volatile": false,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. DE/ES/EU/PT/US gov + tax authorities, plus tax.service.gov.uk and .gov.br from the existing route rules. No courts/legal domain known yet.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. DE/ES/EU/PT/US gov + tax authorities, plus tax.service.gov.uk and .gov.br from the existing route rules. No courts/legal domain known yet.",
         "predicate": {
           "any_of": [
             {
@@ -1659,8 +1782,7 @@
               ]
             }
           ]
-        },
-        "internal": true
+        }
       },
       {
         "folder": "Fb    💬 Socials",
@@ -1688,8 +1810,7 @@
             "youtube.com"
           ]
         },
-        "internal": true,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. "
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fc    💰 Finance",
@@ -1747,14 +1868,13 @@
             "huk.de"
           ]
         },
-        "internal": true,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. "
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fd    💼 Work & Professional",
         "axis": "sender",
         "volatile": false,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. Recruiters only (career platforms + recruiter-subject detection). Employer/Clients/Coworkers need this account's real employer/client/coworker addresses -- none exist anywhere in this repo, so they're deliberately left out rather than guessed. Add them to this predicate's any_of when known.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Recruiters only (career platforms + recruiter-subject detection). Employer/Clients/Coworkers need this account's real employer/client/coworker addresses -- none exist anywhere in this repo, so they're deliberately left out rather than guessed. Add them to this predicate's any_of when known.",
         "predicate": {
           "any_of": [
             {
@@ -1786,8 +1906,7 @@
               ]
             }
           ]
-        },
-        "internal": true
+        }
       },
       {
         "folder": "Fe    💻 Dev & Tech",
@@ -1872,8 +1991,7 @@
             }
           ]
         },
-        "internal": true,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. "
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Ff    🛍️ Shopping & Commerce",
@@ -1917,14 +2035,13 @@
             "doordash.com"
           ]
         },
-        "internal": true,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. "
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fg    📰 Subscriptions & Newsletters",
         "axis": "sender",
         "volatile": false,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. Marketing/Promo has no sender domain of its own (mixed into every retailer's), so it's detected by subject instead, same values as tag.info.promo_en + tag.profile.promo_es_de.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Marketing/Promo has no sender domain of its own (mixed into every retailer's), so it's detected by subject instead, same values as tag.info.promo_en + tag.profile.promo_es_de.",
         "predicate": {
           "any_of": [
             {
@@ -1966,8 +2083,7 @@
               ]
             }
           ]
-        },
-        "internal": true
+        }
       },
       {
         "folder": "Fh    ✈️ Travel",
@@ -1999,14 +2115,13 @@
             "email.hostelworld.com"
           ]
         },
-        "internal": true,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. "
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fi    🏠 Utilities & Services",
         "axis": "sender",
         "volatile": false,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. Telecom/Energy/Health. No energy provider outside DE/ES known yet. Housing/real-estate domains moved OUT to `Fl House` (ticket #502, live-count check: 415 of this folder's 416 messages were housing platforms) -- they were a verbatim duplicate of the domains route.lifestyle.housing_rental_de and route.profile.housing_es_de already used to file '24 House', two names for one classification. Do not re-add them here; that is exactly the duplication #502 removed.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Telecom/Energy/Health. No energy provider outside DE/ES known yet. Housing/real-estate domains moved OUT to `Fl House` (ticket #502, live-count check: 415 of this folder's 416 messages were housing platforms) -- they were a verbatim duplicate of the domains route.lifestyle.housing_rental_de and route.profile.housing_es_de already used to file '24 House', two names for one classification. Do not re-add them here; that is exactly the duplication #502 removed.",
         "predicate": {
           "type": "from_domain",
           "values": [
@@ -2028,18 +2143,16 @@
             "doctolib.de",
             "doctolib.com"
           ]
-        },
-        "internal": true
+        }
       },
       {
         "folder": "Fj    👪 Personal",
         "axis": "sender",
         "volatile": false,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. PLACEHOLDER -- always false (empty any_of). Generic ISP domains (gmail.com, gmx.de, web.de, outlook.com, icloud.com) are NOT classifiers, they're shared by millions of unrelated senders -- personal mail needs actual Family/Friends addresses, which live nowhere in this repo. Left empty on purpose rather than guessed; fill in any_of with real addresses/domains when available.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. PLACEHOLDER -- always false (empty any_of). Generic ISP domains (gmail.com, gmx.de, web.de, outlook.com, icloud.com) are NOT classifiers, they're shared by millions of unrelated senders -- personal mail needs actual Family/Friends addresses, which live nowhere in this repo. Left empty on purpose rather than guessed; fill in any_of with real addresses/domains when available.",
         "predicate": {
           "any_of": []
-        },
-        "internal": true
+        }
       },
       {
         "folder": "Fk    🎓 Education",
@@ -2065,14 +2178,13 @@
             "intra.42.fr"
           ]
         },
-        "internal": true,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. "
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fl    🏠 House",
         "axis": "sender",
         "volatile": false,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. Ticket #502: '24 House' moved here, de-duplicated. Same exact domain set the two now-retired route rules (route.lifestyle.housing_rental_de, route.profile.housing_es_de) used to copy_to the numeric '24 House' folder, and the same set this folder's own view predicate is carved out of Fi -- one classification, one place, instead of three. Housing/real-estate: DE listing/search platforms (wg-gesucht.de, kleinanzeigen.de) plus ES/DE property portals (idealista.com, fotocasa.es, pisos.com, immobilienscout24.de + its nachrichten. subdomain, immowelt.de) plus myplace.de (self-storage, filed alongside housing rather than given a bucket of its own for one sender).",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Ticket #502: '24 House' moved here, de-duplicated. Same exact domain set the two now-retired route rules (route.lifestyle.housing_rental_de, route.profile.housing_es_de) used to copy_to the numeric '24 House' folder, and the same set this folder's own view predicate is carved out of Fi -- one classification, one place, instead of three. Housing/real-estate: DE listing/search platforms (wg-gesucht.de, kleinanzeigen.de) plus ES/DE property portals (idealista.com, fotocasa.es, pisos.com, immobilienscout24.de + its nachrichten. subdomain, immowelt.de) plus myplace.de (self-storage, filed alongside housing rather than given a bucket of its own for one sender).",
         "predicate": {
           "type": "from_domain",
           "values": [
@@ -2086,14 +2198,13 @@
             "immobilienscout24.de",
             "immowelt.de"
           ]
-        },
-        "internal": true
+        }
       },
       {
         "folder": "Fz    📭 Others",
         "axis": "sender",
         "volatile": false,
-        "_doc": "#2214 INTERNAL (no mailbox): an input of sender_tags.groups[].from_views. Fallback: matches nothing Fa-Fk already claims. References those same predicate trees (not a re-typed copy) so it can't silently drift out of sync when a domain is added above.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Fallback: matches nothing Fa-Fk already claims. References those same predicate trees (not a re-typed copy) so it can't silently drift out of sync when a domain is added above.",
         "predicate": {
           "all_of": [
             {
@@ -2524,8 +2635,7 @@
               }
             }
           ]
-        },
-        "internal": true
+        }
       }
     ],
     "partition_axis": "size",

@@ -745,16 +745,16 @@ for old, v in lv.items():
         if new not in nv or nv[new]["predicate"] != v["predicate"]:
             lost.append(old)
     if v.get("axis") == "sender":
-        if old not in nv or not nv[old].get("internal") or nv[old]["predicate"] != v["predicate"]:
+        if old not in nv or nv[old].get("internal") or nv[old]["predicate"] != v["predicate"] or par.get(old) != "4H___ 📇 SENDER category":
             lost.append(old)
-check(not lost, "content, CRM and F0 sender views keep their exact predicates (changed: %s)" % (lost or "-"))
+check(not lost, "content and CRM views keep their exact predicates; the F0 sender views are KEPT, same name and predicate, under 4H SENDER category (changed: %s)" % (lost or "-"))
 auth_ok = all(nv.get(ren.get(o), {}).get("predicate") == lv[o]["predicate"] for o in ("Ga    🔑 Code", "Gb    🔗 Link to auth", "Gc    ⚪ No Auth"))
 check(auth_ok and par.get("4G1 🔑 Code") == "4G___ 🗝️ LOGIN", "the live G0 AUTH axis is kept as 4G under META with the same pattern-derived predicates (decision 3)")
 
 # the priority axis and 2C2 Spam are one partition: every 3C view excludes exactly the Spam view
 spam = nxt["folders"]["junk"]
 sp = nv[spam]["predicate"] if spam in nv else None
-p3c = [v for v in nxt["filters"]["views"] if v["folder"].startswith("3C")]
+p3c = [v for v in nxt["filters"]["views"] if v["folder"].startswith("3C") and v.get("axis") == "priority"]
 okp = sp is not None and len(p3c) == 4 and all(v.get("unless") == {"any_of": [sp]} for v in p3c)
 check(okp, "3C1..3C4 each exclude exactly the 2C2 Spam view (junk leaves the priority axis)")
 
@@ -800,15 +800,20 @@ check(len(rk) == 15 and all(r["keyword"] == "$c3p_" + code(r["folder"]) and root
 check(nxt["sender_tags"].get("keyword_prefix") == "$c3s_", "M2: sender categories take $c3s_<code> decisions")
 check("routing_keywords" not in live and not live["sender_tags"].get("keyword_prefix") and not [v for v in live["filters"]["views"] if v.get("keyword") or v.get("unless")],
       "M2: the live rules carry no keyword input (live filing is unchanged until M1b)")
-# Nothing is lost (coordinator condition 1): every live folder is renamed, merged into a stated home, kept,
-# or an F0 view whose stated home is its sender category; no live category is dropped.
-homes = nxt["folder_renames"].get("homes", {})
-groups_n = {g["name"] for g in nxt["sender_tags"]["groups"]} | {nxt["sender_tags"]["fallback"]["name"]}
-check(set(ret) == set(homes) and all(h in groups_n for h in homes.values()) and set(homes) == {v["folder"] for v in live["filters"]["views"] if v.get("axis") == "sender"},
-      "every retired folder is an F0 sender view with its sender category as stated home (no other category dropped)")
-kept = {"Bd    ⏱️ Older than 7 days": "4B8 ⏳ Older than 7 days", "Cb    📩 Read": "4C6 📖 Read", "Da    📎 With attachments": "4D6 📎 With Attachments", "Dc    📎 Docs": "4D1 📑 Docs & PDFs", "Ec    🚫 Junk": "2C2 ❕ Spam"}
-check(all(ren.get(k) == v and v in N for k, v in kept.items()) and "90 📬 Others" in N,
-      "Bd, Cb, Da kept as extra nodes, Dc and Ec merged into their stated homes, the 90 header kept")
+# Nothing is retired (Fable 2026-12-22): an old folder is mapped only onto an EQUAL set (identical predicate,
+# or a routing folder renamed / merged), otherwise KEPT as an extra node with its live predicate.
+check(not ret and not nxt["folder_renames"].get("homes"), "0 retired: every live folder is renamed, merged or kept")
+kept = {"Ac    📏 Small (<1MB)": "4A5 📏 Under 1 MB", "Bd    ⏱️ Older than 7 days": "4B8 ⏳ Older than 7 days", "Cb    📩 Read": "4C6 📖 Read",
+        "Da    📎 With attachments": "4D6 📎 With Attachments", "Db    📎 PDF": "4D7 📎 PDF", "Dc    📎 Docs": "4D8 📎 Docs",
+        "Ea    ⭐ Important": "3C5 ⭐ Important", "Eb    📄 Normal": "3C6 📄 Normal"}
+pred_eq = lambda o, n: lv[o]["predicate"] == nv[n]["predicate"]
+check(all(ren.get(k) == v and pred_eq(k, v) for k, v in kept.items()), "Ac, Bd, Cb, Da, Db, Dc, Ea, Eb are KEPT as extra nodes with their live predicate")
+same = {"Aa    📏 Large (≥10MB)": "4A4 🐘 Large (> 10 MB)", "Ab    📏 Medium (1–10MB)": "4A3 📦 Medium (1 – 10 MB)", "Ba    ⏱️ Last 24h": "4B1 ⚡ Today (24h)",
+        "Bc    ⏱️ Last 7 days": "4B2 📅 This Week (7d)", "Ca    📩 Unread": "4C1 🔵 Unread", "Dd    📎 No attachments": "4D0 🚫 No Attachment", "Ec    🚫 Junk": "2C2 ❕ Spam"}
+check(all(ren.get(k) == v and pred_eq(k, v) for k, v in same.items()), "the META views mapped onto declared folders have identical predicates (equal sets), Ec onto 2C2 Spam")
+view_maps = [(o, n) for o, n in ren.items() if o in lv and n in nv]
+check(all(pred_eq(o, n) for o, n in view_maps), "every live view renamed onto a candidate view has the identical predicate (bad: %s)" % ([o for o, n in view_maps if not pred_eq(o, n)] or "-"))
+check(ren.get("90 📬 Others") == "2AZ 📁 Others", "the empty 90 Others header merges into 2AZ Others")
 # Rollback (condition 2): the reverse renames bring every live folder back by name, or the restored live rules
 # re-derive it (a view recomputed, a merged sibling re-filed by its own routing rule, an F0 view recreated).
 rb = nxt["folder_renames"].get("rollback", {})
@@ -817,7 +822,8 @@ live_route = {r["folder"] for r in live["routing"]}
 bad_rb = []
 for L in sorted(set(declared(live)) - SYSTEM):
     f = ren.get(L, L)
-    if rb.get(f, f) == L or L in live_views or L in live_route:
+    header_only = L in set(live["folder_parents"].values()) and L not in live_views and L not in live_route
+    if rb.get(f, f) == L or L in live_views or L in live_route or header_only:
         continue
     bad_rb.append(L)
 check(not bad_rb, "rollback: every live folder comes back by reverse rename or is re-derived by the restored rules (bad: %s)" % (bad_rb or "-"))
