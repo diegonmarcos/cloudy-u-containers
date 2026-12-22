@@ -111,12 +111,13 @@ assert "every maddy route's folder is a declared sender-axis view" \
     | length
   ' "$TMP/maddy.json")" = 0
 
-# G0 _ AUTH: the three auth rules exist, are derived from the declared pattern set, and the pattern parity
-# test (auth_patterns_parity.py) holds them to it, including the exclusivity of Ga / Gb / Gc.
-assert "maddy carries exactly three auth-axis rules: Ga, Gb, Gc" \
-  test "$(jq -r '[.rules[] | select(.axis == "auth") | .folder[0:2]] | join(",")' "$TMP/maddy.json")" = "Ga,Gb,Gc"
+# G0 _ AUTH, kept by #2214 as 4G LOGIN under META (decision 3): the three auth rules exist, are derived from the
+# declared pattern set (classes Ga / Gb / Gc, folders 4G1 / 4G2 / 4G3 by the axis' folder override), and the
+# pattern parity test (auth_patterns_parity.py) holds them to it, including the exclusivity of the three classes.
+assert "maddy carries exactly three auth-axis rules: 4G1 Code (Ga), 4G2 Link to auth (Gb), 4G3 No Auth (Gc)" \
+  test "$(jq -r '[.rules[] | select(.axis == "auth") | .folder[0:3]] | join(",")' "$TMP/maddy.json")" = "4G1,4G2,4G3"
 assert "G0 _ AUTH parity: rules == declared patterns, classes exclusive" \
-  python3 "$HERE/auth_patterns_parity.py" "$TMP/maddy.json"
+  env MAIL_RULES_GENERAL="$GENERAL" python3 "$HERE/auth_patterns_parity.py" "$TMP/maddy.json"
 
 # ── Server axis => JMAP folders + JMAP filter views ───────────────
 # G0 _ AUTH first shipped to the Maddy sorter only: the server copied mail into
@@ -125,18 +126,22 @@ assert "G0 _ AUTH parity: rules == declared patterns, classes exclusive" \
 # so no JMAP client (Cloud Mail, webmail) had the folders. Every folder an
 # engine files into must therefore exist in the Stalwart artifact as a filter
 # view nested under a declared X0 section header, with the SAME predicate.
+# #2214: the META axis headers of the declared tree (4A___ .. 4H___, the children of the 40___ META root) are the
+# section headers of that tree; the pattern-derived 4G___ LOGIN is also a filters.section_header.
 NO_JMAP_VIEW="$(jq -rn --slurpfile m "$TMP/maddy.json" --slurpfile r "$TMP/stalwart-rules.json" '
   $r[0] as $s
   | ($s.filters.views | map({key: .folder, value: .}) | from_entries) as $views
+  | ([$s.root_folders[] | select(startswith("40___"))]) as $meta
+  | (($s.filters.section_headers // []) + [$s.folder_parents | to_entries[] | select(.value as $v | $meta | index($v)) | .key]) as $headers
   | [ $m[0].rules[]
       | . as $rule
       | select( ($views[$rule.folder] == null)
-             or (($s.filters.section_headers | index($s.folder_parents[$rule.folder] // "")) == null)
+             or (($headers | index($s.folder_parents[$rule.folder] // "")) == null)
              or ($rule.axis != null and $views[$rule.folder].predicate != $rule.when) )
       | $rule.folder ]
   | unique | join(", ")
 ')"
-assert "every server-filed axis folder is a JMAP filter view under its X0 header, same predicate (missing: ${NO_JMAP_VIEW:-none})" \
+assert "every server-filed axis folder is a JMAP filter view under its META axis header, same predicate (missing: ${NO_JMAP_VIEW:-none})" \
   test -z "$NO_JMAP_VIEW"
 
 AXIS_DECL_GAPS="$(jq -rn --slurpfile g "$GENERAL" --slurpfile r "$TMP/stalwart-rules.json" '
@@ -171,17 +176,18 @@ const ev = (p, s) => {
   if ("not" in p) return !ev(p.not, s);
   return s !== null && p.values.some((v) => s.toLowerCase().includes(v.toLowerCase()));
 };
-const fx = [["Your Verification Code is ready", "Ga"], ["Please verify your email", "Gb"],
-            ["Reset your password: your code inside", "Ga"], ["Weekly newsletter", "Gc"], [null, "Gc"]];
+// #2214 classes Ga / Gb / Gc file into 4G1 / 4G2 / 4G3 (the axis kept as 4G LOGIN, decision 3).
+const fx = [["Your Verification Code is ready", "4G1"], ["Please verify your email", "4G2"],
+            ["Reset your password: your code inside", "4G1"], ["Weekly newsletter", "4G3"], [null, "4G3"]];
 const bad = [];
 for (const [s, want] of fx) {
-  const hits = views.filter((v) => ev(v.predicate, s)).map((v) => v.folder.slice(0, 2));
+  const hits = views.filter((v) => ev(v.predicate, s)).map((v) => v.folder.slice(0, 3));
   if (hits.length !== 1 || hits[0] !== want) bad.push(`${s}=[${hits.join("|")}]`);
 }
 if (views.length !== 3) bad.push(`views=${views.length}`);
 console.log(bad.join(" "));
 ' "$TMP/stalwart-rules.json")"
-assert "each fixture Subject lands in exactly one G0 _ AUTH JMAP view, the right one (bad: ${AUTH_LANDINGS:-none})" \
+assert "each fixture Subject lands in exactly one 4G LOGIN (was G0 _ AUTH) JMAP view, the right one (bad: ${AUTH_LANDINGS:-none})" \
   test -z "$AUTH_LANDINGS"
 
 # A+B architectural contract:
@@ -224,18 +230,22 @@ FALLBACK_FOLDER="$(jq -rn --slurpfile r "$TMP/stalwart-rules.json" '
 assert "sieve has fallback fileinto to routing_default ($FALLBACK_FOLDER)" \
   grep -qF "fileinto :copy :create \"$FALLBACK_FOLDER\"" "$TMP/stalwart.sieve"
 
-# Spec: each routed leaf folder = 2-char prefix + TWO spaces + non-space.
-# Each folders_ui entry = 2-char prefix + ONE space + non-space. Validates
-# the exact naming the user specified — any future edit that collapses
-# spaces or adds them fails the suite.
-assert "folders spacing: every leaf matches '^AZ  X…'" \
-  test "$(jq '[.folders | to_entries[] | select(.value | test("^[0-9A-Za-z]{2}    [^ ]") | not)] | length' "$GENERAL")" = 0
+# Spec (#2214 declared tree): each routed leaf folder = its declared code (2A1___, 2A2, 2AZ, 2C2: digit, then
+# one or two code characters, a header code ending in ___) + ONE space + non-space. 92 Archive is the one
+# exception: a system mailbox outside the tree (decision 2), it keeps its live #2180 name, 2-char prefix + FOUR
+# spaces. Each folders_ui entry = 2-char prefix + ONE space + non-space. Validates the exact naming declared;
+# any future edit that collapses spaces or adds them fails the suite.
+assert "folders spacing: every leaf matches '^<code> X…' (92 Archive keeps '^92    X…')" \
+  test "$(jq '.folders.archive as $a | [.folders | to_entries[] | select(if .key == "archive" then (.value | test("^[0-9]{2}    [^ ]") | not) else (.value | test("^[0-9][0-9A-Z]{1,2}(___)? [^ ]") | not) end)] | length' "$GENERAL")" = 0
 
 assert "folders_ui spacing: every parent matches '^AZ X…'" \
   test "$(jq '[.folders_ui[] | select(test("^[0-9A-Za-z]{2} [^ ]") | not)] | length' "$GENERAL")" = 0
 
-assert "folders_ui: the four numeric section headers (10 ADMIN, 20 INFORMS, 40 C3, 90 OTHERS) are retired by #2180 and replaced by the explicit folder_children tree" \
-  test "$(jq '(.folders_ui | length) == 0 and (.folder_children | has("00___ 📁 PROJ"))' "$GENERAL")" = true
+assert "folders_ui: the four numeric section headers (10 ADMIN, 20 INFORMS, 40 C3, 90 OTHERS) stay retired (#2180); the explicit folder_children tree is the #2214 one with its four roots" \
+  test "$(jq '(.folders_ui | length) == 0
+    and ([.root_folders[]] == ["10___ 📇 SENDER", "20___ 📁 PROJ", "30___ 🔀 PIPES", "40___ ⚙️ META"])
+    and ([.root_folders[] as $r | .folder_children | has($r)] | all)
+    and (.folder_children | has("00___ 📁 PROJ") | not)' "$GENERAL")" = true
 
 # Folder taxonomy and rule set are two sources of truth that can drift apart
 # silently (14/23 were declared with zero routing rules for a while and
@@ -327,23 +337,42 @@ assert "every folder_parents parent is itself a declared mailbox (undeclared: ${
   test -z "$UNDECLARED_PARENTS"
 
 # The owner's rule, asserted against the data rather than a hardcoded list:
-# a folder whose prefix class has a declared "X0" header must be nested under
-# exactly that header. Derived from the headers actually present, so adding a
-# G0 section next year extends the check for free.
+# a folder whose prefix class has a declared header must be nested under
+# exactly that header. #2214 the declared tree spells the class in the CODE:
+# a coded folder (first word 1A1, 2A3C-1, 4G___, ...) hangs under the folder
+# whose code is the LONGEST proper prefix of its own among the declared codes (a root N0___ counts as
+# N), so 4A1 sits under 4A___, 2A3C-1 under 2A3C___, 1A___ under 10___. The
+# kept #2180 sender views (Fa .. Fz, live names by policy) sit under 4H___
+# SENDER category. 92 Archive is the one coded mailbox outside the tree
+# (decision 2). Derived from the codes actually present, so adding a 4I axis
+# next year extends the check for free.
 MISNESTED="$(jq -r '
-  ((.folders_ui // []) + ((.filters.section_headers) // [])) as $headers
-  | ($headers | map({key: .[0:1], value: .}) | from_entries) as $byclass
-  | (.folder_parents // {}) as $parents
-  | [ ((.folders // {}) | to_entries | map(.value))
+  def code: (split(" ")[0] | sub("___$"; ""));
+  def rootcode: (if test("^[0-9]0$") then .[0:1] else . end);
+  (.folder_parents // {}) as $parents
+  | (.root_folders // []) as $roots
+  | ([$roots[] | select(startswith("40___"))][0]) as $meta
+  | ([$parents | to_entries[] | select(.value == $meta and (.key | startswith("4H"))) | .key][0]) as $fhome
+  | ( ((.folders // {}) | to_entries | map(.value))
       + ((.folder_groups // []) | map(.name))
-      + (((.filters.views) // []) | map(.folder)) | .[]
+      + ((.folder_groups // []) | map((.children // {}) | to_entries | map(.value)) | flatten)
+      + (((.filters.views) // []) | map(select(.internal | not) | .folder))
+      + ((.sender_tags.groups // []) | map(.name)) + ((.sender_tags.fallback // {}) | [.name // empty])
+      + ($parents | keys) | unique ) as $all
+  | ([$all[], $roots[] | select(test("^[0-9][0-9A-Z]")) | code | rootcode] | unique) as $codes
+  | [ $all[]
       | . as $f
-      | select($headers | index($f) | not)
-      | select($byclass[$f[0:1]] != null)
-      | select($parents[$f] != $byclass[$f[0:1]]) ]
-  | join(", ")
+      | select(($roots | index($f)) == null)
+      | if ($f | test("^[A-Z][a-z] ")) then select($parents[$f] != $fhome)
+        elif ($f | test("^[0-9][0-9A-Z]")) then
+          ($f | code) as $c
+          | ([$codes[] | select(. as $p | ($c | startswith($p)) and $c != $p)] | max_by(length)) as $best
+          | if $parents[$f] == null then select($f | test("^92 ") | not)
+            else select(($parents[$f] | code | rootcode) != $best) end
+        else empty end ]
+  | unique | join(", ")
 ' "$RULES_JSON")"
-assert "every prefixed folder nests under its own X0 header (misnested: ${MISNESTED:-none})" \
+assert "every coded folder nests under the header its code extends; the kept F sender views under 4H (misnested: ${MISNESTED:-none})" \
   test -z "$MISNESTED"
 
 # The sorter's routing list is addressed by LEAF NAME (routing.rs looks each
@@ -369,11 +398,13 @@ assert "every routing folder is a declared leaf name, not a path (bad: ${ROUTING
 # view at `93 Junk` so the additive view engine and the exclusive route engine
 # report the same set -- so views are counted only where they name a mailbox no
 # routing folder already declares. Everything else must be pairwise distinct.
+# #2214: several routing keys of ONE group may name one folder on purpose: that is a declared MERGE (the
+# three VPS keys and the c3_infra slug all file into 2A3C-1), one mailbox, so a group's children count once.
 DUP_LEAVES="$(jq -r '
   ((.folders // {}) | to_entries | map(.value)) as $routing
   | ( $routing
       + ((.folder_groups // []) | map(.name))
-      + ((.folder_groups // []) | map((.children // {}) | to_entries | map(.value)) | flatten)
+      + ((.folder_groups // []) | map((.children // {}) | to_entries | map(.value) | unique) | flatten)
       + (.folders_ui // []) + ((.filters.section_headers) // [])
       + (((.filters.views) // []) | map(.folder)
          | map(select(. as $v | $routing | index($v) | not))) )
@@ -390,11 +421,14 @@ assert "no two managed mailboxes share a leaf name (dupes: ${DUP_LEAVES:-none})"
 # string-matching a display name, and the de-dup check diffs actual predicate
 # VALUES rather than trusting a comment that says they were removed.
 
-assert "10 _ ADMIN and 20 _ INFORMS are retired by #2180 (owner order): not declared any more, and every folder under them is merged by folder_renames into 10 Me / 20 Work, never dropped" \
-  test "$(jq -r '(.folders_ui | index("10 _ ADMIN") == null) and (.folders_ui | index("20 _ INFORMS") == null)
-    and (.folder_renames.map["11    🛡️ Admin"] == "10    👤 Me") and (.folder_renames.map["12    💰 Finance"] == "10    👤 Me")
-    and (.folder_renames.map["22    📰 Social & General"] == "10    👤 Me") and (.folder_renames.map["23    🧻 Government"] == "10    👤 Me")
-    and (.folder_renames.map["21    💼 Career & Network"] == "20    💼 Work")' "$GENERAL")" = true
+assert "10 _ ADMIN and 20 _ INFORMS stay retired (#2180 owner order): not declared, and every folder under them is merged by folder_renames into 10 Me / 20 Work, now composed onto their #2214 names 2A1 Me / 2A2 Work, never dropped" \
+  test "$(jq -r '.folders.proj_me as $me | .folders.proj_work as $work
+    | ($me | startswith("2A1___ ")) and ($work | startswith("2A2 "))
+    and (.folders_ui | index("10 _ ADMIN") == null) and (.folders_ui | index("20 _ INFORMS") == null)
+    and (.folder_renames.map["11    🛡️ Admin"] == $me) and (.folder_renames.map["12    💰 Finance"] == $me)
+    and (.folder_renames.map["22    📰 Social & General"] == $me) and (.folder_renames.map["23    🧻 Government"] == $me)
+    and (.folder_renames.map["10    👤 Me"] == $me)
+    and (.folder_renames.map["21    💼 Career & Network"] == $work) and (.folder_renames.map["20    💼 Work"] == $work)' "$GENERAL")" = true
 
 assert "'house' (24 House) is retired from the numeric folders map, not left as a second copy of Fl" \
   test "$(jq '.folders | has("house")' "$GENERAL")" = false
@@ -412,22 +446,23 @@ FL_PARENT="$(jq -r '
   (.filters.views[] | select(.folder | startswith("Fl")) | .folder) as $fl
   | .folder_parents[$fl] // "MISSING"
 ' "$RULES_JSON")"
-assert "Fl House's resolved PARENT (folder_parents, not its name) is the F0 sender header (got: $FL_PARENT)" \
-  test "$FL_PARENT" = "F0 👥 SENDER"
+assert "Fl House's resolved PARENT (folder_parents, not its name) is the 4H SENDER category header that keeps the F0 views (#2214; got: $FL_PARENT)" \
+  test "$FL_PARENT" = "4H___ 📇 SENDER category"
 
 # #2180: 01_Alerts / 01_No-Alerts are retired as folders; the inbox axis became the content tags (axis "content").
 # Alerts is the SAME predicate the old 01_Alerts held (predicates.inbox_alerts), and the six content views must
 # tile the inbox: every message in exactly ONE of Questions / Waiting on Me / Done / Alerts / Informs / Others.
 ALERTS_SAME="$(jq -n --slurpfile r "$RULES_JSON" '
-  ($r[0].filters.views | map(select(.folder | startswith("IIa")))[0].predicate // "MISSING" | tojson) as $a
+  ($r[0].filters.views | map(select(.folder | startswith("2B2 ")))[0].predicate // "MISSING" | tojson) as $a
   | ($a | contains("wg-gesucht.de")) and ($a | contains("immobilienscout24.de")) and ($a | contains("Run failed:")) and ($a | contains("github.com"))
 ')"
-assert "II Alerts holds exactly the predicate the old 01_Alerts held (inbox_alerts), nothing dropped" \
+assert "2B2 Alerts (was IIa) holds exactly the predicate the old 01_Alerts held (inbox_alerts), nothing dropped" \
   test "$ALERTS_SAME" = true
 
-assert "01_Alerts and 01_No-Alerts are no longer declared views, and are renamed onto II Alerts / I Questions so their mails stay" \
+assert "01_Alerts and 01_No-Alerts are no longer declared views, and are renamed onto 2B2 Alerts / 3A1 Questions (were II Alerts / I Questions) so their mails stay" \
   test "$(jq -r '([.filters.views[].folder] | index("01_Alerts") == null and index("01_No-Alerts") == null)
-    and (.folder_renames.map["01_Alerts"] | startswith("IIa")) and (.folder_renames.map["01_No-Alerts"] | startswith("Ia"))' "$GENERAL")" = true
+    and (.folder_renames.map["01_Alerts"] | startswith("2B2 ")) and (.folder_renames.map["01_No-Alerts"] | startswith("3A1 "))
+    and (.folder_renames.map["IIa 🚨 Alerts"] == .folder_renames.map["01_Alerts"]) and (.folder_renames.map["Ia ❓ Questions"] == .folder_renames.map["01_No-Alerts"])' "$GENERAL")" = true
 
 # Feed fixture messages through the derived view predicates with the sorter's own semantics (crate/src/filters.rs
 # email_matches: header_contains = case-insensitive substring, from_domain = exact lowercase, from_domain_suffix =
@@ -447,7 +482,8 @@ const ev = (p, m) => {
   if (p.type === "header_contains") { const h = (m.headers[p.header] ?? null); return h !== null && p.values.some((v) => h.toLowerCase().includes(v.toLowerCase())); }
   return false;
 };
-const A = "IIa", Q = "Ia", W = "Ib", D = "Ic", I = "IIb", O = "IIIa", N = "IIc", AD = "IIIb";
+// #2214 the content tags under their declared codes (were IIa, Ia, Ib, Ic, IIb, IIIa, IIc, IIIb).
+const A = "2B2", Q = "3A1", W = "3A2", D = "3A3", I = "2B3", O = "2BZ", N = "2B1", AD = "2C1";
 const fx = [
   ["wg-gesucht",   "content", A, { from: "x@wg-gesucht.de", headers: { Subject: "Neue Anzeige" } }],
   ["immoscout24",  "content", A, { from: "x@nachrichten.immobilienscout24.de", headers: { Subject: "Suchauftrag" } }],
@@ -470,7 +506,7 @@ for (const [name, axis, want, m] of fx) {
   for (const [c, f, lead] of [["crm-lead", "x@client.example", "Quote request for a website"], ["crm-prop", "x@client.example", "Our proposal attached"], ["crm-neg", "x@client.example", "Revised terms for the contract"], ["crm-closed", "x@client.example", "Contract signed"], ["crm-none", "x@client.example", "lunch?"]])
     if (name === "friend-hi" && true) {
       const hits = views.filter((v) => v.axis === "crm" && ev(v.predicate, { from: f, headers: { Subject: lead } })).map((v) => v.folder.slice(0, 3));
-      const want = { "crm-lead": ["IVa"], "crm-prop": ["IVb"], "crm-neg": ["IVc"], "crm-closed": ["IVd"], "crm-none": [] }[c];
+      const want = { "crm-lead": ["3B1"], "crm-prop": ["3B2"], "crm-neg": ["3B3"], "crm-closed": ["3B4"], "crm-none": [] }[c];
       if (hits.join() !== want.join()) out.push(`${c}=[${hits.join("|")}]`);
     }
   for (const ax of ["content", "sender"]) {
@@ -481,39 +517,53 @@ for (const [name, axis, want, m] of fx) {
 }
 console.log(out.join(" "));
 ' "$RULES_JSON")"
-assert "each fixture lands in exactly one content tag (the right one, fallback III Others) and exactly one F0 folder (bad: ${VIEW_LANDINGS:-none})" \
+assert "each fixture lands in exactly one content tag (the right one, fallback 2BZ Others) and exactly one kept F sender view (bad: ${VIEW_LANDINGS:-none})" \
   test -z "$VIEW_LANDINGS"
 
-# #2180 sender tags: the declared mapping is complete and refuses a dangling reference.
-assert "sender_tags: every category borrows a declared F0 view, codes are unique, an unknown sender has a fallback group (zz)" \
+# #2180 sender tags: the declared mapping is complete and refuses a dangling reference. #2214: the categories
+# carry the declared codes (1A1 .. 1C4, fallback 1Z9 Unknown, was zz); they still borrow the kept F views.
+assert "sender_tags: every category borrows a declared (kept F) view, codes are unique, an unknown sender has a fallback group (1Z9, was zz)" \
   test "$(jq -r '. as $r | ($r.sender_tags.groups + [$r.sender_tags.fallback]) as $g
     | ($g | map(.code) | (length == (unique | length)))
-      and ($r.sender_tags.fallback.code == "zz")
+      and ($r.sender_tags.fallback.code == "1Z9")
       and ([$g[] | .from_views[]] | all(. as $v | $r.filters.views | map(.folder) | index($v) != null))
       and ($r.sender_tags.groups | length) >= 10
-      and ([$g[].name | test("^[a-z]{2} ")] | all)' "$RULES_JSON")" = true
+      and ([$g[] | select((.from_views | length) == 0 and . != $r.sender_tags.fallback)] | map(.code)) == ["1C4"]
+      and ([$g[] | .name | test("^1[A-Z][0-9] ")] | all)
+      and ([$g[] | .name[0:3] == .code] | all)' "$RULES_JSON")" = true
 
-assert "sender_tags: the category folders hang off the a___ section title (resolved tree)" \
-  test "$(jq -r '. as $r | [($r.sender_tags.groups + [$r.sender_tags.fallback])[].name | $r.folder_parents[.]] | unique == [$r.sender_tags.section]' "$RULES_JSON")" = true
+assert "sender_tags: each category folder hangs off its 1A/1B/1C/1Z header, and those off the 10___ SENDER section title (resolved tree)" \
+  test "$(jq -r '. as $r | ($r.sender_tags.groups + [$r.sender_tags.fallback]) as $g
+    | ($r.sender_tags.section == "10___ 📇 SENDER")
+      and ([$g[] | . as $x | ($r.folder_parents[$x.name] // "") as $h | ($h | startswith($x.code[0:2] + "___ ")) and $r.folder_parents[$h] == $r.sender_tags.section] | all)' "$RULES_JSON")" = true
 
-# #2180 the four families and their section-title folders, resolved in the real tree.
+# #2180 the families and their section-title folders, resolved in the real tree; #2214 under their declared
+# codes: PROJ (00___) is 2A Proj under 20___ PROJ, ACTIONS (I___) 3A, INFOS (II___) 2B Info, OTHERS (III___) 2BZ
+# Others in 2B plus 2C Bulk (Ads, Spam), CRM (IV___) 3B, all under the 20___ PROJ and 30___ PIPES roots.
 FAMILY_TREE="$(jq -r '
   .folder_parents as $p
-  | { "00___ 📁 PROJ": ["10    👤 Me","20    💼 Work","30 ☁️ C3","90 📬 Others"],
-      "I___ ⚡ ACTIONS": ["Ia ❓ Questions","Ib ⏳ Waiting on Me","Ic ✅ Done"],
-      "II___ ℹ️ INFOS": ["IIa 🚨 Alerts","IIb 📣 Informs","IIc 📰 Newsletters"],
-      "III___ 📦 OTHERS": ["IIIa 📦 Others","IIIb 🏷️ Ads"],
-      "IV___ 🤝 CRM": ["IVa 🌱 Lead","IVb 📨 Proposed","IVc ⚖️ Neg","IVd 🏁 Closed"] } as $want
+  | { "20___ 📁 PROJ": ["2A___ 🗂️ Proj","2B___ ℹ️ Info","2C___ 📦 Bulk"],
+      "30___ 🔀 PIPES": ["3A___ ⚡ Actions","3B___ 🤝 CRM","3C___ ⭐ Priority"],
+      "2A___ 🗂️ Proj": ["2A1___ 👤 Me (Cloud Me)","2A2 💼 Work","2A3___ ☁️ C3","2AZ 📁 Others"],
+      "3A___ ⚡ Actions": ["3A1 💬 Questions","3A2 🕒 Waiting","3A3 ✅ Done"],
+      "2B___ ℹ️ Info": ["2B1 📰 Newsletters","2B2 🔔 Alerts","2B3 ℹ️ Informs","2BZ 📁 Others"],
+      "2C___ 📦 Bulk": ["2C1 🏷️ Ads","2C2 ❕ Spam"],
+      "3B___ 🤝 CRM": ["3B1 📈 Lead","3B2 📨 Proposed","3B3 ↔️ Neg","3B4 🏆 Closed"] } as $want
   | [ $want | to_entries[] | .key as $k | .value[] | select($p[.] != $k) | "\(.) not under \($k)" ] | join("; ")
 ' "$RULES_JSON")"
-assert "the PROJ / ACTIONS / INFOS / OTHERS families are nested under their section titles (bad: ${FAMILY_TREE:-none})" \
+assert "the PROJ / ACTIONS / INFOS / OTHERS / CRM families are nested under their section titles (bad: ${FAMILY_TREE:-none})" \
   test -z "$FAMILY_TREE"
 
-assert "META is untouched: A___ META title (nesting the 7 emoji headers) and every A0..G0 header and view still declared (no field lost)" \
-  test "$(jq -r '(.root_folders | index("A___ 🗂️ META") != null)
-    and ([.folder_parents | to_entries[] | select(.value == "A___ 🗂️ META")] | length) == 7
-    and ((.filters.section_headers + ["G0 🔑 AUTH"]) | length) >= 7
-    and ([.filters.views[] | select(.axis | IN("size","time","state","attach","priority","sender","auth"))] | length) >= 24' "$RULES_JSON")" = true
+# #2214: META is the 40___ META root with its eight axis headers 4A..4H; A0..D0 and G0 are renamed onto 4A..4D
+# and 4G, E0 PRIORITY onto 3C Priority under PIPES, the F0 sender views KEPT under 4H. No field lost: at least the
+# 51 META views of the declared tree, and every A0..G0 header has a home.
+assert "META kept: 40___ META title nesting its 8 axis headers 4A..4H, every A0..G0 header renamed onto its home, and every META view still declared (no field lost)" \
+  test "$(jq -r '(.root_folders | index("40___ ⚙️ META") != null)
+    and ([.folder_parents | to_entries[] | select(.value == "40___ ⚙️ META") | .key[0:2]] | sort) == ["4A","4B","4C","4D","4E","4F","4G","4H"]
+    and ((.filters.section_headers // []) | index("4G___ 🗝️ LOGIN") != null)
+    and ([.folder_renames.map["A0 📏 SIZE"], .folder_renames.map["B0 ⏱️ TIME"], .folder_renames.map["C0 📩 STATE"], .folder_renames.map["D0 📎 ATTACH"], .folder_renames.map["E0 ⭐ PRIORITY"], .folder_renames.map["G0 🔑 AUTH"]]
+         == ["4A___ 📏 SIZE","4B___ ⏱️ TIME","4C___ 📩 STATE","4D___ 📎 ATTACH","3C___ ⭐ Priority","4G___ 🗝️ LOGIN"])
+    and ([.filters.views[] | select(.axis | IN("size","size_kept","time","state","attach","relationship","authn","sender","auth"))] | length) >= 51' "$RULES_JSON")" = true
 
 # #2180 parity: nothing a removed folder held can be dropped. Every removed folder is renamed or merged by
 # folder_renames (in-place keeps its mail, a second old folder is MERGED into the first), and the sorter's own
@@ -541,17 +591,19 @@ SLASH_NAMES="$(jq -r '
 assert "no declared folder name contains '/' (got: ${SLASH_NAMES:-none})" \
   test -z "$SLASH_NAMES"
 
-assert "40 _ C3 is renamed in place to 30 C3 (mails kept), and 30 _ CLOUD is still not a folder" \
-  test "$(jq -r '(.folder_renames.map["40 _ C3"] == "30 ☁️ C3") and (.folder_children["00___ 📁 PROJ"] | index("30 ☁️ C3") != null) and (.root_folders | index("30 ☁️ C3") == null) and (.folders_ui | index("30 _ CLOUD") == null)' "$GENERAL")" = true
+assert "40 _ C3 and 30 C3 are renamed in place to 2A3 C3 (mails kept), nested under 2A Proj, and 30 _ CLOUD is still not a folder" \
+  test "$(jq -r '(.folder_renames.map["40 _ C3"] == "2A3___ ☁️ C3") and (.folder_renames.map["30 ☁️ C3"] == "2A3___ ☁️ C3") and (.folder_children["2A___ 🗂️ Proj"] | index("2A3___ ☁️ C3") != null) and (.root_folders | index("2A3___ ☁️ C3") == null) and (.folders_ui | index("30 _ CLOUD") == null)' "$GENERAL")" = true
 
+# #2214: the old CI & CD, Reports and VPS groups are renamed onto C3-STORES, C3-OBSV and C3-INFRA; with C3-BOT
+# and C3-NETWORK the five 2A3 channel groups all resolve to the one real parent 2A3 C3.
 C3_PARENTS="$(jq -r '
-  [.folder_groups[] | select(.name | test("CI & CD|Reports|VPS")) | .name] as $names
+  [.folder_groups[] | select(.name | test("^2A3[B-F]___ ")) | .name] as $names
   | ($names | length) as $n
   | [$names[] as $g | .folder_parents[$g] // "MISSING"] | unique
-  | if length == 1 and $n == 3 then .[0] else ("MISMATCH:" + (. | tostring)) end
+  | if length == 1 and $n == 5 then .[0] else ("MISMATCH:" + (. | tostring)) end
 ' "$RULES_JSON")"
-assert "CI & CD, Reports and VPS (all three) resolve to one real parent, 30 C3 (got: $C3_PARENTS)" \
-  test "$C3_PARENTS" = "30 ☁️ C3"
+assert "C3-BOT, C3-INFRA (was VPS), C3-NETWORK, C3-OBSV (was Reports) and C3-STORES (was CI & CD), all five, resolve to one real parent, 2A3 C3 (got: $C3_PARENTS)" \
+  test "$C3_PARENTS" = "2A3___ ☁️ C3" -a "$(jq -r '[.folder_renames.map["41    ⚙️ CI & CD"], .folder_renames.map["42    📊 Reports"], .folder_renames.map["43    ☁️ VPS"]] | join("|")' "$GENERAL")" = "2A3F___ 🗄️ C3-STORES|2A3E___ 📡 C3-OBSV|2A3C___ 🖥️ C3-INFRA"
 
 assert "the stale 50 _ BURO, 60 _ MY-PM and 70 _ SOCIALS containers are no longer declared (retired 2026-11-14, were empty)" \
   test "$(jq -r '
@@ -559,8 +611,8 @@ assert "the stale 50 _ BURO, 60 _ MY-PM and 70 _ SOCIALS containers are no longe
     | ([.folders_ui[]] | map(. as $f | $gone | index($f)) | map(select(. != null)) | length == 0)
   ' "$GENERAL")" = true
 
-assert "root_folders declares A___ META and the inbox views are renamed 01_Alerts / 01_No-Alerts with renames from the old names" \
-  test "$(jq -r '(.root_folders | index("A___ 🗂️ META") != null) and (.folder_renames.map["A.___"] == "A___ 🗂️ META") and (.folder_renames.map["01 Inbox - Alerts"] == "01_Alerts") and (.folder_renames.map["01 Inbox - noAlerts"] == "01_No-Alerts")' "$GENERAL")" = true
+assert "root_folders declares 40___ META (was A___ META) and the inbox views keep renames from their old names, composed onto 2B2 Alerts / 3A1 Questions" \
+  test "$(jq -r '(.root_folders | index("40___ ⚙️ META") != null) and (.folder_renames.map["A.___"] == "40___ ⚙️ META") and (.folder_renames.map["A___ 🗂️ META"] == "40___ ⚙️ META") and (.folder_renames.map["01 Inbox - Alerts"] == .folder_renames.map["01_Alerts"]) and (.folder_renames.map["01 Inbox - noAlerts"] == .folder_renames.map["01_No-Alerts"]) and (.folder_renames.map["01_Alerts"] == "2B2 🔔 Alerts") and (.folder_renames.map["01_No-Alerts"] == "3A1 💬 Questions")' "$GENERAL")" = true
 
 # ── Priority axis: the star, and the complement that must track it ─
 # `Ea Important` and `Eb Normal` are hand-tiled -- Normal is NOT(Important)
@@ -581,18 +633,21 @@ STAR_VIEWS="$(jq -r --arg star '$flagged' '
 assert "the app's star keyword reaches the priority axis (views: ${STAR_VIEWS:-NONE})" \
   test -n "$STAR_VIEWS"
 
+# #2214: Ea Important / Eb Normal are KEPT as 3C5 / 3C6 (axis priority_kept, beside the 3C1..3C4 partition,
+# which tiles by `unless` and a fallback instead) and Ec Junk is 2C2 Spam (axis junk): the hand-tiled pair and
+# the tree it negates are that family. The checks below hold it exactly as they held E0.
 # Fail closed: no complement view found at all must abort, not pass quietly.
 COMPLEMENT_N="$(jq '
   [ .filters.views[]
-    | select(.axis == "priority")
+    | select(.axis | IN("priority", "priority_kept", "junk"))
     | select(.predicate | has("all_of") and ([.all_of[] | has("not")] | all)) ]
   | length
 ' "$GENERAL")"
-assert "exactly one priority view is the NOT-of-the-others complement (found: $COMPLEMENT_N)" \
+assert "exactly one priority view is the NOT-of-the-others complement (3C6 Normal, was Eb; found: $COMPLEMENT_N)" \
   test "$COMPLEMENT_N" = 1
 
 UNPAIRED="$(jq -r '
-  [ .filters.views[] | select(.axis == "priority") ] as $p
+  [ .filters.views[] | select(.axis | IN("priority", "priority_kept", "junk")) ] as $p
   | ($p | map(select(.predicate | has("all_of") and ([.all_of[] | has("not")] | all)))[0]) as $c
   | [ $c.predicate.all_of[].not
       | . as $negated
@@ -647,28 +702,50 @@ else
   echo "skip: mail-filter.sh end-to-end (filter or fixtures missing)"
 fi
 
-# ── #2214 the staged candidate tree (mail-rules-general.next.json) ─────
-# The candidate is never applied: the generator embeds it in the live asset as
-# `preview_next` and the live sorter only logs its plan (PREVIEW-NEXT). The live
-# artifacts are pinned above, unchanged (goldens + --check). Here: the candidate
-# itself must be a complete, consistent tree that loses no folder and no rule.
-NEXT_JSON="$TMP/stalwart-rules.next.json"
-NEXT_SIEVE="$TMP/stalwart.next.sieve"
-NEXT_SRC="$CANON_DIR/mail-rules-general.next.json"
-if [[ -f "$NEXT_JSON" ]]; then
+# ── #2214 the declared tree against the rules it replaces ─────────────
+# M1 (staged): mail-rules-general.next.json is the CANDIDATE, never applied; the
+# generator embeds it in the live asset as `preview_next` and the live sorter only
+# logs its plan (PREVIEW-NEXT). M1b (applied): the tree IS mail-rules-general.json
+# and the rules it replaced are kept verbatim as mail-rules-general.pre2214.json
+# (rollback-2214.sh restores them); the live asset embeds no preview_next. In both
+# states the same proof runs, previous rules -> tree: a complete, consistent tree
+# that loses no folder and no rule, nothing retired, and a working rollback.
+PRE_SRC="$CANON_DIR/mail-rules-general.pre2214.json"
+if [[ -f "$TMP/stalwart-rules.pre2214.json" ]]; then
+  M2214=applied
+  PREV_JSON="$TMP/stalwart-rules.pre2214.json"; PREV_SRC="$PRE_SRC"
+  NEXT_JSON="$TMP/stalwart-rules.json"; NEXT_SIEVE="$TMP/stalwart.sieve"; NEXT_SRC="$GENERAL"
+elif [[ -f "$TMP/stalwart-rules.next.json" ]]; then
+  M2214=candidate
+  PREV_JSON="$TMP/stalwart-rules.json"; PREV_SRC="$GENERAL"
+  NEXT_JSON="$TMP/stalwart-rules.next.json"; NEXT_SIEVE="$TMP/stalwart.next.sieve"; NEXT_SRC="$CANON_DIR/mail-rules-general.next.json"
+else
+  M2214=none
+fi
+if [[ "$M2214" != none ]]; then
   NEXT_STALE="$(jq -rn --slurpfile r "$NEXT_JSON" --rawfile sieve "$NEXT_SIEVE" '
     def fullpath($p; $n): if $p[$n] then fullpath($p; $p[$n]) + "/" + $n else $n end;
     $r[0].folder_parents as $p
     | [ $sieve | [scan("fileinto :copy :create \"([^\"]*)\"")] | flatten | unique | .[]
         | . as $t | ($t | split("/") | last) as $leaf
         | select(fullpath($p; $leaf) != $t) | "\($t) (should be: \(fullpath($p; $leaf)))" ] | join("; ")')"
-  assert "#2214 candidate: every sieve fileinto path matches the candidate tree (stale: ${NEXT_STALE:-none})" \
+  assert "#2214 $M2214: every sieve fileinto path matches the declared tree (stale: ${NEXT_STALE:-none})" \
     test -z "$NEXT_STALE"
-  assert "#2214 candidate: the live asset embeds exactly this candidate as preview_next" \
-    test "$(jq -S .preview_next "$CANON_DIR/../dist/assets/mail-rules.json")" = "$(jq -S . "$NEXT_JSON")"
+  if [[ "$M2214" == candidate ]]; then
+    assert "#2214 candidate: the live asset embeds exactly this candidate as preview_next" \
+      test "$(jq -S .preview_next "$CANON_DIR/../dist/assets/mail-rules.json")" = "$(jq -S . "$NEXT_JSON")"
+  else
+    assert "#2214 applied: no candidate is staged any more (no .next.json, the live asset embeds no preview_next), and maddy links the kept previous rules, not a next file" \
+      test ! -e "$CANON_DIR/mail-rules-general.next.json" -a ! -e "$CANON_DIR/../../user-comm_tools-maddy/src/mail-rules-general.next.json" \
+        -a -L "$CANON_DIR/../../user-comm_tools-maddy/src/mail-rules-general.pre2214.json" \
+        -a "$(jq 'has("preview_next")' "$CANON_DIR/../dist/assets/mail-rules.json")" = false
+    assert "#2214 applied: the live rules are the declared tree in apply mode (four roots, folder_renames.rollback present)" \
+      test "$(jq -r '.apply_mode == "apply" and (.root_folders | length) == 4 and ((.folder_renames.rollback // {}) | length) > 0' "$GENERAL")" = true
+  fi
 
-  CANDIDATE_OUT="$(python3 - "$TMP/stalwart-rules.json" "$NEXT_JSON" "$NEXT_SRC" "$GENERAL" <<'PYC'
+  CANDIDATE_OUT="$(python3 - "$PREV_JSON" "$NEXT_JSON" "$NEXT_SRC" "$PREV_SRC" "$NEXT_SIEVE" <<'PYC'
 import json, sys
+# live = the previous rules (derived), nxt = the declared tree (derived), src = its source, gen = the previous source
 live, nxt, src, gen = (json.load(open(p)) for p in sys.argv[1:5])
 out = []
 def check(ok, msg): out.append(("OK|" if ok else "FAIL|") + msg)
@@ -776,7 +853,7 @@ slugs = [r for r in gen.get("rules", []) if r["id"].startswith("route.c3.slug.")
 srules = [r for r in src.get("rules", []) if r["id"].startswith("route.c3.slug.")]
 want = {"[c3-bot-%d-%s]" % (i, n) for i, n in enumerate(["approvals", "questions", "summary", "running", "waiting", "done"], 1)} | {"[c3-infra]", "[c3-network]", "[c3-obsv-analytics]", "[c3-obsv-sec]", "[c3-obsv-engines]", "[c3-obsv-alerts]", "[c3-stores-1-src]", "[c3-stores-2-build]", "[c3-stores-3-deploy]", "[c3-stores-4-run]"}
 got = {r["when"]["values"][0] for r in srules if r["when"].get("type") == "subject_contains" and len(r["when"]["values"]) == 1}
-nsieve = open(sys.argv[2].replace("stalwart-rules.next.json", "stalwart.next.sieve")).read()
+nsieve = open(sys.argv[5]).read()
 in_sieve = all(('header :contains "Subject" "%s"' % w) in nsieve for w in want)
 check(got == want and in_sieve and not slugs, "every #2215 channel slug has one tier 0 subject-tag route into its 2A3 folder, filed by Sieve (missing: %s)" % (sorted(want - got) or "-"))
 # The backfill (sorter routing) must not gain a target the live backfill lacks: such a folder would be
@@ -799,7 +876,7 @@ check(len(rk) == 15 and all(r["keyword"] == "$c3p_" + code(r["folder"]) and root
       "M2: 15 PROJ routing folders are keyword-addressable ($c3p_<code>), all under 2A")
 check(nxt["sender_tags"].get("keyword_prefix") == "$c3s_", "M2: sender categories take $c3s_<code> decisions")
 check("routing_keywords" not in live and not live["sender_tags"].get("keyword_prefix") and not [v for v in live["filters"]["views"] if v.get("keyword") or v.get("unless")],
-      "M2: the live rules carry no keyword input (live filing is unchanged until M1b)")
+      "M2: the previous live rules carry no keyword input (filing by keyword starts with the declared tree, M1b)")
 # Nothing is retired (Fable 2026-12-22): an old folder is mapped only onto an EQUAL set (identical predicate,
 # or a routing folder renamed / merged), otherwise KEPT as an extra node with its live predicate.
 check(not ret and not nxt["folder_renames"].get("homes"), "0 retired: every live folder is renamed, merged or kept")
@@ -833,14 +910,14 @@ PYC
 )" || CANDIDATE_OUT="FAIL|candidate checker crashed"
   while IFS='|' read -r verdict msg; do
     [[ -z "$verdict" ]] && continue
-    if [[ "$verdict" == OK ]]; then echo "ok: #2214 candidate: $msg"; else echo "FAIL: #2214 candidate: $msg" >&2; FAIL=1; fi
+    if [[ "$verdict" == OK ]]; then echo "ok: #2214 $M2214: $msg"; else echo "FAIL: #2214 $M2214: $msg" >&2; FAIL=1; fi
   done <<< "$CANDIDATE_OUT"
   # The one-command rollback itself, on copies: previous rules + the reverse map, nothing else changed.
   RB="$TMP/rollback"; mkdir -p "$RB"
-  cp "$GENERAL" "$RB/mail-rules-general.pre2214.json"; cp "$NEXT_SRC" "$RB/mail-rules-general.json"
+  cp "$PREV_SRC" "$RB/mail-rules-general.pre2214.json"; cp "$NEXT_SRC" "$RB/mail-rules-general.json"
   rollback_ok() {
     bash "$CANON_DIR/rollback-2214.sh" --dir "$RB" --no-derive >/dev/null || return 1
-    python3 - "$RB/mail-rules-general.json" "$GENERAL" "$NEXT_SRC" <<'PYR'
+    python3 - "$RB/mail-rules-general.json" "$PREV_SRC" "$NEXT_SRC" <<'PYR'
 import json, sys
 r, g, n = (json.load(open(p)) for p in sys.argv[1:4])
 rev = n["folder_renames"]["rollback"]
@@ -854,7 +931,7 @@ PYR
   }
   assert "#2214 rollback-2214.sh restores the previous rules plus the reverse renames, nothing else" rollback_ok
 else
-  echo "skip: #2214 no staged candidate tree (mail-rules-general.next.json absent)"
+  echo "FAIL: #2214 neither the applied tree (mail-rules-general.pre2214.json) nor a staged candidate (mail-rules-general.next.json): the migration proof has nothing to run on" >&2; FAIL=1
 fi
 
 (( FAIL == 0 )) || exit 1

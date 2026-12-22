@@ -895,6 +895,8 @@ interface Artifact {
  * live rules. No new mount, no second file on the host, no pause in live filing.
  */
 export const NEXT_GENERAL = path.join(STALWART, 'src', 'mail-rules-general.next.json');
+/** #2214 M1b: the live rules the declared tree replaced (rollback-2214.sh restores them). Read by the tests only. */
+export const PREVIOUS_GENERAL = path.join(STALWART, 'src', 'mail-rules-general.pre2214.json');
 function loadNext(): Merged | null {
   if (!fs.existsSync(NEXT_GENERAL)) return null;
   return loadAndMerge(NEXT_GENERAL, path.join(STALWART, 'src', 'mail-rules-profile-diego.json'));
@@ -956,6 +958,13 @@ function emitForTests(dir: string) {
   if (next) {
     fs.writeFileSync(path.join(dir, 'stalwart-rules.next.json'), prettyStringify(toLegacyJson(next)) + '\n');
     fs.writeFileSync(path.join(dir, 'stalwart.next.sieve'), toSieve(next));
+  }
+  // #2214 M1b applied the tree: the rules it replaced, kept verbatim for rollback-2214.sh, so the suite can
+  // still prove the migration against them (one fate per previous folder, equal predicates, the reverse map).
+  // Test input only: never an artifact, never mounted.
+  if (fs.existsSync(PREVIOUS_GENERAL)) {
+    const prev = loadAndMerge(PREVIOUS_GENERAL, path.join(STALWART, 'src', 'mail-rules-profile-diego.json'));
+    fs.writeFileSync(path.join(dir, 'stalwart-rules.pre2214.json'), prettyStringify(toLegacyJson(prev)) + '\n');
   }
 }
 

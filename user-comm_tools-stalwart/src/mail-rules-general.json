@@ -14,169 +14,384 @@
     "regex"
   ],
   "folders": {
-    "proj_me": "10    👤 Me",
-    "proj_work": "20    💼 Work",
-    "others": "91    📬 Others (fallback)",
+    "proj_me": "2A1___ 👤 Me (Cloud Me)",
+    "proj_work": "2A2 💼 Work",
+    "others": "2AZ 📁 Others",
     "archive": "92    📥 Archive",
-    "junk": "93    🚫 Junk"
+    "junk": "2C2 ❕ Spam"
   },
-  "_folders_2180": "#2180: the numeric folders are now the 00___ PROJ family: 10 Me, 20 Work, 30 C3 (the old 40 _ C3 header, renamed in place, its mails kept) and 90 Others (the old 90 _ OTHERS header, with 91/92/93 under it). The old routing folders 11 Admin, 12 Finance, 22 Social & General and 23 Government now route to 10 Me, 21 Career & Network routes to 20 Work; folder_renames MERGES the old folders into them so no mail is un-filed, and the 10 _ ADMIN / 20 _ INFORMS headers go.",
-  "_folders_doc": "Numeric 1*-9* folders are project-scoped, not sender-scoped -- that's what F0 (filters.views, axis=sender) is for. Logistics (flights/rideshare/postal/food-delivery) and Development (code hosting/SaaS dev tools/learning) were retired as numeric targets: covered by Fh Travel / Fe Dev-Tech in the sender axis instead. The housing-search subset (formerly 24 House) moved to F0 as `Fl House` (ticket #502) -- it duplicated Fi Utilities & Services' own housing domains, so the numeric route folder and its two rules are retired rather than kept as a second copy of the same classification. 40 _ C3's CI/CD, Reports and VPS-Oracle/Google/Git live under `folder_groups` below (three two-level groups: a parent + its children each), not in this flat map. `folders_ui` also carries three new empty containers (50 BURO, 60 MY-PM, 70 SOCIALS, ticket #502) with no children yet -- their member domains are Diego's call, not a guess made here; see 4_reports or the dispatch-502 report for the open question.",
   "folder_groups": [
     {
-      "key": "cicd_group",
-      "name": "41    ⚙️ CI & CD",
+      "key": "c3_bot_group",
+      "name": "2A3B___ 🦾 C3-BOT",
       "children": {
-        "cloud_gh_workflows": "🐙 GH Workflows"
+        "c3_bot_1_approvals": "2A3B1 C3-Bot: 1-Approvals",
+        "c3_bot_2_questions": "2A3B2 C3-Bot: 2-Questions",
+        "c3_bot_3_summary": "2A3B3 C3-Bot: 3-Summary",
+        "c3_bot_4_running": "2A3B4 C3-Bot: 4-Running",
+        "c3_bot_5_waiting": "2A3B5 C3-Bot: 5-Waiting",
+        "c3_bot_6_done": "2A3B6 C3-Bot: 6-Done"
       }
     },
     {
-      "key": "reports_group",
-      "name": "42    📊 Reports",
+      "key": "c3_infra_group",
+      "name": "2A3C___ 🖥️ C3-INFRA",
       "children": {
-        "cloud_reports_child": "📋 Cloud Reports",
-        "cloud_rss_notifications": "📡 Rss Notifications"
+        "vps_oracle": "2A3C-1 C3-Infra: Host & VPS",
+        "vps_google": "2A3C-1 C3-Infra: Host & VPS",
+        "vps_git": "2A3C-1 C3-Infra: Host & VPS",
+        "c3_infra": "2A3C-1 C3-Infra: Host & VPS"
       }
     },
     {
-      "key": "vps_group",
-      "name": "43    ☁️ VPS",
+      "key": "c3_network_group",
+      "name": "2A3D___ 🌐 C3-NETWORK",
       "children": {
-        "vps_oracle": "🔴 VPS Oracle",
-        "vps_google": "🔵 VPS Google",
-        "vps_git": "🟠 VPS Git"
+        "c3_network": "2A3D-1 C3-Network: Network"
+      }
+    },
+    {
+      "key": "c3_obsv_group",
+      "name": "2A3E___ 📡 C3-OBSV",
+      "children": {
+        "cloud_reports_child": "2A3E-1 C3-Obsv: Analytics",
+        "c3_obsv_sec": "2A3E-2 C3-Obsv: Sec",
+        "c3_obsv_engines": "2A3E-3 C3-Obsv: Engines",
+        "cloud_rss_notifications": "2A3E-4 C3-Obsv: Alerts"
+      }
+    },
+    {
+      "key": "c3_stores_group",
+      "name": "2A3F___ 🗄️ C3-STORES",
+      "children": {
+        "c3_stores_1_src": "2A3F-1 C3-Stores: 1-Src",
+        "cloud_gh_workflows": "2A3F-2 C3-Stores: 2-Build",
+        "c3_stores_3_deploy": "2A3F-3 C3-Stores: 3-Deploy",
+        "c3_stores_4_run": "2A3F-4 C3-Stores: 4-Run"
       }
     }
   ],
-  "_folders_ui_doc": "Visual section-headers — flat sibling mailboxes (NOT actual parents) that alphabetically sort just before each numeric block (10_ before 11/12/..., 20_ before 21/..., etc). Maddy creates these via the legacy `folders_ui` schema (see flake.nix line 82) and Stalwart's jmap-sorter now mirrors them so the two engines have identical mailbox listings. They are not routing targets — no rule.copy_to references them. 50/60/70 (BURO/MY-PM/SOCIALS, #502) are declared with zero children on purpose: inventing routing domains for them would be exactly the guess FIRE RULE #8 forbids, so they wait for Diego to say what belongs in each before any folder_groups entry targets them.",
   "folders_ui": [],
   "root_folders": [
-    "A___ 🗂️ META",
-    "a___ 📇 SENDER",
-    "I___ ⚡ ACTIONS",
-    "II___ ℹ️ INFOS",
-    "III___ 📦 OTHERS",
-    "IV___ 🤝 CRM",
-    "00___ 📁 PROJ"
+    "10___ 📇 SENDER",
+    "20___ 📁 PROJ",
+    "30___ 🔀 PIPES",
+    "40___ ⚙️ META"
   ],
-  "_folder_children_doc": "#2180 the explicit folder tree (parent -> children), which beats the first-character prefix rule: the I / II / III content sections share a class letter and PROJ nests a whole C3 branch. Section titles: A.___ META (the A0..G0 views, unchanged), a___ SENDER (sender_tags below), I___ ACTIONS, II___ INFOS, III___ OTHERS (the content tags), 00___ PROJ.",
+  "_folder_children_doc": "#2214 the whole declared tree, parent -> children. It beats the one-character prefix rule, which cannot express it (every 4x META folder shares the class '4'). Sender category folders are listed here too: an explicit parent wins over sender_tags.section. Filter views are added under their META / PIPES / Info / Bulk headers below.",
   "folder_children": {
-    "A___ 🗂️ META": ["A0 📏 SIZE", "B0 ⏱️ TIME", "C0 📩 STATE", "D0 📎 ATTACH", "E0 ⭐ PRIORITY", "F0 👥 SENDER", "G0 🔑 AUTH"],
-    "00___ 📁 PROJ": ["10    👤 Me", "20    💼 Work", "30 ☁️ C3", "90 📬 Others"],
-    "30 ☁️ C3": ["41    ⚙️ CI & CD", "42    📊 Reports", "43    ☁️ VPS"],
-    "90 📬 Others": ["91    📬 Others (fallback)", "92    📥 Archive", "93    🚫 Junk"],
-    "I___ ⚡ ACTIONS": ["Ia ❓ Questions", "Ib ⏳ Waiting on Me", "Ic ✅ Done"],
-    "II___ ℹ️ INFOS": ["IIa 🚨 Alerts", "IIb 📣 Informs", "IIc 📰 Newsletters"],
-    "III___ 📦 OTHERS": ["IIIa 📦 Others", "IIIb 🏷️ Ads"],
-    "IV___ 🤝 CRM": ["IVa 🌱 Lead", "IVb 📨 Proposed", "IVc ⚖️ Neg", "IVd 🏁 Closed"]
+    "10___ 📇 SENDER": [
+      "1A___ 🏛️ Institutions & Services",
+      "1B___ 🛍️ Consumer & Media",
+      "1C___ 💻 Tech & Corporate",
+      "1Z___ 👤 People & Unknown"
+    ],
+    "1A___ 🏛️ Institutions & Services": [
+      "1A1 💰 Finance & Banking",
+      "1A2 🏛️ Gov & Legal",
+      "1A3 ⚡ Utilities & Telecom",
+      "1A4 🎓 Education & Health"
+    ],
+    "1B___ 🛍️ Consumer & Media": [
+      "1B1 🛍️ Retail & Commerce",
+      "1B2 ✈️ Travel & Hospitality",
+      "1B3 🏡 Property & Home",
+      "1B4 📰 Media & Publishing"
+    ],
+    "1C___ 💻 Tech & Corporate": [
+      "1C1 💻 Dev, Cloud & SaaS",
+      "1C2 💬 Social Networks",
+      "1C3 💼 B2B & Agencies",
+      "1C4 🤖 Own Domains"
+    ],
+    "1Z___ 👤 People & Unknown": [
+      "1Z1 🧑‍🤝‍🧑 Personal & Human",
+      "1Z9 🗣️ Unknown"
+    ],
+    "20___ 📁 PROJ": [
+      "2A___ 🗂️ Proj",
+      "2B___ ℹ️ Info",
+      "2C___ 📦 Bulk"
+    ],
+    "2A___ 🗂️ Proj": [
+      "2A1___ 👤 Me (Cloud Me)",
+      "2A2 💼 Work",
+      "2A3___ ☁️ C3",
+      "2AZ 📁 Others"
+    ],
+    "2A1___ 👤 Me (Cloud Me)": [
+      "2A1A___ 🏢 Buro",
+      "2A1B___ 🔐 Vault"
+    ],
+    "2A1A___ 🏢 Buro": [
+      "2A1A1 Inventory",
+      "2A1A2 Buro",
+      "2A1A3 LLC"
+    ],
+    "2A1A1 Inventory": [
+      "2A1A1a Assets",
+      "2A1A1b Stock"
+    ],
+    "2A1A2 Buro": [
+      "2A1A2a Filings",
+      "2A1A2b Operations"
+    ],
+    "2A1A3 LLC": [
+      "2A1A3a Formation",
+      "2A1A3b Compliance"
+    ],
+    "2A1B___ 🔐 Vault": [
+      "2A1B1 ID",
+      "2A1B2 Secrets",
+      "2A1B3 Money"
+    ],
+    "2A1B1 ID": [
+      "2A1B1a Passports & Docs",
+      "2A1B1b Renewals"
+    ],
+    "2A1B2 Secrets": [
+      "2A1B2a Keys & Tokens",
+      "2A1B2b Recovery"
+    ],
+    "2A1B3 Money": [
+      "2A1B3a Accounts",
+      "2A1B3b Statements & Taxes"
+    ],
+    "2A3___ ☁️ C3": [
+      "2A3B___ 🦾 C3-BOT",
+      "2A3C___ 🖥️ C3-INFRA",
+      "2A3D___ 🌐 C3-NETWORK",
+      "2A3E___ 📡 C3-OBSV",
+      "2A3F___ 🗄️ C3-STORES"
+    ],
+    "2B___ ℹ️ Info": [
+      "2B1 📰 Newsletters",
+      "2B2 🔔 Alerts",
+      "2B3 ℹ️ Informs",
+      "2BZ 📁 Others"
+    ],
+    "2C___ 📦 Bulk": [
+      "2C1 🏷️ Ads",
+      "2C2 ❕ Spam"
+    ],
+    "30___ 🔀 PIPES": [
+      "3A___ ⚡ Actions",
+      "3B___ 🤝 CRM",
+      "3C___ ⭐ Priority"
+    ],
+    "3A___ ⚡ Actions": [
+      "3A1 💬 Questions",
+      "3A2 🕒 Waiting",
+      "3A3 ✅ Done"
+    ],
+    "3B___ 🤝 CRM": [
+      "3B1 📈 Lead",
+      "3B2 📨 Proposed",
+      "3B3 ↔️ Neg",
+      "3B4 🏆 Closed"
+    ],
+    "3C___ ⭐ Priority": [
+      "3C1 🔥 P1 Critical & Urgent",
+      "3C2 ⬆️ P2 High",
+      "3C3 ➖ P3 Normal",
+      "3C4 ⬇️ P4 Low & Bulk",
+      "3C5 ⭐ Important",
+      "3C6 📄 Normal"
+    ],
+    "40___ ⚙️ META": [
+      "4A___ 📏 SIZE",
+      "4B___ ⏱️ TIME",
+      "4C___ 📩 STATE",
+      "4D___ 📎 ATTACH",
+      "4E___ 👥 SENDER",
+      "4F___ 🔑 AUTH",
+      "4G___ 🗝️ LOGIN",
+      "4H___ 📇 SENDER category"
+    ],
+    "4A___ 📏 SIZE": [
+      "4A5 📏 Under 1 MB",
+      "4A1 🪶 Tiny (< 50 KB)",
+      "4A2 📄 Small (50 KB – 1 MB)",
+      "4A3 📦 Medium (1 – 10 MB)",
+      "4A4 🐘 Large (> 10 MB)"
+    ],
+    "4D___ 📎 ATTACH": [
+      "4D7 📎 PDF",
+      "4D8 📎 Docs",
+      "4D0 🚫 No Attachment",
+      "4D1 📑 Docs & PDFs",
+      "4D2 📊 Sheets & Data",
+      "4D3 🖼️ Images & Media",
+      "4D4 📅 Calendar Invites (.ics)",
+      "4D6 📎 With Attachments",
+      "4D5 🗜️ Archives & Binaries (.zip)"
+    ],
+    "4B___ ⏱️ TIME": [
+      "4B1 ⚡ Today (24h)",
+      "4B2 📅 This Week (7d)",
+      "4B3 🗓️ This Month (30d)",
+      "4B4 🍂 This Year",
+      "4B8 ⏳ Older than 7 days",
+      "4B9 🏛️ Archive (> 1y)"
+    ],
+    "4C___ 📩 STATE": [
+      "4C1 🔵 Unread",
+      "4C2 🚩 Flagged & Starred",
+      "4C3 ↩️ Replied",
+      "4C4 ➡️ Forwarded",
+      "4C5 📝 Draft & Pending",
+      "4C6 📖 Read"
+    ],
+    "4E___ 👥 SENDER": [
+      "4E1 ⭐ VIP & Inner Circle",
+      "4E4 🤖 Automated & No-Reply",
+      "4E9 ❓ First-Time & Unknown",
+      "4E3 👥 Group & CC'd",
+      "4E2 👤 Direct (1:1 Human)"
+    ],
+    "4F___ 🔑 AUTH": [
+      "4F4 🚨 Unauthenticated & Fail",
+      "4F2 🔐 Signed & Encrypted (PGP, S-MIME)",
+      "4F1 🛡️ Verified (DMARC + DKIM + SPF Pass)",
+      "4F3 ⚠️ Partial & Softfail"
+    ],
+    "4H___ 📇 SENDER category": [
+      "Fa    🏛️ Gov & Official",
+      "Fb    💬 Socials",
+      "Fc    💰 Finance",
+      "Fd    💼 Work & Professional",
+      "Fe    💻 Dev & Tech",
+      "Ff    🛍️ Shopping & Commerce",
+      "Fg    📰 Subscriptions & Newsletters",
+      "Fh    ✈️ Travel",
+      "Fi    🏠 Utilities & Services",
+      "Fj    👪 Personal",
+      "Fk    🎓 Education",
+      "Fl    🏠 House",
+      "Fz    📭 Others"
+    ],
+    "4G___ 🗝️ LOGIN": [
+      "4G1 🔑 Code",
+      "4G2 🔗 Link to auth",
+      "4G3 ⚪ No Auth"
+    ]
   },
-  "_apply_mode_doc": "#2180 rollout switch: \"preview\" makes the sorter change NOTHING and log the planned per-folder counts (PREVIEW lines); \"apply\" files for real. Preview first, then flip.",
+  "_apply_mode_doc": "#2180 rollout switch: \"preview\" makes the sorter change NOTHING and log the planned per-folder counts (PREVIEW lines); \"apply\" files for real. Preview first, then flip. #2214: the candidate tree was previewed through preview_next instead (live filing never paused), then applied by M1b.",
   "apply_mode": "apply",
-  "_root_folders_doc": "Plain ROOT mailboxes created by the jmap-sorter, never section headers (so they take no children by the prefix rule and need not match the 2-char header shape). Declared here so the cleanup does not reap them.",
+  "_root_folders_doc": "The four declared roots. 92 Archive is a routing folder at ROOT (no class header), so it needs no entry here.",
   "sender_tags": {
-    "_doc": "#2180 the a___ SENDER family. A tag is auto-created for every sender (the registrable domain, or the full address for free-mail providers) and filed under a category folder a*..z*. A group claims a sender through the F0 sender view it names (from_views: the same domain lists, never restated) and/or its own domains; first group wins; a sender nothing claims goes to the fallback. Edit this block to regroup: every full_rescan_every polls all mail is re-evaluated.",
-    "section": "a___ 📇 SENDER",
+    "_doc": "#2214 the 10___ SENDER family (was a___ SENDER, #2180): one tag per sender under the declared category folders 1A1..1Z9. Match order is the live order (first group wins); 1C4 Own Domains is claimed by the own_domains predicate (profile overlay). Each group's parent is its 1A/1B/1C/1Z header (folder_children). Mapping decisions 1: ae Work & Professional -> 1C3, ah Subscriptions & Newsletters -> 1B4.",
+    "section": "10___ 📇 SENDER",
     "groups": [
       {
-        "code": "aa",
-        "name": "aa ✈️ Travel",
+        "code": "1B2",
+        "name": "1B2 ✈️ Travel & Hospitality",
         "from_views": [
           "Fh    ✈️ Travel"
         ],
         "domains": []
       },
       {
-        "code": "ab",
-        "name": "ab 🏛️ Gov & Official",
+        "code": "1A2",
+        "name": "1A2 🏛️ Gov & Legal",
         "from_views": [
           "Fa    🏛️ Gov & Official"
         ],
         "domains": []
       },
       {
-        "code": "ac",
-        "name": "ac 💬 Socials",
+        "code": "1C2",
+        "name": "1C2 💬 Social Networks",
         "from_views": [
           "Fb    💬 Socials"
         ],
         "domains": []
       },
       {
-        "code": "ad",
-        "name": "ad 💰 Finance",
+        "code": "1A1",
+        "name": "1A1 💰 Finance & Banking",
         "from_views": [
           "Fc    💰 Finance"
         ],
         "domains": []
       },
       {
-        "code": "ae",
-        "name": "ae 💼 Work & Professional",
+        "code": "1C3",
+        "name": "1C3 💼 B2B & Agencies",
         "from_views": [
           "Fd    💼 Work & Professional"
         ],
         "domains": []
       },
       {
-        "code": "af",
-        "name": "af 💻 Dev & Tech",
+        "code": "1C1",
+        "name": "1C1 💻 Dev, Cloud & SaaS",
         "from_views": [
           "Fe    💻 Dev & Tech"
         ],
         "domains": []
       },
       {
-        "code": "ag",
-        "name": "ag 🛍️ Shopping & Commerce",
+        "code": "1B1",
+        "name": "1B1 🛍️ Retail & Commerce",
         "from_views": [
           "Ff    🛍️ Shopping & Commerce"
         ],
         "domains": []
       },
       {
-        "code": "ah",
-        "name": "ah 📰 Subscriptions & Newsletters",
+        "code": "1B4",
+        "name": "1B4 📰 Media & Publishing",
         "from_views": [
           "Fg    📰 Subscriptions & Newsletters"
         ],
         "domains": []
       },
       {
-        "code": "ai",
-        "name": "ai 🏠 Utilities & Services",
+        "code": "1A3",
+        "name": "1A3 ⚡ Utilities & Telecom",
         "from_views": [
           "Fi    🏠 Utilities & Services"
         ],
         "domains": []
       },
       {
-        "code": "aj",
-        "name": "aj 👪 Personal",
+        "code": "1Z1",
+        "name": "1Z1 🧑‍🤝‍🧑 Personal & Human",
         "from_views": [
           "Fj    👪 Personal"
         ],
         "domains": []
       },
       {
-        "code": "ak",
-        "name": "ak 🎓 Education",
+        "code": "1A4",
+        "name": "1A4 🎓 Education & Health",
         "from_views": [
           "Fk    🎓 Education"
         ],
         "domains": []
       },
       {
-        "code": "al",
-        "name": "al 🏡 House",
+        "code": "1B3",
+        "name": "1B3 🏡 Property & Home",
         "from_views": [
           "Fl    🏠 House"
+        ],
+        "domains": []
+      },
+      {
+        "code": "1C4",
+        "name": "1C4 🤖 Own Domains",
+        "from_views": [],
+        "from_predicates": [
+          "own_domains"
         ],
         "domains": []
       }
     ],
     "fallback": {
-      "code": "zz",
-      "name": "zz 📭 Others (unknown senders)",
+      "code": "1Z9",
+      "name": "1Z9 🗣️ Unknown",
       "from_views": [],
       "domains": []
     },
@@ -230,7 +445,8 @@
       "amazon.es": "Amazon"
     },
     "subscribed": false,
-    "full_rescan_every": 120
+    "full_rescan_every": 120,
+    "keyword_prefix": "$c3s_"
   },
   "routing_default": "others",
   "inbox_copy": {
@@ -247,234 +463,1273 @@
   "folder_renames": {
     "_doc": "One-time in-place mailbox renames (old name -> new name) applied by jmap-sorter BEFORE ensure_mailboxes/cleanup, so a renamed folder KEEPS its emails (JMAP Mailbox/set name update) instead of being reaped + recreated empty. Idempotent, three cases: old absent -> no-op; old present and new absent -> in-place name update; old AND new both present -> MERGE (move every email from old into new, then destroy the emptied old). The merge case previously no-op'd, which stranded 230 messages in 'Aa 📬 Others (fallback)' once '91 📬 Others (fallback)' existed.",
     "map": {
+      "00 Inbox - Alerts": "2B2 🔔 Alerts",
+      "00___ 📁 PROJ": "20___ 📁 PROJ",
+      "01 Inbox - Alerts": "2B2 🔔 Alerts",
+      "01 Inbox - noAlerts": "3A1 💬 Questions",
+      "01_Alerts": "2B2 🔔 Alerts",
+      "01_No-Alerts": "3A1 💬 Questions",
+      "10    👤 Me": "2A1___ 👤 Me (Cloud Me)",
+      "11    🛡️ Admin": "2A1___ 👤 Me (Cloud Me)",
+      "12    💰 Finance": "2A1___ 👤 Me (Cloud Me)",
+      "20    💼 Work": "2A2 💼 Work",
+      "21    💼 Career & Network": "2A2 💼 Work",
+      "22    📰 Social & General": "2A1___ 👤 Me (Cloud Me)",
+      "23    🧻 Goverment": "2A1___ 👤 Me (Cloud Me)",
+      "23    🧻 Government": "2A1___ 👤 Me (Cloud Me)",
+      "30 _ CLOUD": "2A3___ ☁️ C3",
+      "30 ☁️ C3": "2A3___ ☁️ C3",
+      "31    ☁️ Cloud - Reports & CI": "2A3F___ 🗄️ C3-STORES",
+      "32    ☁️ Cloud - VPS Providers": "2A3C___ 🖥️ C3-INFRA",
+      "40 _ C3": "2A3___ ☁️ C3",
+      "41    ⚙️ CI & CD": "2A3F___ 🗄️ C3-STORES",
+      "41    ⚙️ CI/CD": "2A3F___ 🗄️ C3-STORES",
+      "42    📊 Reports": "2A3E___ 📡 C3-OBSV",
+      "43    ☁️ VPS": "2A3C___ 🖥️ C3-INFRA",
+      "90 _ OTHERS": "2AZ 📁 Others",
+      "90 📬 Others": "2AZ 📁 Others",
+      "91    📬 Others (fallback)": "2AZ 📁 Others",
+      "93    🚫 Junk": "2C2 ❕ Spam",
+      "A.___": "40___ ⚙️ META",
+      "A0 _ SIZE": "4A___ 📏 SIZE",
+      "A0 📏 SIZE": "4A___ 📏 SIZE",
+      "AA _ OTHERS": "2AZ 📁 Others",
+      "A___ 🗂️ META": "40___ ⚙️ META",
+      "Aa    📏 Large (≥10MB)": "4A4 🐘 Large (> 10 MB)",
+      "Aa    📬 Others (fallback)": "2AZ 📁 Others",
+      "Ab    📏 Medium (1–10MB)": "4A3 📦 Medium (1 – 10 MB)",
+      "Ab    📥 Archive": "92    📥 Archive",
+      "Ac    📏 Small (<1MB)": "4A5 📏 Under 1 MB",
+      "Ac    🚫 Junk": "2C2 ❕ Spam",
+      "B0 _ TIME": "4B___ ⏱️ TIME",
+      "B0 ⏱️ TIME": "4B___ ⏱️ TIME",
+      "Ba    ⏱️ Last 24h": "4B1 ⚡ Today (24h)",
+      "Bc    ⏱️ Last 7 days": "4B2 📅 This Week (7d)",
+      "Bd    ⏱️ Older than 7 days": "4B8 ⏳ Older than 7 days",
+      "C0 _ STATE": "4C___ 📩 STATE",
+      "C0 📩 STATE": "4C___ 📩 STATE",
+      "Ca    📩 Unread": "4C1 🔵 Unread",
+      "Cb    📩 Read": "4C6 📖 Read",
+      "Cloud Reports": "2A3E-1 C3-Obsv: Analytics",
+      "D0 _ ATTACH": "4D___ 📎 ATTACH",
+      "D0 📎 ATTACH": "4D___ 📎 ATTACH",
+      "Da    📎 With attachments": "4D6 📎 With Attachments",
+      "Db    📎 PDF": "4D7 📎 PDF",
+      "Dc    📎 Docs": "4D8 📎 Docs",
+      "Dd    📎 No attachments": "4D0 🚫 No Attachment",
+      "E0 _ PRIORITY": "3C___ ⭐ Priority",
+      "E0 ⭐ PRIORITY": "3C___ ⭐ Priority",
+      "Ea    ⭐ Important": "3C5 ⭐ Important",
+      "Eb    📄 Normal": "3C6 📄 Normal",
+      "Ec    🚫 Junk": "2C2 ❕ Spam",
+      "F0 _ SENDER": "4E___ 👥 SENDER",
+      "F0 👥 SENDER": "4E___ 👥 SENDER",
       "Fa    🏛️ Gov / Official": "Fa    🏛️ Gov & Official",
       "Fd    💼 Work / Professional": "Fd    💼 Work & Professional",
       "Fe    💻 Dev / Tech": "Fe    💻 Dev & Tech",
       "Ff    🛍️ Shopping / Commerce": "Ff    🛍️ Shopping & Commerce",
       "Fg    📰 Subscriptions / Newsletters": "Fg    📰 Subscriptions & Newsletters",
       "Fi    🏠 Utilities / Services": "Fi    🏠 Utilities & Services",
-      "Aa    📬 Others (fallback)": "91    📬 Others (fallback)",
-      "Ab    📥 Archive": "92    📥 Archive",
-      "Ac    🚫 Junk": "93    🚫 Junk",
-      "23    🧻 Goverment": "23    🧻 Government",
-      "AA _ OTHERS": "90 _ OTHERS",
-      "30 _ CLOUD": "40 _ C3",
-      "31    ☁️ Cloud - Reports & CI": "41    ⚙️ CI & CD",
-      "32    ☁️ Cloud - VPS Providers": "43    ☁️ VPS",
-      "41    ⚙️ CI/CD": "41    ⚙️ CI & CD",
-      "00 Inbox - Alerts": "01_Alerts",
-      "01 Inbox - Alerts": "01_Alerts",
-      "01 Inbox - noAlerts": "01_No-Alerts",
-      "40 _ C3": "30 ☁️ C3",
-      "90 _ OTHERS": "90 📬 Others",
-      "11    🛡️ Admin": "10    👤 Me",
-      "12    💰 Finance": "10    👤 Me",
-      "22    📰 Social & General": "10    👤 Me",
-      "23    🧻 Government": "10    👤 Me",
-      "21    💼 Career & Network": "20    💼 Work",
-      "01_Alerts": "IIa 🚨 Alerts",
-      "01_No-Alerts": "Ia ❓ Questions",
-      "A0 _ SIZE": "A0 📏 SIZE",
-      "B0 _ TIME": "B0 ⏱️ TIME",
-      "C0 _ STATE": "C0 📩 STATE",
-      "D0 _ ATTACH": "D0 📎 ATTACH",
-      "E0 _ PRIORITY": "E0 ⭐ PRIORITY",
-      "F0 _ SENDER": "F0 👥 SENDER",
-      "G0 _ AUTH": "G0 🔑 AUTH",
-      "A.___": "A___ 🗂️ META",
+      "G0 _ AUTH": "4G___ 🗝️ LOGIN",
+      "G0 🔑 AUTH": "4G___ 🗝️ LOGIN",
+      "GH Workflows": "2A3F-2 C3-Stores: 2-Build",
+      "Ga    🔑 Code": "4G1 🔑 Code",
+      "Gb    🔗 Link to auth": "4G2 🔗 Link to auth",
+      "Gc    ⚪ No Auth": "4G3 ⚪ No Auth",
+      "III___ 📦 OTHERS": "2C___ 📦 Bulk",
+      "IIIa 📦 Others": "2BZ 📁 Others",
+      "IIIb 🏷️ Ads": "2C1 🏷️ Ads",
+      "II___ ℹ️ INFOS": "2B___ ℹ️ Info",
+      "IIa 🚨 Alerts": "2B2 🔔 Alerts",
+      "IIb 📣 Informs": "2B3 ℹ️ Informs",
+      "IIc 📰 Newsletters": "2B1 📰 Newsletters",
+      "IV___ 🤝 CRM": "3B___ 🤝 CRM",
+      "IVa 🌱 Lead": "3B1 📈 Lead",
+      "IVb 📨 Proposed": "3B2 📨 Proposed",
+      "IVc ⚖️ Neg": "3B3 ↔️ Neg",
+      "IVd 🏁 Closed": "3B4 🏆 Closed",
+      "I___ ⚡ ACTIONS": "3A___ ⚡ Actions",
+      "Ia ❓ Questions": "3A1 💬 Questions",
+      "Ib ⏳ Waiting on Me": "3A2 🕒 Waiting",
+      "Ic ✅ Done": "3A3 ✅ Done",
+      "Rss Notifications": "2A3E-4 C3-Obsv: Alerts",
       "Sent": "Sent Items",
-      "GH Workflows": "🐙 GH Workflows",
-      "Cloud Reports": "📋 Cloud Reports",
-      "Rss Notifications": "📡 Rss Notifications",
-      "VPS Oracle": "🔴 VPS Oracle",
-      "VPS Google": "🔵 VPS Google",
-      "VPS Git": "🟠 VPS Git"
+      "VPS Git": "2A3C-1 C3-Infra: Host & VPS",
+      "VPS Google": "2A3C-1 C3-Infra: Host & VPS",
+      "VPS Oracle": "2A3C-1 C3-Infra: Host & VPS",
+      "a___ 📇 SENDER": "10___ 📇 SENDER",
+      "aa ✈️ Travel": "1B2 ✈️ Travel & Hospitality",
+      "ab 🏛️ Gov & Official": "1A2 🏛️ Gov & Legal",
+      "ac 💬 Socials": "1C2 💬 Social Networks",
+      "ad 💰 Finance": "1A1 💰 Finance & Banking",
+      "ae 💼 Work & Professional": "1C3 💼 B2B & Agencies",
+      "af 💻 Dev & Tech": "1C1 💻 Dev, Cloud & SaaS",
+      "ag 🛍️ Shopping & Commerce": "1B1 🛍️ Retail & Commerce",
+      "ah 📰 Subscriptions & Newsletters": "1B4 📰 Media & Publishing",
+      "ai 🏠 Utilities & Services": "1A3 ⚡ Utilities & Telecom",
+      "aj 👪 Personal": "1Z1 🧑‍🤝‍🧑 Personal & Human",
+      "ak 🎓 Education": "1A4 🎓 Education & Health",
+      "al 🏡 House": "1B3 🏡 Property & Home",
+      "zz 📭 Others (unknown senders)": "1Z9 🗣️ Unknown",
+      "🐙 GH Workflows": "2A3F-2 C3-Stores: 2-Build",
+      "📋 Cloud Reports": "2A3E-1 C3-Obsv: Analytics",
+      "📡 Rss Notifications": "2A3E-4 C3-Obsv: Alerts",
+      "🔴 VPS Oracle": "2A3C-1 C3-Infra: Host & VPS",
+      "🔵 VPS Google": "2A3C-1 C3-Infra: Host & VPS",
+      "🟠 VPS Git": "2A3C-1 C3-Infra: Host & VPS"
     },
     "_doc_slash": "No managed folder name may contain '/': Sieve fileinto and IMAP read it as the hierarchy separator, so `40 _ C3/41 CI/CD/GH Workflows` created 41 CI > CD > GH Workflows, which the sorter then reaped as stale every poll while re-filing the mail it had just misfiled. Same fix as the F* names before it: '/' becomes '&'. run-tests.sh rejects any declared name carrying one.",
-    "_doc_502": "Ticket #502 renumbers 30 CLOUD to 40 C3 and splits its one 'Reports & CI' group into two (41 CI/CD, 42 Reports). 'Cloud Reports' and 'Rss Notifications' keep their own leaf names -- only their PARENT changes (31 -> 42), which is a folder_groups.children move, not a rename, so they need no entry here; the compiler's folderParents() re-derives the new parent from the group declaration and a live run applies it as a Mailbox/set parentId update, same as any other reparent. NOT applied here -- this ticket declares the migration, it does not run it against the live server."
+    "_doc_502": "Ticket #502 renumbers 30 CLOUD to 40 C3 and splits its one 'Reports & CI' group into two (41 CI/CD, 42 Reports). 'Cloud Reports' and 'Rss Notifications' keep their own leaf names -- only their PARENT changes (31 -> 42), which is a folder_groups.children move, not a rename, so they need no entry here; the compiler's folderParents() re-derives the new parent from the group declaration and a live run applies it as a Mailbox/set parentId update, same as any other reparent. NOT applied here -- this ticket declares the migration, it does not run it against the live server.",
+    "retired": {},
+    "kept": {
+      "Ac    📏 Small (<1MB)": "4A5 📏 Under 1 MB",
+      "Bd    ⏱️ Older than 7 days": "4B8 ⏳ Older than 7 days",
+      "Cb    📩 Read": "4C6 📖 Read",
+      "Da    📎 With attachments": "4D6 📎 With Attachments",
+      "Db    📎 PDF": "4D7 📎 PDF",
+      "Dc    📎 Docs": "4D8 📎 Docs",
+      "Ea    ⭐ Important": "3C5 ⭐ Important",
+      "Eb    📄 Normal": "3C6 📄 Normal",
+      "Fa    🏛️ Gov & Official": "Fa    🏛️ Gov & Official",
+      "Fb    💬 Socials": "Fb    💬 Socials",
+      "Fc    💰 Finance": "Fc    💰 Finance",
+      "Fd    💼 Work & Professional": "Fd    💼 Work & Professional",
+      "Fe    💻 Dev & Tech": "Fe    💻 Dev & Tech",
+      "Ff    🛍️ Shopping & Commerce": "Ff    🛍️ Shopping & Commerce",
+      "Fg    📰 Subscriptions & Newsletters": "Fg    📰 Subscriptions & Newsletters",
+      "Fh    ✈️ Travel": "Fh    ✈️ Travel",
+      "Fi    🏠 Utilities & Services": "Fi    🏠 Utilities & Services",
+      "Fj    👪 Personal": "Fj    👪 Personal",
+      "Fk    🎓 Education": "Fk    🎓 Education",
+      "Fl    🏠 House": "Fl    🏠 House",
+      "Fz    📭 Others": "Fz    📭 Others"
+    },
+    "merged": {
+      "Ec    🚫 Junk": "2C2 ❕ Spam",
+      "90 📬 Others": "2AZ 📁 Others",
+      "🔵 VPS Google": "2A3C-1 C3-Infra: Host & VPS",
+      "🟠 VPS Git": "2A3C-1 C3-Infra: Host & VPS"
+    },
+    "rollback": {
+      "10___ 📇 SENDER": "a___ 📇 SENDER",
+      "1A1 💰 Finance & Banking": "ad 💰 Finance",
+      "1A2 🏛️ Gov & Legal": "ab 🏛️ Gov & Official",
+      "1A3 ⚡ Utilities & Telecom": "ai 🏠 Utilities & Services",
+      "1A4 🎓 Education & Health": "ak 🎓 Education",
+      "1B1 🛍️ Retail & Commerce": "ag 🛍️ Shopping & Commerce",
+      "1B2 ✈️ Travel & Hospitality": "aa ✈️ Travel",
+      "1B3 🏡 Property & Home": "al 🏡 House",
+      "1B4 📰 Media & Publishing": "ah 📰 Subscriptions & Newsletters",
+      "1C1 💻 Dev, Cloud & SaaS": "af 💻 Dev & Tech",
+      "1C2 💬 Social Networks": "ac 💬 Socials",
+      "1C3 💼 B2B & Agencies": "ae 💼 Work & Professional",
+      "1Z1 🧑‍🤝‍🧑 Personal & Human": "aj 👪 Personal",
+      "1Z9 🗣️ Unknown": "zz 📭 Others (unknown senders)",
+      "20___ 📁 PROJ": "00___ 📁 PROJ",
+      "2A1___ 👤 Me (Cloud Me)": "10    👤 Me",
+      "2A2 💼 Work": "20    💼 Work",
+      "2A3C-1 C3-Infra: Host & VPS": "🔴 VPS Oracle",
+      "2A3C___ 🖥️ C3-INFRA": "43    ☁️ VPS",
+      "2A3E-1 C3-Obsv: Analytics": "📋 Cloud Reports",
+      "2A3E-4 C3-Obsv: Alerts": "📡 Rss Notifications",
+      "2A3E___ 📡 C3-OBSV": "42    📊 Reports",
+      "2A3F-2 C3-Stores: 2-Build": "🐙 GH Workflows",
+      "2A3F___ 🗄️ C3-STORES": "41    ⚙️ CI & CD",
+      "2A3___ ☁️ C3": "30 ☁️ C3",
+      "2AZ 📁 Others": "91    📬 Others (fallback)",
+      "2B1 📰 Newsletters": "IIc 📰 Newsletters",
+      "2B2 🔔 Alerts": "IIa 🚨 Alerts",
+      "2B3 ℹ️ Informs": "IIb 📣 Informs",
+      "2BZ 📁 Others": "IIIa 📦 Others",
+      "2B___ ℹ️ Info": "II___ ℹ️ INFOS",
+      "2C1 🏷️ Ads": "IIIb 🏷️ Ads",
+      "2C2 ❕ Spam": "93    🚫 Junk",
+      "2C___ 📦 Bulk": "III___ 📦 OTHERS",
+      "3A1 💬 Questions": "Ia ❓ Questions",
+      "3A2 🕒 Waiting": "Ib ⏳ Waiting on Me",
+      "3A3 ✅ Done": "Ic ✅ Done",
+      "3A___ ⚡ Actions": "I___ ⚡ ACTIONS",
+      "3B1 📈 Lead": "IVa 🌱 Lead",
+      "3B2 📨 Proposed": "IVb 📨 Proposed",
+      "3B3 ↔️ Neg": "IVc ⚖️ Neg",
+      "3B4 🏆 Closed": "IVd 🏁 Closed",
+      "3B___ 🤝 CRM": "IV___ 🤝 CRM",
+      "3C5 ⭐ Important": "Ea    ⭐ Important",
+      "3C6 📄 Normal": "Eb    📄 Normal",
+      "3C___ ⭐ Priority": "E0 ⭐ PRIORITY",
+      "40___ ⚙️ META": "A___ 🗂️ META",
+      "4A3 📦 Medium (1 – 10 MB)": "Ab    📏 Medium (1–10MB)",
+      "4A4 🐘 Large (> 10 MB)": "Aa    📏 Large (≥10MB)",
+      "4A5 📏 Under 1 MB": "Ac    📏 Small (<1MB)",
+      "4A___ 📏 SIZE": "A0 📏 SIZE",
+      "4B1 ⚡ Today (24h)": "Ba    ⏱️ Last 24h",
+      "4B2 📅 This Week (7d)": "Bc    ⏱️ Last 7 days",
+      "4B8 ⏳ Older than 7 days": "Bd    ⏱️ Older than 7 days",
+      "4B___ ⏱️ TIME": "B0 ⏱️ TIME",
+      "4C1 🔵 Unread": "Ca    📩 Unread",
+      "4C6 📖 Read": "Cb    📩 Read",
+      "4C___ 📩 STATE": "C0 📩 STATE",
+      "4D0 🚫 No Attachment": "Dd    📎 No attachments",
+      "4D6 📎 With Attachments": "Da    📎 With attachments",
+      "4D7 📎 PDF": "Db    📎 PDF",
+      "4D8 📎 Docs": "Dc    📎 Docs",
+      "4D___ 📎 ATTACH": "D0 📎 ATTACH",
+      "4E___ 👥 SENDER": "F0 👥 SENDER",
+      "4G1 🔑 Code": "Ga    🔑 Code",
+      "4G2 🔗 Link to auth": "Gb    🔗 Link to auth",
+      "4G3 ⚪ No Auth": "Gc    ⚪ No Auth",
+      "4G___ 🗝️ LOGIN": "G0 🔑 AUTH"
+    },
+    "_doc_2214": "#2214 every live mailbox has exactly one fate here: renamed in place, MERGED (several old folders onto one new one: the three VPS folders onto 2A3C-1, Ec Junk onto 2C2 Spam, the empty 90 Others header into 2AZ) or KEPT as an extra node (Fable 2026-12-22: nothing is retired, `retired` stays empty and the tests hold it at 0). The historical #2180 / #502 entries are composed onto their final 2214 name. activate.sh pre-creates the routing leaves under their new names, so an old routing folder whose new name already exists is MERGED (every mail moved, the emptied old folder destroyed only once empty) rather than renamed in place; mail is kept either way."
   },
   "folder_options": {
     "_doc": "Per-folder client visibility, applied by jmap-sorter's ensure_mailboxes to EVERY folder it manages -- the numeric 1*-9* folders, folder_group children (Rss Notifications, GH Workflows, VPS *), the A*-F* filter views and the '_' section headers alike. One uniform mechanism, so an RSS folder is configured exactly like a mail folder.",
     "_doc_subscribed": "subscribed = the IMAP LSUB / JMAP isSubscribed bit: whether a client lists the folder in its normal folder menu at all. Stalwart CREATES mailboxes unsubscribed, which is why folders this engine made were missing from client menus -- measured on oci-mail, 53 of 60 were unsubscribed, i.e. everything except the 7 built-in system folders. Default true. Set an override to false to hide a folder from the menu WITHOUT deleting it or touching its contents.",
     "_doc_notifications": "There is deliberately NO per-folder 'notify me' toggle here. JMAP models no such mailbox property, so a setting for it in this file would silently do nothing -- the exact class of dead config this engine is written to avoid. Client notification behaviour follows subscription (above) plus the folder's special-use role, which are the real honoured knobs.",
-    "_doc_policy": "Only the F* sender-axis folders are subscribed. Stalwart serves JMAP and IMAP from ONE mailbox store, so a folder cannot exist in JMAP but be absent from IMAP -- subscription is the only lever. Default false keeps the full 1*-9* + A*-E* structure intact server-side for JMAP/sorting while an IMAP client's folder menu shows just INBOX + F*.",
+    "_doc_policy": "#2214 every managed folder is subscribed (default true). The F* sender views have no mailbox any more, so their overrides went with them.",
     "default": {
       "subscribed": true
     },
-    "overrides": {
-      "Fa    🏛️ Gov & Official": { "subscribed": true },
-      "Fb    💬 Socials": { "subscribed": true },
-      "Fc    💰 Finance": { "subscribed": true },
-      "Fd    💼 Work & Professional": { "subscribed": true },
-      "Fe    💻 Dev & Tech": { "subscribed": true },
-      "Ff    🛍️ Shopping & Commerce": { "subscribed": true },
-      "Fg    📰 Subscriptions & Newsletters": { "subscribed": true },
-      "Fh    ✈️ Travel": { "subscribed": true },
-      "Fi    🏠 Utilities & Services": { "subscribed": true },
-      "Fj    👪 Personal": { "subscribed": true },
-      "Fk    🎓 Education": { "subscribed": true },
-      "Fl    🏠 House": { "subscribed": true },
-      "Fz    📭 Others": { "subscribed": true },
-      "F0 _ SENDER": { "subscribed": true }
-    }
+    "overrides": {}
   },
   "filters": {
-    "_doc": "Dynamic cross-cutting filter views (A0-F0 below, plus the pattern-derived G0 _ AUTH from axes_from_patterns) maintained by jmap-sorter each poll over emails in the numeric 1*-9* folders. Multi-mailbox membership only (no copies, no $seen changes); add+remove each poll so time/read windows stay current.",
-    "source_folder_regex": "^(Inbox$|[1-9])",
-    "section_headers": ["A0 📏 SIZE", "B0 ⏱️ TIME", "C0 📩 STATE", "D0 📎 ATTACH", "E0 ⭐ PRIORITY", "F0 👥 SENDER"],
+    "_doc": "#2214 dynamic views, maintained by jmap-sorter each poll over the mail in Inbox and the PROJ routing folders (2A*, 2C2 Spam, 92 Archive). The view folders are never in scope themselves. Views marked internal are evaluated (sender_tags) but have no mailbox.",
+    "source_folder_regex": "^(Inbox$|2A|2C2 |92 )",
+    "section_headers": [],
     "axes_from_patterns": [
       {
         "axis": "auth",
-        "header": "G0 🔑 AUTH",
+        "header": "4G___ 🗝️ LOGIN",
         "patterns": "_shared/mail-auth-patterns.json",
-        "engines": ["maddy", "stalwart"],
-        "_doc": "G0 _ AUTH (Cloud Mail rule 'G0 _ Auth'): Ga Code / Gb Link to auth / Gc No Auth. An axis independent of the F0 sender axis, filed by BOTH engines like every other axis: derive-mail-rules.ts::expandPatternAxes turns this declaration into the 'G0 _ AUTH' section header + three filter views (authAxisViews), derived from the declared pattern set in _shared/mail-auth-patterns.json (never restated here). The Stalwart jmap-sorter creates them as JMAP folders under G0 _ AUTH and keeps their membership every poll (new mail included); the Maddy sorter COPIES each INBOX message into one auth folder. engines must name both: a server axis without its JMAP folders and filter views is a build error (PATTERN_AXIS_ENGINES), the gap this axis first shipped with."
+        "engines": [
+          "maddy",
+          "stalwart"
+        ],
+        "_doc": "#2214 the live G0 AUTH axis (login codes and links) kept as an extra 4G under META (decision 3). Folder names are overridden here; the pattern set and its Android parity copy are unchanged.",
+        "folders": {
+          "Ga": "4G1 🔑 Code",
+          "Gb": "4G2 🔗 Link to auth",
+          "Gc": "4G3 ⚪ No Auth"
+        }
       }
     ],
     "_axis_doc": "Each view declares its axis and whether it is volatile. A volatile view depends on wall-clock time or read state and must be re-evaluated every poll; a static view is a property of the message itself (size, attachments) and is computed once. The size axis is a PARTITION: its buckets are half-open [lo,hi) and must tile the whole range, so every message lands in exactly one. That invariant is what lets the sorter use size-view membership as the sentinel for 'static views already computed' -- guarded by 9_others/test/test_mail_filter_views_partition.sh.",
     "views": [
       {
-        "folder": "IIa 🚨 Alerts",
+        "folder": "2B2 🔔 Alerts",
         "axis": "content",
         "volatile": true,
-        "_doc": "#2180 II___ INFOS / Alerts: exactly the old 01_Alerts set (predicates.inbox_alerts), first in the content chain. 01_Alerts is renamed onto this folder, so its mails stay.",
-        "predicate": {"ref": "ct_alerts"}
+        "_doc": "#2214 was IIa 🚨 Alerts. #2180 II___ INFOS / Alerts: exactly the old 01_Alerts set (predicates.inbox_alerts), first in the content chain. 01_Alerts is renamed onto this folder, so its mails stay.",
+        "predicate": {
+          "ref": "ct_alerts"
+        },
+        "keyword": "$c3p_2b2"
       },
       {
-        "folder": "Ic ✅ Done",
+        "folder": "3A3 ✅ Done",
         "axis": "content",
         "volatile": true,
-        "_doc": "#2180 I___ ACTIONS / Done: answered or forwarded, and not an alert.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"ref": "ct_done"}]}
-      },
-      {
-        "folder": "Ib ⏳ Waiting on Me",
-        "axis": "content",
-        "volatile": true,
-        "_doc": "#2180 I___ ACTIONS / Waiting on Me: starred or asking for a response, and neither an alert nor done.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"ref": "ct_waiting"}]}
-      },
-      {
-        "folder": "Ia ❓ Questions",
-        "axis": "content",
-        "volatile": true,
-        "_doc": "#2180 I___ ACTIONS / Questions: a question from a person (not bulk mail), and none of the above. The old 01_No-Alerts is renamed onto this folder so its mails stay, then the content rules re-file them.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"ref": "ct_questions"}]}
-      },
-      {
-        "folder": "IIb 📣 Informs",
-        "axis": "content",
-        "volatile": true,
-        "_doc": "#2180 II___ INFOS / Informs: bulk, list, notification and receipt mail that needs no answer, and none of the above.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"not": {"ref": "ct_ads"}}, {"not": {"ref": "ct_newsletters"}}, {"ref": "ct_informs"}]}
-      },
-      {
-        "folder": "IIIa 📦 Others",
-        "axis": "content",
-        "volatile": true,
-        "_doc": "#2180 III___ OTHERS / Others: the fallback. Exactly the mail none of the five rules above claims, so every message is in exactly ONE content tag.",
-        "predicate": {"not": {"any_of": [{"ref": "ct_alerts"}, {"ref": "ct_done"}, {"ref": "ct_waiting"}, {"ref": "ct_questions"}, {"ref": "ct_ads"}, {"ref": "ct_newsletters"}, {"ref": "ct_informs"}]}}
-      },
-      {
-        "folder": "IIc 📰 Newsletters",
-        "axis": "content",
-        "volatile": true,
-        "_doc": "#2183 II___ INFOS / Newsletters: list mail (List-Unsubscribe or a newsletter / digest subject) that is not an ad and none of the above.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"not": {"ref": "ct_ads"}}, {"ref": "ct_newsletters"}]}
-      },
-      {
-        "folder": "IIIb 🏷️ Ads",
-        "axis": "content",
-        "volatile": true,
-        "_doc": "#2183 III___ OTHERS / Ads: bulk mail with promotional wording, and none of the above (it outranks Newsletters and Informs so marketing never reads as information).",
-        "predicate": {"all_of": [{"not": {"ref": "ct_alerts"}}, {"not": {"ref": "ct_done"}}, {"not": {"ref": "ct_waiting"}}, {"not": {"ref": "ct_questions"}}, {"ref": "ct_ads"}]}
-      },
-      {
-        "folder": "IVa 🌱 Lead",
-        "axis": "crm",
-        "volatile": true,
-        "_doc": "#2183 IV___ CRM / Lead: an inbound enquiry: a person asking about a quote, a demo, a service or a collaboration. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_lead"}]}
-      },
-      {
-        "folder": "IVb 📨 Proposed",
-        "axis": "crm",
-        "volatile": true,
-        "_doc": "#2183 IV___ CRM / Proposed: a proposal, quotation or offer sent or received. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_proposed"}]}
-      },
-      {
-        "folder": "IVc ⚖️ Neg",
-        "axis": "crm",
-        "volatile": true,
-        "_doc": "#2183 IV___ CRM / Neg: negotiation: counter offers, revised terms, pricing discussion. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_neg"}]}
-      },
-      {
-        "folder": "IVd 🏁 Closed",
-        "axis": "crm",
-        "volatile": true,
-        "_doc": "#2183 IV___ CRM / Closed: a deal closed: signed contract, accepted offer, order confirmed, won or lost. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
-        "predicate": {"all_of": [{"not": {"ref": "ct_bulk"}}, {"ref": "ct_crm_closed"}]}
-      },
-      {"folder": "Aa    📏 Large (≥10MB)",       "axis": "size",   "volatile": false, "predicate": {"type": "size_min", "bytes": 10485760}},
-      {"folder": "Ab    📏 Medium (1–10MB)",      "axis": "size",   "volatile": false, "predicate": {"type": "size_range", "min": 1048576, "max": 10485760}},
-      {"folder": "Ac    📏 Small (<1MB)",         "axis": "size",   "volatile": false, "predicate": {"type": "size_max", "bytes": 1048576}},
-      {"folder": "Ba    ⏱️ Last 24h",             "axis": "time",   "volatile": true,  "predicate": {"type": "newer_than_hours", "hours": 24}},
-      {"folder": "Bc    ⏱️ Last 7 days",          "axis": "time",   "volatile": true,  "predicate": {"type": "newer_than_hours", "hours": 168}},
-      {"folder": "Bd    ⏱️ Older than 7 days",    "axis": "time",   "volatile": true,  "predicate": {"type": "older_than_hours", "hours": 168}},
-      {"folder": "Ca    📩 Unread",               "axis": "state",  "volatile": true,  "predicate": {"type": "unread"}},
-      {"folder": "Cb    📩 Read",                 "axis": "state",  "volatile": true,  "predicate": {"type": "read"}},
-      {"folder": "Da    📎 With attachments",      "axis": "attach", "volatile": false, "predicate": {"type": "has_attachment"}},
-      {"folder": "Db    📎 PDF",                   "axis": "attach", "volatile": false, "predicate": {"type": "attach_type", "values": ["application/pdf"]}},
-      {"folder": "Dc    📎 Docs",                  "axis": "attach", "volatile": false, "predicate": {"type": "attach_type", "values": ["application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.oasis.opendocument.text","text/plain"]}},
-      {"folder": "Dd    📎 No attachments",        "axis": "attach", "volatile": false, "predicate": {"type": "no_attachment"}},
-      {
-        "folder": "Ea    ⭐ Important",
-        "axis": "priority",
-        "volatile": true,
-        "_doc": "Any tag flag that already marks 'this matters': the star the owner presses in the app, login/security alerts, money (invoices, receipts, subscriptions, insurance, bank mail), explicit review requests. Needs those specific rules' engines.stalwart flipped to full/tag_only (see rules[] below) -- they were all 'drop'/'route_only' before, so these flags were never emitted on Stalwart. The list itself is predicates.important_flags, referenced here and negated in Eb so the two can never disagree.",
-        "predicate": {"ref": "important_flags"}
-      },
-      {
-        "folder": "Eb    📄 Normal",
-        "axis": "priority",
-        "volatile": true,
-        "_doc": "Everything that is neither Junk nor Important -- NOT(Ec) AND NOT(Ea), kept in sync by referencing the same two predicate trees rather than a third hand-written definition.",
+        "_doc": "#2214 was Ic ✅ Done. #2180 I___ ACTIONS / Done: answered or forwarded, and not an alert.",
         "predicate": {
           "all_of": [
-            {"not": {
-              "any_of": [
-                {"type": "header_contains", "header": "X-Spam-Status", "values": ["Yes"]},
-                {"type": "header_contains", "header": "X-Spam-Flag", "values": ["YES"]},
-                {"type": "header_contains", "header": "X-Microsoft-Antispam-Message-Info", "values": ["spam"]},
-                {"type": "header_contains", "header": "Authentication-Results", "values": ["dmarc=fail", "spf=fail"]}
+            {
+              "not": {
+                "ref": "ct_alerts"
+              }
+            },
+            {
+              "ref": "ct_done"
+            }
+          ]
+        },
+        "keyword": "$c3a_3a3"
+      },
+      {
+        "folder": "3A2 🕒 Waiting",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2214 was Ib ⏳ Waiting on Me. #2180 I___ ACTIONS / Waiting on Me: starred or asking for a response, and neither an alert nor done.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_alerts"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_done"
+              }
+            },
+            {
+              "ref": "ct_waiting"
+            }
+          ]
+        },
+        "keyword": "$c3a_3a2"
+      },
+      {
+        "folder": "3A1 💬 Questions",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2214 was Ia ❓ Questions. #2180 I___ ACTIONS / Questions: a question from a person (not bulk mail), and none of the above. The old 01_No-Alerts is renamed onto this folder so its mails stay, then the content rules re-file them.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_alerts"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_done"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_waiting"
+              }
+            },
+            {
+              "ref": "ct_questions"
+            }
+          ]
+        },
+        "keyword": "$c3a_3a1"
+      },
+      {
+        "folder": "2B3 ℹ️ Informs",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2214 was IIb 📣 Informs. #2180 II___ INFOS / Informs: bulk, list, notification and receipt mail that needs no answer, and none of the above.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_alerts"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_done"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_waiting"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_questions"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_ads"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_newsletters"
+              }
+            },
+            {
+              "ref": "ct_informs"
+            }
+          ]
+        },
+        "keyword": "$c3p_2b3"
+      },
+      {
+        "folder": "2BZ 📁 Others",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2214 was IIIa 📦 Others. #2180 III___ OTHERS / Others: the fallback. Exactly the mail none of the five rules above claims, so every message is in exactly ONE content tag.",
+        "predicate": {
+          "not": {
+            "any_of": [
+              {
+                "ref": "ct_alerts"
+              },
+              {
+                "ref": "ct_done"
+              },
+              {
+                "ref": "ct_waiting"
+              },
+              {
+                "ref": "ct_questions"
+              },
+              {
+                "ref": "ct_ads"
+              },
+              {
+                "ref": "ct_newsletters"
+              },
+              {
+                "ref": "ct_informs"
+              }
+            ]
+          }
+        },
+        "keyword": "$c3p_2bz",
+        "fallback": true
+      },
+      {
+        "folder": "2B1 📰 Newsletters",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2214 was IIc 📰 Newsletters. #2183 II___ INFOS / Newsletters: list mail (List-Unsubscribe or a newsletter / digest subject) that is not an ad and none of the above.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_alerts"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_done"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_waiting"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_questions"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_ads"
+              }
+            },
+            {
+              "ref": "ct_newsletters"
+            }
+          ]
+        },
+        "keyword": "$c3p_2b1"
+      },
+      {
+        "folder": "2C1 🏷️ Ads",
+        "axis": "content",
+        "volatile": true,
+        "_doc": "#2214 was IIIb 🏷️ Ads. #2183 III___ OTHERS / Ads: bulk mail with promotional wording, and none of the above (it outranks Newsletters and Informs so marketing never reads as information).",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_alerts"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_done"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_waiting"
+              }
+            },
+            {
+              "not": {
+                "ref": "ct_questions"
+              }
+            },
+            {
+              "ref": "ct_ads"
+            }
+          ]
+        },
+        "keyword": "$c3p_2c1"
+      },
+      {
+        "folder": "3B1 📈 Lead",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2214 was IVa 🌱 Lead. #2183 IV___ CRM / Lead: an inbound enquiry: a person asking about a quote, a demo, a service or a collaboration. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_bulk"
+              }
+            },
+            {
+              "ref": "ct_crm_lead"
+            }
+          ]
+        },
+        "keyword": "$c3c_3b1"
+      },
+      {
+        "folder": "3B2 📨 Proposed",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2214 was IVb 📨 Proposed. #2183 IV___ CRM / Proposed: a proposal, quotation or offer sent or received. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_bulk"
+              }
+            },
+            {
+              "ref": "ct_crm_proposed"
+            }
+          ]
+        },
+        "keyword": "$c3c_3b2"
+      },
+      {
+        "folder": "3B3 ↔️ Neg",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2214 was IVc ⚖️ Neg. #2183 IV___ CRM / Neg: negotiation: counter offers, revised terms, pricing discussion. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_bulk"
+              }
+            },
+            {
+              "ref": "ct_crm_neg"
+            }
+          ]
+        },
+        "keyword": "$c3c_3b3"
+      },
+      {
+        "folder": "3B4 🏆 Closed",
+        "axis": "crm",
+        "volatile": true,
+        "_doc": "#2214 was IVd 🏁 Closed. #2183 IV___ CRM / Closed: a deal closed: signed contract, accepted offer, order confirmed, won or lost. A separate axis from the content tags (a mail may carry a content tag AND a CRM tag); empty until mails match.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "ct_bulk"
+              }
+            },
+            {
+              "ref": "ct_crm_closed"
+            }
+          ]
+        },
+        "keyword": "$c3c_3b4"
+      },
+      {
+        "folder": "2C2 ❕ Spam",
+        "axis": "junk",
+        "volatile": true,
+        "_doc": "#2214 2C2 Spam: the old Ec Junk view and its 93 Junk mirror in one, materialized on the junk routing folder itself (the route files spam at delivery, this view keeps the store in agreement). Junk leaves the priority axis: 3C1..3C4 exclude exactly this set (unless_views).",
+        "predicate": {
+          "any_of": [
+            {
+              "type": "header_contains",
+              "header": "X-Spam-Status",
+              "values": [
+                "Yes"
               ]
-            }},
-            {"not": {"ref": "important_flags"}}
+            },
+            {
+              "type": "header_contains",
+              "header": "X-Spam-Flag",
+              "values": [
+                "YES"
+              ]
+            },
+            {
+              "type": "header_contains",
+              "header": "X-Microsoft-Antispam-Message-Info",
+              "values": [
+                "spam"
+              ]
+            },
+            {
+              "type": "header_contains",
+              "header": "Authentication-Results",
+              "values": [
+                "dmarc=fail",
+                "spf=fail"
+              ]
+            }
+          ]
+        },
+        "excludes_curated_senders": true
+      },
+      {
+        "folder": "3C1 🔥 P1 Critical & Urgent",
+        "axis": "priority",
+        "volatile": true,
+        "_doc": "#2214 3C1: p_urgent.",
+        "predicate": {
+          "ref": "p_urgent"
+        },
+        "unless_views": [
+          "2C2 ❕ Spam"
+        ],
+        "keyword": "$c3r_3c1"
+      },
+      {
+        "folder": "3C2 ⬆️ P2 High",
+        "axis": "priority",
+        "volatile": true,
+        "_doc": "#2214 3C2: the old Ea Important set (important_flags), minus 3C1.",
+        "predicate": {
+          "all_of": [
+            {
+              "ref": "important_flags"
+            },
+            {
+              "not": {
+                "ref": "p_urgent"
+              }
+            }
+          ]
+        },
+        "unless_views": [
+          "2C2 ❕ Spam"
+        ],
+        "keyword": "$c3r_3c2"
+      },
+      {
+        "folder": "3C3 ➖ P3 Normal",
+        "axis": "priority",
+        "volatile": true,
+        "_doc": "#2214 3C3: the old Eb Normal minus automated and bulk mail (now 3C4).",
+        "predicate": {
+          "not": {
+            "any_of": [
+              {
+                "ref": "p_urgent"
+              },
+              {
+                "ref": "important_flags"
+              },
+              {
+                "ref": "rel_automated"
+              }
+            ]
+          }
+        },
+        "unless_views": [
+          "2C2 ❕ Spam"
+        ],
+        "keyword": "$c3r_3c3",
+        "fallback": true
+      },
+      {
+        "folder": "3C4 ⬇️ P4 Low & Bulk",
+        "axis": "priority",
+        "volatile": true,
+        "_doc": "#2214 3C4: automated or bulk mail that nothing above claims.",
+        "predicate": {
+          "all_of": [
+            {
+              "ref": "rel_automated"
+            },
+            {
+              "not": {
+                "any_of": [
+                  {
+                    "ref": "p_urgent"
+                  },
+                  {
+                    "ref": "important_flags"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "unless_views": [
+          "2C2 ❕ Spam"
+        ],
+        "keyword": "$c3r_3c4"
+      },
+      {
+        "folder": "4A5 📏 Under 1 MB",
+        "axis": "size_kept",
+        "volatile": false,
+        "predicate": {
+          "type": "size_max",
+          "bytes": 1048576
+        },
+        "_doc": "#2214 KEPT from the live tree (was Ac): an extra node, the live predicate unchanged. "
+      },
+      {
+        "folder": "4D7 📎 PDF",
+        "axis": "attach",
+        "volatile": false,
+        "predicate": {
+          "type": "attach_type",
+          "values": [
+            "application/pdf"
+          ]
+        },
+        "_doc": "#2214 KEPT from the live tree (was Db): an extra node, the live predicate unchanged. "
+      },
+      {
+        "folder": "4D8 📎 Docs",
+        "axis": "attach",
+        "volatile": false,
+        "predicate": {
+          "type": "attach_type",
+          "values": [
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.oasis.opendocument.text",
+            "text/plain"
+          ]
+        },
+        "_doc": "#2214 KEPT from the live tree (was Dc): an extra node, the live predicate unchanged. "
+      },
+      {
+        "folder": "3C5 ⭐ Important",
+        "axis": "priority_kept",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Ea): an extra node, the live predicate unchanged. Any tag flag that already marks 'this matters': the star the owner presses in the app, login/security alerts, money (invoices, receipts, subscriptions, insurance, bank mail), explicit review requests. Needs those specific rules' engines.stalwart flipped to full/tag_only (see rules[] below) -- they were all 'drop'/'route_only' before, so these flags were never emitted on Stalwart. The list itself is predicates.important_flags, referenced here and negated in Eb so the two can never disagree.",
+        "predicate": {
+          "ref": "important_flags"
+        }
+      },
+      {
+        "folder": "3C6 📄 Normal",
+        "axis": "priority_kept",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Eb): an extra node, the live predicate unchanged. Everything that is neither Junk nor Important -- NOT(Ec) AND NOT(Ea), kept in sync by referencing the same two predicate trees rather than a third hand-written definition.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "any_of": [
+                  {
+                    "type": "header_contains",
+                    "header": "X-Spam-Status",
+                    "values": [
+                      "Yes"
+                    ]
+                  },
+                  {
+                    "type": "header_contains",
+                    "header": "X-Spam-Flag",
+                    "values": [
+                      "YES"
+                    ]
+                  },
+                  {
+                    "type": "header_contains",
+                    "header": "X-Microsoft-Antispam-Message-Info",
+                    "values": [
+                      "spam"
+                    ]
+                  },
+                  {
+                    "type": "header_contains",
+                    "header": "Authentication-Results",
+                    "values": [
+                      "dmarc=fail",
+                      "spf=fail"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "not": {
+                "ref": "important_flags"
+              }
+            }
           ]
         }
       },
       {
-        "folder": "Ec    🚫 Junk",
-        "excludes_curated_senders": true,
-        "axis": "priority",
+        "folder": "4A1 🪶 Tiny (< 50 KB)",
+        "axis": "size",
+        "volatile": false,
+        "_doc": "#2214 [0, 50 KB)",
+        "predicate": {
+          "type": "size_max",
+          "bytes": 51200
+        }
+      },
+      {
+        "folder": "4A2 📄 Small (50 KB – 1 MB)",
+        "axis": "size",
+        "volatile": false,
+        "_doc": "#2214 [50 KB, 1 MB); the old Ac Small (<1MB) renamed in place.",
+        "predicate": {
+          "type": "size_range",
+          "min": 51200,
+          "max": 1048576
+        }
+      },
+      {
+        "folder": "4A3 📦 Medium (1 – 10 MB)",
+        "axis": "size",
+        "volatile": false,
+        "_doc": "#2214 [1 MB, 10 MB); was Ab.",
+        "predicate": {
+          "type": "size_range",
+          "min": 1048576,
+          "max": 10485760
+        }
+      },
+      {
+        "folder": "4A4 🐘 Large (> 10 MB)",
+        "axis": "size",
+        "volatile": false,
+        "_doc": "#2214 [10 MB, inf); was Aa.",
+        "predicate": {
+          "type": "size_min",
+          "bytes": 10485760
+        }
+      },
+      {
+        "folder": "4B1 ⚡ Today (24h)",
+        "axis": "time",
         "volatile": true,
-        "_doc": "Same predicate as route.junk.spam_flagged.when, verbatim -- one spam signal, not two definitions of it to keep in sync.",
+        "_doc": "#2214 received within 24 h (was Ba).",
+        "predicate": {
+          "type": "newer_than_hours",
+          "hours": 24
+        }
+      },
+      {
+        "folder": "4B2 📅 This Week (7d)",
+        "axis": "time",
+        "volatile": true,
+        "_doc": "#2214 received within 168 h (was Bc).",
+        "predicate": {
+          "type": "newer_than_hours",
+          "hours": 168
+        }
+      },
+      {
+        "folder": "4B3 🗓️ This Month (30d)",
+        "axis": "time",
+        "volatile": true,
+        "_doc": "#2214 received within 720 h (new).",
+        "predicate": {
+          "type": "newer_than_hours",
+          "hours": 720
+        }
+      },
+      {
+        "folder": "4B4 🍂 This Year",
+        "axis": "time",
+        "volatile": true,
+        "_doc": "#2214 received within 8760 h (new).",
+        "predicate": {
+          "type": "newer_than_hours",
+          "hours": 8760
+        }
+      },
+      {
+        "folder": "4B8 ⏳ Older than 7 days",
+        "axis": "time",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Bd): an extra node beside the declared windows; the exact complement of 4B2.",
+        "predicate": {
+          "type": "older_than_hours",
+          "hours": 168
+        }
+      },
+      {
+        "folder": "4B9 🏛️ Archive (> 1y)",
+        "axis": "time",
+        "volatile": true,
+        "_doc": "#2214 older than a year: the exact complement of 4B4.",
+        "predicate": {
+          "type": "older_than_hours",
+          "hours": 8760
+        }
+      },
+      {
+        "folder": "4C1 🔵 Unread",
+        "axis": "state",
+        "volatile": true,
+        "_doc": "#2214 $seen absent (was Ca).",
+        "predicate": {
+          "type": "unread"
+        }
+      },
+      {
+        "folder": "4C2 🚩 Flagged & Starred",
+        "axis": "state",
+        "volatile": true,
+        "_doc": "#2214 keyword $flagged.",
+        "predicate": {
+          "type": "has_flag",
+          "flag": "$flagged"
+        }
+      },
+      {
+        "folder": "4C3 ↩️ Replied",
+        "axis": "state",
+        "volatile": true,
+        "_doc": "#2214 keyword $answered.",
+        "predicate": {
+          "type": "has_flag",
+          "flag": "$answered"
+        }
+      },
+      {
+        "folder": "4C4 ➡️ Forwarded",
+        "axis": "state",
+        "volatile": true,
+        "_doc": "#2214 keyword $forwarded.",
+        "predicate": {
+          "type": "has_flag",
+          "flag": "$forwarded"
+        }
+      },
+      {
+        "folder": "4C5 📝 Draft & Pending",
+        "axis": "state",
+        "volatile": true,
+        "_doc": "#2214 keyword $draft.",
+        "predicate": {
+          "type": "has_flag",
+          "flag": "$draft"
+        }
+      },
+      {
+        "folder": "4C6 📖 Read",
+        "axis": "state",
+        "volatile": true,
+        "_doc": "#2214 KEPT from the live tree (was Cb): an extra node, the exact complement of 4C1 Unread.",
+        "predicate": {
+          "type": "read"
+        }
+      },
+      {
+        "folder": "4D0 🚫 No Attachment",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 was Dd.",
+        "predicate": {
+          "type": "no_attachment"
+        }
+      },
+      {
+        "folder": "4D1 📑 Docs & PDFs",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 the old Db PDF and Dc Docs types, plus office text.",
+        "predicate": {
+          "ref": "att_docs"
+        }
+      },
+      {
+        "folder": "4D2 📊 Sheets & Data",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 spreadsheets and data files.",
+        "predicate": {
+          "ref": "att_sheets"
+        }
+      },
+      {
+        "folder": "4D3 🖼️ Images & Media",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 image/*, audio/*, video/*.",
+        "predicate": {
+          "ref": "att_media"
+        }
+      },
+      {
+        "folder": "4D4 📅 Calendar Invites (.ics)",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 calendar invites.",
+        "predicate": {
+          "ref": "att_calendar"
+        }
+      },
+      {
+        "folder": "4D6 📎 With Attachments",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 KEPT from the live tree (was Da): an extra node, the union view of every mail with an attachment.",
+        "predicate": {
+          "type": "has_attachment"
+        }
+      },
+      {
+        "folder": "4D5 🗜️ Archives & Binaries (.zip)",
+        "axis": "attach",
+        "volatile": false,
+        "_doc": "#2214 archives and binaries, and every other attachment type, so the old Da With attachments set is exactly the union of 4D1..4D5 (nothing with an attachment falls out of the axis).",
         "predicate": {
           "any_of": [
-            {"type": "header_contains", "header": "X-Spam-Status", "values": ["Yes"]},
-            {"type": "header_contains", "header": "X-Spam-Flag", "values": ["YES"]},
-            {"type": "header_contains", "header": "X-Microsoft-Antispam-Message-Info", "values": ["spam"]},
-            {"type": "header_contains", "header": "Authentication-Results", "values": ["dmarc=fail", "spf=fail"]}
+            {
+              "ref": "att_archives"
+            },
+            {
+              "all_of": [
+                {
+                  "type": "has_attachment"
+                },
+                {
+                  "not": {
+                    "any_of": [
+                      {
+                        "ref": "att_docs"
+                      },
+                      {
+                        "ref": "att_sheets"
+                      },
+                      {
+                        "ref": "att_media"
+                      },
+                      {
+                        "ref": "att_calendar"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
           ]
+        }
+      },
+      {
+        "folder": "4E1 ⭐ VIP & Inner Circle",
+        "axis": "relationship",
+        "volatile": true,
+        "_doc": "#2214 rel_vip (placeholder until declared).",
+        "predicate": {
+          "ref": "rel_vip"
+        }
+      },
+      {
+        "folder": "4E4 🤖 Automated & No-Reply",
+        "axis": "relationship",
+        "volatile": true,
+        "_doc": "#2214 rel_automated.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "ref": "rel_vip"
+              }
+            },
+            {
+              "ref": "rel_automated"
+            }
+          ]
+        }
+      },
+      {
+        "folder": "4E9 ❓ First-Time & Unknown",
+        "axis": "relationship",
+        "volatile": true,
+        "_doc": "#2214 a person whose sender tag holds at most this one mail, or no sender address at all.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "any_of": [
+                  {
+                    "ref": "rel_vip"
+                  },
+                  {
+                    "ref": "rel_automated"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "first_time_sender",
+              "max": 1
+            }
+          ]
+        }
+      },
+      {
+        "folder": "4E3 👥 Group & CC'd",
+        "axis": "relationship",
+        "volatile": true,
+        "_doc": "#2214 two or more To/Cc recipients, or a Cc header.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "any_of": [
+                  {
+                    "ref": "rel_vip"
+                  },
+                  {
+                    "ref": "rel_automated"
+                  },
+                  {
+                    "type": "first_time_sender",
+                    "max": 1
+                  }
+                ]
+              }
+            },
+            {
+              "type": "recipients_min",
+              "count": 2
+            }
+          ]
+        }
+      },
+      {
+        "folder": "4E2 👤 Direct (1:1 Human)",
+        "axis": "relationship",
+        "volatile": true,
+        "_doc": "#2214 the rest: one person to the owner.",
+        "predicate": {
+          "not": {
+            "any_of": [
+              {
+                "ref": "rel_vip"
+              },
+              {
+                "ref": "rel_automated"
+              },
+              {
+                "type": "first_time_sender",
+                "max": 1
+              },
+              {
+                "type": "recipients_min",
+                "count": 2
+              }
+            ]
+          }
+        }
+      },
+      {
+        "folder": "4F4 🚨 Unauthenticated & Fail",
+        "axis": "authn",
+        "volatile": false,
+        "_doc": "#2214 a fail / permerror verdict, or no Authentication-Results at all.",
+        "predicate": {
+          "any_of": [
+            {
+              "ref": "ar_fail"
+            },
+            {
+              "not": {
+                "type": "header_exists",
+                "header": "Authentication-Results"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "folder": "4F2 🔐 Signed & Encrypted (PGP, S-MIME)",
+        "axis": "authn",
+        "volatile": false,
+        "_doc": "#2214 mime_signed.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "any_of": [
+                  {
+                    "ref": "ar_fail"
+                  },
+                  {
+                    "not": {
+                      "type": "header_exists",
+                      "header": "Authentication-Results"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "ref": "mime_signed"
+            }
+          ]
+        }
+      },
+      {
+        "folder": "4F1 🛡️ Verified (DMARC + DKIM + SPF Pass)",
+        "axis": "authn",
+        "volatile": false,
+        "_doc": "#2214 ar_verified.",
+        "predicate": {
+          "all_of": [
+            {
+              "not": {
+                "any_of": [
+                  {
+                    "any_of": [
+                      {
+                        "ref": "ar_fail"
+                      },
+                      {
+                        "not": {
+                          "type": "header_exists",
+                          "header": "Authentication-Results"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "ref": "mime_signed"
+                  }
+                ]
+              }
+            },
+            {
+              "ref": "ar_verified"
+            }
+          ]
+        }
+      },
+      {
+        "folder": "4F3 ⚠️ Partial & Softfail",
+        "axis": "authn",
+        "volatile": false,
+        "_doc": "#2214 authenticated but not all three pass (softfail, neutral, none).",
+        "predicate": {
+          "not": {
+            "any_of": [
+              {
+                "any_of": [
+                  {
+                    "ref": "ar_fail"
+                  },
+                  {
+                    "not": {
+                      "type": "header_exists",
+                      "header": "Authentication-Results"
+                    }
+                  }
+                ]
+              },
+              {
+                "ref": "mime_signed"
+              },
+              {
+                "ref": "ar_verified"
+              }
+            ]
+          }
         }
       },
       {
         "folder": "Fa    🏛️ Gov & Official",
         "axis": "sender",
         "volatile": false,
-        "_doc": "DE/ES/EU/PT/US gov + tax authorities, plus tax.service.gov.uk and .gov.br from the existing route rules. No courts/legal domain known yet.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. DE/ES/EU/PT/US gov + tax authorities, plus tax.service.gov.uk and .gov.br from the existing route rules. No courts/legal domain known yet.",
         "predicate": {
           "any_of": [
             {
@@ -554,7 +1809,8 @@
             "whatsapp.com",
             "youtube.com"
           ]
-        }
+        },
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fc    💰 Finance",
@@ -611,13 +1867,14 @@
             "generali.com",
             "huk.de"
           ]
-        }
+        },
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fd    💼 Work & Professional",
         "axis": "sender",
         "volatile": false,
-        "_doc": "Recruiters only (career platforms + recruiter-subject detection). Employer/Clients/Coworkers need this account's real employer/client/coworker addresses -- none exist anywhere in this repo, so they're deliberately left out rather than guessed. Add them to this predicate's any_of when known.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Recruiters only (career platforms + recruiter-subject detection). Employer/Clients/Coworkers need this account's real employer/client/coworker addresses -- none exist anywhere in this repo, so they're deliberately left out rather than guessed. Add them to this predicate's any_of when known.",
         "predicate": {
           "any_of": [
             {
@@ -733,7 +1990,8 @@
               ]
             }
           ]
-        }
+        },
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Ff    🛍️ Shopping & Commerce",
@@ -776,13 +2034,14 @@
             "lieferando.de",
             "doordash.com"
           ]
-        }
+        },
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fg    📰 Subscriptions & Newsletters",
         "axis": "sender",
         "volatile": false,
-        "_doc": "Marketing/Promo has no sender domain of its own (mixed into every retailer's), so it's detected by subject instead, same values as tag.info.promo_en + tag.profile.promo_es_de.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Marketing/Promo has no sender domain of its own (mixed into every retailer's), so it's detected by subject instead, same values as tag.info.promo_en + tag.profile.promo_es_de.",
         "predicate": {
           "any_of": [
             {
@@ -855,13 +2114,14 @@
             "info.hostelworld.com",
             "email.hostelworld.com"
           ]
-        }
+        },
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fi    🏠 Utilities & Services",
         "axis": "sender",
         "volatile": false,
-        "_doc": "Telecom/Energy/Health. No energy provider outside DE/ES known yet. Housing/real-estate domains moved OUT to `Fl House` (ticket #502, live-count check: 415 of this folder's 416 messages were housing platforms) -- they were a verbatim duplicate of the domains route.lifestyle.housing_rental_de and route.profile.housing_es_de already used to file '24 House', two names for one classification. Do not re-add them here; that is exactly the duplication #502 removed.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Telecom/Energy/Health. No energy provider outside DE/ES known yet. Housing/real-estate domains moved OUT to `Fl House` (ticket #502, live-count check: 415 of this folder's 416 messages were housing platforms) -- they were a verbatim duplicate of the domains route.lifestyle.housing_rental_de and route.profile.housing_es_de already used to file '24 House', two names for one classification. Do not re-add them here; that is exactly the duplication #502 removed.",
         "predicate": {
           "type": "from_domain",
           "values": [
@@ -889,7 +2149,7 @@
         "folder": "Fj    👪 Personal",
         "axis": "sender",
         "volatile": false,
-        "_doc": "PLACEHOLDER -- always false (empty any_of). Generic ISP domains (gmail.com, gmx.de, web.de, outlook.com, icloud.com) are NOT classifiers, they're shared by millions of unrelated senders -- personal mail needs actual Family/Friends addresses, which live nowhere in this repo. Left empty on purpose rather than guessed; fill in any_of with real addresses/domains when available.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. PLACEHOLDER -- always false (empty any_of). Generic ISP domains (gmail.com, gmx.de, web.de, outlook.com, icloud.com) are NOT classifiers, they're shared by millions of unrelated senders -- personal mail needs actual Family/Friends addresses, which live nowhere in this repo. Left empty on purpose rather than guessed; fill in any_of with real addresses/domains when available.",
         "predicate": {
           "any_of": []
         }
@@ -917,13 +2177,14 @@
             "42.fr",
             "intra.42.fr"
           ]
-        }
+        },
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. "
       },
       {
         "folder": "Fl    🏠 House",
         "axis": "sender",
         "volatile": false,
-        "_doc": "Ticket #502: '24 House' moved here, de-duplicated. Same exact domain set the two now-retired route rules (route.lifestyle.housing_rental_de, route.profile.housing_es_de) used to copy_to the numeric '24 House' folder, and the same set this folder's own view predicate is carved out of Fi -- one classification, one place, instead of three. Housing/real-estate: DE listing/search platforms (wg-gesucht.de, kleinanzeigen.de) plus ES/DE property portals (idealista.com, fotocasa.es, pisos.com, immobilienscout24.de + its nachrichten. subdomain, immowelt.de) plus myplace.de (self-storage, filed alongside housing rather than given a bucket of its own for one sender).",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Ticket #502: '24 House' moved here, de-duplicated. Same exact domain set the two now-retired route rules (route.lifestyle.housing_rental_de, route.profile.housing_es_de) used to copy_to the numeric '24 House' folder, and the same set this folder's own view predicate is carved out of Fi -- one classification, one place, instead of three. Housing/real-estate: DE listing/search platforms (wg-gesucht.de, kleinanzeigen.de) plus ES/DE property portals (idealista.com, fotocasa.es, pisos.com, immobilienscout24.de + its nachrichten. subdomain, immowelt.de) plus myplace.de (self-storage, filed alongside housing rather than given a bucket of its own for one sender).",
         "predicate": {
           "type": "from_domain",
           "values": [
@@ -943,7 +2204,7 @@
         "folder": "Fz    📭 Others",
         "axis": "sender",
         "volatile": false,
-        "_doc": "Fallback: matches nothing Fa-Fk already claims. References those same predicate trees (not a re-typed copy) so it can't silently drift out of sync when a domain is added above.",
+        "_doc": "#2214 KEPT (Fable 2026-12-22: nothing is retired), unchanged name and predicate, under 4H SENDER category; still the input of sender_tags.groups[].from_views. Fallback: matches nothing Fa-Fk already claims. References those same predicate trees (not a re-typed copy) so it can't silently drift out of sync when a domain is added above.",
         "predicate": {
           "all_of": [
             {
@@ -1377,46 +2638,350 @@
         }
       }
     ],
-    "partition_axis": "size"
+    "partition_axis": "size",
+    "_doc_keywords_2214": "#2214 M2: a view with `keyword` also takes mail by an ML decision keyword ($c3<axis>_<code>, provenance $c3<axis>_m | _t2 | _t1), under the precedence manual > tier 0 rule > tier 2 > tier 1 > the axis `fallback` (jmap-sorter keywords.rs). Removing every $c3 keyword gives the tier 0 result."
   },
   "predicates": {
-    "ct_alerts": {"_doc": "#2180 content chain 1: the old 01_Alerts set.", "ref": "inbox_alerts"},
-    "ct_bulk": {"_doc": "#2180 bulk or automated mail: list/bulk headers, an unsubscribe link, or a no-reply style sender. Used to keep person-to-person questions apart from marketing.", "any_of": [{"type": "header_contains", "header": "Precedence", "values": ["bulk", "list", "junk"]}, {"type": "header_contains", "header": "List-Unsubscribe", "values": ["http", "mailto", "<"]}, {"type": "header_contains", "header": "Auto-Submitted", "values": ["auto-"]}, {"type": "header_contains", "header": "From", "values": ["noreply", "no-reply", "donotreply", "do-not-reply", "notifications@", "newsletter", "mailer-daemon", "postmaster"]}]},
-    "ct_done": {"_doc": "#2180 content chain 2: handled mail.", "any_of": [{"type": "has_flag", "flag": "$answered"}, {"type": "has_flag", "flag": "$forwarded"}]},
-    "ct_waiting": {"_doc": "#2180 content chain 3: needs the owner.", "any_of": [{"type": "has_flag", "flag": "$flagged"}, {"type": "has_flag", "flag": "Action_ReviewRequested"}, {"type": "header_contains", "header": "Subject", "values": ["action required", "action needed", "your response", "awaiting your", "please confirm", "please review", "please reply", "approval", "signature required", "rsvp", "payment due", "overdue", "deadline", "final notice"]}]},
-    "ct_questions": {"_doc": "#2180 content chain 4: a question put by a person.", "all_of": [{"not": {"ref": "ct_bulk"}}, {"type": "header_contains", "header": "Subject", "values": ["?", "question", "can you", "could you", "would you", "do you", "are you", "let me know", "feedback"]}]},
-    "ct_informs": {"_doc": "#2180 content chain 5: informational mail.", "any_of": [{"ref": "ct_bulk"}, {"ref": "github_any"}, {"type": "header_contains", "header": "Subject", "values": ["receipt", "invoice", "statement", "newsletter", "digest", "summary", "notification", "update", "confirmation", "shipped", "delivered", "your order", "booking", "itinerary", "ticket"]}]},
-    "ct_ads": {"_doc": "#2183 promotional mail: bulk AND a sales word in the subject.", "all_of": [{"ref": "ct_bulk"}, {"type": "header_contains", "header": "Subject", "values": ["% off", "sale", "discount", "deal", "promo", "coupon", "limited time", "offer ends", "special offer", "save up to", "exclusive offer", "black friday", "cyber monday", "free shipping", "flash sale"]}]},
-    "ct_newsletters": {"_doc": "#2183 newsletters: a List-Unsubscribe link or a newsletter wording.", "any_of": [{"type": "header_contains", "header": "List-Unsubscribe", "values": ["http", "mailto", "<"]}, {"type": "header_contains", "header": "Subject", "values": ["newsletter", "digest", "weekly", "monthly", "this week", "roundup", "edition", "issue #"]}]},
-    "ct_crm_lead": {"_doc": "#2183 CRM Lead.", "type": "header_contains", "header": "Subject", "values": ["inquiry", "enquiry", "interested in", "request a quote", "quote request", "request for quote", "demo request", "get in touch", "would like to hire", "collaboration", "partnership"]},
-    "ct_crm_proposed": {"_doc": "#2183 CRM Proposed.", "type": "header_contains", "header": "Subject", "values": ["proposal", "quotation", "our offer", "estimate attached", "statement of work", "sow", "pricing proposal"]},
-    "ct_crm_neg": {"_doc": "#2183 CRM Neg.", "type": "header_contains", "header": "Subject", "values": ["counter offer", "counteroffer", "revised terms", "negotiat", "pricing discussion", "revised proposal", "redline"]},
-    "ct_crm_closed": {"_doc": "#2183 CRM Closed.", "type": "header_contains", "header": "Subject", "values": ["contract signed", "signed contract", "deal closed", "closed won", "closed lost", "accepted your offer", "order confirmed", "agreement executed", "welcome aboard"]},
+    "ct_alerts": {
+      "_doc": "#2180 content chain 1: the old 01_Alerts set.",
+      "ref": "inbox_alerts"
+    },
+    "ct_bulk": {
+      "_doc": "#2180 bulk or automated mail: list/bulk headers, an unsubscribe link, or a no-reply style sender. Used to keep person-to-person questions apart from marketing.",
+      "any_of": [
+        {
+          "type": "header_contains",
+          "header": "Precedence",
+          "values": [
+            "bulk",
+            "list",
+            "junk"
+          ]
+        },
+        {
+          "type": "header_contains",
+          "header": "List-Unsubscribe",
+          "values": [
+            "http",
+            "mailto",
+            "<"
+          ]
+        },
+        {
+          "type": "header_contains",
+          "header": "Auto-Submitted",
+          "values": [
+            "auto-"
+          ]
+        },
+        {
+          "type": "header_contains",
+          "header": "From",
+          "values": [
+            "noreply",
+            "no-reply",
+            "donotreply",
+            "do-not-reply",
+            "notifications@",
+            "newsletter",
+            "mailer-daemon",
+            "postmaster"
+          ]
+        }
+      ]
+    },
+    "ct_done": {
+      "_doc": "#2180 content chain 2: handled mail.",
+      "any_of": [
+        {
+          "type": "has_flag",
+          "flag": "$answered"
+        },
+        {
+          "type": "has_flag",
+          "flag": "$forwarded"
+        }
+      ]
+    },
+    "ct_waiting": {
+      "_doc": "#2180 content chain 3: needs the owner.",
+      "any_of": [
+        {
+          "type": "has_flag",
+          "flag": "$flagged"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Action_ReviewRequested"
+        },
+        {
+          "type": "header_contains",
+          "header": "Subject",
+          "values": [
+            "action required",
+            "action needed",
+            "your response",
+            "awaiting your",
+            "please confirm",
+            "please review",
+            "please reply",
+            "approval",
+            "signature required",
+            "rsvp",
+            "payment due",
+            "overdue",
+            "deadline",
+            "final notice"
+          ]
+        }
+      ]
+    },
+    "ct_questions": {
+      "_doc": "#2180 content chain 4: a question put by a person.",
+      "all_of": [
+        {
+          "not": {
+            "ref": "ct_bulk"
+          }
+        },
+        {
+          "type": "header_contains",
+          "header": "Subject",
+          "values": [
+            "?",
+            "question",
+            "can you",
+            "could you",
+            "would you",
+            "do you",
+            "are you",
+            "let me know",
+            "feedback"
+          ]
+        }
+      ]
+    },
+    "ct_informs": {
+      "_doc": "#2180 content chain 5: informational mail.",
+      "any_of": [
+        {
+          "ref": "ct_bulk"
+        },
+        {
+          "ref": "github_any"
+        },
+        {
+          "type": "header_contains",
+          "header": "Subject",
+          "values": [
+            "receipt",
+            "invoice",
+            "statement",
+            "newsletter",
+            "digest",
+            "summary",
+            "notification",
+            "update",
+            "confirmation",
+            "shipped",
+            "delivered",
+            "your order",
+            "booking",
+            "itinerary",
+            "ticket"
+          ]
+        }
+      ]
+    },
+    "ct_ads": {
+      "_doc": "#2183 promotional mail: bulk AND a sales word in the subject.",
+      "all_of": [
+        {
+          "ref": "ct_bulk"
+        },
+        {
+          "type": "header_contains",
+          "header": "Subject",
+          "values": [
+            "% off",
+            "sale",
+            "discount",
+            "deal",
+            "promo",
+            "coupon",
+            "limited time",
+            "offer ends",
+            "special offer",
+            "save up to",
+            "exclusive offer",
+            "black friday",
+            "cyber monday",
+            "free shipping",
+            "flash sale"
+          ]
+        }
+      ]
+    },
+    "ct_newsletters": {
+      "_doc": "#2183 newsletters: a List-Unsubscribe link or a newsletter wording.",
+      "any_of": [
+        {
+          "type": "header_contains",
+          "header": "List-Unsubscribe",
+          "values": [
+            "http",
+            "mailto",
+            "<"
+          ]
+        },
+        {
+          "type": "header_contains",
+          "header": "Subject",
+          "values": [
+            "newsletter",
+            "digest",
+            "weekly",
+            "monthly",
+            "this week",
+            "roundup",
+            "edition",
+            "issue #"
+          ]
+        }
+      ]
+    },
+    "ct_crm_lead": {
+      "_doc": "#2183 CRM Lead.",
+      "type": "header_contains",
+      "header": "Subject",
+      "values": [
+        "inquiry",
+        "enquiry",
+        "interested in",
+        "request a quote",
+        "quote request",
+        "request for quote",
+        "demo request",
+        "get in touch",
+        "would like to hire",
+        "collaboration",
+        "partnership"
+      ]
+    },
+    "ct_crm_proposed": {
+      "_doc": "#2183 CRM Proposed.",
+      "type": "header_contains",
+      "header": "Subject",
+      "values": [
+        "proposal",
+        "quotation",
+        "our offer",
+        "estimate attached",
+        "statement of work",
+        "sow",
+        "pricing proposal"
+      ]
+    },
+    "ct_crm_neg": {
+      "_doc": "#2183 CRM Neg.",
+      "type": "header_contains",
+      "header": "Subject",
+      "values": [
+        "counter offer",
+        "counteroffer",
+        "revised terms",
+        "negotiat",
+        "pricing discussion",
+        "revised proposal",
+        "redline"
+      ]
+    },
+    "ct_crm_closed": {
+      "_doc": "#2183 CRM Closed.",
+      "type": "header_contains",
+      "header": "Subject",
+      "values": [
+        "contract signed",
+        "signed contract",
+        "deal closed",
+        "closed won",
+        "closed lost",
+        "accepted your offer",
+        "order confirmed",
+        "agreement executed",
+        "welcome aboard"
+      ]
+    },
     "inbox_alerts": {
       "_doc": "What 01 Inbox - Alerts holds and 01 Inbox - noAlerts excludes (ticket #502). GitHub Actions failures (sender is GitHub AND subject carries 'Run failed:'), plus the two flat-hunting alert senders, WG-Gesucht and ImmoScout24 -- the exact from-domains measured live on oci-mail (wg-gesucht.de; immobilienscout24.de and its nachrichten. subdomain). Those senders also stay in Fl House on the sender axis: the inbox axis is a separate partition, not a second copy of the F0 one.",
       "any_of": [
         {
           "all_of": [
-            {"ref": "github_any"},
-            {"type": "header_contains", "header": "Subject", "values": ["Run failed:"]}
+            {
+              "ref": "github_any"
+            },
+            {
+              "type": "header_contains",
+              "header": "Subject",
+              "values": [
+                "Run failed:"
+              ]
+            }
           ]
         },
-        {"type": "from_domain", "values": ["wg-gesucht.de", "immobilienscout24.de", "nachrichten.immobilienscout24.de"]}
+        {
+          "type": "from_domain",
+          "values": [
+            "wg-gesucht.de",
+            "immobilienscout24.de",
+            "nachrichten.immobilienscout24.de"
+          ]
+        }
       ]
     },
     "important_flags": {
-      "_doc": "What puts a message in 'Ea    \u2b50 Important'. Referenced by the Ea view and negated by Eb, so the priority axis stays a partition no matter what is added here. `$flagged` is the IANA keyword (RFC 8621 4.1.1) the app writes when the owner taps the star -- filing is done HERE, by the sorter, because a view's membership is recomputed from this predicate every poll and any mailboxIds the app wrote itself would be removed on the next one.",
+      "_doc": "What puts a message in 'Ea    ⭐ Important'. Referenced by the Ea view and negated by Eb, so the priority axis stays a partition no matter what is added here. `$flagged` is the IANA keyword (RFC 8621 4.1.1) the app writes when the owner taps the star -- filing is done HERE, by the sorter, because a view's membership is recomputed from this predicate every poll and any mailboxIds the app wrote itself would be removed on the next one.",
       "any_of": [
-        {"type": "has_flag", "flag": "$flagged"},
-        {"type": "has_flag", "flag": "Sec_type:Login_Alert"},
-        {"type": "has_flag", "flag": "Cloud_Sec:Auth_Alert"},
-        {"type": "has_flag", "flag": "Cloud_Sec:Threat_Blocked"},
-        {"type": "has_flag", "flag": "Fin_type:Invoice"},
-        {"type": "has_flag", "flag": "Fin_type:Receipt"},
-        {"type": "has_flag", "flag": "Fin_type:Subscription"},
-        {"type": "has_flag", "flag": "Fin_type:Insurance"},
-        {"type": "has_flag", "flag": "Fin_entity:Bank"},
-        {"type": "has_flag", "flag": "Action_ReviewRequested"}
+        {
+          "type": "has_flag",
+          "flag": "$flagged"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Sec_type:Login_Alert"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Cloud_Sec:Auth_Alert"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Cloud_Sec:Threat_Blocked"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Fin_type:Invoice"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Fin_type:Receipt"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Fin_type:Subscription"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Fin_type:Insurance"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Fin_entity:Bank"
+        },
+        {
+          "type": "has_flag",
+          "flag": "Action_ReviewRequested"
+        }
       ]
     },
     "github_any": {
@@ -1466,6 +3031,193 @@
             "postmaster"
           ]
         }
+      ]
+    },
+    "own_domains": {
+      "_doc": "#2214 1C4 Own Domains (tier 0): the owner's own sending domains. PLACEHOLDER here (always false): the general file carries no identity; the profile overlay defines the real domains (merged predicates, profile wins).",
+      "any_of": []
+    },
+    "rel_vip": {
+      "_doc": "#2214 4E1 VIP / Inner Circle: a declared list. PLACEHOLDER (always false) until the owner names the addresses (profile overlay) or Cloud Contacts favourites feed it (later slice). Left empty on purpose rather than guessed.",
+      "any_of": []
+    },
+    "rel_automated": {
+      "_doc": "#2214 4E4 Automated / No-Reply: the automated_sender headers or bulk/list mail.",
+      "any_of": [
+        {
+          "ref": "automated_sender"
+        },
+        {
+          "ref": "ct_bulk"
+        }
+      ]
+    },
+    "p_urgent": {
+      "_doc": "#2214 3C1 P1 Critical / Urgent (tier 0 first guess; tier 1 refines): a security alert flag or an urgency word in the subject, never GitHub notification mail (CI 'critical' wording is not owner urgency).",
+      "all_of": [
+        {
+          "any_of": [
+            {
+              "type": "has_flag",
+              "flag": "Sec_type:Login_Alert"
+            },
+            {
+              "type": "has_flag",
+              "flag": "Cloud_Sec:Auth_Alert"
+            },
+            {
+              "type": "has_flag",
+              "flag": "Cloud_Sec:Threat_Blocked"
+            },
+            {
+              "type": "header_contains",
+              "header": "Subject",
+              "values": [
+                "urgent",
+                "urgente",
+                "dringend",
+                "asap",
+                "immediate action",
+                "sofort",
+                "inmediato",
+                "security alert",
+                "unusual sign-in",
+                "suspicious sign-in",
+                "suspicious activity",
+                "account locked",
+                "account suspended",
+                "account has been suspended",
+                "payment failed",
+                "final notice",
+                "letzte mahnung",
+                "último aviso",
+                "ultimo aviso"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "ref": "github_any"
+          }
+        }
+      ]
+    },
+    "ar_fail": {
+      "_doc": "#2214 4F4: a failed or broken authentication verdict.",
+      "type": "header_contains",
+      "header": "Authentication-Results",
+      "values": [
+        "dmarc=fail",
+        "dkim=fail",
+        "spf=fail",
+        "dmarc=permerror",
+        "dkim=permerror",
+        "spf=permerror"
+      ]
+    },
+    "ar_verified": {
+      "_doc": "#2214 4F1: DMARC, DKIM and SPF all pass.",
+      "all_of": [
+        {
+          "type": "header_contains",
+          "header": "Authentication-Results",
+          "values": [
+            "dmarc=pass"
+          ]
+        },
+        {
+          "type": "header_contains",
+          "header": "Authentication-Results",
+          "values": [
+            "dkim=pass"
+          ]
+        },
+        {
+          "type": "header_contains",
+          "header": "Authentication-Results",
+          "values": [
+            "spf=pass"
+          ]
+        }
+      ]
+    },
+    "mime_signed": {
+      "_doc": "#2214 4F2: PGP or S/MIME signature or encryption parts.",
+      "type": "attach_type",
+      "values": [
+        "application/pgp-signature",
+        "application/pgp-encrypted",
+        "application/pkcs7-signature",
+        "application/x-pkcs7-signature",
+        "application/pkcs7-mime",
+        "application/x-pkcs7-mime"
+      ]
+    },
+    "att_docs": {
+      "type": "attach_type",
+      "values": [
+        "application/pdf",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.oasis.opendocument.text",
+        "text/plain",
+        "application/rtf",
+        "text/rtf",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.oasis.opendocument.presentation",
+        "text/markdown",
+        "application/epub+zip"
+      ]
+    },
+    "att_sheets": {
+      "type": "attach_type",
+      "values": [
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "text/csv",
+        "application/csv",
+        "application/json",
+        "application/xml",
+        "text/xml",
+        "text/tab-separated-values"
+      ]
+    },
+    "att_media": {
+      "type": "attach_type_prefix",
+      "values": [
+        "image/",
+        "audio/",
+        "video/"
+      ]
+    },
+    "att_calendar": {
+      "type": "attach_type",
+      "values": [
+        "text/calendar",
+        "application/ics"
+      ]
+    },
+    "att_archives": {
+      "type": "attach_type",
+      "values": [
+        "application/zip",
+        "application/x-zip-compressed",
+        "application/gzip",
+        "application/x-gzip",
+        "application/x-7z-compressed",
+        "application/x-rar-compressed",
+        "application/vnd.rar",
+        "application/x-tar",
+        "application/x-bzip2",
+        "application/x-xz",
+        "application/zstd",
+        "application/octet-stream",
+        "application/x-msdownload",
+        "application/vnd.android.package-archive",
+        "application/x-apple-diskimage"
       ]
     }
   },
@@ -3414,6 +5166,332 @@
         "stalwart": "drop",
         "maddy": "drop"
       }
+    },
+    {
+      "id": "route.c3.slug.c3-bot-1-approvals",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-bot-1-approvals]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_bot_1_approvals"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-1-approvals] files into 2A3B1 C3-Bot: 1-Approvals at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-bot-2-questions",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-bot-2-questions]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_bot_2_questions"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-2-questions] files into 2A3B2 C3-Bot: 2-Questions at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-bot-3-summary",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-bot-3-summary]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_bot_3_summary"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-3-summary] files into 2A3B3 C3-Bot: 3-Summary at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-bot-4-running",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-bot-4-running]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_bot_4_running"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-4-running] files into 2A3B4 C3-Bot: 4-Running at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-bot-5-waiting",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-bot-5-waiting]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_bot_5_waiting"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-5-waiting] files into 2A3B5 C3-Bot: 5-Waiting at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-bot-6-done",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-bot-6-done]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_bot_6_done"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-bot-6-done] files into 2A3B6 C3-Bot: 6-Done at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-infra",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-infra]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_infra"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-infra] files into 2A3C-1 C3-Infra: Host & VPS at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-network",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-network]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_network"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-network] files into 2A3D-1 C3-Network: Network at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-obsv-analytics",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-obsv-analytics]"
+        ]
+      },
+      "actions": {
+        "copy_to": "cloud_reports_child"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-analytics] files into 2A3E-1 C3-Obsv: Analytics at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-obsv-sec",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-obsv-sec]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_obsv_sec"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-sec] files into 2A3E-2 C3-Obsv: Sec at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-obsv-engines",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-obsv-engines]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_obsv_engines"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-engines] files into 2A3E-3 C3-Obsv: Engines at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-obsv-alerts",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-obsv-alerts]"
+        ]
+      },
+      "actions": {
+        "copy_to": "cloud_rss_notifications"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-obsv-alerts] files into 2A3E-4 C3-Obsv: Alerts at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-stores-1-src",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-stores-1-src]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_stores_1_src"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-1-src] files into 2A3F-1 C3-Stores: 1-Src at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-stores-2-build",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-stores-2-build]"
+        ]
+      },
+      "actions": {
+        "copy_to": "cloud_gh_workflows"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-2-build] files into 2A3F-2 C3-Stores: 2-Build at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-stores-3-deploy",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-stores-3-deploy]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_stores_3_deploy"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-3-deploy] files into 2A3F-3 C3-Stores: 3-Deploy at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
+    },
+    {
+      "id": "route.c3.slug.c3-stores-4-run",
+      "kind": "route",
+      "priority": 40,
+      "when": {
+        "type": "subject_contains",
+        "values": [
+          "[c3-stores-4-run]"
+        ]
+      },
+      "actions": {
+        "copy_to": "c3_stores_4_run"
+      },
+      "engines": {
+        "stalwart": "route_only",
+        "maddy": "drop"
+      },
+      "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-4-run] files into 2A3F-4 C3-Stores: 4-Run at delivery (Sieve). Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder. subject_contains on purpose: it keeps the rule out of the sorter's routing backfill, which would otherwise make the folder a backfill routing target and strip the mail Sieve filed there by a rule the backfill cannot evaluate (the 29,527 CI mails of 2A3F-2 Build, filed by route.cloud_workflows.github_ci, caught by the PREVIEW-NEXT plan)."
     }
-  ]
+  ],
+  "_folders_2214": "#2214 the declared tree of the Mail Intelligence asset: 10___ SENDER, 20___ PROJ, 30___ PIPES, 40___ META. M1 staged it as mail-rules-general.next.json and the live sorter logged its plan (PREVIEW-NEXT, 2026-12-22 19:39 UTC: 41,246 mails, 0 retired, 0 UNMAPPED, 0 routing lost); M1b promoted it to this file, the live rules. The previous live rules are kept verbatim as mail-rules-general.pre2214.json, and rollback-2214.sh puts them back with the reverse renames (folder_renames.rollback). Routing keys are unchanged (rules and the profile overlay keep their copy_to keys); only the folder each key names changes. 92 Archive stays a system mailbox outside the tree (decision 2).",
+  "keyword_routing": {
+    "prefix": "$c3p_",
+    "folders": [
+      "2A1___ 👤 Me (Cloud Me)",
+      "2A1A1a Assets",
+      "2A1A1b Stock",
+      "2A1A2a Filings",
+      "2A1A2b Operations",
+      "2A1A3a Formation",
+      "2A1A3b Compliance",
+      "2A1B1a Passports & Docs",
+      "2A1B1b Renewals",
+      "2A1B2a Keys & Tokens",
+      "2A1B2b Recovery",
+      "2A1B3a Accounts",
+      "2A1B3b Statements & Taxes",
+      "2A2 💼 Work",
+      "2AZ 📁 Others"
+    ],
+    "_doc": "#2214 M2: PROJ routing folders an ML keyword may file into ($c3p_<code>). Manual always wins; tier 1 / tier 2 file only mail no rule routed, or refine within the rule's folder (2A1 Me -> its Buro / Vault leaves). Tier 1 starts in shadow (M4), so nothing is written before M4b."
+  }
 }

@@ -895,8 +895,8 @@
     },
     {
       "axis": "auth",
-      "folder": "Ga    🔑 Code",
-      "id": "Ga    🔑 Code",
+      "folder": "4G1 🔑 Code",
+      "id": "4G1 🔑 Code",
       "when": {
         "header": "Subject",
         "type": "header_contains",
@@ -916,8 +916,8 @@
     },
     {
       "axis": "auth",
-      "folder": "Gb    🔗 Link to auth",
-      "id": "Gb    🔗 Link to auth",
+      "folder": "4G2 🔗 Link to auth",
+      "id": "4G2 🔗 Link to auth",
       "when": {
         "all_of": [
           {
@@ -962,8 +962,8 @@
     },
     {
       "axis": "auth",
-      "folder": "Gc    ⚪ No Auth",
-      "id": "Gc    ⚪ No Auth",
+      "folder": "4G3 ⚪ No Auth",
+      "id": "4G3 ⚪ No Auth",
       "when": {
         "not": {
           "any_of": [

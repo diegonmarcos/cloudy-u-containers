@@ -4,6 +4,11 @@ classes are exclusive and exhaustive for any Subject. Usage: auth_patterns_parit
 
 Optional second argument: the Cloud Mail app's vendored copy of the pattern set; it must be byte-equal in
 content to _shared/mail-auth-patterns.json (the app's own test holds its classifier to that copy).
+
+#2214 the axis is kept as 4G LOGIN under META (decision 3): the rules file's `axes_from_patterns` entry may
+override the three FOLDER NAMES (`folders: {Ga: "4G1 ...", ...}`); the pattern set, its classes and its Android
+parity copy stay unchanged. The classes are therefore read through that override (MAIL_RULES_GENERAL, default
+the live user-comm_tools-stalwart/src/mail-rules-general.json), never from a folder-name prefix.
 """
 import json, os, sys
 
@@ -14,8 +19,17 @@ rules = json.load(open(sys.argv[1], encoding="utf-8"))["rules"]
 auth = [r for r in rules if r.get("axis") == "auth"]
 bad = []
 
-if [r["folder"] for r in auth] != [pat["classes"][k]["folder"] for k in ("Ga", "Gb", "Gc")]:
-    bad.append("auth folders are not Ga, Gb, Gc as declared")
+GENERAL = os.environ.get("MAIL_RULES_GENERAL") or os.path.join(HERE, "..", "..", "..", "user-comm_tools-stalwart", "src", "mail-rules-general.json")
+axes = [a for a in json.load(open(GENERAL, encoding="utf-8")).get("filters", {}).get("axes_from_patterns", []) if a.get("axis") == "auth"]
+override = (axes[0].get("folders") or {}) if axes else {}
+if set(override) - {"Ga", "Gb", "Gc"}:
+    bad.append("the folder override names a class the pattern set does not declare: %s" % sorted(set(override) - {"Ga", "Gb", "Gc"}))
+want = [override.get(k, pat["classes"][k]["folder"]) for k in ("Ga", "Gb", "Gc")]
+CLASS = dict(zip(want, ("Ga", "Gb", "Gc")))
+if len(CLASS) != 3:
+    bad.append("the three auth classes must file into three distinct folders: %s" % want)
+if [r["folder"] for r in auth] != want:
+    bad.append("auth folders are not Ga, Gb, Gc as declared (want %s)" % want)
 
 
 def ev(node, subject):
@@ -33,12 +47,12 @@ def ev(node, subject):
 def first_match(subject):
     for r in auth:
         if ev(r["when"], subject):
-            return r["folder"][:2]
+            return CLASS.get(r["folder"])
     return None
 
 
 # the value lists are the declared ones, verbatim
-by = {r["folder"][:2]: r["when"] for r in auth}
+by = {CLASS.get(r["folder"]): r["when"] for r in auth}
 if by["Ga"]["values"] != pat["code_subject_phrases"]:
     bad.append("Ga values differ from code_subject_phrases")
 link_leaf = by["Gb"]["all_of"][0]
@@ -63,7 +77,7 @@ for neutral in ("Weekly gardening newsletter", "Your invoice is ready", ""):
 import itertools
 probe = [""] + pat["code_subject_phrases"] + pat["link_phrases"] + [a + " " + b for a, b in itertools.product(pat["code_subject_phrases"][:3], pat["link_phrases"][:3])] + ["hello"]
 for s in probe:
-    hits = [r["folder"][:2] for r in auth if ev(r["when"], s)]
+    hits = [CLASS.get(r["folder"]) for r in auth if ev(r["when"], s)]
     if len(hits) != 1:
         bad.append(f"{s!r} matched {hits}: classes must be exclusive and exhaustive")
 
