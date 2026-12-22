@@ -172,6 +172,10 @@
     "agent-credential-scope": {
       "cmd": "node test-agent-credential-scope.mjs",
       "cwd": "../_shared"
+    },
+    "c3ml-upstream": {
+      "cmd": "node test-my-ai-c3ml-upstream.mjs",
+      "cwd": "src/code"
     }
   },
   "containers": {

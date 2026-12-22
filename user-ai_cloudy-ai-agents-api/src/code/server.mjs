@@ -34,7 +34,11 @@ const CALL_TIMEOUT  = parseInt(process.env.BRIDGE_CALL_TIMEOUT_MS || "180000", 1
 const DEFAULT_MODEL = process.env.BRIDGE_DEFAULT_MODEL || "z-ai/glm-5";
 const MODEL_ALIASES = JSON.parse(process.env.BRIDGE_MODEL_ALIASES || "{}");
 
-// ── OpenRouter upstream ───────────────────────────────────────────────────────
+// ── OpenRouter upstream (#2217: through the C3 ML Routing gateway first) ──────
+import { viaGateway, fallThroughOf } from "./c3ml-upstream.mjs";
+const C3ML_GATEWAY_URL = process.env.C3ML_GATEWAY_URL || "";
+const C3ML_SERVICE     = process.env.C3ML_SERVICE || "agents-api";
+const C3ML_FALL        = fallThroughOf();
 const UP_BASE  = process.env.UPSTREAM_BASE_URL || "https://openrouter.ai/api/v1";
 const UP_CHAT  = process.env.UPSTREAM_CHAT_PATH || "/chat/completions";
 const UP_MODELS= process.env.UPSTREAM_MODELS_PATH || "/models";
@@ -414,8 +418,34 @@ const mapModel = (requested) =>
 
 // ── Backend: OpenRouter ───────────────────────────────────────────────────────
 const forward = async ({ messages, model, stream, extra }) => {
-  if (!UP_KEY) throw new Error("OPENROUTER_API_KEY unset on the container — wire src/secrets.yaml and re-ship");
   const body = { ...extra, model: mapModel(model), messages, stream: !!stream };
+  delete body._clientAuth;
+  // #2217 the gateway first (keyless, attributed); today's direct call after a transport failure or a declared type.
+  {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), CALL_TIMEOUT);
+    try {
+      const gw = await viaGateway({ gatewayUrl: C3ML_GATEWAY_URL, service: C3ML_SERVICE, purpose: "agent-chat", path: UP_CHAT, body, signal: ctrl.signal, fallThrough: C3ML_FALL });
+      if (gw.response) {
+        clearTimeout(t);
+        stats.via_gateway = (stats.via_gateway || 0) + 1;
+        if (!gw.response.ok) {
+          const txt = await gw.response.text().catch(() => "");
+          throw new Error(`c3-ml-routing-api ${gw.response.status}: ${txt.slice(0, 500)}`);
+        }
+        return gw.response;
+      }
+      stats.gateway_fall_through = stats.gateway_fall_through || {};
+      stats.gateway_fall_through[gw.fallThrough] = (stats.gateway_fall_through[gw.fallThrough] || 0) + 1;
+    } catch (e) {
+      if (e.name === "AbortError") throw new Error("c3-ml-routing-api timeout");
+      throw e;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  if (!UP_KEY) throw new Error("OPENROUTER_API_KEY unset on the container — wire src/secrets.yaml and re-ship");
+  if (extra?._clientAuth) body._clientAuth = extra._clientAuth;
   const headers = {
     "content-type": "application/json",
     "authorization": `Bearer ${UP_KEY}`,

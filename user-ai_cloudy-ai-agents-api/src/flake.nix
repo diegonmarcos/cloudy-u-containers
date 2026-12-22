@@ -51,6 +51,7 @@
             ./code/vendor
             ./code/py
             ./code/server.mjs
+            ./code/c3ml-upstream.mjs
             ./code/gateway.mjs
             ./code/bots.json
             ./code/sessions-store.mjs

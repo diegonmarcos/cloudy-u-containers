@@ -187,7 +187,9 @@
         "agents-api": {
           "label": "cloudy-ai-agents-api (goose, OpenAI/Ollama/Anthropic mimic), upstream in G5",
           "pii": "reversible",
-          "media": "block"
+          "media": "block",
+          "free_models": true,
+          "_doc": "#2217 decision 4 opt-in: agents-api already defaults to a :free model (#2170, recursive/flint-v1.1:free, the OpenRouter credits are used up), so it opts in; a :free call costs 0 USD and passes the 0 USD cap."
         },
         "jev-sidecar": {
           "label": "jev-sidecar host Jev gate, upstream in G5",

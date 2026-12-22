@@ -31,6 +31,12 @@ in
       env_file       = [ "./.secrets" ];
       environment    = {
         BRIDGE_PORT        = toString (ports.app      or 3217);
+        # #2217 G5: the C3 ML Routing gateway is asked first (keyless, X-C3-Service agents-api); the direct
+        # OpenRouter call with this container's key follows a transport failure or a declared gateway type
+        # (a 0 USD cap answers over_budget). Switch back: set C3ML_GATEWAY_URL to "".
+        C3ML_GATEWAY_URL   = "http://c3-ml-routing-api.mesh.diegonmarcos.com:4190/v1";
+        C3ML_SERVICE       = "agents-api";
+        C3ML_FALL_THROUGH  = "switched_off,over_budget,lane_busy,no_key,auth_unavailable";
         # wg0-only: bind the /v1 API + Ollama mimic to the WG address so WG-peer
         # GHA runners can reach them. localhost default left them unreachable over
         # wg0 (octocode LLM calls from the x86 runner silently failed). NOT 0.0.0.0
