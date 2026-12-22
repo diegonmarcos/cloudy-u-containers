@@ -348,10 +348,10 @@ for PAIR in 42=MAIL_DEFAULT_PASSWORD me=ME_PASSWORD admin=ADMIN_PASSWORD no-repl
   refresh_existing
 
   printf '%s\n' '92    📥 Archive|
-93    🚫 Junk|
-91    📬 Others (fallback)|
-10    👤 Me|
-20    💼 Work|' | while IFS='|' read -r FNAME FPARENT; do
+2C2 ❕ Spam|
+2AZ 📁 Others|
+2A1___ 👤 Me (Cloud Me)|
+2A2 💼 Work|' | while IFS='|' read -r FNAME FPARENT; do
     [ -z "$FNAME" ] && continue
 
     # Skip if already exists.
