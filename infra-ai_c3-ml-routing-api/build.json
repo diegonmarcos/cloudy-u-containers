@@ -23,11 +23,12 @@
     "native_build": {
       "type": "binary",
       "app_dir": "crate",
-      "builder_image": "rust:1-bookworm",
+      "builder_image": "rust:1-trixie",
       "_doc_builder_image": "In-container multi-stage compile (the jmap-sorter and fin-api pattern), so the binary is always the target arch. app_dir keeps the build context to the cargo workspace; the gateway's declared data (services, budgets, switches, the jev-gate redact list) reaches the binary through compose environment, never baked in.",
       "cmd": "cargo build --release --locked --bin c3-ml-routing-api",
       "binary": "target/release/c3-ml-routing-api",
-      "base_image": "debian:bookworm-slim",
+      "base_image": "debian:trixie-slim",
+      "_doc_trixie": "#2217 G4 ort 2.0.0-rc.15 links the prebuilt static ONNX Runtime, built with GCC 14 (it needs libstdc++ symbols such as __cxa_call_terminate that bookworm's GCC 12 lacks: Ship 51171185970 failed to link). trixie builds it, and the runtime is trixie so the glibc the binary was linked against is the one it runs on.",
       "apt": "ca-certificates",
       "_doc_apt": "rustls does the TLS and SQLite is bundled, so ca-certificates only. The healthcheck is the binary's own --healthcheck mode (no curl in the image)."
     }

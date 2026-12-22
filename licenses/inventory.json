@@ -3715,7 +3715,7 @@
     "user-fin_capital-stack-finterm-api/src/build.json",
     "user-fin_capital-stack-finterm-api/src/code/Dockerfile.native"
    ],
-   "version": "debian:bookworm-slim",
+   "version": "debian:trixie-slim",
    "scope": "base",
    "licence": "LicenseRef-OS-Distribution",
    "licence_source": "licenses/curated.json::docker_licences[debian]",
@@ -5357,7 +5357,7 @@
     "user-fin_capital-stack-finterm-api/src/build.json",
     "user-fin_capital-stack-finterm-api/src/code/Dockerfile.native"
    ],
-   "version": "rust:1-bookworm",
+   "version": "rust:1-trixie",
    "scope": "build",
    "licence": "(MIT OR Apache-2.0) AND LicenseRef-OS-Distribution",
    "licence_source": "licenses/curated.json::docker_licences[rust]",
@@ -7305,7 +7305,7 @@
    "version": "boto3>=1.28.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.45.6 license",
+   "licence_source": "pypi.org 1.45.7 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:click": {
@@ -7607,7 +7607,7 @@
    "version": "litellm>=1.86.2,<2.0; python_version < '3.14'",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 1.114.2 license_expression",
+   "licence_source": "pypi.org 1.115.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:lm-eval": {
