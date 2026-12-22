@@ -98,7 +98,19 @@ fn disk_budget_holds_for_every_declared_model() {
         assert!(matches!(e.tier.as_str(), "tiny" | "lite"), "{}", e.id);
         assert!(matches!(e.runtime.as_str(), "builtin" | "trained" | "onnx" | "proxy"), "{}", e.id);
         if e.runtime == "onnx" {
-            assert!(e.url.is_some() && e.sha256.as_deref().map(|s| s.len() == 64).unwrap_or(false) && e.bytes > 0, "{} needs url, sha256, bytes", e.id);
+            assert!(!e.files.is_empty(), "{} lists its files", e.id);
+            assert_eq!(e.bytes, e.files.iter().map(|f| f.bytes).sum::<u64>(), "{} bytes = the sum of its files", e.id);
+            for f in &e.files {
+                assert!(f.sha256.len() == 64 && f.sha256.chars().all(|c| c.is_ascii_hexdigit()), "{}/{} sha256", e.id, f.name);
+                let pinned = f.url.split('/').any(|seg| seg.len() == 40 && seg.chars().all(|c| c.is_ascii_hexdigit()));
+                assert!(f.url.starts_with("https://") && pinned, "{}/{} url is pinned to a commit hash", e.id, f.name);
+                assert!(f.bytes > 0 && !f.name.contains('/') && !f.name.contains(".."), "{}/{}", e.id, f.name);
+            }
+            assert!(e.model_id.is_some() && e.dimensions.is_some(), "{} names its model id and dimensions", e.id);
+        }
+        if e.runtime == "proxy" {
+            assert_eq!(e.bytes, 0, "{} is served elsewhere: 0 bytes here", e.id);
+            assert!(e.upstream_model.is_some(), "{} names its upstream model", e.id);
         }
     }
 }

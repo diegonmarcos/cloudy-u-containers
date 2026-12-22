@@ -1,11 +1,123 @@
 {
-  "_doc": "#2217 plan 5.5: the ONE declaration of the gateway's experts and model files. Per entry: id, label, tier (tiny: under about 2 MB or pure code; lite: about 5 to 200 MB, the Cloud Store's own words), task, runtime (builtin = code in the binary, trained = artifacts made by POST /v1/train, onnx = a model file, proxy = forwarded to another fleet service), url (pinned to a commit hash), sha256, bytes, licence, device (true = Cloud SI can install or run it, Specialists Lite / Tiny read exactly these rows). The disk-budget test sums bytes against build.json runtime.gateway.models.disk_budget_mb. Release 1 later adds e5-small (onnx, lite) and the bge-m3 / rerank proxies in slice G4.",
+  "_doc": "#2217 plan 5.5: the ONE declaration of the gateway's experts and model files. Per entry: id, label, tier (tiny: under about 2 MB or pure code; lite: about 5 to 200 MB, the Cloud Store's own words), task, runtime (builtin = code in the binary, trained = artifacts made by POST /v1/train, onnx = a model file, proxy = forwarded to another fleet service), url (pinned to a commit hash), sha256, bytes, licence, device (true = Cloud SI can install or run it, Specialists Lite / Tiny read exactly these rows). The disk-budget test sums bytes against build.json runtime.gateway.models.disk_budget_mb. Slice G4 adds e5-small (onnx, lite, files pinned to a Hugging Face commit with their sha256) and the bge-m3 / rerank proxies (runtime proxy: forwarded to cloudy-ai-embeddings-api, 0 bytes here). An onnx entry lists its files; bytes is their sum.",
   "version": 1,
   "models": [
-    { "id": "lang-detect", "label": "Language detection", "tier": "tiny", "task": "nlp/lang-detect", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "MIT (whatlang crate)", "device": true },
-    { "id": "pii-redact", "label": "PII redaction (patterns with validators)", "tier": "tiny", "task": "nlp/pii-redact", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code; secret patterns from _shared/jev-gate)", "device": true },
-    { "id": "prompt-guard", "label": "Prompt injection guard (declared rules)", "tier": "tiny", "task": "nlp/prompt-guard", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code)", "device": true },
-    { "id": "linear-classify", "label": "Linear classifier (trained in the gateway)", "tier": "tiny", "task": "tabular/linear-classify", "runtime": "trained", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code; artifacts are owner data)", "device": true },
-    { "id": "meta-gate", "label": "Escalation gate (declared thresholds)", "tier": "tiny", "task": "tabular/meta-gate", "runtime": "builtin", "url": null, "sha256": null, "bytes": 0, "licence": "PolyForm-Noncommercial-1.0.0 (own code)", "device": true }
+    {
+      "id": "lang-detect",
+      "label": "Language detection",
+      "tier": "tiny",
+      "task": "nlp/lang-detect",
+      "runtime": "builtin",
+      "url": null,
+      "sha256": null,
+      "bytes": 0,
+      "licence": "MIT (whatlang crate)",
+      "device": true
+    },
+    {
+      "id": "pii-redact",
+      "label": "PII redaction (patterns with validators)",
+      "tier": "tiny",
+      "task": "nlp/pii-redact",
+      "runtime": "builtin",
+      "url": null,
+      "sha256": null,
+      "bytes": 0,
+      "licence": "PolyForm-Noncommercial-1.0.0 (own code; secret patterns from _shared/jev-gate)",
+      "device": true
+    },
+    {
+      "id": "prompt-guard",
+      "label": "Prompt injection guard (declared rules)",
+      "tier": "tiny",
+      "task": "nlp/prompt-guard",
+      "runtime": "builtin",
+      "url": null,
+      "sha256": null,
+      "bytes": 0,
+      "licence": "PolyForm-Noncommercial-1.0.0 (own code)",
+      "device": true
+    },
+    {
+      "id": "linear-classify",
+      "label": "Linear classifier (trained in the gateway)",
+      "tier": "tiny",
+      "task": "tabular/linear-classify",
+      "runtime": "trained",
+      "url": null,
+      "sha256": null,
+      "bytes": 0,
+      "licence": "PolyForm-Noncommercial-1.0.0 (own code; artifacts are owner data)",
+      "device": true
+    },
+    {
+      "id": "meta-gate",
+      "label": "Escalation gate (declared thresholds)",
+      "tier": "tiny",
+      "task": "tabular/meta-gate",
+      "runtime": "builtin",
+      "url": null,
+      "sha256": null,
+      "bytes": 0,
+      "licence": "PolyForm-Noncommercial-1.0.0 (own code)",
+      "device": true
+    },
+    {
+      "id": "e5-small",
+      "label": "Multilingual E5 small embedder (INT8)",
+      "tier": "lite",
+      "task": "nlp/embed",
+      "runtime": "onnx",
+      "url": null,
+      "sha256": null,
+      "bytes": 135390915,
+      "licence": "MIT (intfloat/multilingual-e5-small; ONNX conversion Xenova/multilingual-e5-small)",
+      "device": true,
+      "dimensions": 384,
+      "model_id": "local/e5-small",
+      "files": [
+        {
+          "name": "model.onnx",
+          "url": "https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_quantized.onnx",
+          "sha256": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
+          "bytes": 118308185
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/tokenizer.json",
+          "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+          "bytes": 17082730
+        }
+      ]
+    },
+    {
+      "id": "bge-m3",
+      "label": "BGE-M3 embedder (fleet embeddings service)",
+      "tier": "lite",
+      "task": "nlp/embed",
+      "runtime": "proxy",
+      "url": null,
+      "sha256": null,
+      "bytes": 0,
+      "licence": "MIT (BAAI/bge-m3, served by cloudy-ai-embeddings-api)",
+      "device": false,
+      "model_id": "local/bge-m3",
+      "dimensions": 1024,
+      "upstream_model": "BAAI/bge-m3"
+    },
+    {
+      "id": "bge-reranker",
+      "label": "BGE reranker v2 m3 (fleet embeddings service)",
+      "tier": "lite",
+      "task": "nlp/rerank",
+      "runtime": "proxy",
+      "url": null,
+      "sha256": null,
+      "bytes": 0,
+      "licence": "Apache-2.0 (BAAI/bge-reranker-v2-m3, served by cloudy-ai-embeddings-api)",
+      "device": false,
+      "model_id": "local/bge-reranker",
+      "upstream_model": "BAAI/bge-reranker-v2-m3"
+    }
   ]
 }

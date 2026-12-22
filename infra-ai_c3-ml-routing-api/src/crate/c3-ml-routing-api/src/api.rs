@@ -44,6 +44,17 @@ pub fn expert_state(st: &AppState, e: &Expert) -> &'static str {
                 "not_installed"
             }
         }
+        "onnx" => {
+            if st.models.is_pulling(&e.id) {
+                "installing"
+            } else if st.models.installed(e) {
+                "ready"
+            } else {
+                "not_installed"
+            }
+        }
+        // Served by the fleet embeddings service (woken on demand); its health is that service's.
+        "proxy" => "ready",
         _ => "not_installed",
     }
 }
@@ -78,8 +89,19 @@ pub async fn experts(State(st): State<Arc<AppState>>) -> Json<Value> {
         .map(|e| {
             let mut v = json!({
                 "id": e.id, "label": e.label, "tier": e.tier, "task": e.task, "runtime": e.runtime,
-                "state": expert_state(&st, e), "bytes_on_disk": e.bytes, "licence": e.licence, "device": e.device,
+                "state": expert_state(&st, e), "bytes_on_disk": if e.runtime == "onnx" { st.models.bytes_on_disk(e) } else { e.bytes },
+                "declared_bytes": e.bytes, "licence": e.licence, "device": e.device,
             });
+            if e.runtime == "onnx" {
+                v["loaded"] = json!(st.models.is_loaded(&e.id));
+                v["model_id"] = json!(e.model_id);
+                v["dimensions"] = json!(e.dimensions);
+                v["files"] = json!(e.files.iter().map(|f| json!({ "name": f.name, "sha256": f.sha256, "bytes": f.bytes })).collect::<Vec<_>>());
+            }
+            if e.runtime == "proxy" {
+                v["model_id"] = json!(e.model_id);
+                v["upstream_model"] = json!(e.upstream_model);
+            }
             if e.runtime == "trained" {
                 v["artifacts"] = json!(st
                     .classifiers
@@ -174,11 +196,21 @@ pub async fn route(State(st): State<Arc<AppState>>, headers: HeaderMap, body: By
         Ok(r) => r,
         Err(_) => return ApiError::BadRequest("body is {task, payload, options}".into()).into_response(),
     };
-    let expert_id = st.registry.by_task(&req.task).map(|e| e.id.clone());
+    // nlp/embed names its model (default local/e5-small); every other task has one expert.
+    let expert_id = if req.task == "nlp/embed" {
+        let m = req.payload.get("model").and_then(|m| m.as_str()).unwrap_or("local/e5-small");
+        st.registry.by_model(m).filter(|e| e.task == "nlp/embed").map(|e| e.id.clone())
+    } else {
+        st.registry.by_task(&req.task).map(|e| e.id.clone())
+    };
     let res: Result<Value, ApiError> = async {
         let expert = expert_id.clone().ok_or_else(|| ApiError::UnknownTask(req.task.clone()))?;
         st.switches.check_local(&service, &expert)?;
         let _permit = st.lanes.acquire(Lane::Bulk).await?;
+        // #2217 G4: the model tasks (async, model files and the fleet embeddings service) before the code experts.
+        if req.task == "nlp/embed" || req.task == "nlp/rerank" {
+            return model_task(&st, &req.task, &req.payload).await;
+        }
         let st2 = st.clone();
         let task = req.task.clone();
         let payload = req.payload.clone();
@@ -287,6 +319,30 @@ pub async fn artifact(State(st): State<Arc<AppState>>, Path(name): Path<String>,
 }
 
 use sha2::Digest;
+
+/// nlp/embed {texts[], model?} -> {model, dimensions, vectors}; nlp/rerank {query, documents[], top_n?} -> results.
+async fn model_task(st: &Arc<AppState>, task: &str, payload: &Value) -> Result<Value, ApiError> {
+    let strings = |k: &str| -> Result<Vec<String>, ApiError> {
+        payload.get(k).and_then(|v| v.as_array()).filter(|a| !a.is_empty())
+            .and_then(|a| a.iter().map(|x| x.as_str().map(String::from)).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| ApiError::BadRequest(format!("payload.{k} is a non-empty array of strings")))
+    };
+    if task == "nlp/embed" {
+        let m = payload.get("model").and_then(|m| m.as_str()).unwrap_or("local/e5-small");
+        let e = st.registry.by_model(m).filter(|e| e.task == "nlp/embed").cloned().ok_or_else(|| ApiError::ExpertNotInstalled(m.to_string()))?;
+        let texts = strings("texts")?;
+        if texts.len() > st.cfg.models.max_inputs {
+            return Err(ApiError::BadRequest(format!("at most {} texts per call", st.cfg.models.max_inputs)));
+        }
+        let (vecs, tokens) = if e.runtime == "onnx" { crate::embed::local_embed(st, &e, texts).await? } else { crate::embed::proxy_embed(st, &e, &texts).await? };
+        return Ok(json!({ "model": m, "dimensions": vecs.first().map(|v| v.len()).unwrap_or(0), "tokens": tokens, "vectors": vecs }));
+    }
+    let e = st.registry.by_task("nlp/rerank").cloned().ok_or_else(|| ApiError::UnknownTask(task.into()))?;
+    let q = payload.get("query").and_then(|q| q.as_str()).ok_or_else(|| ApiError::BadRequest("payload.query (string) is required".into()))?;
+    let docs = strings("documents")?;
+    let top = payload.get("top_n").and_then(|n| n.as_u64()).map(|n| n as usize);
+    crate::embed::proxy_rerank(st, &e, q, &docs, top).await
+}
 
 pub async fn openapi() -> Response {
     ([(header::CONTENT_TYPE, "application/json")], OPENAPI_JSON).into_response()

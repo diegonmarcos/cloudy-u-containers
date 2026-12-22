@@ -7,10 +7,12 @@ pub mod budgets;
 pub mod chat;
 pub mod classifiers;
 pub mod config;
+pub mod embed;
 pub mod errors;
 pub mod keys;
 pub mod ledger;
 pub mod log;
+pub mod models;
 pub mod redact;
 pub mod state;
 pub mod switches;
@@ -35,6 +37,8 @@ pub struct Settings {
     pub redact_json: String,
     /// None = in-memory ledger and no persistence (tests).
     pub data_dir: Option<PathBuf>,
+    /// The model files volume (/models); None = <data_dir or temp>/models.
+    pub models_dir: Option<PathBuf>,
     pub kek_b64: Option<Zeroizing<String>>,
     pub bootstrap_openrouter: Option<Zeroizing<String>>,
     pub log: log::Logger,
@@ -81,6 +85,13 @@ pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
         upstream: upstream::Upstream::new(&cfg.upstream, file("models-cache.json")),
         experts: Experts { redactor: redactor.clone(), guard: guard.clone(), meta: cfg.meta_gate.clone() },
         classifiers: classifiers::Store::new(classifiers_root, cfg.classifiers.clone()),
+        models: models::Models::new(
+            s.models_dir.clone().unwrap_or_else(|| s.data_dir.clone().unwrap_or_else(std::env::temp_dir).join("models")),
+            cfg.models.min_free_gb,
+            cfg.models.idle_unload_s,
+            cfg.models.intra_threads,
+            cfg.models.max_tokens,
+        ),
         lanes: state::Lanes {
             interactive: Arc::new(Semaphore::new(cfg.lanes.interactive)),
             bulk: Arc::new(Semaphore::new(cfg.lanes.bulk)),
@@ -116,6 +127,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/train"),
     ("GET", "/v1/classifiers/{name}/artifact"),
     ("GET", "/v1/usage"),
+    ("POST", "/v1/embeddings"),
+    ("GET", "/v1/experts/models/{id}/file"),
+    ("POST", "/v1/admin/models/{id}/pull"),
+    ("DELETE", "/v1/admin/models/{id}"),
+    ("GET", "/v1/admin/metrics"),
     ("GET", "/v1/admin/keys"),
     ("PUT", "/v1/admin/keys/{provider}"),
     ("DELETE", "/v1/admin/keys/{provider}"),
@@ -126,6 +142,19 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/admin/ledger"),
     ("POST", "/v1/admin/classifiers/{name}/rollback"),
 ];
+
+/// Background housekeeping: drop idle model sessions (RAM back; files stay).
+pub fn spawn_housekeeping(st: Arc<state::AppState>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            tick.tick().await;
+            for id in st.models.unload_idle() {
+                st.log.event("model_unloaded", serde_json::json!({ "id": id, "reason": "idle" }));
+            }
+        }
+    });
+}
 
 pub fn router(st: Arc<state::AppState>) -> Router {
     Router::new()
@@ -141,6 +170,11 @@ pub fn router(st: Arc<state::AppState>) -> Router {
         .route("/v1/train", post(api::train_handler))
         .route("/v1/classifiers/{name}/artifact", get(api::artifact))
         .route("/v1/usage", get(api::usage))
+        .route("/v1/embeddings", post(embed::embeddings))
+        .route("/v1/experts/models/{id}/file", get(embed::model_file))
+        .route("/v1/admin/models/{id}/pull", post(embed::admin_pull))
+        .route("/v1/admin/models/{id}", axum::routing::delete(embed::admin_remove))
+        .route("/v1/admin/metrics", get(embed::admin_metrics))
         .route("/v1/admin/keys", get(admin::keys_get))
         .route("/v1/admin/keys/{provider}", put(admin::keys_put).delete(admin::keys_delete))
         .route("/v1/admin/budgets", get(admin::budgets_get).put(admin::budgets_put))

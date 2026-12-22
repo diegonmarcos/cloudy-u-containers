@@ -75,10 +75,22 @@ pub struct Classifiers {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct EmbeddingsApi {
+    pub base: String,
+    pub timeout_s: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct Models {
     pub disk_budget_mb: u64,
     pub ceiling_mb: u64,
     pub min_free_gb: u64,
+    pub idle_unload_s: u64,
+    pub intra_threads: usize,
+    pub max_tokens: usize,
+    pub max_inputs: usize,
+    pub auto_pull: bool,
+    pub embeddings_api: EmbeddingsApi,
 }
 
 #[derive(Debug, Clone, Deserialize)]

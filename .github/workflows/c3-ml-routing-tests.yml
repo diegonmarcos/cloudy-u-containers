@@ -38,10 +38,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: infra-ai_c3-ml-routing-api/src/crate
+      # #2217 G4: the real multilingual-e5-small files (135 MB, pinned URL and sha256 in data/models.json), fetched by
+      # the gateway's own pull inside the tests and cached here keyed on the declaration.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/c3ml-test-models
+          key: c3ml-models-${{ hashFiles('infra-ai_c3-ml-routing-api/src/crate/data/models.json') }}
       - name: the lock file is current (the image builds with --locked)
         run: cargo metadata --locked --format-version 1 > /dev/null
       - name: workspace tests
         shell: bash
+        env:
+          C3ML_TEST_MODELS: ${{ runner.temp }}/c3ml-test-models
         run: cargo test --locked 2>&1 | tee test.log; test "${PIPESTATUS[0]}" = 0
       - name: every suite ran (a zero-test run is not a pass)
         shell: bash
@@ -56,5 +64,12 @@ jobs:
           need 'murmur::tests::reference_vectors' 1
           need 'pii::tests::' 3
           need 'featurizer::tests::' 6
+          need 'the_real_e5_small_embeds_multilingual_text_sensibly' 1
+          need 'an_idle_session_is_unloaded' 1
+          need 'a_sha256_mismatch_is_refused' 1
+          need 'a_pull_is_refused_under_the_free_space_floor' 1
+          need 'a_verified_pull_installs' 1
+          need 'bge_m3_and_rerank_go_to_the_fleet_embeddings_service' 1
+          need 'a_missing_local_model_answers_not_installed' 1
       - name: release build of the shipped binary (same command as the image)
         run: cargo build --release --locked --bin c3-ml-routing-api && ls -l target/release/c3-ml-routing-api

@@ -49,6 +49,7 @@ async fn main() {
         config_json,
         redact_json,
         data_dir,
+        models_dir: std::env::var("C3ML_MODELS").ok().filter(|s| !s.is_empty()).map(std::path::PathBuf::from),
         kek_b64: take_env("C3ML_KEK"),
         bootstrap_openrouter: take_env("C3ML_OPENROUTER_API_KEY"),
         log: log.clone(),
@@ -78,6 +79,7 @@ async fn main() {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("signal");
         tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }
     };
+    c3_ml_routing_api::spawn_housekeeping(st.clone());
     if let Err(e) = axum::serve(listener, router(st)).with_graceful_shutdown(shutdown).await {
         log.event("serve_failed", serde_json::json!({ "error": e.to_string() }));
         std::process::exit(1);

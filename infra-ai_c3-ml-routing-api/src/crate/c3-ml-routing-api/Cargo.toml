@@ -26,6 +26,11 @@ zeroize = { version = "1", features = ["serde"] }
 rand = "0.8"
 sha2 = "0.10"
 regex = "1"
+# #2217 G4: ONNX Runtime, statically linked from ort-sys's pinned prebuilt binaries (no shared library to carry into
+# the slim image); rustls for the build-time download. The XLM-R (Unigram) tokenizer of e5-small from its tokenizer.json.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "api-22"] }
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+libc = "0.2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "test-util"] }

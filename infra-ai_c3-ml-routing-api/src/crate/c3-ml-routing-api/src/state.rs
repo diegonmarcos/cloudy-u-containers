@@ -96,6 +96,7 @@ pub struct AppState {
     pub experts: Experts,
     pub registry: Registry,
     pub classifiers: Store,
+    pub models: crate::models::Models,
     pub lanes: Lanes,
     pub admin: AdminAuth,
     pub started: Instant,

@@ -736,6 +736,194 @@
      }
     ]
    }
+  },
+  "/v1/embeddings": {
+   "post": {
+    "summary": "OpenAI-compatible embeddings: local/e5-small (default, in-process INT8 ONNX, 384 dimensions), local/bge-m3 (fleet embeddings service), or an OpenRouter embedding slug (budgeted, redacted)",
+    "tags": [
+     "experts"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Service"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "{model?, input: string | string[]}"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/experts/models/{id}/file": {
+   "get": {
+    "summary": "A device model's file for Cloud SI's runtime install (X-C3-File-Sha256; sha256 also in data/models.json)",
+    "tags": [
+     "experts"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "expert id"
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "file name, e.g. model.onnx or tokenizer.json"
+     }
+    ]
+   }
+  },
+  "/v1/admin/models/{id}/pull": {
+   "post": {
+    "summary": "Install a model's files (sha256-verified, refused under the free-space floor)",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "expert id"
+     }
+    ],
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   }
+  },
+  "/v1/admin/models/{id}": {
+   "delete": {
+    "summary": "Remove a model's files (and unload it)",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "expert id"
+     }
+    ],
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   }
+  },
+  "/v1/admin/metrics": {
+   "get": {
+    "summary": "RSS, models installed and loaded, free space, embedding latency p50/p95 per batch bucket",
+    "tags": [
+     "admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "fleetBearer": []
+     }
+    ]
+   }
   }
  },
  "components": {

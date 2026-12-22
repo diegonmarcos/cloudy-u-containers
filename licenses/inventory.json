@@ -7,7 +7,7 @@
    "LicenseRef-NoLicenseGranted": 1
   },
   "cargo": {
-   "MIT OR Apache-2.0": 46,
+   "MIT OR Apache-2.0": 48,
    "MIT": 26,
    "Apache-2.0": 14,
    "Apache-2.0 OR MIT": 6,
@@ -306,6 +306,7 @@
     "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
+    "user-comm_cloud-mail-intel-api/dist/code/arm64/Dockerfile",
     "user-comm_mail-puller/dist/code/amd64/Dockerfile",
     "user-data_cloudy-browser-scrapper-api/dist/code/arm64/Dockerfile",
     "user-data_cloudy-browser-scrapper-api/src/Dockerfile.cloudrun",
@@ -1434,7 +1435,7 @@
    "version": "5",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "crates.io 8.0.0",
+   "licence_source": "crates.io 8.1.0",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:flate2": {
@@ -1652,6 +1653,17 @@
    "licence_source": "crates.io 0.11.26",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
+  "cargo:libc": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml"
+   ],
+   "version": "0.2",
+   "scope": "shipped",
+   "licence": "MIT OR Apache-2.0",
+   "licence_source": "crates.io 0.2.192",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
   "cargo:lru": {
    "kind": "cargo",
    "declared_in": [
@@ -1733,6 +1745,17 @@
    "scope": "shipped",
    "licence": "MIT OR Apache-2.0",
    "licence_source": "crates.io 1.21.4",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
+  "cargo:ort": {
+   "kind": "cargo",
+   "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml"
+   ],
+   "version": "=2.0.0-rc.15",
+   "scope": "shipped",
+   "licence": "MIT OR Apache-2.0",
+   "licence_source": "crates.io 2.0.0-rc.15",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:parking_lot": {
@@ -2127,6 +2150,7 @@
   "cargo:tokenizers": {
    "kind": "cargo",
    "declared_in": [
+    "infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-core/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/crates/headroom-core/Cargo.toml"
    ],
@@ -3679,6 +3703,7 @@
     "infra-obs_reports/src/Dockerfile",
     "user-ai_cloudy-ai-memory-api/build.json",
     "user-comm_cloud-mail-intel-api/build.json",
+    "user-comm_cloud-mail-intel-api/dist/code/arm64/Dockerfile",
     "user-comm_cloud-mail-intel-api/src/build.json",
     "user-comm_mail-puller/build.json",
     "user-comm_mail-puller/dist/code/amd64/Dockerfile",
@@ -7244,7 +7269,7 @@
    "version": "anthropic>=0.18.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 2.24.0 license",
+   "licence_source": "pypi.org 2.25.0 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:any-llm-sdk": {
@@ -7703,7 +7728,7 @@
    "version": "openai>=2.14.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 3.74.1 license_expression",
+   "licence_source": "pypi.org 3.75.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:opentelemetry-api": {

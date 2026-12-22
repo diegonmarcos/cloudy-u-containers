@@ -141,6 +141,7 @@ async fn start_with(upstream: &str, seen: Arc<Seen>, dir: PathBuf, kek: String) 
         config_json: config(upstream),
         redact_json: redact_json(),
         data_dir: Some(dir.clone()),
+        models_dir: None,
         kek_b64: Some(Zeroizing::new(kek.clone())),
         bootstrap_openrouter: None,
         log: Logger::to(Box::new(cap.clone())),
@@ -237,7 +238,7 @@ async fn g1_health_ready_experts_and_openapi() {
     let (_, _, t) = g.req(reqwest::Method::GET, "/v1/experts", None, None, None).await;
     let e: Value = serde_json::from_str(&t).unwrap();
     let ids: Vec<&str> = e["experts"].as_array().unwrap().iter().map(|x| x["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, vec!["lang-detect", "pii-redact", "prompt-guard", "linear-classify", "meta-gate"]);
+    assert_eq!(ids, vec!["lang-detect", "pii-redact", "prompt-guard", "linear-classify", "meta-gate", "e5-small", "bge-m3", "bge-reranker"]);
     assert_eq!(e["experts"][3]["state"], "not_installed", "no classifier trained yet");
     // The openapi document lists every route the router serves, and nothing else.
     let (_, _, t) = g.req(reqwest::Method::GET, "/openapi.json", None, None, None).await;
