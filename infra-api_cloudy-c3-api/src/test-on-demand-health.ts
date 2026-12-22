@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { STOPPED_ON_DEMAND, classifyService, onDemandNames, onDemandSet, oneShotSet, shouldAlertEvent } from "./code/shared/libs/health-match.ts";
+import { STOPPED_ON_DEMAND, classifyService, onDemandNames, onDemandSet, oneShotSet, shouldAlertEvent, confirmGone } from "./code/shared/libs/health-match.ts";
 
 const emb = JSON.parse(readFileSync(join(dirname(dirname(import.meta.dirname)), "infra-ai_cloudy-ai-embeddings-api", "build.json"), "utf-8"));
 const declared = Object.values(emb.containers as Record<string, { container_name: string }>).map((c) => c.container_name);
@@ -54,6 +54,12 @@ assert.equal(shouldAlertEvent("state", "other", set), false);
 assert.equal(shouldAlertEvent("restart", "other", set, "started again at 2026-12-19T13:57:45Z (was 2026-12-19T13:27:17Z)"), false, "a deploy recreate does not post");
 assert.equal(shouldAlertEvent("restart", "other", set, "restart count 2 -> 3"), true, "a crash restart posts");
 assert.equal(shouldAlertEvent("oom", "other", set, "OOM killed (exit 137)"), true);
+// #2230 a container recreated by a deploy posts nothing; one still absent on the next tick of its VM posts once.
+const held = new Map<string, string>();
+assert.deepEqual(confirmGone(held, "vm1", new Set(["other"]), new Map([["a", "A"], ["b", "B"]])), []);
+assert.deepEqual(confirmGone(held, "vm2", new Set(["x"]), new Map()), [], "another VM's tick confirms nothing");
+assert.deepEqual(confirmGone(held, "vm1", new Set(["a"]), new Map()), ["B"]);
+assert.deepEqual(confirmGone(held, "vm1", new Set(["a"]), new Map()), [], "posted once");
 // #2230 a declared one-shot job (umami-setup) being removed is not an outage; an OOM kill of it still is, and any other container's removal alerts.
 const once = oneShotSet({ umami: { containers: { setup: { container_name: "umami-setup", one_shot: true }, app: { container_name: "umami" } } } });
 assert.deepEqual([...once], ["umami-setup"]);

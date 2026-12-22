@@ -108,6 +108,20 @@ export function oneShotSet(services: Record<string, unknown>): Set<string> {
   return out;
 }
 
+// #2230 a deploy removes a container and creates it again: one tick that does not list it is not an outage. A "gone" alert is held
+// until the NEXT tick of the same VM still does not list it (notify-policy deploy_grace, one poll interval).
+// [held] keeps what is waiting per vm/name; returns the held alerts whose container is still absent from [present].
+export function confirmGone<T>(held: Map<string, T>, vm: string, present: ReadonlySet<string>, fresh: ReadonlyMap<string, T>): T[] {
+  const due: T[] = [];
+  for (const [key, alert] of [...held]) {
+    if (!key.startsWith(vm + "/")) continue;
+    held.delete(key);
+    if (!present.has(key.slice(vm.length + 1))) due.push(alert);
+  }
+  for (const [name, alert] of fresh) held.set(vm + "/" + name, alert);
+  return due;
+}
+
 // The poller posts crash-class events to a service's alert channel. A "restart" of an on-demand container is its wake (the
 // start time changed because a request started it), not a crash: no alert. OOM and gone stay alerts for every container.
 // #2201 (alert audit) a "started again at <time> (was <time>)" restart with the restart count UNCHANGED is a recreate (a Ship deploy, a manual compose

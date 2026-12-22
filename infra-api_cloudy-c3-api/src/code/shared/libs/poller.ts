@@ -45,7 +45,7 @@ import { TickRing, timePhase, type TickTiming } from "./tick-phases.js";
 import { reconcile, type Observation } from "./incidents.js";
 import { runAlertProbes, catalogue as alertCatalogue, channelForContainer, postToChannel } from "./alert-engine.js";
 import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
-import { onDemandSet, oneShotSet, shouldAlertEvent } from "./health-match.js";
+import { onDemandSet, oneShotSet, shouldAlertEvent, confirmGone } from "./health-match.js";
 import { runShipIngest } from "./ship-ingest-live.ts";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
@@ -171,6 +171,7 @@ function safeRecord(rec: Parameters<typeof recordHealthCheck>[0]): void {
 /** #1977 the last known state of every container, seeded once from the newest stored event of each (so an API restart is not "first seen"). */
 const _knownServices = new Map<string, ServiceState>();
 let _servicesSeeded = false;
+const _heldGone = new Map<string, ReturnType<typeof diffServiceStates>[number]>();
 
 /** One VM's container states of this tick -> the change events, stored; a failed write never fails the tick. */
 function safeServiceEvents(vm: string, cur: ServiceState[]): void {
@@ -185,10 +186,15 @@ function safeServiceEvents(vm: string, cur: ServiceState[]): void {
     // #2133 a wake of a declared on-demand container shows up as a "restart" (new start time): that is the service doing its job, not a crash
     const onDemand = onDemandSet(getConfig().services as Record<string, unknown>);
     const oneShot = oneShotSet(getConfig().services as Record<string, unknown>);
+    const post = (e: (typeof events)[number]) => void postToChannel(channelForContainer(e.name), { kind: `container-${e.kind}`, title: `container ${e.name} ${e.kind === "oom" ? "OOM-killed" : e.kind === "gone" ? "gone" : "restarted"} on ${vm}`, message: e.detail, priority: e.kind === "restart" ? 3 : 4, tags: "warning" });
+    const gone = new Map<string, (typeof events)[number]>();
     for (const e of events) {
       if (!shouldAlertEvent(e.kind, e.name, onDemand, e.detail, oneShot)) continue;
-      void postToChannel(channelForContainer(e.name), { kind: `container-${e.kind}`, title: `container ${e.name} ${e.kind === "oom" ? "OOM-killed" : e.kind === "gone" ? "gone" : "restarted"} on ${vm}`, message: e.detail, priority: e.kind === "restart" ? 3 : 4, tags: "warning" });
+      if (e.kind === "gone") gone.set(e.name, e);
+      else post(e);
     }
+    // #2230 "gone" waits one tick (an empty listing records nothing and confirms nothing)
+    if (cur.length > 0) confirmGone(_heldGone, vm, new Set(cur.map((s) => s.name)), gone).forEach(post);
     applyEvents(_knownServices, cur, events);
   } catch (err) {
     process.stderr.write(`[c3-api] service history write failed: ${err instanceof Error ? err.message : String(err)}\n`);
