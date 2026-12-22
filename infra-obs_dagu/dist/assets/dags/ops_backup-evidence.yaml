@@ -67,8 +67,8 @@ steps:
         restic cat config >/dev/null 2>&1 || restic init
         restic backup "\$S" --tag evidence --tag "\$D"
         # >>> evidence-verdict
-        newest=\$(restic snapshots --tag evidence --json | grep -o '"time": *"[0-9T:.+-]*' | grep -o '[0-9]\{4\}-[0-9T:.+-]*' | sort | tail -1)
-        [ -n "\$newest" ] && [ \$(date -d "\$newest" +%s) -gt \$(( \$(date +%s) - 86400 )) ] || { echo "ERROR: no evidence snapshot in the last 24 h (newest: \${newest:-none})"; exit 1; }
+        newest=\$(restic snapshots --tag evidence --json | grep -o '"time": *"[0-9T:-]*' | grep -o '[0-9]\{4\}-[0-9T:-]*' | sort | tail -1)
+        [ -n "\$newest" ] && [ \$(date -d "\$(echo "\$newest" | tr T ' ')" +%s) -gt \$(( \$(date +%s) - 86400 )) ] || { echo "ERROR: no evidence snapshot in the last 24 h (newest: \${newest:-none})"; exit 1; }
         echo "newest evidence snapshot: \$newest"
         # <<< evidence-verdict
         restic forget --tag evidence --keep-daily 30 --keep-weekly 12 --keep-monthly 12 --prune 2>/dev/null || echo 'Prune skipped'
