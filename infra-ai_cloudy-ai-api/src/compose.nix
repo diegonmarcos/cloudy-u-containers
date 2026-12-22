@@ -1,5 +1,5 @@
 # compose.nix — cloudy-ai-api, the AI gateway (#1450).
-#   /ai/{tokens,embeddings,agents,claude,memory}/<rest> -> the five backend containers;
+#   /ai/{tokens,embeddings,agents,claude,memory,ml}/<rest> -> the six backend containers (#2217 ml = c3-ml-routing-api);
 #   the legacy /<old-name>/<rest> paths are rewritten to the same backends for one release.
 #   - Stateless Node reverse proxy (code/index.ts, Node 22 type stripping), no volumes, no secrets.
 #   - Host network on oci-apps, bound to the WireGuard IP (wg-only): the hub Caddy on gcp-proxy
@@ -19,6 +19,7 @@ let
     (backend "agents"     3217 [ "my-ai-api" ])
     (backend "claude"     3117 [ "claude-superset-api" "my-ai_claude-api" ])
     (backend "memory"     3108 [ "session-memory" ])
+    (backend "ml"         4190 [ ])
   ];
   binariesImage = "ghcr.io/diegonmarcos/${buildJson.name}-binaries:latest";
 in

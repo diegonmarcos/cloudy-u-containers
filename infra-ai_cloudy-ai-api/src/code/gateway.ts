@@ -2,13 +2,15 @@
 // and no parameter properties: runs under Node's built-in type stripping.
 //
 // Public shape:   /ai/<name>/<rest>  ->  <backend of name>/<rest>
+// #2217 /ai/ml is the C3 ML Routing gateway (c3-ml-routing-api :4190): its public address, behind the hub Caddy's
+// bearer or cookie; the gateway checks a fleet bearer itself on its admin plane.
 // Legacy aliases: the old API names keep working for one release and are
 // rewritten to the same backend:  /tokens-api/<rest>, /embeddings-api/...,
 // /my-ai-api/..., /claude-superset-api/..., /session-memory/...
 
 export interface Backend { name: string; url: string; legacy: string[] }
 
-// Default: all five backends on the same host as the gateway (oci-apps, network_mode
+// Default: all six backends on the same host as the gateway (oci-apps, network_mode
 // host), bound on loopback/mesh. ROUTES (JSON array of Backend) replaces this.
 export const DEFAULT_BACKENDS: Backend[] = [
   { name: "tokens", url: "http://127.0.0.1:4184", legacy: ["tokens-api"] },
@@ -16,6 +18,7 @@ export const DEFAULT_BACKENDS: Backend[] = [
   { name: "agents", url: "http://127.0.0.1:3217", legacy: ["my-ai-api"] },
   { name: "claude", url: "http://127.0.0.1:3117", legacy: ["claude-superset-api", "my-ai_claude-api"] },
   { name: "memory", url: "http://127.0.0.1:3108", legacy: ["session-memory"] },
+  { name: "ml", url: "http://127.0.0.1:4190", legacy: [] },
 ];
 
 export function loadBackends(env: Record<string, string | undefined> = process.env): Backend[] {
