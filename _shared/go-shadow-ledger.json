@@ -35,6 +35,10 @@
     "2026-12-21": {
      "result": "fail",
      "run": "50806360843"
+    },
+    "2026-12-22": {
+     "result": "fail",
+     "run": "51060531544"
     }
    },
    "clean_since": null,
@@ -75,10 +79,14 @@
     "2026-12-21": {
      "result": "pass",
      "run": "50806360843"
+    },
+    "2026-12-22": {
+     "result": "pass",
+     "run": "51060531544"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 6,
+   "clean_days": 7,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -114,11 +122,15 @@
     "2026-12-21": {
      "result": "pass",
      "run": "50806360843"
+    },
+    "2026-12-22": {
+     "result": "pass",
+     "run": "51060531544"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 6,
-   "eligible": false,
+   "clean_days": 7,
+   "eligible": true,
    "eligible_on": "2026-12-23"
   },
   "infra-api_cloud-me-go-api": {
@@ -153,10 +165,14 @@
     "2026-12-21": {
      "result": "pass",
      "run": "50806360843"
+    },
+    "2026-12-22": {
+     "result": "pass",
+     "run": "51060531544"
     }
    },
    "clean_since": "2026-12-19",
-   "clean_days": 3,
+   "clean_days": 4,
    "eligible": false,
    "eligible_on": "2026-12-26"
   },
@@ -192,11 +208,15 @@
     "2026-12-21": {
      "result": "pass",
      "run": "50806360843"
+    },
+    "2026-12-22": {
+     "result": "pass",
+     "run": "51060531544"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 6,
-   "eligible": false,
+   "clean_days": 7,
+   "eligible": true,
    "eligible_on": "2026-12-23"
   },
   "user-news_capital-stack-news-gdelt-go-api": {
@@ -231,11 +251,15 @@
     "2026-12-21": {
      "result": "pass",
      "run": "50806360843"
+    },
+    "2026-12-22": {
+     "result": "pass",
+     "run": "51060531544"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 6,
-   "eligible": false,
+   "clean_days": 7,
+   "eligible": true,
    "eligible_on": "2026-12-23"
   },
   "infra-api_cloudy-all-go-api": {
@@ -271,11 +295,15 @@
     "2026-12-21": {
      "result": "pass",
      "run": "50806360843"
+    },
+    "2026-12-22": {
+     "result": "pass",
+     "run": "51060531544"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 6,
-   "eligible": false,
+   "clean_days": 7,
+   "eligible": true,
    "eligible_on": "2026-12-23"
   }
  }
