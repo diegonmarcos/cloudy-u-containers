@@ -49,7 +49,7 @@
   "user-comm_chat-mattermost-go": {
    "ticket": "#1880",
    "shadow_since": "2026-11-25",
-   "note": "credential-free shadow (mattermost-bots-go); parity is mm-bridge-go-tests (ntfy-bridge.py as reference).",
+   "note": "credential-free shadow (mattermost-bots-go); parity is mm-bridge-go-tests (ntfy-bridge.py as reference). 2026-12-22: cutover never CONFIRMED (the owner rule wins over the backlog sweep line that said cut over); the Python bridge stays live.",
    "cutover": "never",
    "days": {
     "2026-12-14": {
