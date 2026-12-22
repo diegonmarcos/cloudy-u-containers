@@ -7,7 +7,7 @@
 # ║ Rebuild: a_solutions/infra-ai_c3-ml-routing-api/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
 # Type A — own code, arch=arm64
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY c3-ml-routing-api /usr/local/bin/c3-ml-routing-api
 LABEL org.opencontainers.image.source="https://github.com/diegonmarcos/cloudy-t-infra"
