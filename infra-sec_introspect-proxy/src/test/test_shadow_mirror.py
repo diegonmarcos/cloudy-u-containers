@@ -20,6 +20,7 @@ SECRET_TOKEN = "Bearer notajwt_supersecretvalue123"
 class FakeGo:
     def __init__(self):
         self.status, self.body, self.hdrs, self.seen = 401, b"Invalid token", {}, []
+        self.methods = []
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -31,6 +32,18 @@ class FakeGo:
                 self.send_header("Content-Length", str(len(outer.body)))
                 self.end_headers()
                 self.wfile.write(outer.body)
+
+            def do_HEAD(self):
+                outer.methods.append("HEAD")
+                self.send_response(outer.status)
+                self.send_header("Content-Length", str(len(outer.body)))
+                self.end_headers()
+
+            def _other(self):
+                outer.methods.append(self.command)
+                self.do_GET()
+
+            do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _other
 
             def log_message(self, *a):
                 pass
@@ -74,6 +87,14 @@ def test_match_is_counted_and_headers_replayed(go):
     _wait("match")
     assert go.seen[0]["Authorization"] == SECRET_TOKEN
     assert main._shadow_stats["mismatch"] == 0
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "HEAD"])
+def test_method_is_replayed_as_received(go, method):
+    """Replaying everything as GET counted the flask OPTIONS/405 answers as mismatches (#1872)."""
+    main.app.test_client().open("/auth", method=method, headers={"Authorization": SECRET_TOKEN})
+    _wait("match")
+    assert method in go.methods and main._shadow_stats["mismatch"] == 0
 
 
 def test_status_mismatch_is_counted_and_live_answer_unchanged(go, caplog):

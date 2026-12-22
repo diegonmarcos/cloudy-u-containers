@@ -78,15 +78,18 @@ func NewJWKS(url string, lifespan, timeout time.Duration) *JWKS {
 	return &JWKS{URL: url, Lifespan: lifespan, HTTP: NewUpstreamClient(timeout), keys: c, Now: time.Now, RefetchEvery: 60 * time.Second}
 }
 
-// NewUpstreamClient is the HTTP client used for every upstream: a total deadline per call,
-// proxies from the environment (as urllib), and redirects followed only where urllib would
-// follow them for the method (301/302/303; a 307/308 is an error).
+// NewUpstreamClient is the HTTP client used for every upstream, with urllib's timeout meaning (the Python services'
+// `urlopen(..., timeout=N)`): N bounds each blocking socket operation (connect, every read, every write), not the whole
+// call, and name resolution is outside it. A total deadline made the Go port answer 503 where Python answered 200 when
+// resolution or the upstream was merely slow (#1872). Like urllib, one connection per call; proxies from the
+// environment; redirects followed only where urllib would follow them for the method (301/302/303; a 307/308 is an error).
 func NewUpstreamClient(timeout time.Duration) *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.MaxIdleConnsPerHost = 8
-	tr.IdleConnTimeout = 30 * time.Second
+	tr.DisableKeepAlives = true
+	tr.ForceAttemptHTTP2 = false
+	tr.TLSHandshakeTimeout = 0
+	tr.DialContext = perOpDialer(timeout, net.DefaultResolver.LookupIPAddr)
 	return &http.Client{
-		Timeout:   timeout,
 		Transport: tr,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
@@ -467,4 +470,47 @@ func b64Field(v Value) ([]byte, KeyErr) {
 		return nil, KeyInternal
 	}
 	return b, KeyOK
+}
+
+// perOpDialer resolves without a deadline, then connects to each address with `timeout` and returns a connection whose
+// every Read and Write has `timeout` of its own.
+func perOpDialer(timeout time.Duration, lookup func(context.Context, string) ([]net.IPAddr, error)) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		ips, err := lookup(context.WithoutCancel(ctx), host)
+		if err != nil {
+			return nil, err
+		}
+		d := net.Dialer{Timeout: timeout}
+		err = fmt.Errorf("no address for %s", host)
+		for _, ip := range ips {
+			var c net.Conn
+			if c, err = d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port)); err == nil {
+				return opConn{c, timeout}, nil
+			}
+		}
+		return nil, err
+	}
+}
+
+type opConn struct {
+	net.Conn
+	d time.Duration
+}
+
+func (c opConn) Read(b []byte) (int, error) {
+	if err := c.Conn.SetReadDeadline(time.Now().Add(c.d)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Read(b)
+}
+
+func (c opConn) Write(b []byte) (int, error) {
+	if err := c.Conn.SetWriteDeadline(time.Now().Add(c.d)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Write(b)
 }

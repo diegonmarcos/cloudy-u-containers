@@ -345,12 +345,12 @@ def _shadow_bump(name):
         _shadow_stats[name] += 1
 
 
-def _shadow_compare(fwd, status, body, hdrs, tag):
+def _shadow_compare(method, fwd, status, body, hdrs, tag):
     import urllib.error
     import urllib.request
 
     try:
-        req = urllib.request.Request(SHADOW_MIRROR_URL.rstrip("/") + "/auth", headers=fwd, method="GET")
+        req = urllib.request.Request(SHADOW_MIRROR_URL.rstrip("/") + "/auth", headers=fwd, method=method)
         try:
             with urllib.request.urlopen(req, timeout=SHADOW_MIRROR_TIMEOUT) as r:
                 g_status, g_body, g_hdrs = r.status, r.read(), r.headers
@@ -382,7 +382,8 @@ def _shadow_mirror(resp):
                                  ("X-Forwarded-Host", request.headers.get("X-Forwarded-Host"))) if v}
         tag = "tok=" + hashlib.sha256(fwd.get("Authorization", "").encode()).hexdigest()[:8]
         hdrs = {h: resp.headers.get(h) or "" for h in _SHADOW_HEADERS}
-        threading.Thread(target=_shadow_compare, args=(fwd, resp.status_code, resp.get_data(), hdrs, tag),
+        threading.Thread(target=_shadow_compare, args=(request.method, fwd, resp.status_code,
+                               b"" if request.method == "HEAD" else resp.get_data(), hdrs, tag),
                          daemon=True).start()
     except Exception as e:  # the mirror must never affect the live answer
         logger.error(f"shadow-mirror setup failed: {type(e).__name__}")
