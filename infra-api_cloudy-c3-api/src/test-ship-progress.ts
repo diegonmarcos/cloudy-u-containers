@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { jobKind, jobState, jobView, parseShipLog, parseTs, vmRunState, lastSuccessfulBuilds, lastDeploys } from "./code/shared/libs/ship-progress.ts";
 import { isAllowed } from "./code/shared/libs/auth-decision.ts";
 import { loadShipProgress, resetFeedCache } from "./code/shared/libs/ship-progress-feed.ts";
+import { shipReaders } from "./code/shared/libs/ship-readers.ts";
 
 let n = 0;
 const t = (name: string, fn: () => void | Promise<void>) => Promise.resolve(fn()).then(() => { n++; console.log(`ok - ${name}`); });
@@ -171,4 +172,25 @@ await t("ghHeaders: bearer only when a token exists (read from source)", () => {
   assert.match(src("./code/api/routes/shipProgress.ts"), /\.\.\.\(token \? \{ authorization: `Bearer \$\{token\}` \} : \{\}\)/);
 });
 
+
+await t("ship readers: git-proxy first, GitHub only for what it lacks or when it fails", async () => {
+  const R = "o/r", asked: string[] = [];
+  const reply = (body: unknown, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  let proxyUp = true;
+  const rd = shipReaders(
+    async (p) => { asked.push("proxy " + p); if (!proxyUp) throw new Error("unreachable");
+      return p.includes("/commits") ? reply({ commits: [{ sha: "abc" }] }) : p.endsWith("/logs") ? reply("LOG") : p.includes("/jobs") ? reply({ jobs: [{ id: 2 }] }) : reply({ runs: [{ id: 1, started_at: "2026-12-22T00:00:00Z" }] }); },
+    async (p) => { asked.push("github " + p); return reply({ direct: true }); });
+  const runs = await rd.json(`/repos/${R}/actions/workflows/ship.yml/runs?per_page=6`);
+  assert.equal(runs.workflow_runs[0].run_started_at, "2026-12-22T00:00:00Z");
+  assert.equal((await rd.json(`/repos/${R}/commits/main`)).sha, "abc");
+  assert.equal((await rd.json(`/repos/${R}/actions/runs/1/jobs?per_page=100`)).jobs[0].id, 2);
+  assert.equal(await rd.text(`/repos/${R}/actions/jobs/2/logs`), "LOG");
+  assert.deepEqual(asked, [`proxy /repos/${R}/runs?workflow=ship.yml&per_page=6`, `proxy /repos/${R}/commits?per_page=1`, `proxy /repos/${R}/runs/1/jobs`, `proxy /repos/${R}/jobs/2/logs`]);
+  asked.length = 0;
+  assert.deepEqual(await rd.json(`/repos/${R}/compare/a...b`), { direct: true });
+  proxyUp = false;
+  assert.deepEqual(await rd.json(`/repos/${R}/commits/main`), { direct: true });
+  assert.deepEqual(asked, [`github /repos/${R}/compare/a...b`, `proxy /repos/${R}/commits?per_page=1`, `github /repos/${R}/commits/main`]);
+});
 console.log(`PASS ${n} checks`);

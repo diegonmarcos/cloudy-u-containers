@@ -1,32 +1,33 @@
 // #2137 GET /ship/progress: the Ship workflow's builds per service and deploys per VM, for Cloud C3 > Stores.
 //
-// The token stays here (GITHUB_TOKEN, the same variable routes/workflows.ts and reports.ts already read; no new secret); the
+// Reads go through git-proxy-api over the mesh, so this service needs no GitHub token (GITHUB_TOKEN, if some day set, only
+// authenticates the direct fallback); the
 // app authenticates with the credential it has (Authelia bearer at the edge, or the mesh). Read-only: runs, jobs and job logs of
 // ONE allowlisted workflow. The shaping is shared/libs/ship-progress*.ts, tested by src/test-ship-progress.ts.
 import { FastifyPluginAsync } from "fastify";
 import { loadShipProgress, type Readers } from "../../shared/libs/ship-progress-feed.js";
+import { shipReaders } from "../../shared/libs/ship-readers.js";
 import { getHealthHistory } from "../../shared/libs/db.js";
 
 const GH_API = "https://api.github.com";
 export const SHIP_REPO = "diegonmarcos/cloudy-t-infra";
 export const SHIP_WORKFLOW = "ship.yml";
 
-// No token (not provisioned in the app's sops secrets): the workflow repo is public, so runs and jobs are read anonymously and the
-// job logs (token-only on GitHub) degrade to "no per-service detail" instead of the route refusing with 501 (#2137: the phone saw a refusal).
+// Direct fallback without a token: the workflow repo is public, so runs and jobs are read anonymously and the job logs
+// (token-only on GitHub) degrade to "no per-service detail" instead of the route refusing with 501 (#2137: the phone saw a refusal).
 export function ghHeaders(token: string | undefined): Record<string, string> {
   return { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "c3-infra-api", ...(token ? { authorization: `Bearer ${token}` } : {}) };
 }
 
-function readers(token: string | undefined): Readers {
-  const get = async (path: string) => {
-    const res = await fetch(GH_API + path, { headers: ghHeaders(token), redirect: "follow", signal: AbortSignal.timeout(30000) });
-    if (!res.ok) throw new Error(`github ${res.status} ${path.split("?")[0]}`);
-    return res;
-  };
-  return { json: async (p) => (await get(p)).json(), text: async (p) => (await get(p)).text() };
+// git-proxy-api first (mesh, no token); GitHub only as the fallback (shared/libs/ship-readers.ts). Same base as ship-ingest-live.ts.
+const PROXY = (process.env.GIT_PROXY_BASE ?? "http://cloudy-drive-git-proxy-api.mesh.diegonmarcos.com:8123").replace(/\/+$/, "");
+
+function readers(token: string | undefined, note: (source: "proxy" | "github") => void): Readers {
+  const dial = (url: string, headers?: Record<string, string>) => fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(30000) });
+  return shipReaders((p) => dial(PROXY + p), (p) => dial(GH_API + p, ghHeaders(token)), note);
 }
 
-let cache: { at: number; limit: number; body: unknown } | null = null;
+let cache: { at: number; limit: number; body: unknown; ttl: number } | null = null;
 const TTL_MS = 8000;
 const TTL_ANON_MS = 90000; // anonymous GitHub reads are 60/hour: cache longer
 
@@ -37,12 +38,13 @@ export const registerShipProgressRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const token = process.env.GITHUB_TOKEN;
       const limit = Math.min(20, Math.max(1, Number(req.query?.limit) || 6));
-      if (cache && cache.limit === limit && Date.now() - cache.at < (token ? TTL_MS : TTL_ANON_MS)) return cache.body;
+      if (cache && cache.limit === limit && Date.now() - cache.at < cache.ttl) return cache.body;
       const diskByVm: Record<string, string | null> = {};
       try { for (const r of getHealthHistory({ limit: 400 })) if (!(r.vm in diskByVm)) diskByVm[r.vm] = r.disk_percent; } catch { /* no poller history yet */ }
       try {
-        const body = await loadShipProgress(readers(token), { repo: SHIP_REPO, workflow: SHIP_WORKFLOW, limit, nowS: Math.floor(Date.now() / 1000), diskByVm });
-        cache = { at: Date.now(), limit, body };
+        let anonymous = false; // any read that had to go to GitHub without a token shares its 60/hour quota
+        const body = await loadShipProgress(readers(token, (src) => { if (src === "github" && !token) anonymous = true; }), { repo: SHIP_REPO, workflow: SHIP_WORKFLOW, limit, nowS: Math.floor(Date.now() / 1000), diskByVm });
+        cache = { at: Date.now(), limit, body, ttl: anonymous ? TTL_ANON_MS : TTL_MS };
         return body;
       } catch (e) {
         return reply.code(502).send({ error: `github: ${(e as Error).message}` });
