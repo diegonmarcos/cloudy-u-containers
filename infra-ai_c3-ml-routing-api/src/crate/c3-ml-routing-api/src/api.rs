@@ -81,6 +81,11 @@ pub async fn ready(State(st): State<Arc<AppState>>) -> Response {
     (code, Json(body)).into_response()
 }
 
+/// #2217 A3 Cloud SI's tiny specialists' inputs (see lib.rs device_bundle).
+pub async fn device_bundle(State(st): State<Arc<AppState>>) -> Json<Value> {
+    Json(st.device_bundle.clone())
+}
+
 pub async fn experts(State(st): State<Arc<AppState>>) -> Json<Value> {
     let rows: Vec<Value> = st
         .registry

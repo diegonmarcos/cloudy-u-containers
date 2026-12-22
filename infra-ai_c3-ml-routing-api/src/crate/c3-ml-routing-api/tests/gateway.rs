@@ -716,3 +716,53 @@ async fn g2_models_and_usage() {
     let (s, _, _) = g.req(reqwest::Method::GET, "/v1/usage?from=2026-13-01", None, None, None).await;
     assert_eq!(s, 400);
 }
+
+/// #2217 A3 GET /v1/experts/device is exactly the inputs this gateway's own experts use (the prompt-guard file, the
+/// fleet secret patterns, the declared meta-gate thresholds), so Cloud SI's copy (fixtures/c3ml/device-bundle.json,
+/// kept equal by test-superintel-c3ml-sync.sh) cannot drift from what the gateway answers with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a3_device_bundle_is_the_experts_inputs() {
+    let g = start().await;
+    let (s, _, t) = g.req(reqwest::Method::GET, "/v1/experts/device", None, None, None).await;
+    assert_eq!(s, 200);
+    let b: Value = serde_json::from_str(&t).unwrap();
+    let guard: Value = serde_json::from_str(&std::fs::read_to_string(repo_root().join("infra-ai_c3-ml-routing-api/src/crate/data/prompt-guard.json")).unwrap()).unwrap();
+    let jev: Value = serde_json::from_str(&std::fs::read_to_string(repo_root().join("_shared/jev-gate/jev-gate.json")).unwrap()).unwrap();
+    let bj: Value = serde_json::from_str(&std::fs::read_to_string(repo_root().join("infra-ai_c3-ml-routing-api/build.json")).unwrap()).unwrap();
+    let mut meta = bj["runtime"]["gateway"]["meta_gate"].clone();
+    meta.as_object_mut().unwrap().retain(|k, _| !k.starts_with('_'));
+    assert_eq!(b["version"], 1);
+    assert_eq!(b["prompt_guard"], guard);
+    assert_eq!(b["redact"], json!({ "patterns": jev["redact"]["patterns"] }));
+    assert!(b["redact"]["patterns"].as_array().unwrap().len() >= 10);
+    assert_eq!(b["meta_gate"], meta);
+    // A bundle that carries the inputs answers the golden file: rebuild the experts from it alone and run every case.
+    let rules: c3_ml_core::pii::SecretRules = serde_json::from_value(b["redact"].clone()).unwrap();
+    let ex = c3_ml_core::route::Experts {
+        redactor: Arc::new(c3_ml_core::pii::Redactor::new(&rules).unwrap()),
+        guard: Arc::new(c3_ml_core::guard::Guard::from_json(&b["prompt_guard"].to_string()).unwrap()),
+        meta: serde_json::from_value(b["meta_gate"].clone()).unwrap(),
+    };
+    let cases: Value = serde_json::from_str(c3_ml_core::route::ROUTE_CASES_JSON).unwrap();
+    let mut bad = Vec::new();
+    for c in cases["cases"].as_array().unwrap() {
+        let got = ex.run(c["task"].as_str().unwrap(), &c["payload"], &|_, _| None);
+        let ok = match (&got, c.get("expect_error")) {
+            (Err(_), Some(_)) => true,
+            (Ok((v, _)), None) => c["expect"].as_object().unwrap().iter().all(|(k, want)| {
+                let mut cur = v;
+                for part in k.split('.') {
+                    cur = match cur {
+                        Value::Object(m) => match m.get(part) { Some(x) => x, None => return false },
+                        Value::Array(a) => match part.parse::<usize>().ok().and_then(|i| a.get(i)) { Some(x) => x, None => return false },
+                        _ => return false,
+                    };
+                }
+                match (cur, want) { (Value::Number(x), Value::Number(y)) => (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() < 1e-9, _ => cur == want }
+            }),
+            _ => false,
+        };
+        if !ok { bad.push(c["id"].as_str().unwrap().to_string()); }
+    }
+    assert!(bad.is_empty(), "cases the bundle does not answer: {bad:?}");
+}

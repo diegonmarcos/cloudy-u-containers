@@ -101,6 +101,8 @@ pub struct AppState {
     pub admin: AdminAuth,
     pub started: Instant,
     pub data_dir: Option<std::path::PathBuf>,
+    /// GET /v1/experts/device (#2217 A3), built once at start from the same inputs as the experts.
+    pub device_bundle: serde_json::Value,
 }
 
 impl AppState {

@@ -318,6 +318,19 @@ async fn the_real_e5_small_embeds_multilingual_text_sensibly() {
     assert_eq!(resp.headers()["x-c3-file-sha256"], "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39");
     let body = resp.bytes().await.unwrap();
     assert_eq!(hex(&body), "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39");
+    // #2217 A3 a resumed install: `Range: bytes=N-` answers 206 with the rest; the two halves are the whole file.
+    let cut = 1_000_000usize;
+    let rest = g.http.get(format!("{}/v1/experts/models/e5-small/file?name=tokenizer.json", g.url)).header("range", format!("bytes={cut}-")).send().await.unwrap();
+    assert_eq!(rest.status(), 206);
+    assert_eq!(rest.headers()["content-range"], format!("bytes {cut}-{}/{}", body.len() - 1, body.len()));
+    assert_eq!(rest.headers()["content-length"], (body.len() - cut).to_string());
+    let tail = rest.bytes().await.unwrap();
+    assert_eq!(&body[cut..], &tail[..]);
+    // A Range outside the file, or of another form, is the whole file.
+    for r in [format!("bytes={}-", body.len()), "bytes=0-10".to_string(), "items=5-".to_string()] {
+        let w = g.http.get(format!("{}/v1/experts/models/e5-small/file?name=tokenizer.json", g.url)).header("range", r.clone()).send().await.unwrap();
+        assert_eq!(w.status(), 200, "{r}");
+    }
     let nf = g.http.get(format!("{}/v1/experts/models/e5-small/file?name=nope", g.url)).send().await.unwrap();
     assert_eq!(nf.status(), 404);
     let ndev = g.http.get(format!("{}/v1/experts/models/bge-m3/file", g.url)).send().await.unwrap();

@@ -271,6 +271,29 @@
     }
    }
   },
+  "/v1/experts/device": {
+   "get": {
+    "summary": "Cloud SI's on-device tiny specialists' inputs: the prompt-guard rules, the fleet secret patterns and the meta-gate thresholds this gateway's own experts use (#2217 A3)",
+    "tags": [
+     "experts"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "default": {
+      "description": "Typed error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/train": {
    "post": {
     "summary": "Train a named linear classifier; returns version and held-out metrics",

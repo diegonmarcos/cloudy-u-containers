@@ -266,7 +266,14 @@ pub async fn embeddings(State(st): State<Arc<AppState>>, headers: HeaderMap, bod
 
 /// GET /v1/experts/models/{id}/file?name=<file>: a device model's file for Cloud SI's runtime install (sha256 in
 /// data/models.json, X-C3-File-Sha256 here too).
-pub async fn model_file(State(st): State<Arc<AppState>>, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+/// `Range: bytes=N-` (the only form Cloud SI's resumable install sends): the offset, when it is inside the file.
+pub fn range_from(h: &HeaderMap, size: u64) -> Option<u64> {
+    let v = h.get(header::RANGE)?.to_str().ok()?.trim();
+    let n: u64 = v.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok()?;
+    (n > 0 && n < size).then_some(n)
+}
+
+pub async fn model_file(State(st): State<Arc<AppState>>, h: HeaderMap, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
     let Some(e) = st.registry.by_id(&id).cloned() else {
         return ApiError::NotFound.into_response();
     };
@@ -281,14 +288,27 @@ pub async fn model_file(State(st): State<Arc<AppState>>, Path(id): Path<String>,
         ensure_pulling(&st, &e);
         return ApiError::ExpertNotInstalled(e.id.clone()).into_response();
     };
+    // #2217 A3 a resumed install asks for the rest of the file (206 + Content-Range); any other Range is the whole file.
+    let from = range_from(&h, decl.bytes);
     match tokio::fs::File::open(&path).await {
-        Ok(f) => {
+        Ok(mut f) => {
+            if let Some(n) = from {
+                use tokio::io::AsyncSeekExt;
+                if f.seek(std::io::SeekFrom::Start(n)).await.is_err() {
+                    return ApiError::Internal("model file unreadable".into()).into_response();
+                }
+            }
             let stream = tokio_util_stream(f);
             let mut r = Response::new(Body::from_stream(stream));
-            let h = r.headers_mut();
-            h.insert(header::CONTENT_TYPE, "application/octet-stream".parse().unwrap());
-            h.insert(header::CONTENT_LENGTH, decl.bytes.to_string().parse().unwrap());
-            h.insert("x-c3-file-sha256", decl.sha256.parse().unwrap());
+            let hs = r.headers_mut();
+            hs.insert(header::CONTENT_TYPE, "application/octet-stream".parse().unwrap());
+            hs.insert(header::ACCEPT_RANGES, "bytes".parse().unwrap());
+            hs.insert(header::CONTENT_LENGTH, (decl.bytes - from.unwrap_or(0)).to_string().parse().unwrap());
+            hs.insert("x-c3-file-sha256", decl.sha256.parse().unwrap());
+            if let Some(n) = from {
+                hs.insert(header::CONTENT_RANGE, format!("bytes {n}-{}/{}", decl.bytes - 1, decl.bytes).parse().unwrap());
+                *r.status_mut() = StatusCode::PARTIAL_CONTENT;
+            }
             r
         }
         Err(_) => ApiError::Internal("model file unreadable".into()).into_response(),

@@ -44,9 +44,24 @@ pub struct Settings {
     pub log: log::Logger,
 }
 
+/// #2217 A3 what Cloud SI's on-device tiny specialists read (GET /v1/experts/device): the SAME declared inputs as this
+/// gateway's own experts, the prompt-guard rules, the fleet secret patterns (C3ML_REDACT_JSON, `patterns` only) and the
+/// meta-gate thresholds, so the phone answers what the gateway answers (route-cases.json binds both).
+pub fn device_bundle(redact_json: &str, cfg: &config::Config) -> Result<serde_json::Value, String> {
+    let redact: serde_json::Value = serde_json::from_str(redact_json).map_err(|e| format!("C3ML_REDACT_JSON: {e}"))?;
+    let guard: serde_json::Value = serde_json::from_str(c3_ml_core::guard::RULES_JSON).map_err(|e| format!("prompt-guard.json: {e}"))?;
+    Ok(serde_json::json!({
+        "version": 1,
+        "prompt_guard": guard,
+        "redact": { "patterns": redact.get("patterns").cloned().unwrap_or_else(|| serde_json::json!([])) },
+        "meta_gate": serde_json::to_value(&cfg.meta_gate).map_err(|e| e.to_string())?,
+    }))
+}
+
 pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
     let cfg = config::Config::parse(&s.config_json)?;
     let rules: SecretRules = serde_json::from_str(&s.redact_json).map_err(|e| format!("C3ML_REDACT_JSON: {e}"))?;
+    let device_bundle = device_bundle(&s.redact_json, &cfg)?;
     let redactor = Arc::new(Redactor::new(&rules)?);
     let guard = Arc::new(Guard::from_declaration()?);
     let registry = Registry::declared();
@@ -107,6 +122,7 @@ pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
         registry,
         log: s.log,
         started: Instant::now(),
+        device_bundle,
         data_dir: s.data_dir,
         cfg,
     };
@@ -124,6 +140,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/v1/key"),
     ("POST", "/v1/route"),
     ("GET", "/v1/experts"),
+    ("GET", "/v1/experts/device"),
     ("POST", "/v1/train"),
     ("GET", "/v1/classifiers/{name}/artifact"),
     ("GET", "/v1/usage"),
@@ -167,6 +184,7 @@ pub fn router(st: Arc<state::AppState>) -> Router {
         .route("/v1/key", get(chat::key))
         .route("/v1/route", post(api::route))
         .route("/v1/experts", get(api::experts))
+        .route("/v1/experts/device", get(api::device_bundle))
         .route("/v1/train", post(api::train_handler))
         .route("/v1/classifiers/{name}/artifact", get(api::artifact))
         .route("/v1/usage", get(api::usage))
