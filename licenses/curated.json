@@ -458,6 +458,9 @@
   },
   "infra-ai_c3-ml-routing-api": {
    "licence": "LicenseRef-NoLicenseGranted"
+  },
+  "user-comm_cloud-mail-intel-api": {
+   "licence": "LicenseRef-NoLicenseGranted"
   }
  },
  "assets": {

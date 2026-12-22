@@ -70,6 +70,32 @@ fn address_of(em: &Email) -> String {
 /// group that claims it wins; a sender nothing claims gets the fallback (the
 /// last entry), or `None` if no fallback is declared.
 pub fn group_of(em: &Email, st: &SenderTags, views: &[View], now: f64) -> Option<usize> {
+    // #2214 M2 keyword precedence: manual, then the rules below, then tier 2, then tier 1.
+    let by_keyword = |tier: crate::keywords::Tier| -> Option<usize> {
+        if st.keyword_prefix.is_empty() {
+            return None;
+        }
+        let kws: Vec<String> = all_groups(st)
+            .iter()
+            .map(|g| format!("{}{}", st.keyword_prefix, g.code.to_ascii_lowercase()))
+            .collect();
+        crate::keywords::first_at(em, kws.iter().enumerate().map(|(i, k)| (i, Some(k.as_str()))), tier)
+    };
+    if let Some(i) = by_keyword(crate::keywords::Tier::Manual) {
+        return Some(i);
+    }
+    if let Some(i) = rule_group_of(em, st, views, now) {
+        return Some(i);
+    }
+    if let Some(i) = by_keyword(crate::keywords::Tier::Tier2).or_else(|| by_keyword(crate::keywords::Tier::Tier1)) {
+        return Some(i);
+    }
+    st.fallback.as_ref().map(|_| st.groups.len())
+}
+
+/// The tier 0 claim: the first group whose domains, views or predicate claim
+/// the sender; None when only the fallback would.
+fn rule_group_of(em: &Email, st: &SenderTags, views: &[View], now: f64) -> Option<usize> {
     let addr = address_of(em);
     let domain = addr.rsplit('@').next().unwrap_or("").to_string();
     for (i, g) in st.groups.iter().enumerate() {
@@ -89,7 +115,7 @@ pub fn group_of(em: &Email, st: &SenderTags, views: &[View], now: f64) -> Option
             return Some(i);
         }
     }
-    st.fallback.as_ref().map(|_| st.groups.len())
+    None
 }
 
 /// Membership patch for one message: add `wanted`, drop every OTHER sender-tag

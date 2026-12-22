@@ -1,0 +1,63 @@
+# compose.nix — cloud-mail-intel-api (#2214), the Cloud Mail Intelligence service.
+# engine.nix serialises this via lib.generators.toYAML, merging compose-defaults.json (bounded logs, restart no).
+#
+# WG-ONLY (the finterm-api / c3-ml-routing-api pattern): host network, the listener bound to the oci-apps
+# WireGuard IP (10.0.0.6), reachable from the mesh only; never a public NIC.
+#
+# Declared data reaches the binary as environment, rendered here from build.json runtime.mail_intel:
+#   MAIL_INTEL_SWITCHES  the module switch defaults (every module OFF at start)
+#   JMAP_URL, VERIFY_URL, POLL_INTERVAL, QUEUE_MAX
+# The JMAP credential (JMAP_USER, JMAP_PASSWORD) comes from the vault's sops file once it exists (see
+# build.json containers.app._doc_env_file); without it the service runs and reports no_credential.
+# Volumes: cloud-mail-intel-data (one SQLite file per module, switches.json); the taxonomy asset read-only.
+{ buildJson, container }:
+
+let
+  app = buildJson.containers.app;
+  svc = container.services or {};
+  wgIp = (svc."cloud-mail-intel-api" or {}).ip or "10.0.0.6";
+  port = toString buildJson.ports.app;
+  binary = baseNameOf buildJson.docker.native_build.binary;
+  binariesImage = "ghcr.io/diegonmarcos/${buildJson.name}-binaries:latest";
+  res = buildJson.resources;
+  mi = buildJson.runtime.mail_intel;
+in
+{
+  services = {
+    cloud-mail-intel-api = {
+      image = binariesImage;
+      container_name = app.container_name;
+      network_mode = "host";
+      environment = {
+        PORT                = port;
+        BIND_HOST           = wgIp;
+        MAIL_INTEL_DATA     = "/data";
+        TAXONOMY_PATH       = "/assets/taxonomy.json";
+        MAIL_INTEL_SWITCHES = builtins.toJSON mi.switches;
+        JMAP_URL            = mi.jmap_url;
+        VERIFY_URL          = mi.verify_url;
+        POLL_INTERVAL       = toString mi.poll_interval_s;
+        QUEUE_MAX           = toString mi.queue_max;
+        RUST_LOG            = "info";
+      };
+      volumes = [
+        "cloud_mail_intel_data:/data"
+        "./assets/taxonomy.json:/assets/taxonomy.json:ro"
+      ];
+      healthcheck = {
+        test = [ "CMD" "/usr/local/bin/${binary}" "--healthcheck" "http://${wgIp}:${port}/health" ];
+        interval     = "30s";
+        timeout      = "10s";
+        retries      = 3;
+        start_period = "15s";
+      };
+      deploy.resources = {
+        limits       = { memory = res.mem_limit; cpus = res.cpus; };
+        reservations = { memory = res.mem_reservation; };
+      };
+    };
+  };
+  volumes = {
+    cloud_mail_intel_data = { name = "cloud-mail-intel-data"; };
+  };
+}

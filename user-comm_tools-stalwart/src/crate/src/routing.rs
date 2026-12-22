@@ -45,15 +45,47 @@ fn pick_folder<'a>(
     if !in_source {
         return None;
     }
-    rules
+    routing_ids.get(chosen_folder(rules, em, now)?).copied()
+}
+
+/// The routing folder NAME the rules and keywords choose for `em`, before any
+/// existence check. #2214 M2: an ML keyword folder wins when manual, or (tier 1/2)
+/// where no rule decided or where it refines the rule's folder
+/// (keywords::routing_choice). Shared with the PREVIEW-NEXT simulation.
+pub fn chosen_folder<'a>(rules: &'a Rules, em: &jmap::Email, now: f64) -> Option<&'a str> {
+    let rule = rules
         .routing
         .iter()
         .find(|r| email_matches(em, &r.predicate, now))
-        .and_then(|r| routing_ids.get(r.folder.as_str()).copied())
+        .map(|r| r.folder.as_str());
+    crate::keywords::routing_choice(rule, keyword_folder(rules, em), |k, r| is_under(rules, k, r))
 }
 
-/// Reconcile every message in scope against the routing rules.
-/// Returns how many messages were re-filed.
+/// #2214 M2 the highest-tier routing keyword on `em` (declaration order breaks ties).
+fn keyword_folder<'a>(rules: &'a Rules, em: &jmap::Email) -> Option<(&'a str, crate::keywords::Tier)> {
+    use crate::keywords::{first_at, Tier};
+    for tier in [Tier::Manual, Tier::Tier2, Tier::Tier1] {
+        let cands = rules.routing_keywords.iter().enumerate().map(|(i, k)| (i, Some(k.keyword.as_str())));
+        if let Some(i) = first_at(em, cands, tier) {
+            return Some((rules.routing_keywords[i].folder.as_str(), tier));
+        }
+    }
+    None
+}
+
+/// `k` sits somewhere below `r` in the declared tree.
+fn is_under(rules: &Rules, k: &str, r: &str) -> bool {
+    let mut cur: &str = k;
+    for _ in 0..32 {
+        match rules.folder_parents.get(cur) {
+            Some(p) if p == r => return true,
+            Some(p) => cur = p.as_str(),
+            None => return false,
+        }
+    }
+    false
+}
+
 pub fn maintain_routing(
     client: &jmap::Client,
     rules: &Rules,
@@ -84,6 +116,12 @@ pub fn maintain_routing(
     if let Some(junk) = rules.folders.get("junk") {
         if let Some(id) = name_to_id.get(junk) {
             routing_ids.insert(junk.as_str(), id.as_str());
+        }
+    }
+    // #2214 M2 keyword-addressable folders are routing folders too (exclusive).
+    for k in &rules.routing_keywords {
+        if let Some(id) = name_to_id.get(&k.folder) {
+            routing_ids.insert(k.folder.as_str(), id.as_str());
         }
     }
 
@@ -125,6 +163,7 @@ pub fn maintain_routing(
     let header_props = headers_referenced(rules.routing.iter().map(|r| &r.predicate));
     let props: Vec<&str> = ["mailboxIds", "from"]
         .into_iter()
+        .chain(if rules.routing_keywords.is_empty() { None } else { Some("keywords") })
         .chain(header_props.iter().map(String::as_str))
         .collect();
 
@@ -252,5 +291,36 @@ mod tests {
             pick_folder(&r, &ids, &email("noreply@wg-gesucht.de"), false, 0.0),
             None
         );
+    }
+
+    /// #2214 M2 the routing precedence on real rules: manual moves, tier 1 only
+    /// refines the rule's folder, and with no keyword nothing changes.
+    #[test]
+    fn routing_keywords_follow_the_precedence() {
+        let r: Rules = serde_json::from_value(serde_json::json!({
+            "account": "a@b.c", "folders": {}, "filters": {},
+            "folder_parents": { "2A1A1a Assets": "2A1A1 Inventory", "2A1A1 Inventory": "2A1A Buro", "2A1A Buro": "2A1 Me" },
+            "routing": [{ "folder": "2A1 Me", "match": { "type": "from_domain", "values": ["bank.de"] } }],
+            "routing_keywords": [
+                { "keyword": "$c3p_2a1", "folder": "2A1 Me" },
+                { "keyword": "$c3p_2a2", "folder": "2A2 Work" },
+                { "keyword": "$c3p_2a1a1a", "folder": "2A1A1a Assets" }
+            ]
+        }))
+        .unwrap();
+        let ids: HashMap<&str, &str> =
+            [("2A1 Me", "me"), ("2A2 Work", "work"), ("2A1A1a Assets", "assets")].into_iter().collect();
+        let em = |from: &str, kws: &[&str]| -> jmap::Email {
+            let kw: serde_json::Map<String, serde_json::Value> =
+                kws.iter().map(|k| (k.to_string(), serde_json::json!(true))).collect();
+            serde_json::from_value(serde_json::json!({"id": "e", "from": [{"email": from}], "keywords": kw})).unwrap()
+        };
+        assert_eq!(pick_folder(&r, &ids, &em("x@bank.de", &[]), true, 0.0), Some("me"));
+        assert_eq!(pick_folder(&r, &ids, &em("x@bank.de", &["$c3p_2a2"]), true, 0.0), Some("me"), "tier 1 never overrides a rule");
+        assert_eq!(pick_folder(&r, &ids, &em("x@bank.de", &["$c3p_2a1a1a"]), true, 0.0), Some("assets"), "tier 1 refines within the rule's branch");
+        assert_eq!(pick_folder(&r, &ids, &em("x@bank.de", &["$c3p_2a2", "$c3p_m"]), true, 0.0), Some("work"), "manual wins");
+        assert_eq!(pick_folder(&r, &ids, &em("x@other.org", &["$c3p_2a2"]), true, 0.0), Some("work"), "no rule: tier 1 files");
+        assert_eq!(pick_folder(&r, &ids, &em("x@other.org", &[]), true, 0.0), None, "no rule, no keyword: untouched");
+        assert_eq!(pick_folder(&r, &ids, &em("x@other.org", &["$c3p_2a2", "$c3p_m"]), false, 0.0), None, "out of scope stays out");
     }
 }

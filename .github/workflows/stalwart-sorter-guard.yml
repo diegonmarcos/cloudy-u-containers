@@ -2,12 +2,15 @@ name: stalwart sorter guard
 
 # Mail sorter crate (user-comm_tools-stalwart/src/crate): unit tests, incl. inbox_guard.rs
 # (#1674: every message keeps the Inbox mailbox; membership edits are additive patch paths only).
+# #2214 also the Mail Intelligence service crate (user-comm_cloud-mail-intel-api/src/crate), the sorter's
+# keyword producer: its change-feed and API tests against a fake JMAP server. One workflow for the mail
+# stack's two crates (a second workflow would need its own CI taxonomy row, mirrored from cloudy-u-android).
 on:
   push:
     branches: [main]
-    paths: ['user-comm_tools-stalwart/src/crate/**', '.github/workflows/stalwart-sorter-guard.yml']
+    paths: ['user-comm_tools-stalwart/src/crate/**', 'user-comm_tools-stalwart/dist/assets/mail-rules.json', 'user-comm_cloud-mail-intel-api/src/crate/**', '.github/workflows/stalwart-sorter-guard.yml']
   pull_request:
-    paths: ['user-comm_tools-stalwart/src/crate/**']
+    paths: ['user-comm_tools-stalwart/src/crate/**', 'user-comm_cloud-mail-intel-api/src/crate/**']
   workflow_dispatch:
 
 permissions:
@@ -32,3 +35,25 @@ jobs:
       - name: inbox guard tests ran
         shell: bash
         run: grep -E "inbox_guard::tests::.* ok" test.log | tee /dev/stderr | wc -l | awk '{ if ($1 < 6) { print "expected >= 6 inbox_guard tests"; exit 1 } }'
+
+  mail-intel-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: user-comm_cloud-mail-intel-api/src/crate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: user-comm_cloud-mail-intel-api/src/crate
+      - name: mail intel crate tests
+        run: cargo test 2>&1 | tee test.log; test "${PIPESTATUS[0]}" = 0
+        shell: bash
+      - name: the feed and API tests ran
+        shell: bash
+        run: |
+          n=$(grep -cE "^test (a_new_module|an_off_module|lost_history|status_reports|switch_writes)[a-z_]* \.\.\. ok$" test.log || true)
+          echo "feed/api tests passed: $n"
+          test "$n" -ge 5

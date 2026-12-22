@@ -1,0 +1,39 @@
+[package]
+name        = "cloud-mail-intel-api"
+version     = "0.1.0"
+edition     = "2021"
+description = "#2214 Mail Intelligence service: per-module JMAP change feeds, switches, status and the declared folder taxonomy (M3 skeleton); tiers 1/2, semantic search and the knowledge graph land in their own slices."
+publish     = false
+
+[lib]
+name = "mail_intel"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cloud-mail-intel-api"
+path = "src/main.rs"
+
+# NOTE: no Cargo.lock yet. This repo builds in CI only; the lock is committed
+# from the first green CI run (the jmap-sorter note, same reason).
+
+[dependencies]
+axum        = { version = "0.7", default-features = false, features = ["http1", "json", "tokio", "query"] }
+tokio       = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+reqwest     = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite    = { version = "0.31", features = ["bundled"] }
+serde       = { version = "1", features = ["derive"] }
+serde_json  = "1"
+base64      = "0.22"
+anyhow      = "1"
+tracing     = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[dev-dependencies]
+tempfile = "3"
+tower    = { version = "0.4", features = ["util"] }
+
+[profile.release]
+opt-level     = 3
+lto           = "thin"
+codegen-units = 1
+strip         = "symbols"

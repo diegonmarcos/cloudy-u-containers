@@ -15,6 +15,7 @@
 mod filters;
 mod inbox_guard;
 mod jmap;
+mod keywords;
 mod mailboxes;
 mod preview_next;
 mod routing;

@@ -1,0 +1,90 @@
+//! cloud-mail-intel-api: serve the API and run the change feed.
+//! `--healthcheck URL` is the container healthcheck (no curl in the image).
+
+use anyhow::{Context, Result};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::RwLock;
+
+use mail_intel::api::{router, AppState};
+use mail_intel::config::Config;
+use mail_intel::jmap::Jmap;
+use mail_intel::store::Stores;
+use mail_intel::switches::Switches;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--healthcheck") {
+        let url = args.get(1).cloned().unwrap_or_else(|| "http://127.0.0.1:4193/health".into());
+        let ok = reqwest::Client::new()
+            .get(&url)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+            .map(|r| r.status().is_success())
+            .unwrap_or(false);
+        std::process::exit(if ok { 0 } else { 1 });
+    }
+
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .with_target(false)
+        .init();
+
+    let cfg = Config::from_env();
+    let stores = Stores::open(&cfg.data_dir)?;
+    let switches = Switches::load(&cfg.data_dir, &cfg.switch_defaults_json)?;
+    let taxonomy = match std::fs::read_to_string(&cfg.taxonomy_path) {
+        Ok(raw) => serde_json::from_str(&raw).context("taxonomy.json is not JSON")?,
+        Err(e) => {
+            tracing::warn!("no taxonomy at {}: {e}", cfg.taxonomy_path.display());
+            serde_json::json!({ "error": "taxonomy not mounted" })
+        }
+    };
+    let state = Arc::new(AppState {
+        cfg: cfg.clone(),
+        stores,
+        switches: RwLock::new(switches),
+        last_pass: RwLock::new(None),
+        jmap_error: RwLock::new(None),
+        taxonomy,
+        http: reqwest::Client::new(),
+    });
+
+    match (cfg.jmap_user.clone(), cfg.jmap_password.clone()) {
+        (Some(user), Some(password)) => {
+            let jmap = Jmap::new(&cfg.jmap_url, &user, &password)?;
+            let st = state.clone();
+            tokio::spawn(async move {
+                loop {
+                    let sw = st.switches.read().await.clone();
+                    let now = mail_intel::now_epoch();
+                    let reports = mail_intel::feed::poll_all(&jmap, &st.stores, &sw, st.cfg.queue_max, now).await;
+                    let failed: Vec<String> = reports
+                        .iter()
+                        .filter_map(|(m, r)| r.error.as_ref().map(|e| format!("{m}: {e}")))
+                        .collect();
+                    for (m, r) in &reports {
+                        if r.outcome != "off" {
+                            tracing::info!("feed {m}: {} (+{} queued, {} page(s))", r.outcome, r.enqueued, r.pages);
+                        }
+                    }
+                    *st.jmap_error.write().await = if failed.is_empty() { None } else { Some(failed.join("; ")) };
+                    *st.last_pass.write().await = Some((now, reports));
+                    tokio::time::sleep(Duration::from_secs(st.cfg.poll_s.max(10))).await;
+                }
+            });
+        }
+        _ => tracing::warn!("no JMAP credential (JMAP_USER / JMAP_PASSWORD): every module reports no_credential"),
+    }
+
+    let addr = format!("{}:{}", cfg.bind_host, cfg.port);
+    let listener = tokio::net::TcpListener::bind(&addr).await.with_context(|| format!("binding {addr}"))?;
+    tracing::info!("cloud-mail-intel-api listening on {addr}");
+    axum::serve(listener, router(state)).await?;
+    Ok(())
+}

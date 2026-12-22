@@ -895,6 +895,15 @@
       "bearer": false
     },
     {
+      "slug": "cloud-mail-intel-api",
+      "dir": "user-comm_cloud-mail-intel-api",
+      "description": "Cloud Mail Intelligence (#2214): the Smart Folder System (tier 1 local classifier and tier 2 escalation through the C3 ML Routing gateway, written as JMAP keywords the Stalwart jmap-sorter files) and the Search System (semantic and hybrid s",
+      "mesh": "cloud-mail-intel-api.mesh.diegonmarcos.com",
+      "hosts": [],
+      "signin": false,
+      "bearer": true
+    },
+    {
       "slug": "cloud-webmail",
       "dir": "user-comm_cloud-webmail",
       "description": "Cloud Webmail — Stalwart-native JMAP webmail with multi-account/multi-server (webmail.diegonmarcos.com); OUR build of bulwarkmail/webmail 1.9.2. Replaces SnappyMail.",

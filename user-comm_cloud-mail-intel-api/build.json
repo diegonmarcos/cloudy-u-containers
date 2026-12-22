@@ -1,0 +1,93 @@
+{
+  "name": "cloud-mail-intel-api",
+  "taxonomy": {
+    "group": "Cloud Apps",
+    "category": "Inboxes"
+  },
+  "description": "Cloud Mail Intelligence (#2214): the Smart Folder System (tier 1 local classifier and tier 2 escalation through the C3 ML Routing gateway, written as JMAP keywords the Stalwart jmap-sorter files) and the Search System (semantic and hybrid search on a local embedder, a knowledge graph from the headers served as tools of cloud-mail-mcp). Four independently switchable modules, each with its own SQLite file and its own JMAP change feed (a module that was off catches up without a rescan). Holds no model key: every model call goes to the gateway. M3 is the skeleton: change feeds, switches, /v1/status, /v1/taxonomy. Mesh only.",
+  "dns": "cloud-mail-intel-api.mesh.diegonmarcos.com",
+  "ports": {
+    "app": 4193
+  },
+  "category": "app",
+  "docker": {
+    "image": "cloud-mail-intel-api",
+    "dockerfile": "Dockerfile",
+    "registry": "ghcr.io/diegonmarcos",
+    "platform": "linux/arm64",
+    "arch": "arm64",
+    "native_build": {
+      "type": "binary",
+      "app_dir": "crate",
+      "builder_image": "rust:1-bookworm",
+      "_doc_builder_image": "In-container multi-stage compile (the jmap-sorter pattern), so the binary is always the target arch. app_dir keeps the build context to the crate; the declared data (switch defaults, the taxonomy) reaches the binary through compose, never baked in.",
+      "cmd": "cargo build --release --bin cloud-mail-intel-api",
+      "binary": "target/release/cloud-mail-intel-api",
+      "base_image": "debian:bookworm-slim",
+      "apt": "ca-certificates",
+      "_doc_apt": "rustls does the TLS and SQLite is bundled, so ca-certificates only. The healthcheck is the binary's own --healthcheck mode (no curl in the image)."
+    }
+  },
+  "deploy": {
+    "host": "oci-apps",
+    "remote_path": "/opt/containers/cloud-mail-intel-api",
+    "compose_flags": "--no-build"
+  },
+  "proxy": {
+    "_doc": "No route of its own in M3: mesh first at http://cloud-mail-intel-api.mesh.diegonmarcos.com:4193 (owned Hickory row, wg0 bind). The phone off the mesh reaches it later as c3-pvt.diegonmarcos.com/cloud-mail-intel-api (cookie or bearer at the hub Caddy), declared with the APK slices. Writes check the fleet bearer on the mesh too.",
+    "app_hub": false
+  },
+  "containers": {
+    "app": {
+      "container_name": "cloud-mail-intel-api",
+      "image": "ghcr.io/diegonmarcos/cloud-mail-intel-api:latest",
+      "port": 4193,
+      "port_env": "PORT",
+      "dns": "cloud-mail-intel-api.mesh.diegonmarcos.com",
+      "public": false,
+      "healthcheck": "/health",
+      "monitoring": null,
+      "env_file": false,
+      "_doc_env_file": "M3 ships WITHOUT a secrets file: the JMAP credential (the sorter's account, JMAP_USER + JMAP_PASSWORD, and nothing else) is a vault entry Linux-Containers/user-comm_cloud-mail-intel-api/src/secrets.yaml that needs the SOPS key holder. Until it exists every module reports health no_credential and no feed runs; the env_file is declared true in the same commit that adds the vault file.",
+      "depends_on": [],
+      "resources": null,
+      "read_only": false,
+      "protocol": "http"
+    }
+  },
+  "resources": {
+    "mem_limit": "384M",
+    "mem_reservation": "32M",
+    "cpus": "1.0"
+  },
+  "runtime": {
+    "oom_score_adj": 600,
+    "_why_oom_score_adj": "#2214 sacrificial tier: tier 0 filing (Sieve + jmap-sorter) never depends on this service, every module resumes from its own JMAP token after a restart, and its data (queues, indexes, graph) is rebuildable from the mailbox at 0 USD. Ordering: _shared/oom-priority.json.",
+    "mail_intel": {
+      "_doc": "#2214 the service's declaration, rendered by compose.nix into the environment. Every module starts OFF; spend starts at 0 USD (tier 2 and paid embeddings stay off, caps are the owner's on the OpenRouter page).",
+      "switches": {
+        "folders_tier1": false,
+        "folders_tier2": false,
+        "search_semantic": false,
+        "search_graph": false
+      },
+      "poll_interval_s": 300,
+      "queue_max": 20000,
+      "jmap_url": "https://10.0.0.6:2443",
+      "_doc_jmap_url": "Stalwart's JMAP listener on the oci-apps wg0 address (build.json extra_ports jmap_tls 2443, self-signed): the same server and account the jmap-sorter uses.",
+      "verify_url": "http://10.0.0.6:4192/auth",
+      "_doc_verify_url": "The fleet's bearer verifier (infra-sec_introspect-proxy /auth on wg0). 2xx = allowed; anything else, or no answer, refuses."
+    },
+    "volumes": {
+      "data_budget_mb": 400,
+      "_doc": "#2214 decision 5: service data up to 400 MB on the cloud-mail-intel-data volume (index 45 to 110 MB estimated for today's corpus). Rebuildable from the mailbox with the local embedder at 0 USD, so it is declared rebuildable, not backed up."
+    }
+  },
+  "agent": {
+    "_comment": "#2214: not an agent (no CLI, no toolbelt, no shared tree).",
+    "git_tree": false
+  },
+  "tests": {
+    "taxonomy": { "cmd": "node ../_shared/lib/derive-mail-rules.ts --check" }
+  }
+}

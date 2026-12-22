@@ -61,6 +61,8 @@ interface Merged {
   sender_tags: Json;
   /** #2180 "apply" (default) or "preview" (the sorter only logs the plan). */
   apply_mode: string;
+  /** #2214 M2 routing folders an ML keyword may file into: `{prefix, folders[]}`. */
+  keyword_routing?: Json;
   predicates: Record<string, Json>;
   rules: Json[];
 }
@@ -151,6 +153,7 @@ export function merge(general: Json, profile: Json | null): Merged {
     folder_children: { ...(general.folder_children ?? {}), ...(p.folder_children ?? {}) },
     sender_tags: p.sender_tags ?? general.sender_tags ?? {},
     apply_mode: p.apply_mode ?? general.apply_mode ?? 'apply',
+    keyword_routing: p.keyword_routing ?? general.keyword_routing,
     predicates: { ...(general.predicates ?? {}), ...(p.predicates ?? {}) },
     rules: [...(general.rules ?? []), ...(p.rules ?? [])],
   };
@@ -750,9 +753,11 @@ export function toLegacyJson(merged: Merged): Json {
     };
   };
 
-  // #2214 `unless_views: [folder, ...]`: "and not in those views", folded in AFTER the carve-out so the
+  // #2214 `unless_views: [folder, ...]`: "and not in those views", resolved AFTER the carve-out so the
   // excluded set is exactly the named views' final membership (3C1..3C4 exclude the carved 2C2 Spam,
-  // which keeps priority + spam one partition). Derived, never restated.
+  // which keeps priority + spam one partition). Emitted as the view's own `unless` (not folded into the
+  // predicate): the sorter applies it after the ML keyword precedence too, so a keyword can never put a
+  // spam mail on the priority axis. Derived, never restated.
   const viewExclusions = (f: Json): Json => {
     const byFolder = new Map<string, Json>(((f.views ?? []) as Json[]).map((v: Json) => [v.folder, v]));
     return {
@@ -766,7 +771,7 @@ export function toLegacyJson(merged: Merged): Json {
           if (o.unless_views) throw new Error(`view ${v.folder}: unless_views target ${n} has unless_views itself`);
           return o.predicate;
         });
-        return { ...rest, predicate: { all_of: [v.predicate, { not: { any_of: preds } }] } };
+        return { ...rest, unless: { any_of: preds } };
       }),
     };
   };
@@ -795,7 +800,30 @@ export function toLegacyJson(merged: Merged): Json {
     sender_tags: checkedSenderTags(merged),
     apply_mode: merged.apply_mode ?? 'apply',
     routing,
+    ...(merged.keyword_routing ? { routing_keywords: keywordRouting(merged) } : {}),
   };
+}
+
+/**
+ * #2214 M2 `keyword_routing {prefix, folders}` -> `[{keyword, folder}]`, the keyword being the prefix plus
+ * the folder's code (its first token without the `___` of a header, lowercase): `2A1A1a Assets` ->
+ * `$c3p_2a1a1a`. A folder that is not a declared routing target or tree member is a build error.
+ */
+export function keywordRouting(merged: Merged): Json[] {
+  const kr = merged.keyword_routing;
+  const declared = new Set<string>([
+    ...Object.values(merged.folders ?? {}),
+    ...Object.keys(merged.folder_children ?? {}),
+    ...Object.values(merged.folder_children ?? {}).flat(),
+  ]);
+  const seen = new Set<string>();
+  return (kr.folders ?? []).map((folder: string) => {
+    if (!declared.has(folder)) throw new Error(`keyword_routing: ${folder} is not a declared folder`);
+    const keyword = kr.prefix + folder.split(' ')[0].replace('___', '').toLowerCase();
+    if (seen.has(keyword)) throw new Error(`keyword_routing: duplicate keyword ${keyword}`);
+    seen.add(keyword);
+    return { keyword, folder };
+  });
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────
@@ -807,6 +835,53 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const STALWART = path.join(ROOT, 'user-comm_tools-stalwart');
 const MADDY = path.join(ROOT, 'user-comm_tools-maddy');
+const MAIL_INTEL = path.join(ROOT, 'user-comm_cloud-mail-intel-api');
+
+/**
+ * #2214 M3 the declared folder tree as the Mail Intelligence service serves it (`GET /v1/taxonomy`) and
+ * as Cloud Mail draws it: every folder with its code, parent, kind, axis and ML decision keyword. From the
+ * staged candidate while one is staged (the tree the service's tiers decide in), else the live rules.
+ */
+export function toTaxonomy(legacy: Json, source: string): Json {
+  const parents: Record<string, string> = legacy.folder_parents ?? {};
+  const views = new Map<string, Json>(((legacy.filters?.views ?? []) as Json[]).filter((v: Json) => !v.internal).map((v: Json) => [v.folder, v]));
+  const groups = [...(legacy.sender_tags?.groups ?? []), ...(legacy.sender_tags?.fallback ? [legacy.sender_tags.fallback] : [])] as Json[];
+  const groupNames = new Set(groups.map((g: Json) => g.name));
+  const routingKw = new Map<string, string>(((legacy.routing_keywords ?? []) as Json[]).map((r: Json) => [r.folder, r.keyword]));
+  const routing = new Set<string>([
+    ...Object.values(legacy.folders ?? {}) as string[],
+    ...((legacy.folder_groups ?? []) as Json[]).flatMap((g: Json) => Object.values(g.children ?? {}) as string[]),
+    ...routingKw.keys(),
+  ]);
+  const roots = new Set<string>(legacy.root_folders ?? []);
+  const parentSet = new Set<string>(Object.values(parents));
+  const names = new Set<string>([...Object.keys(parents), ...Object.values(parents), ...roots, ...routing, ...views.keys(), ...groupNames]);
+  const code = (n: string) => (/^[0-9]/.test(n) ? n.split(' ')[0].replace('___', '') : null);
+  const kp = legacy.sender_tags?.keyword_prefix ?? '';
+  const folders = [...names].sort().map((name) => {
+    const v = views.get(name);
+    const g = groups.find((x: Json) => x.name === name);
+    const kind = roots.has(name) ? 'root' : v ? 'view' : g ? 'sender-group' : routing.has(name) ? 'routing' : parentSet.has(name) ? 'header' : 'folder';
+    const keyword = v?.keyword ?? routingKw.get(name) ?? (g && kp ? kp + String(g.code).toLowerCase() : null);
+    return {
+      name, code: code(name), parent: parents[name] ?? null, kind,
+      axis: v?.axis ?? (g ? 'sender' : null),
+      keyword, fallback: v?.fallback ?? (g ? g === legacy.sender_tags?.fallback : false),
+    };
+  });
+  return {
+    _generated_by: '_shared/lib/derive-mail-rules.ts (toTaxonomy) -- do not hand-edit',
+    source,
+    account: legacy.account,
+    keyword_scheme: {
+      decision: '$c3<axis>_<code>',
+      provenance: ['$c3<axis>_m', '$c3<axis>_t2', '$c3<axis>_t1'],
+      precedence: ['manual', 'tier0_rule', 'tier2', 'tier1', 'fallback'],
+    },
+    roots: [...roots],
+    folders,
+  };
+}
 
 interface Artifact {
   file: string;
@@ -842,6 +917,8 @@ function artifacts(): Artifact[] {
     // Compact, sorted keys, NO trailing newline: matches builtins.toJSON, so
     // the committed asset does not churn on formatting alone.
     { file: path.join(STALWART, 'dist', 'assets', 'mail-rules.json'), content: stableStringify(withPreviewNext(toLegacyJson(merged), loadNext())) },
+    // #2214 M3 the service's taxonomy (candidate while staged), pretty for review.
+    ((n) => ({ file: path.join(MAIL_INTEL, 'src', 'taxonomy.json'), content: prettyStringify(n ? toTaxonomy(toLegacyJson(n), 'candidate') : toTaxonomy(toLegacyJson(merged), 'live')) + '\n' }))(loadNext()),
     { file: path.join(MADDY, 'dist', 'assets', 'mail-rules.json'), content: stableStringify(toMaddyJson(merged)) },
     // src/templates/, not dist/: this is the engine's own file-based template
     // path (renderTemplate reads templates/<name>.tpl), so the flake only has

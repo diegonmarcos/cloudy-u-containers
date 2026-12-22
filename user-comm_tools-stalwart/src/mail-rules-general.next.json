@@ -421,7 +421,8 @@
       "amazon.es": "Amazon"
     },
     "subscribed": false,
-    "full_rescan_every": 120
+    "full_rescan_every": 120,
+    "keyword_prefix": "$c3s_"
   },
   "routing_default": "others",
   "inbox_copy": {
@@ -604,7 +605,8 @@
         "_doc": "#2214 was IIa 🚨 Alerts. #2180 II___ INFOS / Alerts: exactly the old 01_Alerts set (predicates.inbox_alerts), first in the content chain. 01_Alerts is renamed onto this folder, so its mails stay.",
         "predicate": {
           "ref": "ct_alerts"
-        }
+        },
+        "keyword": "$c3p_2b2"
       },
       {
         "folder": "3A3 ✅ Done",
@@ -622,7 +624,8 @@
               "ref": "ct_done"
             }
           ]
-        }
+        },
+        "keyword": "$c3a_3a3"
       },
       {
         "folder": "3A2 🕒 Waiting",
@@ -645,7 +648,8 @@
               "ref": "ct_waiting"
             }
           ]
-        }
+        },
+        "keyword": "$c3a_3a2"
       },
       {
         "folder": "3A1 💬 Questions",
@@ -673,7 +677,8 @@
               "ref": "ct_questions"
             }
           ]
-        }
+        },
+        "keyword": "$c3a_3a1"
       },
       {
         "folder": "2B3 ℹ️ Informs",
@@ -716,7 +721,8 @@
               "ref": "ct_informs"
             }
           ]
-        }
+        },
+        "keyword": "$c3p_2b3"
       },
       {
         "folder": "2BZ 📁 Others",
@@ -749,7 +755,9 @@
               }
             ]
           }
-        }
+        },
+        "keyword": "$c3p_2bz",
+        "fallback": true
       },
       {
         "folder": "2B1 📰 Newsletters",
@@ -787,7 +795,8 @@
               "ref": "ct_newsletters"
             }
           ]
-        }
+        },
+        "keyword": "$c3p_2b1"
       },
       {
         "folder": "2C1 🏷️ Ads",
@@ -820,7 +829,8 @@
               "ref": "ct_ads"
             }
           ]
-        }
+        },
+        "keyword": "$c3p_2c1"
       },
       {
         "folder": "3B1 📈 Lead",
@@ -838,7 +848,8 @@
               "ref": "ct_crm_lead"
             }
           ]
-        }
+        },
+        "keyword": "$c3c_3b1"
       },
       {
         "folder": "3B2 📨 Proposed",
@@ -856,7 +867,8 @@
               "ref": "ct_crm_proposed"
             }
           ]
-        }
+        },
+        "keyword": "$c3c_3b2"
       },
       {
         "folder": "3B3 ↔️ Neg",
@@ -874,7 +886,8 @@
               "ref": "ct_crm_neg"
             }
           ]
-        }
+        },
+        "keyword": "$c3c_3b3"
       },
       {
         "folder": "3B4 🏆 Closed",
@@ -892,7 +905,8 @@
               "ref": "ct_crm_closed"
             }
           ]
-        }
+        },
+        "keyword": "$c3c_3b4"
       },
       {
         "folder": "2C2 ❕ Spam",
@@ -944,7 +958,8 @@
         },
         "unless_views": [
           "2C2 ❕ Spam"
-        ]
+        ],
+        "keyword": "$c3r_3c1"
       },
       {
         "folder": "3C2 ⬆️ P2 High",
@@ -965,7 +980,8 @@
         },
         "unless_views": [
           "2C2 ❕ Spam"
-        ]
+        ],
+        "keyword": "$c3r_3c2"
       },
       {
         "folder": "3C3 ➖ P3 Normal",
@@ -989,7 +1005,9 @@
         },
         "unless_views": [
           "2C2 ❕ Spam"
-        ]
+        ],
+        "keyword": "$c3r_3c3",
+        "fallback": true
       },
       {
         "folder": "3C4 ⬇️ P4 Low & Bulk",
@@ -1017,7 +1035,8 @@
         },
         "unless_views": [
           "2C2 ❕ Spam"
-        ]
+        ],
+        "keyword": "$c3r_3c4"
       },
       {
         "folder": "4A1 🪶 Tiny (< 50 KB)",
@@ -2437,7 +2456,8 @@
         "internal": true
       }
     ],
-    "partition_axis": "size"
+    "partition_axis": "size",
+    "_doc_keywords_2214": "#2214 M2: a view with `keyword` also takes mail by an ML decision keyword ($c3<axis>_<code>, provenance $c3<axis>_m | _t2 | _t1), under the precedence manual > tier 0 rule > tier 2 > tier 1 > the axis `fallback` (jmap-sorter keywords.rs). Removing every $c3 keyword gives the tier 0 result."
   },
   "predicates": {
     "ct_alerts": {
@@ -5286,5 +5306,26 @@
       "comment": "#2214 2A3 C3 tier 0: a mail whose subject carries the #2215 channel slug [c3-stores-4-run] files into 2A3F-4 C3-Stores: 4-Run. Before the sender rules (40 < 90), so a homelab mail with a slug lands in its channel folder."
     }
   ],
-  "_folders_2214": "#2214 the declared tree of the Mail Intelligence asset: 10___ SENDER, 20___ PROJ, 30___ PIPES, 40___ META. This file is the CANDIDATE (M1): derive-mail-rules.ts embeds it in the live asset as `preview_next`, the live sorter keeps applying mail-rules-general.json and only LOGS the plan of this tree (PREVIEW-NEXT lines: per-folder counts before and after, partitions). M1b promotes it to mail-rules-general.json. Routing keys are unchanged (rules and the profile overlay keep their copy_to keys); only the folder each key names changes. 92 Archive stays a system mailbox outside the tree (decision 2)."
+  "_folders_2214": "#2214 the declared tree of the Mail Intelligence asset: 10___ SENDER, 20___ PROJ, 30___ PIPES, 40___ META. This file is the CANDIDATE (M1): derive-mail-rules.ts embeds it in the live asset as `preview_next`, the live sorter keeps applying mail-rules-general.json and only LOGS the plan of this tree (PREVIEW-NEXT lines: per-folder counts before and after, partitions). M1b promotes it to mail-rules-general.json. Routing keys are unchanged (rules and the profile overlay keep their copy_to keys); only the folder each key names changes. 92 Archive stays a system mailbox outside the tree (decision 2).",
+  "keyword_routing": {
+    "prefix": "$c3p_",
+    "folders": [
+      "2A1___ 👤 Me (Cloud Me)",
+      "2A1A1a Assets",
+      "2A1A1b Stock",
+      "2A1A2a Filings",
+      "2A1A2b Operations",
+      "2A1A3a Formation",
+      "2A1A3b Compliance",
+      "2A1B1a Passports & Docs",
+      "2A1B1b Renewals",
+      "2A1B2a Keys & Tokens",
+      "2A1B2b Recovery",
+      "2A1B3a Accounts",
+      "2A1B3b Statements & Taxes",
+      "2A2 💼 Work",
+      "2AZ 📁 Others"
+    ],
+    "_doc": "#2214 M2: PROJ routing folders an ML keyword may file into ($c3p_<code>). Manual always wins; tier 1 / tier 2 file only mail no rule routed, or refine within the rule's folder (2A1 Me -> its Buro / Vault leaves). Tier 1 starts in shadow (M4), so nothing is written before M4b."
+  }
 }

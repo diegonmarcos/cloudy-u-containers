@@ -755,7 +755,7 @@ check(auth_ok and par.get("4G1 🔑 Code") == "4G___ 🗝️ LOGIN", "the live G
 spam = nxt["folders"]["junk"]
 sp = nv[spam]["predicate"] if spam in nv else None
 p3c = [v for v in nxt["filters"]["views"] if v["folder"].startswith("3C")]
-okp = sp is not None and len(p3c) == 4 and all(v["predicate"]["all_of"][-1] == {"not": {"any_of": [sp]}} for v in p3c)
+okp = sp is not None and len(p3c) == 4 and all(v.get("unless") == {"any_of": [sp]} for v in p3c)
 check(okp, "3C1..3C4 each exclude exactly the 2C2 Spam view (junk leaves the priority axis)")
 
 # sender groups: the live match order and claims, declared names, decision 1
@@ -777,6 +777,22 @@ srules = [r for r in nxt["routing"] if r["match"].get("header") == "Subject" and
 want = {"[c3-bot-%d-%s]" % (i, n) for i, n in enumerate(["approvals", "questions", "summary", "running", "waiting", "done"], 1)} | {"[c3-infra]", "[c3-network]", "[c3-obsv-analytics]", "[c3-obsv-sec]", "[c3-obsv-engines]", "[c3-obsv-alerts]", "[c3-stores-1-src]", "[c3-stores-2-build]", "[c3-stores-3-deploy]", "[c3-stores-4-run]"}
 got = {r["match"]["values"][0] for r in srules}
 check(got == want and all(r["folder"].startswith("2A3") for r in srules) and not slugs, "every #2215 channel slug has one tier 0 subject-tag route into its 2A3 folder (missing: %s)" % (sorted(want - got) or "-"))
+# M2: the ML decision keywords ($c3<axis>_<code>) and their precedence inputs
+import re as _re
+kv = [v for v in nxt["filters"]["views"] if v.get("keyword")]
+code = lambda n: n.split(" ", 1)[0].replace("___", "").lower()
+badk = [v["folder"] for v in kv if not _re.fullmatch(r"\$c3[pacr]_[0-9a-z]+", v["keyword"]) or v["keyword"].split("_", 1)[1] != code(v["folder"])]
+check(len(kv) == 16 and not badk, "M2: 2B/2C/3A/3B/3C views carry their $c3<axis>_<code> decision keyword (bad: %s)" % (badk or "-"))
+fb = sorted(v["folder"] for v in nxt["filters"]["views"] if v.get("fallback"))
+check(fb == ["2BZ 📁 Others", "3C3 ➖ P3 Normal"], "M2: one fallback per exclusive keyword axis (content 2BZ, priority 3C3)")
+check(not [v["folder"] for v in nxt["filters"]["views"] if v.get("internal") and v.get("keyword")] and not [v for v in nxt["filters"]["views"] if v["folder"][:1] == "4" and v.get("keyword")],
+      "M2: META views stay tier 0 only (no keyword)")
+rk = nxt.get("routing_keywords", [])
+check(len(rk) == 15 and all(r["keyword"] == "$c3p_" + code(r["folder"]) and root_of(r["folder"]) == "20___ 📁 PROJ" and r["folder"].startswith("2A") for r in rk),
+      "M2: 15 PROJ routing folders are keyword-addressable ($c3p_<code>), all under 2A")
+check(nxt["sender_tags"].get("keyword_prefix") == "$c3s_", "M2: sender categories take $c3s_<code> decisions")
+check("routing_keywords" not in live and not live["sender_tags"].get("keyword_prefix") and not [v for v in live["filters"]["views"] if v.get("keyword") or v.get("unless")],
+      "M2: the live rules carry no keyword input (live filing is unchanged until M1b)")
 print("\n".join(out))
 PYC
 )" || CANDIDATE_OUT="FAIL|candidate checker crashed"

@@ -241,6 +241,7 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
 
     let mut preds: Vec<&PredicateNode> = next.filters.views.iter().map(|v| &v.predicate).collect();
     preds.extend(next.routing.iter().map(|r| &r.predicate));
+    preds.extend(next.filters.views.iter().filter_map(|v| v.unless.as_ref()));
     preds.extend(next.sender_tags.groups.iter().filter_map(|g| g.predicate.as_ref()));
     let mut props: Vec<String> = EMAIL_PROPS.iter().map(|s| s.to_string()).collect();
     props.extend(headers_referenced(preds.iter().copied()));
@@ -264,6 +265,7 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
         .iter()
         .map(|r| r.folder.as_str())
         .chain(next.folders.get("junk").map(String::as_str))
+        .chain(next.routing_keywords.iter().map(|k| k.folder.as_str()))
         .collect();
     let declared_routing = |rules: &Rules| -> HashSet<String> {
         let mut s: HashSet<String> = rules.folders.values().cloned().collect();
@@ -316,13 +318,14 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
             let in_src = after.iter().any(|n| in_scope(n, next, &src_re));
             if in_src {
                 in_scope_n += 1;
-                if let Some(r) = next.routing.iter().find(|r| email_matches(em, &r.predicate, now)) {
+                if let Some(f) = crate::routing::chosen_folder(next, em, now) {
                     after.retain(|n| !routing_folders.contains(n.as_str()));
-                    after.insert(r.folder.clone());
+                    after.insert(f.to_string());
                 }
                 let mut axis_hits: HashMap<String, usize> = HashMap::new();
-                for v in &next_views {
-                    if email_matches(em, &v.predicate, now) {
+                let wants = crate::keywords::view_wants(em, &next_views, now);
+                for (vi, v) in next_views.iter().enumerate() {
+                    if wants[vi] {
                         *view_counts.entry(v.folder.clone()).or_default() += 1;
                         if let Some(a) = v.axis.as_deref() {
                             *axis_hits.entry(a.to_string()).or_default() += 1;

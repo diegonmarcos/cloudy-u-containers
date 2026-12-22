@@ -306,6 +306,7 @@ fn atom_matches(em: &Email, predicate: &Predicate, now: f64) -> bool {
             None => false,
         },
         Predicate::HasFlag { flag } => em.keywords.get(flag).copied().unwrap_or(false),
+        Predicate::HasKeyword { keyword } => crate::keywords::has_keyword(em, keyword),
         // asText of an absent header is JSON null; of a present but empty one, "".
         Predicate::HeaderExists { header: name } => header(em, name).is_some(),
         Predicate::RecipientsMin { count } => em.to.len() + em.cc.len() >= *count,
@@ -440,7 +441,10 @@ pub fn maintain_filters(
     // Set form for the per-message "is this still in scope?" test below.
     let source_set: HashSet<&str> = source_ids.iter().map(String::as_str).collect();
 
-    let header_props = headers_referenced(views.iter().map(|v| &v.predicate));
+    // #2214 `unless` trees are evaluated too, so their headers are fetched with the rest.
+    let header_props = headers_referenced(
+        views.iter().map(|v| &v.predicate).chain(views.iter().filter_map(|v| v.unless.as_ref())),
+    );
     let need_recipients = views.iter().any(|v| uses_recipients(&v.predicate));
     let props: Vec<&str> = EMAIL_PROPS
         .iter()
@@ -510,11 +514,13 @@ pub fn maintain_filters(
             let in_source = em.mailbox_ids.keys().any(|id| source_set.contains(id.as_str()));
 
             let mut changed = false;
-            for view in &views {
+            // #2214 M2 keyword precedence and `unless` (plain predicates when no view has a keyword).
+            let wants = crate::keywords::view_wants(em, &views, now);
+            for (vi, view) in views.iter().enumerate() {
                 let Some(vid) = view_ids.get(view.folder.as_str()).copied() else {
                     continue;
                 };
-                let want = in_source && email_matches(em, &view.predicate, now);
+                let want = in_source && wants[vi];
                 let have = desired.contains_key(vid);
                 if want && !have {
                     desired.insert(vid.to_string(), true);

@@ -128,6 +128,19 @@ pub struct Rules {
     /// without a Sieve script that already files into the new names.
     #[serde(default)]
     pub preview_next: Option<Box<Rules>>,
+
+    /// #2214 M2 routing folders an ML keyword may file into, in precedence
+    /// order within a tier (see `keywords::routing_choice`). Empty: routing is
+    /// the tier 0 rules alone, as before.
+    #[serde(default, deserialize_with = "null_default")]
+    pub routing_keywords: Vec<RoutingKeyword>,
+}
+
+/// #2214 M2 one keyword-addressable routing folder (`$c3p_2a1a1a` -> `2A1A1a Assets`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct RoutingKeyword {
+    pub keyword: String,
+    pub folder: String,
 }
 
 impl Rules {
@@ -167,6 +180,10 @@ pub struct SenderTags {
     /// history); the other polls only tag mail that has no sender tag yet.
     #[serde(default, deserialize_with = "null_default")]
     pub full_rescan_every: u64,
+    /// #2214 M2 `$c3s_`: a group whose keyword (`prefix + code`, lowercase) is
+    /// on a mail claims it by keyword precedence (`keywords.rs`). Empty: off.
+    #[serde(default, deserialize_with = "null_default")]
+    pub keyword_prefix: String,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -330,6 +347,21 @@ pub struct View {
     /// `sender_tags.groups[].from_views`.
     #[serde(default)]
     pub internal: bool,
+
+    /// #2214 M2 the ML decision keyword that may put a mail here
+    /// (`$c3a_3a1`), under the precedence of `keywords::view_wants`.
+    #[serde(default)]
+    pub keyword: Option<String>,
+
+    /// #2214 M2 the axis fallback (2BZ Others, 3C3 Normal): a member only when
+    /// nothing else on its axis is, by rule or by keyword.
+    #[serde(default)]
+    pub fallback: bool,
+
+    /// #2214 "and not in these views" (the generator resolves `unless_views`),
+    /// applied after every other decision so an ML keyword cannot break it.
+    #[serde(default)]
+    pub unless: Option<PredicateNode>,
 }
 
 /// A filter-view predicate.
@@ -397,6 +429,9 @@ pub enum Predicate {
     /// in `keywords` and this predicate silently never matches, same as any
     /// other view over data that was never computed.
     HasFlag { flag: String },
+    /// #2214 M2 JMAP keyword `keyword` is set (case-insensitive). The raw atom;
+    /// the precedence between ML keywords and rules is `keywords.rs`.
+    HasKeyword { keyword: String },
     /// #2214 header `header` is present at all (any value, even empty).
     /// Mirrors the route DSL's `header_exists` atom.
     HeaderExists { header: String },
