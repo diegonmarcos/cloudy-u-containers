@@ -27,8 +27,8 @@ steps:
           echo "OK maddy" || echo "SKIP maddy"
 
         # Restic to OCI Object Storage (Archive tier bucket)
-        export AWS_ACCESS_KEY_ID="$(printenv OCI_S3_ACCESS_KEY)"
-        export AWS_SECRET_ACCESS_KEY="$(printenv OCI_S3_SECRET_KEY)"
+        export AWS_ACCESS_KEY_ID="$(printenv BACKUP_S3_ACCESS_KEY)"
+        export AWS_SECRET_ACCESS_KEY="$(printenv BACKUP_S3_SECRET_KEY)"
         export RUSTIC_REPO="$RUSTIC_REPO"
         export RUSTIC_PASSWORD="$(printenv RUSTIC_PASSWORD)"
 

@@ -19,8 +19,8 @@ steps:
       ssh $SSH_OPTS diego@10.0.0.1 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
         export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv OCI_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv OCI_S3_SECRET_KEY)'
+        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
+        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: gcp-proxy capture failed"
 
@@ -30,8 +30,8 @@ steps:
       ssh $SSH_OPTS ubuntu@10.0.0.6 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
         export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv OCI_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv OCI_S3_SECRET_KEY)'
+        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
+        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-apps capture failed"
 
@@ -41,8 +41,8 @@ steps:
       ssh $SSH_OPTS ubuntu@10.0.0.3 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
         export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv OCI_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv OCI_S3_SECRET_KEY)'
+        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
+        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-mail capture failed"
 
@@ -52,8 +52,8 @@ steps:
       ssh $SSH_OPTS ubuntu@10.0.0.4 bash -c "
         export RUSTIC_REPO='$RUSTIC_REPO'
         export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
-        export AWS_ACCESS_KEY_ID='$(printenv OCI_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv OCI_S3_SECRET_KEY)'
+        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
+        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         /opt/scripts/evidence-collector.sh
       " 2>&1 || echo "WARN: oci-analytics capture failed"
 
@@ -68,8 +68,8 @@ steps:
       # Run rustic operations from oci-apps (most storage). #2235: the captures swallow their own upload errors, so the run is judged
       # here: a snapshot of the last 24 h must be in the bucket, otherwise the run FAILS (the bucket was empty while every run said OK).
       if ! ssh $SSH_OPTS ubuntu@10.0.0.6 bash -c "
-        export AWS_ACCESS_KEY_ID='$(printenv OCI_S3_ACCESS_KEY)'
-        export AWS_SECRET_ACCESS_KEY='$(printenv OCI_S3_SECRET_KEY)'
+        export AWS_ACCESS_KEY_ID='$(printenv BACKUP_S3_ACCESS_KEY)'
+        export AWS_SECRET_ACCESS_KEY='$(printenv BACKUP_S3_SECRET_KEY)'
         export RUSTIC_REPO='$RUSTIC_REPO'
         export RUSTIC_PASSWORD='$(printenv RUSTIC_PASSWORD)'
 
