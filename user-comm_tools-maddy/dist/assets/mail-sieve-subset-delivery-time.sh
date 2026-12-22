@@ -195,19 +195,32 @@ log "from=$FROM_ADDR domain=$FROM_DOMAIN subject=$SUBJECT_HDR"
 # Replaces the previous two-jq-invocation approach (build ctx, then evaluate).
 # One process, one parse of /data/mail-rules.json, one evaluation pass.
 # Unknown predicate types log to stderr via debug attr (consumed by caller).
+# Header-derived values reach jq through files (--rawfile), never argv: one argv string is capped at 128 KiB by the kernel, so a
+# message with a large header block made jq fail with "Argument list too long" (exit 126) and the filter answered nothing (#1883).
+ARGD="$(mktemp -d)"
+trap 'rm -rf "$ARGD"' EXIT
+printf '%s' "$FROM_DOMAIN" > "$ARGD/from_dom"
+printf '%s' "$FROM_ADDR"   > "$ARGD/from_addr"
+printf '%s' "$TO_HDR"      > "$ARGD/to"
+printf '%s' "$CC_HDR"      > "$ARGD/cc"
+printf '%s' "$BCC_HDR"     > "$ARGD/bcc"
+printf '%s' "$REPLYTO_HDR" > "$ARGD/reply_to"
+printf '%s' "$SUBJECT_HDR" > "$ARGD/subject"
+printf '%s' "$LISTID_HDR"  > "$ARGD/list_id"
+printf '%s' "$HEADERS"     > "$ARGD/headers"
 OUT="$(jq -n -r \
   --arg acct       "$ACCOUNT_NAME" \
   --arg sender     "$SENDER" \
   --arg rcpt       "$RCPT_TO" \
-  --arg from_dom   "$FROM_DOMAIN" \
-  --arg from_addr  "$FROM_ADDR" \
-  --arg to         "$TO_HDR" \
-  --arg cc         "$CC_HDR" \
-  --arg bcc        "$BCC_HDR" \
-  --arg reply_to   "$REPLYTO_HDR" \
-  --arg subject    "$SUBJECT_HDR" \
-  --arg list_id    "$LISTID_HDR" \
-  --arg headers    "$HEADERS" \
+  --rawfile from_dom   "$ARGD/from_dom" \
+  --rawfile from_addr  "$ARGD/from_addr" \
+  --rawfile to         "$ARGD/to" \
+  --rawfile cc         "$ARGD/cc" \
+  --rawfile bcc        "$ARGD/bcc" \
+  --rawfile reply_to   "$ARGD/reply_to" \
+  --rawfile subject    "$ARGD/subject" \
+  --rawfile list_id    "$ARGD/list_id" \
+  --rawfile headers    "$ARGD/headers" \
   --slurpfile rf "$RULES" '
   # ── ctx ────────────────────────────────────────────────────────
   {
