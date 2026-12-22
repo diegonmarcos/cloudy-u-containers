@@ -16,6 +16,7 @@
 // report BODIES to a browser has to proxy them through here with the token.
 
 import { FastifyPluginAsync } from "fastify";
+import { readReportBody, type Transport } from "../../shared/libs/report-readers.js";
 import { XRAY_KINDS, dataFamilyOk, dataPath, reportInput } from "../../shared/libs/reports-data.js";
 import { CHECK_ID_RE, checkView, graphFamilyOk, graphOf, layersView, parseReport, type Report } from "../../shared/libs/reports-graph.js";
 
@@ -28,6 +29,11 @@ const DATA_REPO = "diegonmarcos/cloud-data";
 // `reports/dist`, which holds only the GHA traces, so every freshness lookup
 // 404'd and /reports/status reported the whole fleet as never having run.
 const DATA_PATH = "y_old/reports/dist";
+// #1978 cloud-data is private: its bodies are read through git-proxy-api over the mesh (it holds the read credential), GitHub with GITHUB_TOKEN only as the fallback.
+const PROXY = (process.env.GIT_PROXY_BASE ?? "http://cloudy-drive-git-proxy-api.mesh.diegonmarcos.com:8123").replace(/\/+$/, "");
+const viaProxy: Transport = (p) => fetch(PROXY + p, { redirect: "follow", signal: AbortSignal.timeout(15000) });
+const viaGitHub = (token: string | undefined): Transport | null =>
+  token ? (p) => fetch(GH_API + p, { headers: { ...ghHeaders(token), accept: "application/vnd.github.raw+json" }, signal: AbortSignal.timeout(15000) }) : null;
 const RAW_BASE = `https://raw.githubusercontent.com/${DATA_REPO}/main/${DATA_PATH}`;
 
 // Runner -> workflow file. Keys are the only accepted `runner` values.
@@ -259,21 +265,10 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
       const family = req.params.family;
       if (!dataFamilyOk(family))
         return reply.code(400).send({ error: `not a report family: ${family}` });
-      const token = process.env.GITHUB_TOKEN;
-      if (!token)
-        return reply.code(501).send({ error: "GITHUB_TOKEN not configured on c3-infra-api: cloud-data is private" });
-      const res = await fetch(
-        `${GH_API}/repos/${DATA_REPO}/contents/${dataPath(DATA_PATH, family)}?ref=main`,
-        {
-          headers: { ...ghHeaders(token), accept: "application/vnd.github.raw+json" },
-          signal: AbortSignal.timeout(15000),
-        },
-      );
-      if (res.status === 404)
-        return reply.code(404).send({ error: `NOT_FOUND: ${family} is not published yet` });
-      if (!res.ok)
-        return reply.code(502).send({ error: `github: ${res.status}` });
-      const text = await res.text();
+      const got = await readReportBody(DATA_REPO, dataPath(DATA_PATH, family), viaProxy, viaGitHub(process.env.GITHUB_TOKEN));
+      if (!got.ok)
+        return reply.code(got.status).send({ error: got.status === 404 ? `NOT_FOUND: ${family} is not published yet` : got.error });
+      const text = got.text;
       return reply.header("content-type", "application/json; charset=utf-8").send(text);
     },
   );
@@ -285,31 +280,12 @@ export const registerReportsRoutes: FastifyPluginAsync = async (app) => {
       reply.code(400).send({ error: `not a c3-report/v1 family: ${family}` });
       return null;
     }
-    const token = process.env.GITHUB_TOKEN;
-    if (!token) {
-      reply.code(501).send({ error: "GITHUB_TOKEN not configured on c3-infra-api: cloud-data is private" });
+    const got = await readReportBody(DATA_REPO, dataPath(DATA_PATH, family), viaProxy, viaGitHub(process.env.GITHUB_TOKEN));
+    if (!got.ok) {
+      reply.code(got.status).send({ error: got.status === 404 ? `NOT_FOUND: ${family} is not published yet` : got.error });
       return null;
     }
-    const res = await fetch(
-      `${GH_API}/repos/${DATA_REPO}/contents/${dataPath(DATA_PATH, family)}?ref=main`,
-      {
-        headers: { ...ghHeaders(token), accept: "application/vnd.github.raw+json" },
-        signal: AbortSignal.timeout(15000),
-      },
-    ).catch(() => null);
-    if (res === null) {
-      reply.code(502).send({ error: "github: unreachable" });
-      return null;
-    }
-    if (res.status === 404) {
-      reply.code(404).send({ error: `NOT_FOUND: ${family} is not published yet` });
-      return null;
-    }
-    if (!res.ok) {
-      reply.code(502).send({ error: `github: ${res.status}` });
-      return null;
-    }
-    const parsed = parseReport(await res.text());
+    const parsed = parseReport(got.text);
     if ("error" in parsed) {
       reply.code(422).send({ error: parsed.error });
       return null;
