@@ -112,3 +112,13 @@ func TestCycleLogLineMatchesPython(t *testing.T) {
 		t.Fatalf("one publish line expected, the inbox copy is a mirror:\n%s", joined)
 	}
 }
+
+// #2117 P4: a feed push title has no "to"; it must reach dev_commits, and a new repository carries its own tag.
+func TestBuildNotificationRoutesFeedTitles(t *testing.T) {
+	if n := BuildNotification(Entry{Title: "u pushed r"}, ""); n.Topic != TopicCommits || n.Type != "push" || n.Tags[0] != "arrow_up" {
+		t.Fatalf("push: %+v", n)
+	}
+	if n := BuildNotification(Entry{Title: "u created a repository r"}, ""); n.Type != "repo" || n.Tags[0] != "new" {
+		t.Fatalf("repo: %+v", n)
+	}
+}

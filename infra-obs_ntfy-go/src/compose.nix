@@ -5,8 +5,8 @@
 # one container per role from ONE image (the single static binary, subcommand as the command). NTFY_DRY_RUN=1 on every
 # sender: they log what they WOULD publish and never reach a topic, so no notification is duplicated. rss-gateway and
 # topic-scanner only read (ntfy poll over the WG address, cache.db opened read-only) and listen on their own ports on
-# the oci-apps WG IP. notify-broker and topic-scanner are LIVE (their Python originals run nowhere); github-rss and syslog-bridge
-# stay dry-run until their 7-day parity run is clean. No Caddy route, no client, no secret mount. Host network: the live ntfy answers on 10.0.0.6:8090.
+# the oci-apps WG IP. notify-broker and topic-scanner are LIVE (their Python originals run nowhere) and so is syslog-bridge;
+# github-rss stays dry-run until its 7-day parity run is clean. No Caddy route, no client, no secret mount. Host network: the live ntfy answers on 10.0.0.6:8090.
 { buildJson, container }:
 
 let
@@ -92,7 +92,10 @@ in
     github-rss = common // {
       container_name = buildJson.containers."github-rss".container_name;
       command = [ bin "github-rss" ];
-      tmpfs = [ state ];
+      # The seen-set persists (as the Python bridge's does), so a restart or the switch never republishes the feed; a named
+      # volume is root-owned, hence uid 0 with every capability dropped.
+      user = "0:0";
+      volumes = [ "github_rss_state:/state" ];
       environment = {
         TZ = "Europe/Paris";
         NTFY_DRY_RUN = "1";
@@ -104,19 +107,24 @@ in
     syslog-bridge = common // {
       container_name = buildJson.containers."syslog-bridge".container_name;
       command = [ bin "syslog-bridge" ];
-      tmpfs = [ state ];
       user = "0:0";
       environment = {
         TZ = "Europe/Paris";
-        NTFY_DRY_RUN = "1";
+        # LIVE (#1878): no NTFY_DRY_RUN. The Python syslog-bridge cannot deliver (its emoji alert title is not latin-1), so
+        # nothing is sent twice; it stays declared for 14 days after the switch.
         NTFY_URL = ntfy;
         SYSLOG_FILE = "/var/log/messages";
         SYSLOG_STATE_FILE = "/state/syslog-offset.txt";
       };
-      volumes = [ "/var/log:/var/log:ro" ];
+      volumes = [ "/var/log:/var/log:ro" "syslog_state:/state" ];
     };
   };
 
   # The live ntfy cache volume (project "ntfy", volume "ntfy_cache"), shared read-only-in-practice with the scanner.
-  volumes.ntfy_cache = { external = true; name = "ntfy_ntfy_cache"; };
+  volumes = {
+    ntfy_cache = { external = true; name = "ntfy_ntfy_cache"; };
+    # Go bridge state (#1878): feed seen-set and syslog offset survive a redeploy.
+    github_rss_state = { name = "ntfy-go-github-rss-state"; };
+    syslog_state = { name = "ntfy-go-syslog-state"; };
+  };
 }

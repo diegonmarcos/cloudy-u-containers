@@ -36,7 +36,22 @@ type Feed struct {
 // DefaultFeeds are the feeds the Python bridge monitors.
 var DefaultFeeds = []Feed{{Name: "diegonmarcos activity", URL: "https://github.com/diegonmarcos.atom", Icon: "octocat"}}
 
-// Classify maps an event title to (topic, event type).
+// Python's str-pattern \b and \S are Unicode aware, Go's are ASCII: the boundaries and the blank class are spelled out.
+const (
+	wordStart = `(?:^|[^\p{L}\p{N}_])`
+	wordEnd   = `(?:$|[^\p{L}\p{N}_])`
+)
+
+var (
+	pushedRE = regexp.MustCompile(wordStart + `pushed` + wordEnd)
+	branchRE = regexp.MustCompile(wordStart + `(created|deleted) (a )?branch` + wordEnd)
+	mergedRE = regexp.MustCompile(wordStart + `merged` + wordEnd)
+	tagEvRE  = regexp.MustCompile(wordStart + `(created|deleted) (a )?tag` + wordEnd)
+	publicRE = regexp.MustCompile(wordStart + `made [^\t\n\v\f\r \x1c-\x1f\x85\p{Z}]+ public` + wordEnd)
+)
+
+// Classify maps an event title to (topic, event type). The public Atom feed titles a push "<user> pushed <repo>" (no "to",
+// #2117 P4); pull requests are tested before the generic opened/closed.
 func Classify(title string) (string, string) {
 	t := strings.ToLower(title)
 	has := func(subs ...string) bool {
@@ -48,18 +63,20 @@ func Classify(title string) (string, string) {
 		return false
 	}
 	switch {
-	case has("pushed to", "committed"):
+	case pushedRE.MatchString(t) || has("committed"):
 		return TopicCommits, "push"
-	case has("created branch", "deleted branch"):
+	case branchRE.MatchString(t):
 		return TopicCommits, "branch"
-	case has("pull request", "merged"):
+	case has("pull request") || mergedRE.MatchString(t):
 		return TopicPRs, "pr"
-	case has("released", "tagged", "created tag"):
+	case has("released", "tagged") || tagEvRE.MatchString(t):
 		return TopicOther, "release"
-	case has("issue", "opened", "closed"):
+	case has("issue", "opened", "closed", "commented"):
 		return TopicOther, "issue"
-	case has("forked", "starred", "watched"):
+	case has("forked", "starred", "watched", "started watching"):
 		return TopicOther, "social"
+	case has("created a repository") || publicRE.MatchString(t):
+		return TopicOther, "repo"
 	}
 	return TopicOther, "other"
 }
@@ -239,7 +256,7 @@ func ParseAtom(xmlContent string) []Entry {
 
 var tagMap = map[string]string{
 	"push": "arrow_up", "branch": "herb", "pr": "twisted_rightwards_arrows", "release": "package",
-	"issue": "exclamation", "social": "star", "other": "octocat",
+	"issue": "exclamation", "social": "star", "repo": "new", "other": "octocat",
 }
 
 // Notification is what would be published for one entry.

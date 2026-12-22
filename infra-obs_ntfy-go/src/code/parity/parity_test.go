@@ -355,6 +355,11 @@ func TestParityGithubRSS(t *testing.T) {
 		"x pushed to main", "Committed something", "created branch b", "deleted branch b", "opened a pull request", "merged x",
 		"released v1", "tagged v2", "created tag t", "opened an issue", "closed an issue", "forked r", "starred r", "watched r",
 		"random text", "", "PUSHED TO main", "pull request pushed to", "issue pull request",
+		// the titles the public feed really uses (#2117 P4) and every boundary of the patterns
+		"diegonmarcos pushed cloudy-t-infra", "diegonmarcos pushed Capital-___", "u pushed", "unpushed work", "pushedé x", "é pushed", "u_pushed x",
+		"u created a branch b", "u deleted a branch b", "u recreated branch b", "u created branches", "unmerged x", "u merged", "u created a tag v1",
+		"u deleted tag v1", "u created a tags", "u commented on x", "u started watching r", "u created a repository r", "u made a/b public",
+		"u made a\u00a0b public", "u made a/b publicly", "remade x public",
 	}
 	html := []string{"", "plain", "<b>bold</b> text", "a &amp; b &lt;c&gt; &quot;d&quot; &#39;e&#39;", "  many   spaces\n\tand\ttabs ", "<a href='x'>l</a><br/>z", "1 < 2 > 0", "&amp;lt;"}
 	want := py(t, "ghrss", map[string]any{"titles": titles, "html": html, "feeds": atomFixtures()}).(map[string]any)
