@@ -1,0 +1,1198 @@
+{
+  "_generated_by": "_shared/lib/derive-mail-rules.ts (toTaxonomy) -- do not hand-edit",
+  "account": "me@diegonmarcos.com",
+  "folders": [
+    {
+      "axis": null,
+      "code": "10",
+      "fallback": false,
+      "keyword": null,
+      "kind": "root",
+      "name": "10___ 📇 SENDER",
+      "parent": null
+    },
+    {
+      "axis": "sender",
+      "code": "1A1",
+      "fallback": false,
+      "keyword": "$c3s_1a1",
+      "kind": "sender-group",
+      "name": "1A1 💰 Finance & Banking",
+      "parent": "1A___ 🏛️ Institutions & Services"
+    },
+    {
+      "axis": "sender",
+      "code": "1A2",
+      "fallback": false,
+      "keyword": "$c3s_1a2",
+      "kind": "sender-group",
+      "name": "1A2 🏛️ Gov & Legal",
+      "parent": "1A___ 🏛️ Institutions & Services"
+    },
+    {
+      "axis": "sender",
+      "code": "1A3",
+      "fallback": false,
+      "keyword": "$c3s_1a3",
+      "kind": "sender-group",
+      "name": "1A3 ⚡ Utilities & Telecom",
+      "parent": "1A___ 🏛️ Institutions & Services"
+    },
+    {
+      "axis": "sender",
+      "code": "1A4",
+      "fallback": false,
+      "keyword": "$c3s_1a4",
+      "kind": "sender-group",
+      "name": "1A4 🎓 Education & Health",
+      "parent": "1A___ 🏛️ Institutions & Services"
+    },
+    {
+      "axis": null,
+      "code": "1A",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "1A___ 🏛️ Institutions & Services",
+      "parent": "10___ 📇 SENDER"
+    },
+    {
+      "axis": "sender",
+      "code": "1B1",
+      "fallback": false,
+      "keyword": "$c3s_1b1",
+      "kind": "sender-group",
+      "name": "1B1 🛍️ Retail & Commerce",
+      "parent": "1B___ 🛍️ Consumer & Media"
+    },
+    {
+      "axis": "sender",
+      "code": "1B2",
+      "fallback": false,
+      "keyword": "$c3s_1b2",
+      "kind": "sender-group",
+      "name": "1B2 ✈️ Travel & Hospitality",
+      "parent": "1B___ 🛍️ Consumer & Media"
+    },
+    {
+      "axis": "sender",
+      "code": "1B3",
+      "fallback": false,
+      "keyword": "$c3s_1b3",
+      "kind": "sender-group",
+      "name": "1B3 🏡 Property & Home",
+      "parent": "1B___ 🛍️ Consumer & Media"
+    },
+    {
+      "axis": "sender",
+      "code": "1B4",
+      "fallback": false,
+      "keyword": "$c3s_1b4",
+      "kind": "sender-group",
+      "name": "1B4 📰 Media & Publishing",
+      "parent": "1B___ 🛍️ Consumer & Media"
+    },
+    {
+      "axis": null,
+      "code": "1B",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "1B___ 🛍️ Consumer & Media",
+      "parent": "10___ 📇 SENDER"
+    },
+    {
+      "axis": "sender",
+      "code": "1C1",
+      "fallback": false,
+      "keyword": "$c3s_1c1",
+      "kind": "sender-group",
+      "name": "1C1 💻 Dev, Cloud & SaaS",
+      "parent": "1C___ 💻 Tech & Corporate"
+    },
+    {
+      "axis": "sender",
+      "code": "1C2",
+      "fallback": false,
+      "keyword": "$c3s_1c2",
+      "kind": "sender-group",
+      "name": "1C2 💬 Social Networks",
+      "parent": "1C___ 💻 Tech & Corporate"
+    },
+    {
+      "axis": "sender",
+      "code": "1C3",
+      "fallback": false,
+      "keyword": "$c3s_1c3",
+      "kind": "sender-group",
+      "name": "1C3 💼 B2B & Agencies",
+      "parent": "1C___ 💻 Tech & Corporate"
+    },
+    {
+      "axis": "sender",
+      "code": "1C4",
+      "fallback": false,
+      "keyword": "$c3s_1c4",
+      "kind": "sender-group",
+      "name": "1C4 🤖 Own Domains",
+      "parent": "1C___ 💻 Tech & Corporate"
+    },
+    {
+      "axis": null,
+      "code": "1C",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "1C___ 💻 Tech & Corporate",
+      "parent": "10___ 📇 SENDER"
+    },
+    {
+      "axis": "sender",
+      "code": "1Z1",
+      "fallback": false,
+      "keyword": "$c3s_1z1",
+      "kind": "sender-group",
+      "name": "1Z1 🧑‍🤝‍🧑 Personal & Human",
+      "parent": "1Z___ 👤 People & Unknown"
+    },
+    {
+      "axis": "sender",
+      "code": "1Z9",
+      "fallback": true,
+      "keyword": "$c3s_1z9",
+      "kind": "sender-group",
+      "name": "1Z9 🗣️ Unknown",
+      "parent": "1Z___ 👤 People & Unknown"
+    },
+    {
+      "axis": null,
+      "code": "1Z",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "1Z___ 👤 People & Unknown",
+      "parent": "10___ 📇 SENDER"
+    },
+    {
+      "axis": null,
+      "code": "20",
+      "fallback": false,
+      "keyword": null,
+      "kind": "root",
+      "name": "20___ 📁 PROJ",
+      "parent": null
+    },
+    {
+      "axis": null,
+      "code": "2A1A1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1A1 Inventory",
+      "parent": "2A1A___ 🏢 Buro"
+    },
+    {
+      "axis": null,
+      "code": "2A1A1a",
+      "fallback": false,
+      "keyword": "$c3p_2a1a1a",
+      "kind": "routing",
+      "name": "2A1A1a Assets",
+      "parent": "2A1A1 Inventory"
+    },
+    {
+      "axis": null,
+      "code": "2A1A1b",
+      "fallback": false,
+      "keyword": "$c3p_2a1a1b",
+      "kind": "routing",
+      "name": "2A1A1b Stock",
+      "parent": "2A1A1 Inventory"
+    },
+    {
+      "axis": null,
+      "code": "2A1A2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1A2 Buro",
+      "parent": "2A1A___ 🏢 Buro"
+    },
+    {
+      "axis": null,
+      "code": "2A1A2a",
+      "fallback": false,
+      "keyword": "$c3p_2a1a2a",
+      "kind": "routing",
+      "name": "2A1A2a Filings",
+      "parent": "2A1A2 Buro"
+    },
+    {
+      "axis": null,
+      "code": "2A1A2b",
+      "fallback": false,
+      "keyword": "$c3p_2a1a2b",
+      "kind": "routing",
+      "name": "2A1A2b Operations",
+      "parent": "2A1A2 Buro"
+    },
+    {
+      "axis": null,
+      "code": "2A1A3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1A3 LLC",
+      "parent": "2A1A___ 🏢 Buro"
+    },
+    {
+      "axis": null,
+      "code": "2A1A3a",
+      "fallback": false,
+      "keyword": "$c3p_2a1a3a",
+      "kind": "routing",
+      "name": "2A1A3a Formation",
+      "parent": "2A1A3 LLC"
+    },
+    {
+      "axis": null,
+      "code": "2A1A3b",
+      "fallback": false,
+      "keyword": "$c3p_2a1a3b",
+      "kind": "routing",
+      "name": "2A1A3b Compliance",
+      "parent": "2A1A3 LLC"
+    },
+    {
+      "axis": null,
+      "code": "2A1A",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1A___ 🏢 Buro",
+      "parent": "2A1___ 👤 Me (Cloud Me)"
+    },
+    {
+      "axis": null,
+      "code": "2A1B1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1B1 ID",
+      "parent": "2A1B___ 🔐 Vault"
+    },
+    {
+      "axis": null,
+      "code": "2A1B1a",
+      "fallback": false,
+      "keyword": "$c3p_2a1b1a",
+      "kind": "routing",
+      "name": "2A1B1a Passports & Docs",
+      "parent": "2A1B1 ID"
+    },
+    {
+      "axis": null,
+      "code": "2A1B1b",
+      "fallback": false,
+      "keyword": "$c3p_2a1b1b",
+      "kind": "routing",
+      "name": "2A1B1b Renewals",
+      "parent": "2A1B1 ID"
+    },
+    {
+      "axis": null,
+      "code": "2A1B2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1B2 Secrets",
+      "parent": "2A1B___ 🔐 Vault"
+    },
+    {
+      "axis": null,
+      "code": "2A1B2a",
+      "fallback": false,
+      "keyword": "$c3p_2a1b2a",
+      "kind": "routing",
+      "name": "2A1B2a Keys & Tokens",
+      "parent": "2A1B2 Secrets"
+    },
+    {
+      "axis": null,
+      "code": "2A1B2b",
+      "fallback": false,
+      "keyword": "$c3p_2a1b2b",
+      "kind": "routing",
+      "name": "2A1B2b Recovery",
+      "parent": "2A1B2 Secrets"
+    },
+    {
+      "axis": null,
+      "code": "2A1B3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1B3 Money",
+      "parent": "2A1B___ 🔐 Vault"
+    },
+    {
+      "axis": null,
+      "code": "2A1B3a",
+      "fallback": false,
+      "keyword": "$c3p_2a1b3a",
+      "kind": "routing",
+      "name": "2A1B3a Accounts",
+      "parent": "2A1B3 Money"
+    },
+    {
+      "axis": null,
+      "code": "2A1B3b",
+      "fallback": false,
+      "keyword": "$c3p_2a1b3b",
+      "kind": "routing",
+      "name": "2A1B3b Statements & Taxes",
+      "parent": "2A1B3 Money"
+    },
+    {
+      "axis": null,
+      "code": "2A1B",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A1B___ 🔐 Vault",
+      "parent": "2A1___ 👤 Me (Cloud Me)"
+    },
+    {
+      "axis": null,
+      "code": "2A1",
+      "fallback": false,
+      "keyword": "$c3p_2a1",
+      "kind": "routing",
+      "name": "2A1___ 👤 Me (Cloud Me)",
+      "parent": "2A___ 🗂️ Proj"
+    },
+    {
+      "axis": null,
+      "code": "2A2",
+      "fallback": false,
+      "keyword": "$c3p_2a2",
+      "kind": "routing",
+      "name": "2A2 💼 Work",
+      "parent": "2A___ 🗂️ Proj"
+    },
+    {
+      "axis": null,
+      "code": "2A3B1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3B1 C3-Bot: 1-Approvals",
+      "parent": "2A3B___ 🦾 C3-BOT"
+    },
+    {
+      "axis": null,
+      "code": "2A3B2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3B2 C3-Bot: 2-Questions",
+      "parent": "2A3B___ 🦾 C3-BOT"
+    },
+    {
+      "axis": null,
+      "code": "2A3B3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3B3 C3-Bot: 3-Summary",
+      "parent": "2A3B___ 🦾 C3-BOT"
+    },
+    {
+      "axis": null,
+      "code": "2A3B4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3B4 C3-Bot: 4-Running",
+      "parent": "2A3B___ 🦾 C3-BOT"
+    },
+    {
+      "axis": null,
+      "code": "2A3B5",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3B5 C3-Bot: 5-Waiting",
+      "parent": "2A3B___ 🦾 C3-BOT"
+    },
+    {
+      "axis": null,
+      "code": "2A3B6",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3B6 C3-Bot: 6-Done",
+      "parent": "2A3B___ 🦾 C3-BOT"
+    },
+    {
+      "axis": null,
+      "code": "2A3B",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A3B___ 🦾 C3-BOT",
+      "parent": "2A3___ ☁️ C3"
+    },
+    {
+      "axis": null,
+      "code": "2A3C-1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3C-1 C3-Infra: Host & VPS",
+      "parent": "2A3C___ 🖥️ C3-INFRA"
+    },
+    {
+      "axis": null,
+      "code": "2A3C",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A3C___ 🖥️ C3-INFRA",
+      "parent": "2A3___ ☁️ C3"
+    },
+    {
+      "axis": null,
+      "code": "2A3D-1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3D-1 C3-Network: Network",
+      "parent": "2A3D___ 🌐 C3-NETWORK"
+    },
+    {
+      "axis": null,
+      "code": "2A3D",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A3D___ 🌐 C3-NETWORK",
+      "parent": "2A3___ ☁️ C3"
+    },
+    {
+      "axis": null,
+      "code": "2A3E-1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3E-1 C3-Obsv: Analytics",
+      "parent": "2A3E___ 📡 C3-OBSV"
+    },
+    {
+      "axis": null,
+      "code": "2A3E-2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3E-2 C3-Obsv: Sec",
+      "parent": "2A3E___ 📡 C3-OBSV"
+    },
+    {
+      "axis": null,
+      "code": "2A3E-3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3E-3 C3-Obsv: Engines",
+      "parent": "2A3E___ 📡 C3-OBSV"
+    },
+    {
+      "axis": null,
+      "code": "2A3E-4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3E-4 C3-Obsv: Alerts",
+      "parent": "2A3E___ 📡 C3-OBSV"
+    },
+    {
+      "axis": null,
+      "code": "2A3E",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A3E___ 📡 C3-OBSV",
+      "parent": "2A3___ ☁️ C3"
+    },
+    {
+      "axis": null,
+      "code": "2A3F-1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3F-1 C3-Stores: 1-Src",
+      "parent": "2A3F___ 🗄️ C3-STORES"
+    },
+    {
+      "axis": null,
+      "code": "2A3F-2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3F-2 C3-Stores: 2-Build",
+      "parent": "2A3F___ 🗄️ C3-STORES"
+    },
+    {
+      "axis": null,
+      "code": "2A3F-3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3F-3 C3-Stores: 3-Deploy",
+      "parent": "2A3F___ 🗄️ C3-STORES"
+    },
+    {
+      "axis": null,
+      "code": "2A3F-4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "2A3F-4 C3-Stores: 4-Run",
+      "parent": "2A3F___ 🗄️ C3-STORES"
+    },
+    {
+      "axis": null,
+      "code": "2A3F",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A3F___ 🗄️ C3-STORES",
+      "parent": "2A3___ ☁️ C3"
+    },
+    {
+      "axis": null,
+      "code": "2A3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A3___ ☁️ C3",
+      "parent": "2A___ 🗂️ Proj"
+    },
+    {
+      "axis": null,
+      "code": "2AZ",
+      "fallback": false,
+      "keyword": "$c3p_2az",
+      "kind": "routing",
+      "name": "2AZ 📁 Others",
+      "parent": "2A___ 🗂️ Proj"
+    },
+    {
+      "axis": null,
+      "code": "2A",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2A___ 🗂️ Proj",
+      "parent": "20___ 📁 PROJ"
+    },
+    {
+      "axis": "content",
+      "code": "2B1",
+      "fallback": false,
+      "keyword": "$c3p_2b1",
+      "kind": "view",
+      "name": "2B1 📰 Newsletters",
+      "parent": "2B___ ℹ️ Info"
+    },
+    {
+      "axis": "content",
+      "code": "2B2",
+      "fallback": false,
+      "keyword": "$c3p_2b2",
+      "kind": "view",
+      "name": "2B2 🔔 Alerts",
+      "parent": "2B___ ℹ️ Info"
+    },
+    {
+      "axis": "content",
+      "code": "2B3",
+      "fallback": false,
+      "keyword": "$c3p_2b3",
+      "kind": "view",
+      "name": "2B3 ℹ️ Informs",
+      "parent": "2B___ ℹ️ Info"
+    },
+    {
+      "axis": "content",
+      "code": "2BZ",
+      "fallback": true,
+      "keyword": "$c3p_2bz",
+      "kind": "view",
+      "name": "2BZ 📁 Others",
+      "parent": "2B___ ℹ️ Info"
+    },
+    {
+      "axis": null,
+      "code": "2B",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2B___ ℹ️ Info",
+      "parent": "20___ 📁 PROJ"
+    },
+    {
+      "axis": "content",
+      "code": "2C1",
+      "fallback": false,
+      "keyword": "$c3p_2c1",
+      "kind": "view",
+      "name": "2C1 🏷️ Ads",
+      "parent": "2C___ 📦 Bulk"
+    },
+    {
+      "axis": "junk",
+      "code": "2C2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "2C2 ❕ Spam",
+      "parent": "2C___ 📦 Bulk"
+    },
+    {
+      "axis": null,
+      "code": "2C",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "2C___ 📦 Bulk",
+      "parent": "20___ 📁 PROJ"
+    },
+    {
+      "axis": null,
+      "code": "30",
+      "fallback": false,
+      "keyword": null,
+      "kind": "root",
+      "name": "30___ 🔀 PIPES",
+      "parent": null
+    },
+    {
+      "axis": "content",
+      "code": "3A1",
+      "fallback": false,
+      "keyword": "$c3a_3a1",
+      "kind": "view",
+      "name": "3A1 💬 Questions",
+      "parent": "3A___ ⚡ Actions"
+    },
+    {
+      "axis": "content",
+      "code": "3A2",
+      "fallback": false,
+      "keyword": "$c3a_3a2",
+      "kind": "view",
+      "name": "3A2 🕒 Waiting",
+      "parent": "3A___ ⚡ Actions"
+    },
+    {
+      "axis": "content",
+      "code": "3A3",
+      "fallback": false,
+      "keyword": "$c3a_3a3",
+      "kind": "view",
+      "name": "3A3 ✅ Done",
+      "parent": "3A___ ⚡ Actions"
+    },
+    {
+      "axis": null,
+      "code": "3A",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "3A___ ⚡ Actions",
+      "parent": "30___ 🔀 PIPES"
+    },
+    {
+      "axis": "crm",
+      "code": "3B1",
+      "fallback": false,
+      "keyword": "$c3c_3b1",
+      "kind": "view",
+      "name": "3B1 📈 Lead",
+      "parent": "3B___ 🤝 CRM"
+    },
+    {
+      "axis": "crm",
+      "code": "3B2",
+      "fallback": false,
+      "keyword": "$c3c_3b2",
+      "kind": "view",
+      "name": "3B2 📨 Proposed",
+      "parent": "3B___ 🤝 CRM"
+    },
+    {
+      "axis": "crm",
+      "code": "3B3",
+      "fallback": false,
+      "keyword": "$c3c_3b3",
+      "kind": "view",
+      "name": "3B3 ↔️ Neg",
+      "parent": "3B___ 🤝 CRM"
+    },
+    {
+      "axis": "crm",
+      "code": "3B4",
+      "fallback": false,
+      "keyword": "$c3c_3b4",
+      "kind": "view",
+      "name": "3B4 🏆 Closed",
+      "parent": "3B___ 🤝 CRM"
+    },
+    {
+      "axis": null,
+      "code": "3B",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "3B___ 🤝 CRM",
+      "parent": "30___ 🔀 PIPES"
+    },
+    {
+      "axis": "priority",
+      "code": "3C1",
+      "fallback": false,
+      "keyword": "$c3r_3c1",
+      "kind": "view",
+      "name": "3C1 🔥 P1 Critical & Urgent",
+      "parent": "3C___ ⭐ Priority"
+    },
+    {
+      "axis": "priority",
+      "code": "3C2",
+      "fallback": false,
+      "keyword": "$c3r_3c2",
+      "kind": "view",
+      "name": "3C2 ⬆️ P2 High",
+      "parent": "3C___ ⭐ Priority"
+    },
+    {
+      "axis": "priority",
+      "code": "3C3",
+      "fallback": true,
+      "keyword": "$c3r_3c3",
+      "kind": "view",
+      "name": "3C3 ➖ P3 Normal",
+      "parent": "3C___ ⭐ Priority"
+    },
+    {
+      "axis": "priority",
+      "code": "3C4",
+      "fallback": false,
+      "keyword": "$c3r_3c4",
+      "kind": "view",
+      "name": "3C4 ⬇️ P4 Low & Bulk",
+      "parent": "3C___ ⭐ Priority"
+    },
+    {
+      "axis": null,
+      "code": "3C",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "3C___ ⭐ Priority",
+      "parent": "30___ 🔀 PIPES"
+    },
+    {
+      "axis": null,
+      "code": "40",
+      "fallback": false,
+      "keyword": null,
+      "kind": "root",
+      "name": "40___ ⚙️ META",
+      "parent": null
+    },
+    {
+      "axis": "size",
+      "code": "4A1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4A1 🪶 Tiny (< 50 KB)",
+      "parent": "4A___ 📏 SIZE"
+    },
+    {
+      "axis": "size",
+      "code": "4A2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4A2 📄 Small (50 KB – 1 MB)",
+      "parent": "4A___ 📏 SIZE"
+    },
+    {
+      "axis": "size",
+      "code": "4A3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4A3 📦 Medium (1 – 10 MB)",
+      "parent": "4A___ 📏 SIZE"
+    },
+    {
+      "axis": "size",
+      "code": "4A4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4A4 🐘 Large (> 10 MB)",
+      "parent": "4A___ 📏 SIZE"
+    },
+    {
+      "axis": null,
+      "code": "4A",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "4A___ 📏 SIZE",
+      "parent": "40___ ⚙️ META"
+    },
+    {
+      "axis": "time",
+      "code": "4B1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4B1 ⚡ Today (24h)",
+      "parent": "4B___ ⏱️ TIME"
+    },
+    {
+      "axis": "time",
+      "code": "4B2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4B2 📅 This Week (7d)",
+      "parent": "4B___ ⏱️ TIME"
+    },
+    {
+      "axis": "time",
+      "code": "4B3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4B3 🗓️ This Month (30d)",
+      "parent": "4B___ ⏱️ TIME"
+    },
+    {
+      "axis": "time",
+      "code": "4B4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4B4 🍂 This Year",
+      "parent": "4B___ ⏱️ TIME"
+    },
+    {
+      "axis": "time",
+      "code": "4B9",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4B9 🏛️ Archive (> 1y)",
+      "parent": "4B___ ⏱️ TIME"
+    },
+    {
+      "axis": null,
+      "code": "4B",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "4B___ ⏱️ TIME",
+      "parent": "40___ ⚙️ META"
+    },
+    {
+      "axis": "state",
+      "code": "4C1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4C1 🔵 Unread",
+      "parent": "4C___ 📩 STATE"
+    },
+    {
+      "axis": "state",
+      "code": "4C2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4C2 🚩 Flagged & Starred",
+      "parent": "4C___ 📩 STATE"
+    },
+    {
+      "axis": "state",
+      "code": "4C3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4C3 ↩️ Replied",
+      "parent": "4C___ 📩 STATE"
+    },
+    {
+      "axis": "state",
+      "code": "4C4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4C4 ➡️ Forwarded",
+      "parent": "4C___ 📩 STATE"
+    },
+    {
+      "axis": "state",
+      "code": "4C5",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4C5 📝 Draft & Pending",
+      "parent": "4C___ 📩 STATE"
+    },
+    {
+      "axis": null,
+      "code": "4C",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "4C___ 📩 STATE",
+      "parent": "40___ ⚙️ META"
+    },
+    {
+      "axis": "attach",
+      "code": "4D0",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D0 🚫 No Attachment",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
+      "axis": "attach",
+      "code": "4D1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D1 📑 Docs & PDFs",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
+      "axis": "attach",
+      "code": "4D2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D2 📊 Sheets & Data",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
+      "axis": "attach",
+      "code": "4D3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D3 🖼️ Images & Media",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
+      "axis": "attach",
+      "code": "4D4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D4 📅 Calendar Invites (.ics)",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
+      "axis": "attach",
+      "code": "4D5",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4D5 🗜️ Archives & Binaries (.zip)",
+      "parent": "4D___ 📎 ATTACH"
+    },
+    {
+      "axis": null,
+      "code": "4D",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "4D___ 📎 ATTACH",
+      "parent": "40___ ⚙️ META"
+    },
+    {
+      "axis": "relationship",
+      "code": "4E1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4E1 ⭐ VIP & Inner Circle",
+      "parent": "4E___ 👥 SENDER"
+    },
+    {
+      "axis": "relationship",
+      "code": "4E2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4E2 👤 Direct (1:1 Human)",
+      "parent": "4E___ 👥 SENDER"
+    },
+    {
+      "axis": "relationship",
+      "code": "4E3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4E3 👥 Group & CC'd",
+      "parent": "4E___ 👥 SENDER"
+    },
+    {
+      "axis": "relationship",
+      "code": "4E4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4E4 🤖 Automated & No-Reply",
+      "parent": "4E___ 👥 SENDER"
+    },
+    {
+      "axis": "relationship",
+      "code": "4E9",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4E9 ❓ First-Time & Unknown",
+      "parent": "4E___ 👥 SENDER"
+    },
+    {
+      "axis": null,
+      "code": "4E",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "4E___ 👥 SENDER",
+      "parent": "40___ ⚙️ META"
+    },
+    {
+      "axis": "authn",
+      "code": "4F1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4F1 🛡️ Verified (DMARC + DKIM + SPF Pass)",
+      "parent": "4F___ 🔑 AUTH"
+    },
+    {
+      "axis": "authn",
+      "code": "4F2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4F2 🔐 Signed & Encrypted (PGP, S-MIME)",
+      "parent": "4F___ 🔑 AUTH"
+    },
+    {
+      "axis": "authn",
+      "code": "4F3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4F3 ⚠️ Partial & Softfail",
+      "parent": "4F___ 🔑 AUTH"
+    },
+    {
+      "axis": "authn",
+      "code": "4F4",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4F4 🚨 Unauthenticated & Fail",
+      "parent": "4F___ 🔑 AUTH"
+    },
+    {
+      "axis": null,
+      "code": "4F",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "4F___ 🔑 AUTH",
+      "parent": "40___ ⚙️ META"
+    },
+    {
+      "axis": "auth",
+      "code": "4G1",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4G1 🔑 Code",
+      "parent": "4G___ 🗝️ LOGIN"
+    },
+    {
+      "axis": "auth",
+      "code": "4G2",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4G2 🔗 Link to auth",
+      "parent": "4G___ 🗝️ LOGIN"
+    },
+    {
+      "axis": "auth",
+      "code": "4G3",
+      "fallback": false,
+      "keyword": null,
+      "kind": "view",
+      "name": "4G3 ⚪ No Auth",
+      "parent": "4G___ 🗝️ LOGIN"
+    },
+    {
+      "axis": null,
+      "code": "4G",
+      "fallback": false,
+      "keyword": null,
+      "kind": "header",
+      "name": "4G___ 🗝️ LOGIN",
+      "parent": "40___ ⚙️ META"
+    },
+    {
+      "axis": null,
+      "code": "92",
+      "fallback": false,
+      "keyword": null,
+      "kind": "routing",
+      "name": "92    📥 Archive",
+      "parent": null
+    }
+  ],
+  "keyword_scheme": {
+    "decision": "$c3<axis>_<code>",
+    "precedence": [
+      "manual",
+      "tier0_rule",
+      "tier2",
+      "tier1",
+      "fallback"
+    ],
+    "provenance": [
+      "$c3<axis>_m",
+      "$c3<axis>_t2",
+      "$c3<axis>_t1"
+    ]
+  },
+  "roots": [
+    "10___ 📇 SENDER",
+    "20___ 📁 PROJ",
+    "30___ 🔀 PIPES",
+    "40___ ⚙️ META"
+  ],
+  "source": "candidate"
+}
