@@ -19,6 +19,17 @@ for (const [b, re] of [[{ source: "s", five_hour: w, agent: "gpt" }, /agent/], [
   const r = validateClaudeBody(b, NOW); assert.ok(!r.ok); assert.match(JSON.stringify(r.ok ? [] : r.errors), re);
 }
 assert.ok(!validateClaudeBody({ source: "s" }, NOW).ok, "a body with nothing to record is still rejected");
+// a pure heartbeat (what the hook sends: source, host, session_id, agent, repo, observed_at; no usage) is accepted and keeps its session fields
+const hb = ok({ source: "hook", host: "laptop", session_id: "h1", agent: "claude", repo: "cloudy-u-android", observed_at: NOW - 5 });
+assert.equal(hb.five_hour, undefined); assert.equal(hb.session_id, "h1"); assert.equal(hb.repo, "cloudy-u-android");
+assert.ok(!validateClaudeBody({ source: "hook", session_id: "h1" }, NOW).ok, "a session id without an agent and without usage is still nothing to record");
+// the route: a heartbeat records the session and never the usage store; a usage sample still does
+const routeSrc = readFileSync(new URL("./code/api/routes/aiUsage.ts", import.meta.url), "utf8");
+assert.match(routeSrc, /if \(v\.sample\.five_hour \|\| v\.sample\.seven_day \|\| v\.sample\.rate_limited\) saveStore\(DIR, applySample\(loadStore\(DIR\), v\.sample\)\)/);
+assert.ok(!/v\.sample\.ended \|\|/.test(routeSrc), "an ended-only sample is not special-cased into the usage store");
+const beat = sessionsView(applySession(emptySessions(), hb), NOW);
+assert.equal(beat.sessions[0].state, "active", "a live heartbeat shows up as Active");
+assert.equal(beat.sessions[0].repo, "cloudy-u-android");
 
 // ── the three states, by age and by the poster's word ──
 let st = emptySessions();

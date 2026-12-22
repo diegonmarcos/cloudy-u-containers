@@ -46,7 +46,9 @@ export function validateClaudeBody(body: unknown, now: number): { ok: true; samp
   if (o.ended !== undefined && typeof o.ended !== "boolean") errors.push("ended must be a boolean");
   const five = parseWindow("five_hour", o.five_hour, errors);
   const seven = parseWindow("seven_day", o.seven_day, errors);
-  if (!five && !seven && o.rate_limited !== true && o.ended !== true && !errors.length) errors.push("need five_hour, seven_day, rate_limited=true or ended=true");
+  // #2219 a session heartbeat (session_id + agent, no usage) is a valid beacon: it records the session's activity only
+  const heartbeat = typeof o.session_id === "string" && typeof o.agent === "string";
+  if (!five && !seven && o.rate_limited !== true && o.ended !== true && !heartbeat && !errors.length) errors.push("need five_hour, seven_day, rate_limited=true, ended=true or a session heartbeat (session_id and agent)");
   let observed = now;
   if (o.observed_at !== undefined) {
     const t = o.observed_at;

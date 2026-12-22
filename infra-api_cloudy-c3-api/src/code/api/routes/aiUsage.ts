@@ -17,8 +17,8 @@ export async function registerAiUsageRoutes(app: FastifyInstance) {
   app.post("/ai/usage/claude", { schema: { tags: ["AI"], summary: "Record a Claude Code usage sample (five_hour / seven_day rate limits, or rate_limited)" } }, async (req, reply) => {
     const v = validateClaudeBody(req.body, Math.floor(Date.now() / 1000));
     if (!v.ok) return reply.code(400).send({ error: "invalid body", details: v.errors });
-    // an `ended` sample only closes a session: it carries no usage, so it never becomes the latest sample of the usage card
-    if (!v.sample.ended || v.sample.five_hour || v.sample.seven_day || v.sample.rate_limited) saveStore(DIR, applySample(loadStore(DIR), v.sample));
+    // only a sample that carries usage (a window or rate_limited) is the latest sample of the usage card: a heartbeat or an `ended` only touches its session
+    if (v.sample.five_hour || v.sample.seven_day || v.sample.rate_limited) saveStore(DIR, applySample(loadStore(DIR), v.sample));
     saveSessions(DIR, applySession(loadSessions(DIR), v.sample));   // #2219 the session this beacon belongs to (Stores > Agents)
     return reply.code(202).send({ ok: true });
   });
