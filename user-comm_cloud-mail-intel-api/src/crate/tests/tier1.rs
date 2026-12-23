@@ -1,7 +1,11 @@
 //! #2214 M4 tier 1 in SHADOW against a fake JMAP server and a fake gateway: the first model is
 //! promoted (train promote:false, then the same rows with promote:true), a worse candidate is kept
 //! out, new mail is scored and recorded with its tier 0 group (agreement per folder), a gateway
-//! outage leaves the queue intact, and the mailbox is never written (no Email/set ever).
+//! outage leaves the queue intact, and the mailbox is never written in shadow (no Email/set ever).
+//! #2214 M4b apply: only gated decisions on mail no rule files are written, as `$c3s_<code>` +
+//! `$c3s_t1` keyword-only patches; manual and tier 2 axes are left alone; the echo pass writes
+//! nothing; a refile is manual and trains at weight 5; a failed write keeps the queue; a rollback
+//! removes only tier 1's keywords and halts applying.
 
 use axum::extract::State;
 use axum::routing::{get, post};
@@ -24,6 +28,14 @@ struct World {
     served: u64,
     versions: u64,
     gateway_down: bool,
+    /// keywords per mail (M4b)
+    keywords: std::collections::HashMap<String, serde_json::Map<String, Value>>,
+    /// every Email/set update patch received, in order
+    set_patches: Vec<(String, Value)>,
+    /// Email/set answers a method error
+    set_fails: bool,
+    /// weights of the rows of each /v1/train
+    train_weights: Vec<Vec<f64>>,
 }
 
 type Shared = Arc<Mutex<World>>;
@@ -41,26 +53,31 @@ fn mailboxes() -> Value {
 }
 
 /// 30 finance mails (wise.com), 20 dev mails (github.com), 5 unknown, and n1..n4 new mail.
-fn email(id: &str) -> Value {
+/// M4b: n5 and n8 are wise.com and n6, n7 github.com, none under a sender tag (no rule files them).
+fn email(id: &str, keywords: Option<&serde_json::Map<String, Value>>) -> Value {
     let (domain, tag) = if id.starts_with('f') {
-        ("wise.com", "t-wise")
+        ("wise.com", Some("t-wise"))
     } else if id.starts_with('d') {
-        ("github.com", "t-gh")
+        ("github.com", Some("t-gh"))
     } else if id.starts_with('u') {
-        ("x.example", "t-x")
+        ("x.example", Some("t-x"))
     } else {
         match id {
-            "n1" => ("wise.com", "t-wise"),
-            "n2" => ("github.com", "t-gh"),
-            "n3" => ("x.example", "t-x"),
-            _ => ("github.com", "t-wise"),
+            "n1" => ("wise.com", Some("t-wise")),
+            "n2" => ("github.com", Some("t-gh")),
+            "n3" => ("x.example", Some("t-x")),
+            "n5" | "n8" => ("wise.com", None),
+            "n6" | "n7" => ("github.com", None),
+            _ => ("github.com", Some("t-wise")),
         }
     };
     let mut boxes = serde_json::Map::new();
     boxes.insert("inbox".to_string(), json!(true));
-    boxes.insert(tag.to_string(), json!(true));
+    if let Some(tag) = tag {
+        boxes.insert(tag.to_string(), json!(true));
+    }
     json!({ "id": id, "from": [{ "email": format!("a@{domain}") }], "subject": format!("s {id}"), "preview": "p",
-            "hasAttachment": false, "mailboxIds": boxes })
+            "hasAttachment": false, "mailboxIds": boxes, "keywords": keywords.cloned().unwrap_or_default() })
 }
 
 async fn session() -> Json<Value> {
@@ -71,7 +88,8 @@ async fn jmap(State(w): State<Shared>, Json(body): Json<Value>) -> Json<Value> {
     let call = &body["methodCalls"][0];
     let name = call[0].as_str().unwrap_or("").to_string();
     let args = &call[1];
-    w.lock().unwrap().jmap_calls.push(name.clone());
+    let mut w = w.lock().unwrap();
+    w.jmap_calls.push(name.clone());
     let resp = match name.as_str() {
         "Mailbox/get" => json!(["Mailbox/get", { "list": mailboxes() }, "0"]),
         "Email/query" => {
@@ -89,8 +107,34 @@ async fn jmap(State(w): State<Shared>, Json(body): Json<Value>) -> Json<Value> {
             json!(["Email/query", { "ids": page }, "0"])
         }
         "Email/get" => {
-            let list: Vec<Value> = args["ids"].as_array().unwrap().iter().filter_map(|i| i.as_str()).filter(|i| *i != "gone").map(email).collect();
+            let list: Vec<Value> = args["ids"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|i| i.as_str())
+                .filter(|i| *i != "gone")
+                .map(|i| email(i, w.keywords.get(i)))
+                .collect();
             json!(["Email/get", { "list": list, "state": "1" }, "0"])
+        }
+        "Email/set" if w.set_fails => json!(["error", { "type": "serverFail" }, "0"]),
+        "Email/set" => {
+            assert!(args.get("create").is_none() && args.get("destroy").is_none(), "keyword updates only");
+            let mut updated = serde_json::Map::new();
+            for (id, patch) in args["update"].as_object().unwrap() {
+                w.set_patches.push((id.clone(), patch.clone()));
+                let kw = w.keywords.entry(id.clone()).or_default();
+                for (path, v) in patch.as_object().unwrap() {
+                    let k = path.strip_prefix("keywords/").expect("only keyword paths are ever patched");
+                    if v.is_null() {
+                        kw.remove(k);
+                    } else {
+                        kw.insert(k.to_string(), v.clone());
+                    }
+                }
+                updated.insert(id.clone(), Value::Null);
+            }
+            json!(["Email/set", { "updated": updated, "notUpdated": {} }, "0"])
         }
         other => json!(["error", { "type": "unknownMethod", "method": other }, "0"]),
     };
@@ -104,6 +148,8 @@ async fn train(State(w): State<Shared>, headers: axum::http::HeaderMap, Json(b):
     assert_eq!(b["options"]["seed"], 42, "a fixed seed: the promoted retrain is the same model");
     assert_eq!(b["name"], "mail-sender");
     w.trains.push((promote, b["rows"].as_array().unwrap().len()));
+    let weights: Vec<f64> = b["rows"].as_array().unwrap().iter().map(|r| r["weight"].as_f64().unwrap()).collect();
+    w.train_weights.push(weights);
     w.versions += 1;
     if promote {
         w.served = w.versions;
@@ -122,7 +168,8 @@ async fn route(State(w): State<Shared>, Json(b): Json<Value>) -> axum::response:
     }
     assert_eq!(b["task"], "tabular/linear-classify");
     let label = if b["payload"]["fields"]["from_domain"] == "wise.com" { "1a1" } else { "1c1" };
-    Json(json!({ "result": { "label": label, "confidence": 0.9, "margin": 0.5, "version": w.served }, "route_taken": "gateway:local", "cost_usd": 0.0 })).into_response()
+    let confidence = if b["payload"]["fields"]["subject"] == "s n8" { 0.6 } else { 0.9 };
+    Json(json!({ "result": { "label": label, "confidence": confidence, "margin": 0.5, "version": w.served }, "route_taken": "gateway:local", "cost_usd": 0.0 })).into_response()
 }
 
 async fn start(w: Shared) -> (String, String) {
@@ -213,4 +260,135 @@ async fn new_mail_is_scored_in_shadow_and_the_queue_survives_an_outage() {
     assert_eq!(status["served_version"], 2);
     assert_eq!(status["agreement_with_tier0"]["1a1"]["decided"], 2);
     assert!(!w.lock().unwrap().jmap_calls.iter().any(|c| c.contains("/set")), "shadow never writes the mailbox");
+}
+
+fn kws(list: &[&str]) -> serde_json::Map<String, Value> {
+    list.iter().map(|k| (k.to_string(), json!(true))).collect()
+}
+
+#[tokio::test]
+async fn apply_writes_only_gated_keywords_and_a_rollback_undoes_them() {
+    use mail_intel::tier1::{effective_mode, rollback, score_queue_mode, Mode};
+    let w: Shared = Arc::new(Mutex::new(World { next_precision: 0.97, ..Default::default() }));
+    {
+        let mut w = w.lock().unwrap();
+        w.keywords.insert("n6".into(), kws(&["$c3s_1a1", "$c3s_m"]));
+        w.keywords.insert("n7".into(), kws(&["$c3s_1a1", "$c3s_t2", "$seen"]));
+        w.keywords.insert("n5".into(), kws(&["$seen"]));
+    }
+    let (ju, gu) = start(w.clone()).await;
+    let jm = Jmap::new(&ju, "me", "pw").unwrap();
+    let gw = Gateway::new(&gu).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+    let apply = Mode::Apply { target: "0.95".into() };
+    let q = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+
+    assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
+    store.enqueue(&q(&["n1", "n3", "n5", "n6", "n7"]), 11).unwrap();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 12, &apply).await.unwrap();
+    assert_eq!(r.outcome, "scored");
+    assert_eq!(r.scored, 5);
+    // n1: a rule files it (tier 0 1A1). n3: the fallback (no rule) -> 1c1. n5: no tag -> 1a1.
+    // n6: a human decided the axis. n7: tier 2 decided it.
+    assert_eq!(r.written, 2, "{r:?}");
+    assert_eq!(r.skipped.get("tier0_decided"), Some(&1));
+    assert_eq!(r.skipped.get("manual"), Some(&1));
+    assert_eq!(r.skipped.get("tier2"), Some(&1));
+    assert_eq!(store.backlog().unwrap(), 0);
+    {
+        let w = w.lock().unwrap();
+        assert_eq!(w.jmap_calls.iter().filter(|c| *c == "Email/set").count(), 1, "one Email/set per pass");
+        assert_eq!(w.keywords["n3"], kws(&["$c3s_1c1", "$c3s_t1"]));
+        assert_eq!(w.keywords["n5"], kws(&["$seen", "$c3s_1a1", "$c3s_t1"]), "other keywords are kept");
+        assert_eq!(w.keywords["n6"], kws(&["$c3s_1a1", "$c3s_m"]), "a manual axis is never overwritten");
+        assert_eq!(w.keywords["n7"], kws(&["$c3s_1a1", "$c3s_t2", "$seen"]), "nor a tier 2 one");
+        assert!(!w.keywords.contains_key("n1"), "mail a rule files gets no tier 1 keyword");
+        for (_, p) in &w.set_patches {
+            assert!(p.as_object().unwrap().keys().all(|k| k.starts_with("keywords/$c3")), "{p}");
+        }
+    }
+    assert_eq!(store.applied("n5").unwrap().as_deref(), Some("written"));
+    assert_eq!(store.applied("n1").unwrap().as_deref(), Some("skip:tier0_decided"));
+    let wc = store.write_counts(0).unwrap();
+    assert_eq!(wc.get("$c3s_1a1"), Some(&(1, 1)));
+    assert_eq!(wc.get("$c3s_1c1"), Some(&(1, 1)));
+
+    // the echo: the sorter's Email/changes re-queues both; the second pass writes nothing
+    store.enqueue(&q(&["n3", "n5"]), 13).unwrap();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 14, &apply).await.unwrap();
+    assert_eq!((r.written, r.skipped.get("already").copied()), (0, Some(2)));
+    assert_eq!(w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count(), 1, "idempotent: no second write");
+    assert_eq!(store.applied("n5").unwrap().as_deref(), Some("written"), "the echo keeps the mail counted as written");
+
+    // under the calibrated threshold: a suggestion, not a write
+    store.enqueue(&q(&["n8"]), 15).unwrap();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 16, &apply).await.unwrap();
+    assert_eq!((r.written, r.skipped.get("below_threshold").copied()), (0, Some(1)));
+
+    // a failed write keeps the mail queued (it is rescored next pass)
+    store.enqueue(&q(&["n2", "n5"]), 17).unwrap();
+    w.lock().unwrap().set_fails = true;
+    w.lock().unwrap().keywords.insert("n5".into(), kws(&["$seen"])); // as if the keyword was lost
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 18, &apply).await.unwrap();
+    assert_eq!(r.outcome, "degraded");
+    assert!(r.error.as_deref().unwrap().contains("keyword write"));
+    assert_eq!(store.peek(10).unwrap(), vec!["n5"], "n2 (tier 0) is done; n5 waits for its write");
+    w.lock().unwrap().set_fails = false;
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 19, &apply).await.unwrap();
+    assert_eq!((r.outcome.as_str(), r.written), ("scored", 1));
+    assert_eq!(store.backlog().unwrap(), 0);
+
+    // a refile is a human decision, and tier 1 then trains on it with weight 5
+    let declared = mail_intel::keywords::declared(&json!({ "folders": [
+        { "code": "1A1", "keyword": "$c3s_1a1" }, { "code": "1C1", "keyword": "$c3s_1c1" } ] }));
+    let o = mail_intel::feedback::refile(&jm, &store, &declared, "n5", "$c3s_1c1", 20).await.unwrap();
+    assert!(o.written && o.axis == "s" && o.folder == "1C1");
+    assert_eq!(w.lock().unwrap().keywords["n5"], kws(&["$seen", "$c3s_1c1", "$c3s_m"]));
+    assert!(matches!(
+        mail_intel::feedback::refile(&jm, &store, &declared, "n5", "$c3s_9z9", 21).await,
+        Err(mail_intel::feedback::RefileError::Undeclared(_))
+    ));
+    store.set("last_train", "0").unwrap();
+    train_cycle(&jm, &gw, &store, &groups(), 100_000).await.unwrap();
+    let last = w.lock().unwrap().train_weights.last().unwrap().clone();
+    assert_eq!(last.len(), 51, "the 50 weak rows plus the refiled mail");
+    assert_eq!(last.iter().filter(|x| **x == 5.0).count(), 1);
+    assert_eq!(store.get("export_manual").unwrap().as_deref(), Some("1"));
+
+    // rollback: dry run first changes nothing
+    let sets_before = w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count();
+    let d = rollback(&jm, &store, true, 30).await.unwrap();
+    assert_eq!((d.considered, d.removed, d.skipped.get("manual").copied()), (2, 1, Some(1)));
+    assert_eq!(w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count(), sets_before);
+    assert!(effective_mode(true, "0.95", &store) != Mode::Shadow, "a dry run does not halt");
+    let r = rollback(&jm, &store, false, 31).await.unwrap();
+    assert_eq!((r.removed, r.halted), (1, true));
+    {
+        let w = w.lock().unwrap();
+        assert!(w.keywords["n3"].is_empty(), "back to what tier 0 alone produces");
+        assert_eq!(w.keywords["n5"], kws(&["$seen", "$c3s_1c1", "$c3s_m"]), "the human decision stays");
+    }
+    assert!(store.writes(0, 10).unwrap().is_empty());
+    assert_eq!(store.applied("n3").unwrap().as_deref(), Some("rolled_back"));
+    // halted: the echo of the removal is scored in shadow and writes nothing
+    assert_eq!(effective_mode(true, "0.95", &store), Mode::Shadow);
+    store.enqueue(&q(&["n3"]), 32).unwrap();
+    let sets = w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count();
+    score_queue_mode(&jm, &gw, &store, &groups(), 200, 33, &effective_mode(true, "0.95", &store)).await.unwrap();
+    assert_eq!(w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count(), sets);
+    assert!(w.lock().unwrap().keywords["n3"].is_empty());
+}
+
+#[tokio::test]
+async fn the_client_refuses_any_patch_beyond_c3_keywords_before_sending() {
+    let w: Shared = Arc::new(Mutex::new(World::default()));
+    let (ju, _) = start(w.clone()).await;
+    let jm = Jmap::new(&ju, "me", "pw").unwrap();
+    for bad in [json!({ "mailboxIds/t-wise": true }), json!({ "keywords/$seen": true }), json!({ "keywords/$c3s_1a1": true, "mailboxIds": {} })] {
+        let patches: std::collections::BTreeMap<String, serde_json::Map<String, Value>> =
+            [("n1".to_string(), bad.as_object().unwrap().clone())].into_iter().collect();
+        assert!(jm.email_set_keywords(&patches).await.is_err(), "{bad}");
+    }
+    assert!(!w.lock().unwrap().jmap_calls.iter().any(|c| c == "Email/set"), "nothing was sent");
 }

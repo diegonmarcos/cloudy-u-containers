@@ -25,8 +25,19 @@ impl ModuleStore {
              CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS decisions (email_id TEXT PRIMARY KEY, label TEXT NOT NULL,
                  confidence REAL NOT NULL, margin REAL NOT NULL, version INTEGER NOT NULL,
-                 tier0 TEXT, decided_at INTEGER NOT NULL);",
+                 tier0 TEXT, decided_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS tier1_writes (email_id TEXT PRIMARY KEY, keyword TEXT NOT NULL,
+                 written_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS manual_labels (email_id TEXT NOT NULL, axis TEXT NOT NULL,
+                 keyword TEXT NOT NULL, labelled_at INTEGER NOT NULL, PRIMARY KEY (email_id, axis));",
         )?;
+        // #2214 M4b the apply outcome of a decision; added in place to an M4 database (no rebuild).
+        let has_applied: bool = conn
+            .prepare("SELECT 1 FROM pragma_table_info('decisions') WHERE name = 'applied'")?
+            .exists([])?;
+        if !has_applied {
+            conn.execute_batch("ALTER TABLE decisions ADD COLUMN applied TEXT;")?;
+        }
         Ok(Self { module: module.to_string(), conn: Mutex::new(conn) })
     }
 
@@ -133,6 +144,89 @@ impl ModuleStore {
         Ok(())
     }
 
+    /// #2214 M4b the apply outcome of the decision on one mail: `written`, `skip:<reason>`,
+    /// `not_updated:<SetError>` or `rolled_back`. Kept apart from [`Self::record_decision`], which
+    /// leaves it as it was.
+    pub fn set_applied(&self, email_id: &str, outcome: &str) -> Result<()> {
+        self.lock().execute("UPDATE decisions SET applied = ?2 WHERE email_id = ?1", params![email_id, outcome])?;
+        Ok(())
+    }
+
+    pub fn applied(&self, email_id: &str) -> Result<Option<String>> {
+        Ok(self
+            .lock()
+            .query_row("SELECT applied FROM decisions WHERE email_id = ?1", params![email_id], |r| r.get::<_, Option<String>>(0))
+            .optional()?
+            .flatten())
+    }
+
+    /// #2214 M4b apply outcomes: outcome -> mails.
+    pub fn applied_counts(&self) -> Result<BTreeMap<String, i64>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT COALESCE(applied, 'shadow'), COUNT(*) FROM decisions GROUP BY 1 ORDER BY 1")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
+    }
+
+    /// #2214 M4b every keyword tier 1 wrote and has not rolled back (the rollback's worklist).
+    pub fn record_write(&self, email_id: &str, keyword: &str, now: i64) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO tier1_writes (email_id, keyword, written_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(email_id) DO UPDATE SET keyword = excluded.keyword, written_at = excluded.written_at",
+            params![email_id, keyword, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_write(&self, email_id: &str) -> Result<()> {
+        self.lock().execute("DELETE FROM tier1_writes WHERE email_id = ?1", params![email_id])?;
+        Ok(())
+    }
+
+    /// (email id, keyword, written at), oldest first, one page.
+    pub fn writes(&self, offset: usize, limit: usize) -> Result<Vec<(String, String, i64)>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT email_id, keyword, written_at FROM tier1_writes ORDER BY written_at, email_id LIMIT ?1 OFFSET ?2")?;
+        let rows = stmt.query_map(params![limit as i64, offset as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Tier 1 writes per keyword, and how many since `since`.
+    pub fn write_counts(&self, since: i64) -> Result<BTreeMap<String, (i64, i64)>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT keyword, COUNT(*), SUM(CASE WHEN written_at >= ?1 THEN 1 ELSE 0 END) FROM tier1_writes GROUP BY keyword ORDER BY keyword",
+        )?;
+        let rows = stmt.query_map(params![since], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))))?;
+        Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
+    }
+
+    /// #2214 M4b a human decision (Refile): one per mail and axis, the latest wins.
+    pub fn record_manual(&self, email_id: &str, axis: &str, keyword: &str, now: i64) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO manual_labels (email_id, axis, keyword, labelled_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(email_id, axis) DO UPDATE SET keyword = excluded.keyword, labelled_at = excluded.labelled_at",
+            params![email_id, axis, keyword, now],
+        )?;
+        Ok(())
+    }
+
+    /// The manual labels of one axis: (email id, keyword), in email id order.
+    pub fn manual_labels(&self, axis: &str) -> Result<Vec<(String, String)>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT email_id, keyword FROM manual_labels WHERE axis = ?1 ORDER BY email_id")?;
+        let rows = stmt.query_map(params![axis], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Manual labels per axis.
+    pub fn manual_counts(&self) -> Result<BTreeMap<String, i64>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT axis, COUNT(*) FROM manual_labels GROUP BY axis ORDER BY axis")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
+    }
+
     pub fn decision(&self, email_id: &str) -> Result<Option<Decision>> {
         Ok(self
             .lock()
@@ -234,6 +328,43 @@ mod tests {
         assert_eq!(s.backlog().unwrap(), 2);
         assert_eq!(s.peek(10).unwrap(), vec!["a".to_string(), "b".to_string()]);
         assert_eq!(s.counters().unwrap().get("changes"), Some(&5));
+    }
+
+    #[test]
+    fn an_m4_decisions_table_gains_the_apply_column_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let c = Connection::open(dir.path().join("folders_tier1.db")).unwrap();
+            c.execute_batch(
+                "CREATE TABLE decisions (email_id TEXT PRIMARY KEY, label TEXT NOT NULL, confidence REAL NOT NULL,
+                     margin REAL NOT NULL, version INTEGER NOT NULL, tier0 TEXT, decided_at INTEGER NOT NULL);
+                 INSERT INTO decisions VALUES ('e1', '1a1', 0.9, 0.5, 2, NULL, 1);",
+            )
+            .unwrap();
+        }
+        let s = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+        assert_eq!(s.decision("e1").unwrap().unwrap().label, "1a1", "the M4 decisions are kept");
+        assert_eq!(s.applied("e1").unwrap(), None);
+        s.set_applied("e1", "written").unwrap();
+        // a rescoring replaces the decision but leaves its apply outcome
+        let mut d = s.decision("e1").unwrap().unwrap();
+        d.confidence = 0.95;
+        s.record_decision(&d).unwrap();
+        assert_eq!(s.applied("e1").unwrap().as_deref(), Some("written"));
+        assert_eq!(s.applied_counts().unwrap().get("written"), Some(&1));
+        drop(s);
+        let s = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+        assert_eq!(s.applied("e1").unwrap().as_deref(), Some("written"), "a reopen does not migrate twice");
+        s.record_write("e1", "$c3s_1a1", 10).unwrap();
+        s.record_write("e2", "$c3s_1c1", 20).unwrap();
+        assert_eq!(s.write_counts(15).unwrap().get("$c3s_1c1"), Some(&(1, 1)));
+        assert_eq!(s.write_counts(15).unwrap().get("$c3s_1a1"), Some(&(1, 0)));
+        s.forget_write("e1").unwrap();
+        assert_eq!(s.writes(0, 10).unwrap().len(), 1);
+        assert!(s.writes(1, 10).unwrap().is_empty());
+        s.record_manual("e3", "s", "$c3s_1a1", 1).unwrap();
+        s.record_manual("e3", "s", "$c3s_1b2", 2).unwrap();
+        assert_eq!(s.manual_labels("s").unwrap(), vec![("e3".to_string(), "$c3s_1b2".to_string())], "the latest refile wins");
     }
 
     #[test]

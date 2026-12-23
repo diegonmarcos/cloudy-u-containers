@@ -57,3 +57,9 @@ jobs:
           n=$(grep -cE "^test (a_new_module|an_off_module|lost_history|status_reports|switch_writes)[a-z_]* \.\.\. ok$" test.log || true)
           echo "feed/api tests passed: $n"
           test "$n" -ge 5
+      - name: the tier 1 apply tests ran (#2214 M4b)
+        shell: bash
+        run: |
+          n=$(grep -cE "^test (keywords::tests::[a-z0-9_]+|tier1::tests::(a_manual_label|the_apply_gate|the_gate_reads)[a-z_]*|store::tests::an_m4_decisions[a-z_]*|apply_writes_only_gated[a-z_]*|the_client_refuses_any_patch[a-z_]*) \.\.\. ok$" test.log || true)
+          echo "M4b tests passed: $n"
+          test "$n" -ge 14

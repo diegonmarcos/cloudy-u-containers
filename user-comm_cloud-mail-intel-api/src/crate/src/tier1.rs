@@ -14,8 +14,17 @@
 //!   out and the reason is recorded.
 //! * Score: every queued mail of the module's change feed is classified by the served version and
 //!   the decision is written to `decisions` with the tier 0 group it already has, so the agreement
-//!   with the rules is measured per folder. Nothing is written to the mailbox: the JMAP client has
-//!   no Email/set, and keywords are M4b.
+//!   with the rules is measured per folder. In SHADOW (M4) nothing is written to the mailbox.
+//! * Apply (M4b, build.json `tier1.mode: apply`): a decision is written as the sender keyword
+//!   `$c3s_<code>` with its provenance `$c3s_t1` only when [`ApplyGate`] lets it through: no tier 0
+//!   rule filed the mail (tier 1 is for senders no rule names; the sorter would rank the rule first
+//!   anyway), the confidence clears the trainer's calibrated threshold for the target precision, the
+//!   label's held-out precision reaches that target, and the label was trained on at least
+//!   [`MIN_CLASS`] mails. [`crate::keywords::plan`] keeps a manual or tier 2 axis untouched and is
+//!   idempotent. The jmap-sorter files by the keyword; this service never sets `mailboxIds`.
+//! * Manual labels (Refile through `POST /v1/feedback`) override the weak label of their mail and
+//!   weigh [`MANUAL_WEIGHT`] times in training. [`rollback`] removes every keyword tier 1 wrote and
+//!   halts applying until it is resumed: the mailbox is back to what tier 0 alone produces.
 //!
 //! Every call goes to the C3 ML Routing gateway as service `mail-smart-folders`; the classifier
 //! runs inside the gateway, so this module spends 0 USD.
@@ -43,6 +52,8 @@ pub const SEED: u64 = 42;
 pub const TRAIN_EVERY_S: i64 = 86_400;
 /// Mails scored per pass.
 pub const SCORE_BATCH: usize = 200;
+/// A manual label weighs this many weak ones (plan 4.3).
+pub const MANUAL_WEIGHT: f64 = 5.0;
 /// Characters of the JMAP preview used as the body field.
 pub const BODY_CHARS: usize = 600;
 /// What tier 1 reads of a mail. No body part, no attachment content.
@@ -153,6 +164,8 @@ pub struct Sample {
     pub email_id: String,
     pub label: String,
     pub fields: Value,
+    /// a human refile (M4b): it replaces every weak label of its mail and weighs [`MANUAL_WEIGHT`]
+    pub manual: bool,
 }
 
 /// The training export.
@@ -166,6 +179,8 @@ pub struct Export {
     pub too_small: BTreeMap<String, usize>,
     /// mails dropped because tier 0 gave them two different labels
     pub ambiguous: usize,
+    /// rows from manual labels
+    pub manual: usize,
 }
 
 /// FNV-1a: the stable order the cap picks by.
@@ -178,36 +193,59 @@ fn stable_hash(s: &str) -> u64 {
     h
 }
 
-/// Deterministic export: dedupe, drop mails with two labels, cap each class by stable hash,
-/// leave out classes under `min_class`; rows in (label, email id) order.
+/// Deterministic export: dedupe, drop mails with two weak labels, cap each class by stable hash,
+/// leave out classes under `min_class`; rows in (label, email id) order. A manual label replaces
+/// the weak labels of its mail (never ambiguous), survives the cap first and weighs
+/// [`MANUAL_WEIGHT`]; two manual labels for one mail: the smallest label (the store keeps one per
+/// axis, so this is only a guard).
 pub fn export_rows(samples: &[Sample], cap: usize, min_class: usize) -> Export {
+    let mut manual_of: BTreeMap<&str, &Sample> = BTreeMap::new();
+    for s in samples.iter().filter(|s| s.manual) {
+        let e = manual_of.entry(s.email_id.as_str()).or_insert(s);
+        if s.label < e.label {
+            *e = s;
+        }
+    }
     let mut labels_of: BTreeMap<&str, HashSet<&str>> = BTreeMap::new();
-    for s in samples {
+    for s in samples.iter().filter(|s| !s.manual) {
         labels_of.entry(s.email_id.as_str()).or_default().insert(s.label.as_str());
     }
     let mut by_label: BTreeMap<&str, BTreeMap<&str, &Sample>> = BTreeMap::new();
     let mut ambiguous: HashSet<&str> = HashSet::new();
-    for s in samples {
+    for s in samples.iter().filter(|s| !s.manual) {
+        if manual_of.contains_key(s.email_id.as_str()) {
+            continue;
+        }
         if labels_of[s.email_id.as_str()].len() > 1 {
             ambiguous.insert(s.email_id.as_str());
             continue;
         }
         by_label.entry(s.label.as_str()).or_default().entry(s.email_id.as_str()).or_insert(s);
     }
-    let mut out = Export { labels: vec![], rows: vec![], per_class: BTreeMap::new(), too_small: BTreeMap::new(), ambiguous: ambiguous.len() };
+    for (id, s) in &manual_of {
+        by_label.entry(s.label.as_str()).or_default().insert(id, s);
+    }
+    let mut out = Export { labels: vec![], rows: vec![], per_class: BTreeMap::new(), too_small: BTreeMap::new(), ambiguous: ambiguous.len(), manual: 0 };
     for (label, mails) in by_label {
         if mails.len() < min_class {
             out.too_small.insert(label.to_string(), mails.len());
             continue;
         }
         let mut picked: Vec<&Sample> = mails.into_values().collect();
-        picked.sort_by(|a, b| stable_hash(&a.email_id).cmp(&stable_hash(&b.email_id)).then_with(|| a.email_id.cmp(&b.email_id)));
+        picked.sort_by(|a, b| {
+            b.manual
+                .cmp(&a.manual)
+                .then_with(|| stable_hash(&a.email_id).cmp(&stable_hash(&b.email_id)))
+                .then_with(|| a.email_id.cmp(&b.email_id))
+        });
         picked.truncate(cap);
         picked.sort_by(|a, b| a.email_id.cmp(&b.email_id));
         out.labels.push(label.to_string());
         out.per_class.insert(label.to_string(), picked.len());
         for s in picked {
-            out.rows.push(json!({ "fields": s.fields, "label": label, "weight": 1.0 }));
+            let weight = if s.manual { MANUAL_WEIGHT } else { 1.0 };
+            out.manual += s.manual as usize;
+            out.rows.push(json!({ "fields": s.fields, "label": label, "weight": weight }));
         }
     }
     out
@@ -314,12 +352,30 @@ pub async fn train_cycle(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups:
         for chunk in ids.chunks(100) {
             for em in jmap.email_get(chunk, EMAIL_PROPS).await? {
                 let Some(id) = em.get("id").and_then(Value::as_str) else { continue };
-                samples.push(Sample { email_id: id.to_string(), label: label.clone(), fields: fields_of(&em) });
+                samples.push(Sample { email_id: id.to_string(), label: label.clone(), fields: fields_of(&em), manual: false });
             }
+        }
+    }
+    // #2214 M4b manual sender labels (Refile): the label of a declared, non-fallback sender group
+    let trainable: HashSet<String> = groups.iter().filter(|g| !g.fallback).map(|g| label_of(&g.code)).collect();
+    let manual: Vec<(String, String)> = store
+        .manual_labels(crate::keywords::SENDER_AXIS)?
+        .into_iter()
+        .filter_map(|(id, kw)| crate::keywords::parse(&kw).map(|(_, code)| (id, code)))
+        .filter(|(_, code)| trainable.contains(code))
+        .collect();
+    let manual_ids: Vec<String> = manual.iter().map(|(id, _)| id.clone()).collect();
+    let label_by_id: HashMap<&str, &str> = manual.iter().map(|(id, c)| (id.as_str(), c.as_str())).collect();
+    for chunk in manual_ids.chunks(100) {
+        for em in jmap.email_get(chunk, EMAIL_PROPS).await? {
+            let Some(id) = em.get("id").and_then(Value::as_str) else { continue };
+            let Some(label) = label_by_id.get(id) else { continue };
+            samples.push(Sample { email_id: id.to_string(), label: label.to_string(), fields: fields_of(&em), manual: true });
         }
     }
     let ex = export_rows(&samples, CLASS_CAP, MIN_CLASS);
     store.set("last_train", &now.to_string())?;
+    store.set("export_manual", &ex.manual.to_string())?;
     store.set("export_per_class", &serde_json::to_string(&ex.per_class)?)?;
     store.set("export_too_small", &serde_json::to_string(&ex.too_small)?)?;
     if ex.labels.len() < 2 {
@@ -344,9 +400,90 @@ pub async fn train_cycle(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups:
     store.set("model_metrics", &served["metrics"].to_string())?;
     store.set("model_thresholds", &served["threshold_for_precision"].to_string())?;
     store.set("model_precision", &format!("{}", weighted_precision(&served["metrics"]).unwrap_or(cand_p)))?;
+    // #2214 M4b the per-class sizes the SERVED model was trained on (the apply gate reads these, not
+    // the last export, which may belong to a candidate that was kept out)
+    store.set("model_per_class", &serde_json::to_string(&ex.per_class)?)?;
     store.set("last_train_outcome", "promoted")?;
     store.bump("train_promoted", 1)?;
     Ok("promoted".into())
+}
+
+/// #2214 M4b may a decision be written as a keyword? Built from the served model's own record.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ApplyGate {
+    /// the target held-out precision, as the trainer's key (`0.95`)
+    pub target_key: String,
+    pub target: f64,
+    /// the trainer's calibrated confidence threshold for the target (None: the target is unreachable)
+    pub threshold: Option<f64>,
+    /// held-out precision per label of the served model
+    pub precision: BTreeMap<String, f64>,
+    /// training rows per label of the served model
+    pub trained: BTreeMap<String, usize>,
+}
+
+impl ApplyGate {
+    pub fn from_store(store: &ModuleStore, target_key: &str) -> Self {
+        let j = |k: &str| store.get(k).ok().flatten().and_then(|v| serde_json::from_str::<Value>(&v).ok());
+        let threshold = j("model_thresholds").and_then(|t| t.get(target_key).and_then(Value::as_f64));
+        let precision = j("model_metrics")
+            .and_then(|m| m.get("per_label").and_then(Value::as_object).cloned())
+            .map(|o| o.into_iter().filter_map(|(l, v)| Some((l, v.get("precision")?.as_f64()?))).collect())
+            .unwrap_or_default();
+        let trained = j("model_per_class")
+            .or_else(|| j("export_per_class"))
+            .and_then(|v| serde_json::from_value::<BTreeMap<String, usize>>(v).ok())
+            .unwrap_or_default();
+        Self { target_key: target_key.to_string(), target: target_key.parse().unwrap_or(0.95), threshold, precision, trained }
+    }
+
+    /// Ok, or the reason the decision stays a suggestion.
+    pub fn check(&self, label: &str, confidence: f64, tier0: Option<&str>) -> std::result::Result<(), &'static str> {
+        if tier0.is_some() {
+            return Err("tier0_decided");
+        }
+        if self.trained.get(label).copied().unwrap_or(0) < MIN_CLASS {
+            return Err("label_untrained");
+        }
+        if self.precision.get(label).copied().unwrap_or(0.0) + 1e-9 < self.target {
+            return Err("label_precision_below_target");
+        }
+        let Some(t) = self.threshold else { return Err("no_threshold") };
+        if confidence + 1e-9 < t {
+            return Err("below_threshold");
+        }
+        Ok(())
+    }
+}
+
+/// How a scoring pass treats a decision.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Mode {
+    /// record in the module DB only (M4)
+    Shadow,
+    /// also write the keyword of a decision the gate lets through (M4b); `target` is the trainer's
+    /// threshold key
+    Apply { target: String },
+}
+
+/// The effective mode: `apply` only when declared AND not halted by a rollback.
+pub fn effective_mode(declared_apply: bool, target: &str, store: &ModuleStore) -> Mode {
+    let halted = store.get("apply_halted").ok().flatten().is_some_and(|v| !v.is_empty());
+    if declared_apply && !halted {
+        Mode::Apply { target: target.to_string() }
+    } else {
+        Mode::Shadow
+    }
+}
+
+/// The mode word /v1/status shows: `shadow`, `apply` or `apply_halted`.
+pub fn mode_word(declared_apply: bool, store: &ModuleStore) -> &'static str {
+    let halted = store.get("apply_halted").ok().flatten().is_some_and(|v| !v.is_empty());
+    match (declared_apply, halted) {
+        (false, _) => "shadow",
+        (true, false) => "apply",
+        (true, true) => "apply_halted",
+    }
 }
 
 /// What one scoring pass did.
@@ -358,11 +495,24 @@ pub struct ShadowReport {
     pub agreed: usize,
     pub gone: usize,
     pub error: Option<String>,
+    /// M4b keywords written this pass
+    pub written: usize,
+    /// M4b the server refused the patch of these
+    pub not_updated: usize,
+    /// M4b decisions left as suggestions, per reason
+    pub skipped: BTreeMap<String, usize>,
 }
 
 /// Score the oldest queued mails with the served model and record each decision in the DB only.
 /// A gateway failure stops the pass: the rest stays queued (nothing dropped, nothing guessed).
 pub async fn score_queue(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups: &[Group], batch: usize, now: i64) -> Result<ShadowReport> {
+    score_queue_mode(jmap, gw, store, groups, batch, now, &Mode::Shadow).await
+}
+
+/// [`score_queue`] in a given [`Mode`]. In `Apply`, the keyword patches of the pass go in ONE
+/// `Email/set`; if that call fails, every mail of those patches stays queued and is rescored next pass
+/// (the plan is idempotent), and the pass reports `degraded`.
+pub async fn score_queue_mode(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups: &[Group], batch: usize, now: i64, mode: &Mode) -> Result<ShadowReport> {
     let mut rep = ShadowReport::default();
     if store.get("model_version")?.is_none() {
         rep.outcome = "no_model".into();
@@ -373,10 +523,28 @@ pub async fn score_queue(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups:
         rep.outcome = "idle".into();
         return Ok(rep);
     }
+    let gate = match mode {
+        Mode::Apply { target } => Some(ApplyGate::from_store(store, target)),
+        Mode::Shadow => None,
+    };
+    let mut props: Vec<&str> = EMAIL_PROPS.to_vec();
+    if gate.is_some() {
+        props.push("keywords");
+    }
     let idx = tag_index(&jmap.mailboxes().await?, groups);
-    let emails = jmap.email_get(&ids, EMAIL_PROPS).await?;
+    let emails = jmap.email_get(&ids, &props).await?;
     let by_id: HashMap<&str, &Value> = emails.iter().filter_map(|e| Some((e.get("id")?.as_str()?, e))).collect();
     let mut done: Vec<String> = Vec::new();
+    let mut patches: BTreeMap<String, serde_json::Map<String, Value>> = BTreeMap::new();
+    let mut patch_kw: BTreeMap<String, String> = BTreeMap::new();
+    let skip = |rep: &mut ShadowReport, id: &str, reason: &str| -> Result<()> {
+        *rep.skipped.entry(reason.to_string()).or_default() += 1;
+        // the echo of our own write comes back as "already": the mail stays counted as written
+        if !(reason == "already" && store.applied(id)?.as_deref() == Some("written")) {
+            store.set_applied(id, &format!("skip:{reason}"))?;
+        }
+        Ok(())
+    };
     for id in &ids {
         let Some(em) = by_id.get(id.as_str()) else {
             // destroyed since it was queued
@@ -393,6 +561,7 @@ pub async fn score_queue(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups:
         };
         let tier0 = tier0_of(em, &idx);
         let label = pred.get("label").and_then(Value::as_str).unwrap_or("").to_string();
+        let confidence = pred.get("confidence").and_then(Value::as_f64).unwrap_or(0.0);
         if tier0.is_some() {
             rep.with_tier0 += 1;
             if tier0.as_deref() == Some(label.as_str()) {
@@ -401,22 +570,156 @@ pub async fn score_queue(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups:
         }
         store.record_decision(&Decision {
             email_id: id.clone(),
-            label,
-            confidence: pred.get("confidence").and_then(Value::as_f64).unwrap_or(0.0),
+            label: label.clone(),
+            confidence,
             margin: pred.get("margin").and_then(Value::as_f64).unwrap_or(0.0),
             version: pred.get("version").and_then(Value::as_u64).unwrap_or(0),
-            tier0,
+            tier0: tier0.clone(),
             decided_at: now,
         })?;
         rep.scored += 1;
+        if let Some(g) = &gate {
+            match g.check(&label, confidence, tier0.as_deref()) {
+                Err(reason) => skip(&mut rep, id, reason)?,
+                Ok(()) => {
+                    let kw = format!("$c3{}_{}", crate::keywords::SENDER_AXIS, label);
+                    match crate::keywords::plan(&crate::keywords::keywords_of(em), &kw, crate::keywords::Tier::Tier1) {
+                        crate::keywords::Plan::Skip(reason) => skip(&mut rep, id, reason)?,
+                        crate::keywords::Plan::Write(p) => {
+                            patches.insert(id.clone(), p);
+                            patch_kw.insert(id.clone(), kw);
+                            continue; // dequeued only once the write is answered
+                        }
+                    }
+                }
+            }
+        }
         done.push(id.clone());
+    }
+    if !patches.is_empty() {
+        match jmap.email_set_keywords(&patches).await {
+            Ok(out) => {
+                for id in &out.updated {
+                    store.set_applied(id, "written")?;
+                    if let Some(kw) = patch_kw.get(id) {
+                        store.record_write(id, kw, now)?;
+                    }
+                    rep.written += 1;
+                    done.push(id.clone());
+                }
+                for (id, kind) in &out.not_updated {
+                    store.set_applied(id, &format!("not_updated:{kind}"))?;
+                    rep.not_updated += 1;
+                    done.push(id.clone());
+                }
+                // an id the server neither updated nor refused stays queued
+            }
+            Err(e) => {
+                let msg = format!("keyword write: {e:#}");
+                rep.error = Some(match rep.error.take() {
+                    Some(prev) => format!("{prev}; {msg}"),
+                    None => msg,
+                });
+            }
+        }
     }
     store.remove(&done)?;
     store.bump("shadow_scored", rep.scored as i64)?;
     store.bump("shadow_with_tier0", rep.with_tier0 as i64)?;
     store.bump("shadow_agree", rep.agreed as i64)?;
+    if gate.is_some() {
+        store.bump("tier1_written", rep.written as i64)?;
+        store.bump("tier1_not_updated", rep.not_updated as i64)?;
+        for (r, n) in &rep.skipped {
+            store.bump(&format!("tier1_skip_{r}"), *n as i64)?;
+        }
+    }
     rep.outcome = if rep.error.is_some() { "degraded".into() } else { "scored".into() };
     Ok(rep)
+}
+
+/// What a rollback did (or, dry run, would do).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct RollbackReport {
+    pub dry_run: bool,
+    pub considered: usize,
+    pub removed: usize,
+    pub gone: usize,
+    pub skipped: BTreeMap<String, usize>,
+    pub not_updated: usize,
+    pub halted: bool,
+}
+
+/// Remove every keyword tier 1 wrote (its `tier1_writes` ledger), except where a human or tier 2
+/// owns the axis now, and HALT applying (a halted module scores in shadow until [`resume`]): without
+/// the halt, the Email/changes echo of the removal would re-queue the mail and tier 1 would write the
+/// keyword again. A dry run (the default of the API) changes nothing and reports the counts.
+pub async fn rollback(jmap: &Jmap, store: &ModuleStore, dry_run: bool, now: i64) -> Result<RollbackReport> {
+    let mut rep = RollbackReport { dry_run, ..Default::default() };
+    if !dry_run {
+        store.set("apply_halted", &format!("rollback at {now}"))?;
+        rep.halted = true;
+    }
+    let mut offset = 0usize;
+    loop {
+        let page = store.writes(offset, 100)?;
+        if page.is_empty() {
+            break;
+        }
+        let ids: Vec<String> = page.iter().map(|(id, _, _)| id.clone()).collect();
+        let emails = jmap.email_get(&ids, &["keywords"]).await?;
+        let by_id: HashMap<&str, &Value> = emails.iter().filter_map(|e| Some((e.get("id")?.as_str()?, e))).collect();
+        let mut patches: BTreeMap<String, serde_json::Map<String, Value>> = BTreeMap::new();
+        let mut forget: Vec<String> = Vec::new();
+        for (id, kw, _) in &page {
+            rep.considered += 1;
+            let Some(em) = by_id.get(id.as_str()) else {
+                rep.gone += 1;
+                forget.push(id.clone());
+                continue;
+            };
+            match crate::keywords::plan_rollback(&crate::keywords::keywords_of(em), kw) {
+                crate::keywords::Plan::Write(p) => {
+                    patches.insert(id.clone(), p);
+                }
+                crate::keywords::Plan::Skip(reason) => {
+                    *rep.skipped.entry(reason.to_string()).or_default() += 1;
+                    forget.push(id.clone()); // no longer tier 1's to remove
+                }
+            }
+        }
+        if dry_run {
+            rep.removed += patches.len();
+            offset += page.len();
+            continue;
+        }
+        let mut kept = page.len();
+        for id in &forget {
+            store.forget_write(id)?;
+            kept -= 1;
+        }
+        if !patches.is_empty() {
+            let out = jmap.email_set_keywords(&patches).await?;
+            for id in &out.updated {
+                store.forget_write(id)?;
+                store.set_applied(id, "rolled_back")?;
+                rep.removed += 1;
+                kept -= 1;
+            }
+            rep.not_updated += out.not_updated.len();
+        }
+        // refused writes stay in the ledger (a later rollback retries them); page past them
+        offset += kept;
+    }
+    if !dry_run {
+        store.bump("tier1_rolled_back", rep.removed as i64)?;
+    }
+    Ok(rep)
+}
+
+/// Lift a rollback's halt: a module declared `apply` writes keywords again from its next pass.
+pub fn resume(store: &ModuleStore) -> Result<()> {
+    store.set("apply_halted", "")
 }
 
 #[cfg(test)]
@@ -424,7 +727,7 @@ mod tests {
     use super::*;
 
     fn sample(id: &str, label: &str) -> Sample {
-        Sample { email_id: id.into(), label: label.into(), fields: json!({ "from_domain": format!("{label}.example"), "subject": id }) }
+        Sample { email_id: id.into(), label: label.into(), fields: json!({ "from_domain": format!("{label}.example"), "subject": id }), manual: false }
     }
 
     fn corpus() -> Vec<Sample> {
@@ -474,6 +777,78 @@ mod tests {
         let mut rev = corpus();
         rev.reverse();
         assert_ne!(by_order(&corpus()), by_order(&rev), "the mutant depends on order; export_rows does not");
+    }
+
+    #[test]
+    fn a_manual_label_replaces_the_weak_ones_survives_the_cap_and_weighs_five() {
+        let mut c = corpus();
+        // a human refiled a finance mail as dev, and settled the ambiguous one
+        c.push(Sample { manual: true, ..sample("a007", "1c1") });
+        c.push(Sample { manual: true, ..sample("dup", "1a1") });
+        let ex = export_rows(&c, 12, 10);
+        assert_eq!(ex.ambiguous, 0, "a manual label is never ambiguous");
+        assert_eq!(ex.manual, 2);
+        let row = |subj: &str| ex.rows.iter().find(|r| r["fields"]["subject"] == subj).cloned();
+        let a7 = row("a007").expect("the manual row survives the cap");
+        assert_eq!(a7["label"], "1c1", "the manual label wins over the weak one");
+        assert_eq!(a7["weight"], MANUAL_WEIGHT);
+        assert_eq!(ex.rows.iter().filter(|r| r["fields"]["subject"] == "a007").count(), 1, "one row per mail");
+        assert_eq!(row("dup").unwrap()["label"], "1a1");
+        assert_eq!(ex.per_class.get("1c1"), Some(&12), "capped at 12 with the manual row inside");
+        assert!(ex.rows.iter().filter(|r| r["weight"] == 1.0).count() > 0);
+        // still deterministic
+        let mut rev = c.clone();
+        rev.reverse();
+        assert_eq!(export_rows(&rev, 12, 10), ex);
+    }
+
+    fn gate() -> ApplyGate {
+        ApplyGate {
+            target_key: "0.95".into(),
+            target: 0.95,
+            threshold: Some(0.8),
+            precision: [("1a1".to_string(), 0.97), ("1c1".to_string(), 0.90)].into_iter().collect(),
+            trained: [("1a1".to_string(), 40), ("1c1".to_string(), 40), ("1b3".to_string(), 4)].into_iter().collect(),
+        }
+    }
+
+    #[test]
+    fn the_apply_gate_lets_through_only_confident_decisions_on_mail_no_rule_files() {
+        let g = gate();
+        assert_eq!(g.check("1a1", 0.85, None), Ok(()));
+        assert_eq!(g.check("1a1", 0.85, Some("1a1")), Err("tier0_decided"), "a rule already files it");
+        assert_eq!(g.check("1a1", 0.79, None), Err("below_threshold"));
+        assert_eq!(g.check("1a1", 0.80, None), Ok(()), "the threshold itself passes");
+        assert_eq!(g.check("1c1", 0.99, None), Err("label_precision_below_target"));
+        assert_eq!(g.check("1b3", 0.99, None), Err("label_untrained"), "under MIN_CLASS: never auto-applied");
+        assert_eq!(g.check("1z9", 0.99, None), Err("label_untrained"));
+        let unreachable = ApplyGate { threshold: None, ..gate() };
+        assert_eq!(unreachable.check("1a1", 1.0, None), Err("no_threshold"));
+        // Mutant: a fixed 0.80 cut with no per-label check would apply the 0.90-precision label.
+        let fixed = |c: f64| c >= 0.80;
+        assert_ne!(fixed(0.99), g.check("1c1", 0.99, None).is_ok());
+    }
+
+    #[test]
+    fn the_gate_reads_the_served_model_and_a_rollback_halts_apply() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+        st.set("model_thresholds", r#"{"0.9": 0.5, "0.95": 0.8}"#).unwrap();
+        st.set("model_metrics", r#"{"per_label": {"1a1": {"precision": 0.97, "recall": 0.9, "n": 9}}}"#).unwrap();
+        st.set("export_per_class", r#"{"1a1": 3}"#).unwrap();
+        st.set("model_per_class", r#"{"1a1": 40}"#).unwrap();
+        let g = ApplyGate::from_store(&st, "0.95");
+        assert_eq!(g.threshold, Some(0.8));
+        assert_eq!(g.trained.get("1a1"), Some(&40), "the served model's classes, not the last export's");
+        assert_eq!(ApplyGate::from_store(&st, "0.9").threshold, Some(0.5));
+        assert_eq!(effective_mode(true, "0.95", &st), Mode::Apply { target: "0.95".into() });
+        assert_eq!(effective_mode(false, "0.95", &st), Mode::Shadow);
+        assert_eq!(mode_word(true, &st), "apply");
+        st.set("apply_halted", "rollback at 1").unwrap();
+        assert_eq!(effective_mode(true, "0.95", &st), Mode::Shadow);
+        assert_eq!(mode_word(true, &st), "apply_halted");
+        resume(&st).unwrap();
+        assert_eq!(mode_word(true, &st), "apply");
     }
 
     #[test]

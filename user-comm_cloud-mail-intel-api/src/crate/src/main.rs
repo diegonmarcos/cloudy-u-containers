@@ -103,7 +103,7 @@ async fn main() -> Result<()> {
                             }
                         }
                     }
-                    // #2214 M4 tier 1 in SHADOW: train when due, score the queue, record in the DB only.
+                    // #2214 M4 tier 1: train when due, score the queue, record every decision (M4b: apply when declared).
                     if sw.is_on("folders_tier1") {
                         if let Some(store) = st.stores.get("folders_tier1") {
                             if mail_intel::tier1::train_due(store, now) {
@@ -119,12 +119,18 @@ async fn main() -> Result<()> {
                                     }
                                 }
                             }
-                            match mail_intel::tier1::score_queue(&jmap, &gateway, store, &groups, mail_intel::tier1::SCORE_BATCH, now).await {
+                            // #2214 M4b apply only when build.json declares it and no rollback halted it
+                            let mode = mail_intel::tier1::effective_mode(st.cfg.tier1_applies(), &st.cfg.tier1_target_precision, store);
+                            let _ = store.set("mode", mail_intel::tier1::mode_word(st.cfg.tier1_applies(), store));
+                            let _ = store.set("apply_target", &st.cfg.tier1_target_precision);
+                            match mail_intel::tier1::score_queue_mode(&jmap, &gateway, store, &groups, mail_intel::tier1::SCORE_BATCH, now, &mode).await {
                                 Ok(r) => {
                                     if r.scored > 0 || r.error.is_some() {
                                         tracing::info!(
-                                            "tier1 shadow: {} scored={} with_tier0={} agreed={} gone={} {}",
-                                            r.outcome, r.scored, r.with_tier0, r.agreed, r.gone, r.error.unwrap_or_default()
+                                            "tier1 {}: {} scored={} with_tier0={} agreed={} gone={} written={} not_updated={} skipped={:?} {}",
+                                            if mode == mail_intel::tier1::Mode::Shadow { "shadow" } else { "apply" },
+                                            r.outcome, r.scored, r.with_tier0, r.agreed, r.gone, r.written, r.not_updated, r.skipped,
+                                            r.error.unwrap_or_default()
                                         );
                                     }
                                 }

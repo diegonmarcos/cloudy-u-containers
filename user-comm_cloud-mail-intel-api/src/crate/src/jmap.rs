@@ -187,8 +187,8 @@ impl Jmap {
         Ok(out)
     }
 
-    /// #2214 M4 `Email/get` of `ids` with `properties`, raw. READ ONLY: this client has no Email/set at
-    /// all, so tier 1 in shadow cannot change a mailbox even by mistake.
+    /// #2214 M4 `Email/get` of `ids` with `properties`, raw. Read only. The one write of this client is
+    /// [`Jmap::email_set_keywords`] (M4b), and it can only touch `$c3` keywords.
     pub async fn email_get(&self, ids: &[String], properties: &[&str]) -> Result<Vec<Value>> {
         if ids.is_empty() {
             return Ok(Vec::new());
@@ -217,6 +217,45 @@ impl Jmap {
             Ok(v) => Ok(v.get("list").and_then(Value::as_array).cloned().unwrap_or_default()),
             Err(e) => bail!("Email/get failed: {e}"),
         }
+    }
+}
+
+/// #2214 M4b what one keyword `Email/set` did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SetOutcome {
+    pub updated: Vec<String>,
+    /// id -> the server's SetError type
+    pub not_updated: std::collections::BTreeMap<String, String>,
+}
+
+impl Jmap {
+    /// #2214 M4b the ONLY mailbox write of this service: `Email/set` update patches that set (true) or
+    /// remove (null) keywords of the `$c3` scheme. Every patch is checked before any request
+    /// ([`crate::keywords::is_c3_keyword_patch`]): a patch naming `mailboxIds`, any other keyword or any
+    /// other property is refused whole and nothing is sent, so this client can never file, move or
+    /// destroy mail (the jmap-sorter stays the one writer of membership). No `create`, no `destroy`.
+    pub async fn email_set_keywords(&self, patches: &std::collections::BTreeMap<String, serde_json::Map<String, Value>>) -> Result<SetOutcome> {
+        if patches.is_empty() {
+            return Ok(SetOutcome::default());
+        }
+        if let Some((id, _)) = patches.iter().find(|(_, p)| !crate::keywords::is_c3_keyword_patch(p)) {
+            bail!("refused: the patch for {id} is not a $c3 keyword-only patch (nothing was sent)");
+        }
+        let update: serde_json::Map<String, Value> = patches.iter().map(|(id, p)| (id.clone(), Value::Object(p.clone()))).collect();
+        let v = match self.call("Email/set", json!({ "update": update })).await? {
+            Ok(v) => v,
+            Err(e) => bail!("Email/set failed: {e}"),
+        };
+        let mut out = SetOutcome::default();
+        if let Some(u) = v.get("updated").and_then(Value::as_object) {
+            out.updated = u.keys().cloned().collect();
+        }
+        if let Some(n) = v.get("notUpdated").and_then(Value::as_object) {
+            for (id, e) in n {
+                out.not_updated.insert(id.clone(), e.get("type").and_then(Value::as_str).unwrap_or("unknown").to_string());
+            }
+        }
+        Ok(out)
     }
 }
 

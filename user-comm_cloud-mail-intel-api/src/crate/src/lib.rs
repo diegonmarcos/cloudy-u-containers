@@ -7,14 +7,17 @@
 //! generated from the mail rules data). It holds no model key: every model call
 //! of the later slices goes to the C3 ML Routing gateway (#2217).
 //!
-//! It never files mail. ML decisions become JMAP keywords (M4b) and the
-//! Stalwart jmap-sorter stays the one writer of mailbox membership.
+//! It never files mail. ML decisions become JMAP keywords (M4b, [`keywords`]) and the
+//! Stalwart jmap-sorter stays the one writer of mailbox membership: the service's only
+//! mailbox write is a `$c3`-keyword-only `Email/set` ([`jmap::Jmap::email_set_keywords`]).
 
 pub mod api;
 pub mod auth;
 pub mod config;
 pub mod feed;
+pub mod feedback;
 pub mod jmap;
+pub mod keywords;
 pub mod store;
 pub mod switches;
 pub mod search;

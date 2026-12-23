@@ -37,7 +37,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/switches", get(get_switches).put(put_switches))
         .route("/v1/taxonomy", get(taxonomy))
         .route("/v1/messages/:id/classification", get(classification))
-        .route("/v1/feedback", post(|| later("M4b")))
+        .route("/v1/feedback", post(feedback))
+        .route("/v1/tier1/rollback", post(tier1_rollback))
+        .route("/v1/tier1/resume", post(tier1_resume))
         .route("/v1/search", get(search))
         .route("/v1/graph/*rest", get(|| later("M7")))
         .route("/v1/reindex", post(reindex))
@@ -134,7 +136,8 @@ async fn put_switches(State(st): State<Arc<AppState>>, headers: HeaderMap, body:
     }
 }
 
-/// #2214 M4 "why this folder": the tier 1 decision recorded for one mail (shadow: the mailbox is unchanged).
+/// #2214 M4 "why this folder": the tier 1 decision recorded for one mail, and (M4b) whether its
+/// keyword was written (`applied`: `written`, `skip:<reason>`, `rolled_back`, `shadow`).
 async fn classification(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
     let Some(store) = st.stores.get("folders_tier1") else {
         return err(StatusCode::NOT_FOUND, "not_found", "no tier 1 store");
@@ -143,7 +146,8 @@ async fn classification(State(st): State<Arc<AppState>>, Path(id): Path<String>)
         Ok(Some(d)) => Json(json!({
             "email_id": d.email_id,
             "tier": 1,
-            "mode": "shadow",
+            "mode": crate::tier1::mode_word(st.cfg.tier1_applies(), store),
+            "applied": store.applied(&d.email_id).ok().flatten().unwrap_or_else(|| "shadow".into()),
             "axis": "sender",
             "label": d.label,
             "keyword": format!("$c3s_{}", d.label),
@@ -172,8 +176,23 @@ pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
         .into_iter()
         .map(|(l, (n, ok))| (l, json!({ "decided": n, "agree": ok, "rate": if n > 0 { ok as f64 / n as f64 } else { 0.0 } })))
         .collect();
+    let week_ago = crate::now_epoch() - 7 * 86_400;
+    let writes: serde_json::Map<String, Value> = store
+        .write_counts(week_ago)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, (all, week))| (k, json!({ "total": all, "last_7_days": week })))
+        .collect();
     json!({
-        "mode": "shadow",
+        "mode": g("mode").unwrap_or_else(|| "shadow".into()),
+        "apply": {
+            "target_precision": g("apply_target"),
+            "halted": g("apply_halted").filter(|v| !v.is_empty()),
+            "outcomes": store.applied_counts().unwrap_or_default(),
+            "keywords_written": writes,
+            "manual_labels": store.manual_counts().unwrap_or_default(),
+            "export_manual_rows": g("export_manual").and_then(|v| v.parse::<i64>().ok()),
+        },
         "model": crate::tier1::MODEL,
         "gateway_service": crate::tier1::SERVICE,
         "served_version": g("model_version").and_then(|v| v.parse::<u64>().ok()),
@@ -273,6 +292,78 @@ async fn reindex(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Json
     est["started"] = json!(true);
     est["queued"] = json!(queued);
     Json(est).into_response()
+}
+
+fn jmap_of(cfg: &Config) -> Result<crate::jmap::Jmap, Response> {
+    let (Some(user), Some(pw)) = (cfg.jmap_user.clone(), cfg.jmap_password.clone()) else {
+        return Err(err(StatusCode::SERVICE_UNAVAILABLE, "no_credential", "no JMAP credential"));
+    };
+    crate::jmap::Jmap::new(&cfg.jmap_url, &user, &pw).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}")))
+}
+
+/// #2214 M4b POST /v1/feedback {email_id, keyword}: Cloud Mail's Refile, a human decision on the
+/// keyword's axis (`$c3<axis>_<code>` + `$c3<axis>_m`). Fleet bearer required; only a keyword the
+/// taxonomy declares is accepted.
+async fn feedback(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Json<Value>) -> Response {
+    let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
+    if !crate::auth::verify(&st.http, &st.cfg.verify_url, auth).await {
+        return err(StatusCode::UNAUTHORIZED, "unauthorized", "a fleet bearer is required to refile");
+    }
+    let (Some(id), Some(kw)) = (body.get("email_id").and_then(Value::as_str), body.get("keyword").and_then(Value::as_str)) else {
+        return err(StatusCode::BAD_REQUEST, "bad_request", "body must be {email_id, keyword}");
+    };
+    let Some(store) = st.stores.get("folders_tier1") else {
+        return err(StatusCode::NOT_FOUND, "not_found", "no tier 1 store");
+    };
+    let declared = crate::keywords::declared(&st.taxonomy);
+    let jmap = match jmap_of(&st.cfg) {
+        Ok(j) => j,
+        Err(r) => return r,
+    };
+    use crate::feedback::RefileError as E;
+    match crate::feedback::refile(&jmap, store, &declared, id, kw, crate::now_epoch()).await {
+        Ok(o) => Json(json!(o)).into_response(),
+        Err(E::Undeclared(k)) => err(StatusCode::BAD_REQUEST, "undeclared_keyword", &format!("{k} is not a keyword of the taxonomy")),
+        Err(E::NotFound) => err(StatusCode::NOT_FOUND, "not_found", "no such mail"),
+        Err(E::Refused(k)) => err(StatusCode::BAD_GATEWAY, "jmap_refused", &k),
+        Err(E::Other(e)) => err(StatusCode::BAD_GATEWAY, "jmap_failed", &format!("{e:#}")),
+    }
+}
+
+/// #2214 M4b POST /v1/tier1/rollback {dry_run?}: remove every keyword tier 1 wrote (manual and
+/// tier 2 axes are left alone) and halt applying. The default is a dry run. Fleet bearer required.
+async fn tier1_rollback(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Option<Json<Value>>) -> Response {
+    let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
+    if !crate::auth::verify(&st.http, &st.cfg.verify_url, auth).await {
+        return err(StatusCode::UNAUTHORIZED, "unauthorized", "a fleet bearer is required to roll back");
+    }
+    let dry_run = body.as_ref().and_then(|b| b.get("dry_run")).and_then(Value::as_bool).unwrap_or(true);
+    let Some(store) = st.stores.get("folders_tier1") else {
+        return err(StatusCode::NOT_FOUND, "not_found", "no tier 1 store");
+    };
+    let jmap = match jmap_of(&st.cfg) {
+        Ok(j) => j,
+        Err(r) => return r,
+    };
+    match crate::tier1::rollback(&jmap, store, dry_run, crate::now_epoch()).await {
+        Ok(r) => Json(json!(r)).into_response(),
+        Err(e) => err(StatusCode::BAD_GATEWAY, "rollback_failed", &format!("{e:#}")),
+    }
+}
+
+/// #2214 M4b POST /v1/tier1/resume: lift a rollback's halt. Fleet bearer required.
+async fn tier1_resume(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
+    if !crate::auth::verify(&st.http, &st.cfg.verify_url, auth).await {
+        return err(StatusCode::UNAUTHORIZED, "unauthorized", "a fleet bearer is required to resume");
+    }
+    let Some(store) = st.stores.get("folders_tier1") else {
+        return err(StatusCode::NOT_FOUND, "not_found", "no tier 1 store");
+    };
+    match crate::tier1::resume(store) {
+        Ok(()) => Json(json!({ "mode": crate::tier1::mode_word(st.cfg.tier1_applies(), store) })).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}")),
+    }
 }
 
 async fn taxonomy(State(st): State<Arc<AppState>>) -> Json<Value> {

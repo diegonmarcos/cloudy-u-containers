@@ -28,6 +28,13 @@ pub struct Config {
     pub queue_max: usize,
     /// #2214 M4 the C3 ML Routing gateway (mesh, plain HTTP on wg0): every model call goes here.
     pub gateway_url: String,
+    /// #2214 M4b tier 1 mode (build.json runtime.mail_intel.tier1.mode): `shadow` records decisions
+    /// in the module DB only; `apply` also writes the sender keyword (`$c3s_<code>` + `$c3s_t1`) of a
+    /// decision that clears the calibrated threshold. Anything else reads as `shadow`.
+    pub tier1_mode: String,
+    /// #2214 M4b the held-out precision tier 1 must reach to auto-apply: a key of the trainer's
+    /// `threshold_for_precision` (`0.95`).
+    pub tier1_target_precision: String,
 }
 
 fn env(key: &str) -> Option<String> {
@@ -49,7 +56,14 @@ impl Config {
             verify_url: env("VERIFY_URL").unwrap_or_else(|| "http://10.0.0.6:4192/auth".into()),
             queue_max: env("QUEUE_MAX").and_then(|v| v.parse().ok()).unwrap_or(20_000),
             gateway_url: env("GATEWAY_URL").unwrap_or_else(|| "http://10.0.0.6:4190".into()),
+            tier1_mode: env("TIER1_MODE").unwrap_or_else(|| "shadow".into()),
+            tier1_target_precision: env("TIER1_TARGET_PRECISION").unwrap_or_else(|| "0.95".into()),
         }
+    }
+
+    /// Is tier 1 declared to write keywords? Only the exact word `apply` turns it on.
+    pub fn tier1_applies(&self) -> bool {
+        self.tier1_mode.trim() == "apply"
     }
 
     pub fn has_credential(&self) -> bool {

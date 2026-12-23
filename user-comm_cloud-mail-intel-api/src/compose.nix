@@ -7,6 +7,7 @@
 # Declared data reaches the binary as environment, rendered here from build.json runtime.mail_intel:
 #   MAIL_INTEL_SWITCHES  the module switch defaults (build.json runtime.mail_intel.switches; search_graph ON since M3)
 #   JMAP_URL, VERIFY_URL, POLL_INTERVAL, QUEUE_MAX, GATEWAY_URL (#2214 M4: the C3 ML Routing gateway on wg0)
+#   TIER1_MODE, TIER1_TARGET_PRECISION (#2214 M4b: build.json runtime.mail_intel.tier1; shadow | apply)
 # The JMAP credential: JMAP_USER is declared (build.json runtime.mail_intel.jmap_user); JMAP_PASSWORD is the
 # sorter's ME_PASSWORD, imported per key into .secrets by the Ship step (build.json secrets_from).
 # Volumes: cloud-mail-intel-data (one SQLite file per module, switches.json); the taxonomy asset read-only.
@@ -42,6 +43,8 @@ in
         POLL_INTERVAL       = toString mi.poll_interval_s;
         QUEUE_MAX           = toString mi.queue_max;
         GATEWAY_URL         = mi.gateway_url;
+        TIER1_MODE          = mi.tier1.mode;
+        TIER1_TARGET_PRECISION = mi.tier1.target_precision;
         RUST_LOG            = "info";
       };
       volumes = [

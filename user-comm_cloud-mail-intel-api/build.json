@@ -78,6 +78,11 @@
       "_doc_jmap_url": "Stalwart's JMAP listener on the oci-apps wg0 address (build.json extra_ports jmap_tls 2443, self-signed): the same server and account the jmap-sorter uses.",
       "verify_url": "http://10.0.0.6:4192/auth",
       "gateway_url": "http://10.0.0.6:4190",
+      "tier1": {
+        "mode": "shadow",
+        "target_precision": "0.95",
+        "_doc": "#2214 M4b tier 1 APPLY. mode shadow: decisions go to the module DB only (M4). mode apply: a decision is also written as the sender keyword $c3s_<code> with its provenance $c3s_t1 (a $c3-keyword-only Email/set; the jmap-sorter files by it, this service never sets mailboxIds), and only when no tier 0 rule files the mail, its confidence clears the trainer's calibrated threshold_for_precision[target_precision], the label's held-out precision reaches target_precision and the label was trained on 10 mails or more. A manual ($c3s_m) or tier 2 ($c3s_t2) axis is never overwritten. Rollback: POST /v1/tier1/rollback (fleet bearer, dry run by default) removes every keyword tier 1 wrote and halts applying until POST /v1/tier1/resume. Stays shadow until the M4 held-out metrics and the agreement with tier 0 are measured live; then this word is the switch."
+      },
       "_doc_gateway_url": "#2214 M4 the C3 ML Routing gateway (c3-ml-routing-api, wg0): /v1/train and /v1/route tabular/linear-classify, as service mail-smart-folders. Plain HTTP on the mesh.",
       "_doc_verify_url": "The fleet's bearer verifier (infra-sec_introspect-proxy /auth on wg0). 2xx = allowed; anything else, or no answer, refuses.",
       "jmap_user": "me@diegonmarcos.com",
