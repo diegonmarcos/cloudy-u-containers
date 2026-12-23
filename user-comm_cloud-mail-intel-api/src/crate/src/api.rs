@@ -28,6 +28,8 @@ pub struct AppState {
     pub jmap_error: RwLock<Option<String>>,
     pub taxonomy: Value,
     pub http: reqwest::Client,
+    /// #2214 the latest published status block per module: all `GET /v1/status` reads.
+    pub status: crate::status::StatusSnapshots,
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
@@ -59,59 +61,53 @@ async fn later(slice: &'static str) -> Response {
     err(StatusCode::NOT_IMPLEMENTED, "not_implemented", &format!("this endpoint ships with #2214 slice {slice}"))
 }
 
-/// Per module: switch, health, backlog, last run and outcome, counters.
+/// #2214 one module's status block read from its store: backlog, state token, last run and outcome,
+/// last error, counters and its slice's block. Every field but `switch` and `health`. Takes the
+/// module store's lock (each read on its own): only a publisher or [`status_json`] calls it, never the
+/// `GET /v1/status` handler.
+pub fn module_block(st: &AppState, m: &str) -> Option<Value> {
+    let store = st.stores.get(m)?;
+    let mut o = serde_json::Map::new();
+    o.insert("backlog".into(), json!(store.backlog().ok()));
+    o.insert("has_state_token".into(), json!(store.email_state().ok().flatten().is_some()));
+    o.insert("last_run".into(), json!(store.get("last_run").ok().flatten().and_then(|v| v.parse::<i64>().ok())));
+    o.insert("last_outcome".into(), json!(store.get("last_outcome").ok().flatten()));
+    o.insert("last_error".into(), json!(store.get("last_error").ok().flatten()));
+    o.insert("counters".into(), json!(store.counters().unwrap_or_default()));
+    if m == "search_semantic" {
+        o.insert("index".into(), crate::search::index_json(store, &st.cfg.data_dir, crate::search::query_p95()));
+    }
+    if m == "search_graph" {
+        let stats = crate::graph::stats(&store.sql()).unwrap_or_else(|e| json!({ "error": format!("{e:#}") }));
+        o.insert("graph".into(), json!({ "stats": stats, "backfill": store.get("graph_backfill").ok().flatten() }));
+    }
+    if m == "folders_tier1" {
+        o.insert("tier1".into(), tier1_json(store));
+    }
+    Some(Value::Object(o))
+}
+
+/// `switch` and `health` of a module block, from the live switch and the block's own outcome and token.
+fn with_switch_and_health(mut block: Value, on: bool, credential: bool, jmap_error: bool) -> Value {
+    let outcome = block.get("last_outcome").and_then(Value::as_str).map(str::to_string);
+    let token = block.get("has_state_token").and_then(Value::as_bool).unwrap_or(false);
+    let health = crate::status::health(on, credential, jmap_error, outcome.as_deref(), token);
+    if let Value::Object(o) = &mut block {
+        o.insert("switch".into(), json!(on));
+        o.insert("health".into(), json!(health));
+    }
+    block
+}
+
+/// Per module: switch, health, backlog, last run and outcome, counters, read from the stores now (it
+/// waits on a store a build holds). For in-process callers; `GET /v1/status` serves [`snapshot_status_json`].
 pub async fn status_json(st: &AppState) -> Value {
     let switches = st.switches.read().await.clone();
     let jmap_error = st.jmap_error.read().await.clone();
     let mut modules = serde_json::Map::new();
     for m in crate::MODULES {
-        let Some(store) = st.stores.get(m) else { continue };
-        let on = switches.is_on(m);
-        let backlog = store.backlog().ok();
-        let token = store.email_state().ok().flatten().is_some();
-        let outcome = store.get("last_outcome").ok().flatten();
-        let health = if !on {
-            "off"
-        } else if !st.cfg.has_credential() {
-            "no_credential"
-        } else if jmap_error.is_some() || outcome.as_deref() == Some("error") {
-            "degraded"
-        } else if outcome.as_deref() == Some("resynced") || outcome.as_deref() == Some("backpressure") {
-            "degraded"
-        } else if token {
-            "ok"
-        } else {
-            "starting"
-        };
-        modules.insert(
-            m.to_string(),
-            json!({
-                "switch": on,
-                "health": health,
-                "backlog": backlog,
-                "has_state_token": token,
-                "last_run": store.get("last_run").ok().flatten().and_then(|v| v.parse::<i64>().ok()),
-                "last_outcome": outcome,
-                "last_error": store.get("last_error").ok().flatten(),
-                "counters": store.counters().unwrap_or_default(),
-            }),
-        );
-        if *m == "search_semantic" {
-            if let Some(Value::Object(o)) = modules.get_mut(*m) {
-                o.insert("index".into(), crate::search::index_json(store, &st.cfg.data_dir, crate::search::query_p95()));
-            }
-        }
-        if *m == "search_graph" {
-            if let Some(Value::Object(o)) = modules.get_mut(*m) {
-                let stats = crate::graph::stats(&store.sql()).unwrap_or_else(|e| json!({ "error": format!("{e:#}") }));
-                o.insert("graph".into(), json!({ "stats": stats, "backfill": store.get("graph_backfill").ok().flatten() }));
-            }
-        }
-        if *m == "folders_tier1" {
-            if let Some(Value::Object(o)) = modules.get_mut(*m) {
-                o.insert("tier1".into(), tier1_json(store));
-            }
-        }
+        let Some(block) = module_block(st, m) else { continue };
+        modules.insert(m.to_string(), with_switch_and_health(block, switches.is_on(m), st.cfg.has_credential(), jmap_error.is_some()));
     }
     json!({
         "service": "cloud-mail-intel-api",
@@ -122,8 +118,100 @@ pub async fn status_json(st: &AppState) -> Value {
     })
 }
 
+/// #2214 read `module`'s block from its store and publish it as the module's latest status snapshot.
+/// The order ticket is taken before the read, so a slower earlier read never replaces a later one.
+pub fn publish_module(st: &AppState, m: &str) -> bool {
+    let seq = st.status.next_seq();
+    let as_of = crate::now_epoch();
+    match module_block(st, m) {
+        Some(block) => st.status.publish(m, crate::status::ModuleSnapshot { as_of, seq, block }),
+        None => false,
+    }
+}
+
+/// #2214 publish every module's status snapshot (at start, and after the change feed of each pass).
+pub fn publish_all(st: &AppState) {
+    for m in crate::MODULES {
+        publish_module(st, m);
+    }
+}
+
+/// #2214 republish `m` off the request path, after a handler changed its store: the handler answers
+/// at once and the status follows as soon as the store is free.
+fn republish(st: &Arc<AppState>, m: &'static str) {
+    let st = st.clone();
+    tokio::task::spawn_blocking(move || {
+        publish_module(&st, m);
+    });
+}
+
+/// #2214 seconds after which a snapshot is stale: [`crate::status::STALE_AFTER_PASSES`] poll intervals.
+pub fn stale_after_s(cfg: &Config) -> i64 {
+    (crate::status::STALE_AFTER_PASSES * cfg.poll_s.max(10)) as i64
+}
+
+/// #2214 the `GET /v1/status` body, from the latest snapshots only (no store lock): every field of
+/// [`status_json`], plus per module the `as_of` and `age_s` of its snapshot, and at the top the
+/// oldest snapshot's `as_of`, `stale` (some snapshot is older than `stale_after_s`, or missing) and,
+/// when stale, `stale_reason`.
+pub async fn snapshot_status_json(st: &AppState) -> Value {
+    let switches = st.switches.read().await.clone();
+    let jmap_error = st.jmap_error.read().await.clone();
+    let now = crate::now_epoch();
+    let limit = stale_after_s(&st.cfg);
+    let mut modules = serde_json::Map::new();
+    let mut oldest: Option<i64> = None;
+    let mut late: Vec<String> = Vec::new();
+    for m in crate::MODULES {
+        if st.stores.get(m).is_none() {
+            continue;
+        }
+        let snap = st.status.latest(m);
+        let (block, as_of) = match &snap {
+            Some(s) => (s.block.clone(), Some(s.as_of)),
+            None => (json!({}), None),
+        };
+        let mut block = with_switch_and_health(block, switches.is_on(m), st.cfg.has_credential(), jmap_error.is_some());
+        let age = as_of.map(|a| (now - a).max(0));
+        if let Value::Object(o) = &mut block {
+            o.insert("as_of".into(), json!(as_of));
+            o.insert("age_s".into(), json!(age));
+        }
+        match (as_of, age) {
+            (Some(a), Some(g)) => {
+                oldest = Some(oldest.map_or(a, |o| o.min(a)));
+                if g > limit {
+                    late.push(format!("{m} snapshot is {g} s old"));
+                }
+            }
+            _ => late.push(format!("{m} has no snapshot yet")),
+        }
+        modules.insert(m.to_string(), block);
+    }
+    let mut out = json!({
+        "service": "cloud-mail-intel-api",
+        "version": env!("CARGO_PKG_VERSION"),
+        "jmap": { "credential": st.cfg.has_credential(), "url": st.cfg.jmap_url, "last_error": jmap_error },
+        "spend_usd": 0,
+        "modules": modules,
+        "as_of": oldest,
+        "stale": !late.is_empty(),
+        "stale_after_s": limit,
+    });
+    if !late.is_empty() {
+        out["stale_reason"] = json!(format!("{} (stale after {limit} s)", late.join("; ")));
+    }
+    out
+}
+
 async fn status(State(st): State<Arc<AppState>>) -> Json<Value> {
-    Json(status_json(&st).await)
+    // #2214 the mutant the status lock test must catch: status reading a module store (built only
+    // with this feature, by the guard's mutant run; never in a release build).
+    #[cfg(feature = "mutant-status-store-lock")]
+    {
+        let _ = st.stores.get("search_graph").map(|s| s.backlog());
+    }
+    Json(snapshot_status_json(&st).await)
 }
 
 async fn get_switches(State(st): State<Arc<AppState>>) -> Json<Value> {
@@ -329,6 +417,7 @@ async fn reindex(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Json
     let queued = store.enqueue(&ids, now).unwrap_or(0);
     est["started"] = json!(true);
     est["queued"] = json!(queued);
+    republish(&st, "search_semantic");
     Json(est).into_response()
 }
 
@@ -490,7 +579,10 @@ async fn feedback(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Jso
     };
     use crate::feedback::RefileError as E;
     match crate::feedback::refile(&jmap, store, &declared, id, kw, crate::now_epoch()).await {
-        Ok(o) => Json(json!(o)).into_response(),
+        Ok(o) => {
+            republish(&st, "folders_tier1");
+            Json(json!(o)).into_response()
+        }
         Err(E::Undeclared(k)) => err(StatusCode::BAD_REQUEST, "undeclared_keyword", &format!("{k} is not a keyword of the taxonomy")),
         Err(E::NotFound) => err(StatusCode::NOT_FOUND, "not_found", "no such mail"),
         Err(E::Refused(k)) => err(StatusCode::BAD_GATEWAY, "jmap_refused", &k),
@@ -514,7 +606,12 @@ async fn tier1_rollback(State(st): State<Arc<AppState>>, headers: HeaderMap, bod
         Err(r) => return r,
     };
     match crate::tier1::rollback(&jmap, store, dry_run, crate::now_epoch()).await {
-        Ok(r) => Json(json!(r)).into_response(),
+        Ok(r) => {
+            if !dry_run {
+                republish(&st, "folders_tier1");
+            }
+            Json(json!(r)).into_response()
+        }
         Err(e) => err(StatusCode::BAD_GATEWAY, "rollback_failed", &format!("{e:#}")),
     }
 }
@@ -529,7 +626,10 @@ async fn tier1_resume(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Re
         return err(StatusCode::NOT_FOUND, "not_found", "no tier 1 store");
     };
     match crate::tier1::resume(store) {
-        Ok(()) => Json(json!({ "mode": crate::tier1::mode_word(st.cfg.tier1_applies(), store) })).into_response(),
+        Ok(()) => {
+            republish(&st, "folders_tier1");
+            Json(json!({ "mode": crate::tier1::mode_word(st.cfg.tier1_applies(), store) })).into_response()
+        }
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}")),
     }
 }

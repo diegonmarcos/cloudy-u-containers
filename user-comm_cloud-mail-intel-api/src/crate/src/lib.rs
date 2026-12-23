@@ -22,6 +22,8 @@ pub mod keywords;
 pub mod store;
 pub mod switches;
 pub mod search;
+pub mod status;
+pub mod pass;
 pub mod tier1;
 
 /// The four modules, in display order. Each is one tokio task, one SQLite file,

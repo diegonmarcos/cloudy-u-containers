@@ -75,6 +75,23 @@ jobs:
           n=$(grep -cE "^test (a_label_under_the_declared_holdout_minimum[a-z_]*|the_daily_write_cap_pauses[a-z_]*|an_unseen_sender_domain_abstains[a-z_]*|the_per_label_daily_cap[a-z_]*|tier1::tests::todays_24_unfiled_mails_replayed[a-z_]*|tier1::tests::the_training_domains_are_recorded[a-z_]*|tier1::tests::a_six_domain_collapse[a-z_]*|tier1::tests::a_served_model_without_its_training_domains[a-z_]*) \.\.\. ok$" test.log || true)
           echo "gate tests passed: $n"
           test "$n" -ge 8
+      - name: the status snapshot tests ran (#2214 GET /v1/status reads only the latest snapshot, never a store)
+        shell: bash
+        run: |
+          n=$(grep -cE "^test (status_answers_within_50_ms_while_the_main_loop_and_a_graph_build_hold_every_store_lock|the_snapshot_status_keeps_every_field_of_the_store_status|an_old_or_missing_snapshot_makes_the_status_stale_and_says_why|the_status_snapshot_updates_after_a_pass) \.\.\. ok$" test.log || true)
+          echo "status snapshot tests passed: $n"
+          test "$n" -ge 4
+      - name: the mutant in which status takes a store lock fails the status lock test (#2214)
+        shell: bash
+        run: |
+          set +e
+          cargo test --features mutant-status-store-lock --test api status_answers_within_50_ms 2>&1 | tee mutant.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "mutant run exit: $rc"
+          test "$rc" != 0
+          grep -qE "^test status_answers_within_50_ms_while_the_main_loop_and_a_graph_build_hold_every_store_lock \.\.\. FAILED$" mutant.log
+          grep -q "while every store lock was held" mutant.log
       - name: the knowledge graph tests ran (#2214 M7)
         shell: bash
         run: |

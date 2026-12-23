@@ -16,6 +16,11 @@ path = "src/main.rs"
 # NOTE: no Cargo.lock yet. This repo builds in CI only; the lock is committed
 # from the first green CI run (the jmap-sorter note, same reason).
 
+[features]
+# #2214 the mutant the status lock test must catch: GET /v1/status reading a module store. Built only by
+# the guard's mutant run (cargo test --features mutant-status-store-lock), which must FAIL; never released.
+mutant-status-store-lock = []
+
 [dependencies]
 axum        = { version = "0.7", default-features = false, features = ["http1", "json", "tokio", "query"] }
 tokio       = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
