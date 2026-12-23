@@ -6,8 +6,12 @@
 //   call(server, tool, args)      -> run one tool on that server
 // Not every tool is inlined: a client pays for 3 tool schemas, not ~250.
 //
+// Exec and log results lose their secret values on the way out (redact.ts).
+//
 // Old names (cloud-mail-mcp, cloud-infra-mcp, ...) resolve through `aliases`
 // for one release after the rebrand (#1450).
+
+import { mayCarrySecrets, redactResult, redactText } from "./redact.ts";
 
 export interface ServerEntry {
   name: string;
@@ -101,9 +105,11 @@ export class Router {
         const near = tools.map((t) => t.name).filter((n) => n.includes(tool) || tool.includes(n)).slice(0, 8);
         return fail(`${e.name} has no tool '${tool}'.${near.length ? ` Similar: ${near.join(", ")}.` : ""} Use list_tools.`);
       }
-      return await this.backend.callTool(e, tool, a);
+      const out = await this.backend.callTool(e, tool, a);
+      return mayCarrySecrets(e.name, tool, a) ? redactResult(out) : out;
     } catch (err) {
-      return fail(`${e.name}.${tool} failed: ${String(err instanceof Error ? err.message : err)}`);
+      // a failed command's message can quote its output
+      return fail(redactText(`${e.name}.${tool} failed: ${String(err instanceof Error ? err.message : err)}`));
     }
   }
 
