@@ -172,6 +172,7 @@ func (b *Bridge) Bootstrap(startServer func()) (*State, error) {
 			}
 		}
 	}
+	b.SetAdmin(h)
 	if err := b.SetAccountIcons(h, ids); err != nil {
 		return nil, err
 	}

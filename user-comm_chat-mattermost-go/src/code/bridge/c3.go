@@ -380,6 +380,14 @@ func (b *Bridge) SlashHandler() http.Handler {
 			b.servePollVote(w, r)
 			return
 		}
+		if r.URL.Path == "/c3/checklist/submit" { // #2243: the check list dialog (mesh, signed)
+			serveJSON(w, r, b.HandleChecklistSubmit)
+			return
+		}
+		if r.URL.Path == "/c3/checklist/tick" { // #2243: a task button
+			serveJSON(w, r, b.HandleChecklistTick)
+			return
+		}
 		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		action := r.URL.Path == "/c3/action"
 		text := "help"
@@ -399,6 +407,14 @@ func (b *Bridge) SlashHandler() http.Handler {
 			}
 		}
 		b.logf("C3 command: %s", text)
+		if fields := strings.Fields(text); !action && len(fields) > 0 && fields[0] == "checklist" { // #2243 opens the form, posts nothing
+			vals, _ := url.ParseQuery(string(raw))
+			out, _ := json.Marshal(b.HandleChecklistCommand(vals))
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(200)
+			_, _ = w.Write(out)
+			return
+		}
 		response, attachments, _ := b.commandAnswer(text)
 		var out any
 		if action {

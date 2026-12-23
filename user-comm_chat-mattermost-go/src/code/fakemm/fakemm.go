@@ -46,6 +46,7 @@ type Server struct {
 	posts      map[string][]any
 	byID       map[string]obj      // post id -> stored post (body of POST /posts, patched by PUT /posts/{id}/patch)
 	members    map[string][]string // channel id -> member user ids (only what the bridge added or the seed lists)
+	lastPost   string
 }
 
 // New starts a fake in the given scenario: "fresh" (empty server, admin must be created) or "established"
@@ -55,6 +56,13 @@ func New(scenario string) *Server {
 	s.seed()
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	return s
+}
+
+// LastPostID is the id of the newest post made with POST /posts ("" when none).
+func (s *Server) LastPostID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastPost
 }
 
 func (s *Server) id(prefix string) string {
@@ -214,6 +222,10 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 			return 401, nil, obj{"message": "no session"}
 		}
 		return 200, nil, u
+	case len(seg) == 2 && seg[0] == "users" && r.Method == "GET": // #2243 a check list reads its author by id ("u-<name>")
+		return 200, nil, obj{"id": seg[1], "username": strings.TrimPrefix(seg[1], "u-")}
+	case p == "/actions/dialogs/open" && r.Method == "POST":
+		return 200, nil, obj{"status": "OK"}
 	case len(seg) == 3 && seg[0] == "users" && seg[1] == "username":
 		_, u := find(s.users, "username", seg[2])
 		if u == nil {
@@ -304,6 +316,7 @@ func (s *Server) route(r *http.Request, body any) (int, map[string]string, any) 
 			post[k] = v
 		}
 		s.byID[pid] = post
+		s.lastPost = pid
 		return 201, nil, obj{"id": pid}
 	case len(seg) == 2 && seg[0] == "posts" && r.Method == "GET":
 		if post, ok := s.byID[seg[1]]; ok {

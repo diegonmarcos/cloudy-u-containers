@@ -128,5 +128,65 @@ class PollTests(unittest.TestCase):
         self.assertEqual(resp["update"]["props"]["c3_poll"]["votes"], {"0": ["diego"]})
 
 
+class CheckListTests(unittest.TestCase):
+    """#2243 the Telegram check list: dialog -> post -> tick -> add, stored in the post."""
+
+    def setUp(self):
+        self.mm, self.dialogs = FakeMM(), []
+        def api(method, path, headers, timeout=30, **kw):
+            if path == "/actions/dialogs/open":
+                self.dialogs.append(kw["json"]); return R(200)
+            if path.startswith("/users/"):
+                return R(200, {"username": path.split("/")[2][2:]})
+            if method == "POST" and path == "/posts":
+                self.mm.posts["cl1"] = dict(kw["json"], id="cl1"); return R(201, {"id": "cl1"})
+            return self.mm(method, path, headers, timeout, **kw)
+        m.mm_api = api
+        m._admin_headers = {"Authorization": "Bearer tok-admin"}
+
+    def create(self, **sub):
+        resp = m.handle_checklist_command({"channel_id": ["ch1"], "user_id": ["u-ann"], "trigger_id": ["t1"], "text": ["checklist Release"]})
+        self.assertEqual(resp, {})
+        d = self.dialogs[-1]["dialog"]
+        self.assertEqual(d["elements"][0]["default"], "Release")
+        submission = dict({"title": "Release", "tasks": "build\n\n ship ", "others_mark": True, "others_add": False}, **sub)
+        return m.handle_checklist_submit({"callback_id": d["callback_id"], "state": d["state"], "user_id": "u-ann", "submission": submission})
+
+    def press(self, action, user):
+        ctx = [a for a in self.mm.posts["cl1"]["props"]["attachments"][0]["actions"] if a["id"] == action][0]["integration"]["context"]
+        return m.handle_checklist_tick({"post_id": "cl1", "user_name": user, "user_id": "u-" + user, "trigger_id": "t2", "context": ctx})
+
+    def tasks(self):
+        return self.mm.posts["cl1"]["props"]["c3_checklist"]["tasks"]
+
+    def test_create_tick_untick(self):
+        self.assertEqual(self.create(), (200, {}))
+        self.assertEqual([(t["id"], t["text"], t["done_by"]) for t in self.tasks()], [(1, "build", None), (2, "ship", None)])
+        self.assertEqual(self.press("task2", "bob")[0], 200)
+        self.assertEqual((self.tasks()[1]["done_by"], self.tasks()[0]["done_by"]), ("bob", None))
+        self.assertIn("\u2611 ship \u2014 bob", self.mm.posts["cl1"]["message"])
+        self.press("task2", "ann")
+        self.assertIsNone(self.tasks()[1]["done_by"])
+
+    def test_permissions_and_adding(self):
+        self.create(others_mark=False)
+        self.assertIn("ephemeral_text", self.press("task1", "bob")[1])
+        self.assertIn("ephemeral_text", self.press("addtask", "bob")[1])
+        self.assertEqual(self.press("addtask", "ann"), (200, {}))
+        d = self.dialogs[-1]["dialog"]
+        payload = {"callback_id": d["callback_id"], "state": d["state"], "user_id": "u-ann", "submission": {"tasks": "announce"}}
+        self.assertEqual(m.handle_checklist_submit(payload), (200, {}))
+        self.assertEqual([(t["id"], t["text"]) for t in self.tasks()][-1], (3, "announce"))
+        self.assertEqual(m.handle_checklist_submit(dict(payload, user_id="u-bob"))[0], 401)
+
+    def test_validation_and_forgery(self):
+        self.assertIn("title", self.create(title=" ")[1]["errors"])
+        self.assertIn("tasks", self.create(tasks=" ")[1]["errors"])
+        self.assertIn("tasks", self.create(tasks="\n".join(["a"] * 31))[1]["errors"])
+        self.assertNotIn("cl1", self.mm.posts)
+        self.create()
+        self.assertEqual(m.handle_checklist_tick({"post_id": "cl1", "user_name": "x", "user_id": "u", "context": {"cid": "no", "task": 1, "sig": "0" * 32}})[0], 401)
+
+
 if __name__ == "__main__":
     unittest.main()

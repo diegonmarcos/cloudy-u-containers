@@ -106,7 +106,9 @@ type Bridge struct {
 	groupIDs   map[string]string // channel name -> id, filled by EnsureGroups
 	dmIDs      map[string]string // bot|user -> direct channel id
 	botHeaders Headers           // c3-bot bearer, set by Bootstrap once the bot exists (publishes as c3-bot)
-	pub        publishState
+	// adminHeaders is the admin session the check list handlers read, post and patch with (#2243)
+	adminHeaders Headers
+	pub          publishState
 }
 
 func (b *Bridge) setGroupChannel(name, id string) {
@@ -548,7 +550,7 @@ func (b *Bridge) RegisterSlashCommand(h Headers, teamID string) error {
 	data := obj{
 		"team_id": teamID, "trigger": "c3", "method": "P", "url": b.Cfg.SlashURL, "display_name": "C3 Infrastructure",
 		"description": "Control VMs and containers", "auto_complete": true,
-		"auto_complete_hint": "[status|vms|wake|sleep|reset|ps|start|stop|restart|gpu|model|models|help]",
+		"auto_complete_hint": "[status|vms|wake|sleep|reset|ps|start|stop|restart|gpu|model|models|checklist|help]",
 	}
 	r, err := b.mm("GET", "/commands?team_id="+teamID, h, nil)
 	if err != nil {

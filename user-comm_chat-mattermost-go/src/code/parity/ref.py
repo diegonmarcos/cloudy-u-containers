@@ -67,6 +67,7 @@ def main():
         m._group_channel_ids.clear()  # first publish resolves the channel by name
         m._team_id = req["team_id"]
         m._c3_bot_headers = {"Authorization": "Bearer tok-bot"}
+        m._admin_headers = h
         srv = HTTPServer(("127.0.0.1", req["port"]), m.C3CommandHandler)
         print("ready", flush=True)
         srv.serve_forever()
