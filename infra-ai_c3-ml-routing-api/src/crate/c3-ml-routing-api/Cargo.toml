@@ -27,9 +27,12 @@ rand = "0.8"
 sha2 = "0.10"
 regex = "1"
 # #2217 G4: ONNX Runtime, statically linked from ort-sys's pinned prebuilt binaries (no shared library to carry into
-# the slim image); rustls for the build-time download. The XLM-R (Unigram) tokenizer of e5-small from its tokenizer.json.
+# the slim image); rustls for the build-time download. The XLM-R (Unigram) tokenizer of e5-small from its tokenizer.json:
+# HF's pipeline (added tokens, normalizer, pre-tokenizer, post-processor) around the gateway's compact Unigram model
+# (src/unigram.rs, #2217 G4 risk 11). Pinned exactly: HF's own Unigram of THIS version is the parity reference of
+# tests/g4.rs tokenizer_parity_* and of data/e5-tokenizer-canary.json.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "api-22"] }
-tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+tokenizers = { version = "=0.22.2", default-features = false, features = ["fancy-regex"] }
 libc = "0.2"
 
 [dev-dependencies]

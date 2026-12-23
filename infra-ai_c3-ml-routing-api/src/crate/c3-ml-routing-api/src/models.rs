@@ -17,6 +17,20 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Why a model did not load. SelfCheck: its tokenizer disagreed with the canary baked at build time (fail closed).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoadError {
+    SelfCheck(String),
+    Other(String),
+}
+
+/// The e5 tokenizer of [dir], served only when it reproduces every canary (crate::unigram::self_check).
+pub fn checked_tokenizer(dir: &Path) -> Result<crate::unigram::E5Tokenizer, LoadError> {
+    let t = crate::unigram::load_tokenizer(&dir.join("tokenizer.json")).map_err(LoadError::Other)?;
+    crate::unigram::self_check(&t).map_err(LoadError::SelfCheck)?;
+    Ok(t)
+}
+
 /// One ONNX Runtime environment for the process, built on first use.
 fn ort_env() -> Result<ort::environment::Environment, String> {
     static ENV: std::sync::OnceLock<ort::environment::Environment> = std::sync::OnceLock::new();
@@ -29,7 +43,7 @@ fn ort_env() -> Result<ort::environment::Environment, String> {
 
 pub struct E5 {
     session: Mutex<ort::session::Session>,
-    tokenizer: tokenizers::Tokenizer,
+    tokenizer: crate::unigram::E5Tokenizer,
     input_names: Vec<String>,
     pub dimensions: usize,
     max_tokens: usize,
@@ -39,23 +53,28 @@ impl E5 {
     /// #2217 G4 memory: [mem] turns ONNX Runtime's CPU arena and its memory-pattern planner on or off (both off by
     /// default in build.json: the arena keeps every peak buffer for the life of the session, and one text per run
     /// gives the planner nothing to reuse).
-    pub fn load(dir: &Path, threads: usize, max_tokens: usize, dimensions: usize, mem: MemoryOptions) -> Result<E5, String> {
-        let tokenizer = tokenizers::Tokenizer::from_file(dir.join("tokenizer.json")).map_err(|e| format!("tokenizer: {e}"))?;
-        let env = ort_env()?;
+    ///
+    /// #2217 G4 risk 11: the tokenizer is HF's pipeline around the compact Unigram (crate::unigram), checked against
+    /// the canary baked at build time BEFORE the ONNX session is built: a mismatch is LoadError::SelfCheck and the
+    /// session is never served.
+    pub fn load(dir: &Path, threads: usize, max_tokens: usize, dimensions: usize, mem: MemoryOptions) -> Result<E5, LoadError> {
+        let tokenizer = checked_tokenizer(dir)?;
+        let env = ort_env().map_err(LoadError::Other)?;
         let session = ort::session::Session::builder(&env)
-            .map_err(|e| format!("ort builder: {e}"))?
+            .map_err(|e| LoadError::Other(format!("ort builder: {e}")))?
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
-            .map_err(|e| format!("ort opt: {e}"))?
+            .map_err(|e| LoadError::Other(format!("ort opt: {e}")))?
             .with_intra_threads(threads.max(1))
-            .map_err(|e| format!("ort threads: {e}"))?
+            .map_err(|e| LoadError::Other(format!("ort threads: {e}")))?
             .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(mem.cpu_arena).build()])
-            .map_err(|e| format!("ort cpu arena: {e}"))?
+            .map_err(|e| LoadError::Other(format!("ort cpu arena: {e}")))?
             .with_memory_pattern(mem.memory_pattern)
-            .map_err(|e| format!("ort memory pattern: {e}"))?
+            .map_err(|e| LoadError::Other(format!("ort memory pattern: {e}")))?
             .with_prepacking(mem.prepacking)
-            .map_err(|e| format!("ort prepacking: {e}"))?
+            .map_err(|e| LoadError::Other(format!("ort prepacking: {e}")))?
             .commit_from_file(dir.join("model.onnx"))
-            .map_err(|e| format!("ort load: {e}"))?;
+            .map_err(|e| format!("ort load: {e}"))
+            .map_err(LoadError::Other)?;
         let input_names = session.inputs().iter().map(|o| o.name().to_string()).collect();
         Ok(E5 { session: Mutex::new(session), tokenizer, input_names, dimensions, max_tokens })
     }
@@ -79,16 +98,29 @@ impl E5 {
 
     fn embed_batch(&self, texts: &[String]) -> Result<(Vec<Vec<f32>>, usize), String> {
         let enc = self.tokenizer.encode_batch(texts.to_vec(), true).map_err(|e| format!("tokenize: {e}"))?;
+        let all: Vec<Vec<u32>> = enc.iter().map(|e| e.get_ids().to_vec()).collect();
+        self.run_ids(&all)
+    }
+
+    /// The token ids the embedder feeds the model for [text] (special tokens added, before the max_tokens cut).
+    pub fn token_ids(&self, text: &str) -> Result<Vec<u32>, String> {
+        Ok(self.tokenizer.encode(text, true).map_err(|e| format!("tokenize: {e}"))?.get_ids().to_vec())
+    }
+
+    /// Vectors for already tokenized inputs (each cut to max_tokens). #2217 G4 risk 11: the parity test feeds HF's
+    /// own ids here to prove the vectors are exactly those of the HF tokenizer.
+    #[doc(hidden)]
+    pub fn run_ids(&self, enc: &[Vec<u32>]) -> Result<(Vec<Vec<f32>>, usize), String> {
         let b = enc.len();
-        let seq = enc.iter().map(|e| e.get_ids().len().min(self.max_tokens)).max().unwrap_or(1).max(1);
+        let seq = enc.iter().map(|e| e.len().min(self.max_tokens)).max().unwrap_or(1).max(1);
         let mut ids = vec![0i64; b * seq];
         let mut mask = vec![0i64; b * seq];
         let mut tokens = 0usize;
         for (i, e) in enc.iter().enumerate() {
-            let n = e.get_ids().len().min(self.max_tokens);
+            let n = e.len().min(self.max_tokens);
             tokens += n;
             for j in 0..n {
-                ids[i * seq + j] = e.get_ids()[j] as i64;
+                ids[i * seq + j] = e[j] as i64;
                 mask[i * seq + j] = 1;
             }
         }
@@ -170,7 +202,8 @@ pub struct MemoryOptions {
     pub cpu_arena: bool,
     /// ONNX Runtime's memory-pattern planner.
     pub memory_pattern: bool,
-    /// Hand freed heap pages back to the kernel (glibc malloc_trim) after an idle unload.
+    /// Hand freed heap pages back to the kernel (glibc malloc_trim) after an idle unload, and after a load (#2217 G4
+    /// risk 11: the tokenizer.json parse and the ONNX load leave freed buffers).
     pub trim_on_unload: bool,
     /// #2217 G4 risk 11: ONNX Runtime's weight prepacking (session.disable_prepacking when false). Prepacking keeps a second,
     /// reordered copy of every MatMul weight for the session's life; off, the weights are used as loaded.
@@ -204,6 +237,8 @@ pub struct Models {
     pub memory: MemoryOptions,
     loaded: Mutex<HashMap<String, (Arc<E5>, Instant)>>,
     pulling: Mutex<HashSet<String>>,
+    /// #2217 G4 risk 11: the last tokenizer self-check per model id (Ok = canaries reproduced, Err = refused).
+    self_checks: Mutex<HashMap<String, Result<usize, String>>>,
     pub latencies: Mutex<Latencies>,
     http: reqwest::Client,
 }
@@ -232,6 +267,7 @@ impl Models {
             memory: MemoryOptions::default(),
             loaded: Mutex::new(HashMap::new()),
             pulling: Mutex::new(HashSet::new()),
+            self_checks: Mutex::new(HashMap::new()),
             latencies: Mutex::new(Latencies::default()),
             http: reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).build().expect("http client"),
         }
@@ -327,11 +363,13 @@ impl Models {
         .await;
         self.pulling.lock().unwrap().remove(&e.id);
         res?;
+        self.self_checks.lock().unwrap().remove(&e.id);
         Ok(json!({ "id": e.id, "installed": true, "bytes_on_disk": self.bytes_on_disk(e) }))
     }
 
     pub fn remove(&self, e: &Expert) -> Result<Value, ApiError> {
         self.loaded.lock().unwrap().remove(&e.id);
+        self.self_checks.lock().unwrap().remove(&e.id);
         let dir = self.dir(e);
         let existed = dir.exists();
         if existed {
@@ -349,9 +387,48 @@ impl Models {
         if !self.installed(e) {
             return Err(ApiError::ExpertNotInstalled(e.id.clone()));
         }
-        let m = Arc::new(E5::load(&self.dir(e), self.threads, self.max_tokens, e.dimensions.unwrap_or(384), self.memory).map_err(ApiError::Internal)?);
+        // Fail closed and stay closed: a failed self-check (at startup or on a load) refuses until the files are
+        // pulled or removed again, or the process restarts with another binary.
+        if let Some(Err(why)) = self.self_check(&e.id) {
+            return Err(ApiError::TokenizerSelfCheck(why));
+        }
+        let m = match E5::load(&self.dir(e), self.threads, self.max_tokens, e.dimensions.unwrap_or(384), self.memory) {
+            Ok(m) => Arc::new(m),
+            Err(LoadError::SelfCheck(why)) => {
+                self.self_checks.lock().unwrap().insert(e.id.clone(), Err(why.clone()));
+                return Err(ApiError::TokenizerSelfCheck(why));
+            }
+            Err(LoadError::Other(why)) => return Err(ApiError::Internal(why)),
+        };
+        self.self_checks.lock().unwrap().insert(e.id.clone(), Ok(crate::unigram::canary().cases.len()));
+        // The tokenizer.json parse and the ONNX load leave freed buffers behind; hand them back like an unload does.
+        if self.memory.trim_on_unload {
+            trim_heap();
+        }
         self.loaded.lock().unwrap().insert(e.id.clone(), (m.clone(), Instant::now()));
         Ok(m)
+    }
+
+    /// #2217 G4 risk 11 startup self-check: load only the tokenizer of an installed onnx model and run the canaries
+    /// (no ONNX session, so no model RAM is held). Recorded for the status; a failure makes every later load refuse.
+    pub fn check_tokenizer(&self, e: &Expert) -> Option<Result<usize, String>> {
+        if e.runtime != "onnx" || !self.installed(e) || !e.files.iter().any(|f| f.name == "tokenizer.json") {
+            return None;
+        }
+        let r = match checked_tokenizer(&self.dir(e)) {
+            Ok(_) => Ok(crate::unigram::canary().cases.len()),
+            Err(LoadError::SelfCheck(why)) | Err(LoadError::Other(why)) => Err(why),
+        };
+        self.self_checks.lock().unwrap().insert(e.id.clone(), r.clone());
+        if self.memory.trim_on_unload {
+            trim_heap();
+        }
+        Some(r)
+    }
+
+    /// The last tokenizer self-check of [id]: None before any, Ok(canaries) or Err(why).
+    pub fn self_check(&self, id: &str) -> Option<Result<usize, String>> {
+        self.self_checks.lock().unwrap().get(id).cloned()
     }
 
     /// The same models with [mem] for every session loaded from now on.

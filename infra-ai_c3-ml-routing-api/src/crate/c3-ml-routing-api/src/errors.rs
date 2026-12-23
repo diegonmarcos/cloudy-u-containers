@@ -26,6 +26,9 @@ pub enum ApiError {
     LaneBusy(&'static str),
     NotFound,
     Conflict(String),
+    /// #2217 G4 risk 11: the e5 tokenizer did not reproduce the canary ids baked at build time; the model is refused
+    /// (fail closed: wrong ids would be wrong vectors).
+    TokenizerSelfCheck(String),
     Internal(String),
 }
 
@@ -49,6 +52,7 @@ impl ApiError {
             ApiError::LaneBusy(_) => "lane_busy",
             ApiError::NotFound => "not_found",
             ApiError::Conflict(_) => "conflict",
+            ApiError::TokenizerSelfCheck(_) => "tokenizer_self_check_failed",
             ApiError::Internal(_) => "internal",
         }
     }
@@ -64,7 +68,9 @@ impl ApiError {
             ApiError::BlockedPii(_) | ApiError::BlockedMedia => StatusCode::UNPROCESSABLE_ENTITY,
             ApiError::NoKey(_) => StatusCode::FAILED_DEPENDENCY,
             ApiError::UpstreamError { .. } => StatusCode::BAD_GATEWAY,
-            ApiError::SwitchedOff(_) | ApiError::LaneBusy(_) | ApiError::AuthUnavailable | ApiError::NoKek => StatusCode::SERVICE_UNAVAILABLE,
+            ApiError::SwitchedOff(_) | ApiError::LaneBusy(_) | ApiError::AuthUnavailable | ApiError::NoKek | ApiError::TokenizerSelfCheck(_) => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -91,6 +97,7 @@ impl ApiError {
             ApiError::LaneBusy(l) => format!("the {l} lane is full; try again or fall back"),
             ApiError::NotFound => "not found".into(),
             ApiError::Conflict(m) => m.clone(),
+            ApiError::TokenizerSelfCheck(m) => m.clone(),
             ApiError::Internal(m) => m.clone(),
         }
     }

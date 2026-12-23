@@ -382,8 +382,17 @@ pub async fn admin_metrics(State(st): State<Arc<AppState>>, h: HeaderMap) -> Res
         .models
         .iter()
         .filter(|e| e.runtime == "onnx")
-        .map(|e| json!({ "id": e.id, "installed": st.models.installed(e), "loaded": st.models.is_loaded(&e.id),
-                         "installing": st.models.is_pulling(&e.id), "bytes_on_disk": st.models.bytes_on_disk(e), "declared_bytes": e.bytes }))
+        .map(|e| {
+            // #2217 G4 risk 11: the tokenizer's canary self-check (null before the first check).
+            let check = match st.models.self_check(&e.id) {
+                None => Value::Null,
+                Some(Ok(n)) => json!({ "ok": true, "canaries": n }),
+                Some(Err(why)) => json!({ "ok": false, "error": why }),
+            };
+            json!({ "id": e.id, "installed": st.models.installed(e), "loaded": st.models.is_loaded(&e.id),
+                    "installing": st.models.is_pulling(&e.id), "bytes_on_disk": st.models.bytes_on_disk(e), "declared_bytes": e.bytes,
+                    "tokenizer_self_check": check })
+        })
         .collect();
     let body = json!({
         "rss_kb": crate::models::rss_kb(),

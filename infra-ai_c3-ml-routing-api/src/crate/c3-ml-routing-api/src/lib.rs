@@ -16,6 +16,7 @@ pub mod models;
 pub mod redact;
 pub mod state;
 pub mod switches;
+pub mod unigram;
 pub mod upstream;
 pub mod util;
 
@@ -168,6 +169,23 @@ pub const ROUTES: &[(&str, &str)] = &[
 
 /// Background housekeeping: drop idle model sessions (RAM back; files stay).
 pub fn spawn_housekeeping(st: Arc<state::AppState>) {
+    // #2217 G4 risk 11 startup self-check: every installed onnx model's tokenizer against the canaries baked at
+    // build time, before any call; the result is in /v1/experts, /ready and /v1/admin/metrics.
+    let st0 = st.clone();
+    tokio::spawn(async move {
+        let st1 = st0.clone();
+        let checks = tokio::task::spawn_blocking(move || {
+            st1.registry.models.iter().filter_map(|e| st1.models.check_tokenizer(e).map(|r| (e.id.clone(), r))).collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        for (id, r) in checks {
+            match r {
+                Ok(n) => st0.log.event("tokenizer_self_check", serde_json::json!({ "id": id, "ok": true, "canaries": n })),
+                Err(why) => st0.log.event("tokenizer_self_check", serde_json::json!({ "id": id, "ok": false, "error": why })),
+            }
+        }
+    });
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(60));
         loop {

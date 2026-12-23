@@ -47,6 +47,9 @@ pub fn expert_state(st: &AppState, e: &Expert) -> &'static str {
         "onnx" => {
             if st.models.is_pulling(&e.id) {
                 "installing"
+            } else if matches!(st.models.self_check(&e.id), Some(Err(_))) {
+                // #2217 G4 risk 11: the tokenizer failed its canaries; refused, never served.
+                "tokenizer_self_check_failed"
             } else if st.models.installed(e) {
                 "ready"
             } else {

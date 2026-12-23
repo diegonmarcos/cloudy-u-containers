@@ -3,7 +3,7 @@
  "info": {
   "title": "C3 ML Routing API",
   "version": "0.1.0",
-  "description": "#2217 the fleet's AI gateway. Data plane: no auth on the mesh (the public /ai/ml path takes the fleet bearer at the edge); every spending call names X-C3-Service. Admin plane: a fleet bearer always. Typed errors: over_budget 402, switched_off 503, no_key 424, blocked_pii 422, blocked_media 422, model_not_allowed 403, expert_not_installed 409, unknown_service 400, unknown_task 400, upstream_error 502, lane_busy 503, auth_unavailable 503, no_kek 503."
+  "description": "#2217 the fleet's AI gateway. Data plane: no auth on the mesh (the public /ai/ml path takes the fleet bearer at the edge); every spending call names X-C3-Service. Admin plane: a fleet bearer always. Typed errors: over_budget 402, switched_off 503, no_key 424, blocked_pii 422, blocked_media 422, model_not_allowed 403, expert_not_installed 409, unknown_service 400, unknown_task 400, upstream_error 502, lane_busy 503, auth_unavailable 503, no_kek 503, tokenizer_self_check_failed 503."
  },
  "servers": [
   {

@@ -394,3 +394,221 @@ async fn an_arena_off_session_embeds_exactly_like_an_arena_on_one_and_still_unlo
         assert!(cos(&a, &b) > 0.99999, "the allocator and prepacking settings move no vector: cos {}", cos(&a, &b));
     }
 }
+
+// ── #2217 G4 risk 11: the compact Unigram tokenizer (src/unigram.rs) ──────────────────────────────────────────────
+//
+// Gates on every build: ids identical to HF tokenizers 0.22.2's own Unigram (the reference, kept as a dependency) on
+// the fixed multilingual sample (tests/data/e5-tokenizer-parity-sample.jsonl), every vocabulary piece (as written and
+// with ▁ as a space) and seeded random strings; each mutant must fail; the startup canary file IS HF's output; the
+// embedder's vectors are exactly those of HF's ids; a canary mismatch refuses e5-small (fail closed).
+
+use c3_ml_routing_api::unigram::{self, E5Tokenizer, Mutant};
+
+/// splitmix64: a fixed stream, so the random strings are the same on every run and every machine.
+struct Mix(u64);
+impl Mix {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// The parity inputs: the fixed sample, every piece twice, 20,000 piece mixes, 5,000 random code-point strings and
+/// the special-token literals in context.
+fn parity_inputs(tokenizer_json: &std::path::Path) -> Vec<String> {
+    let sample = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/e5-tokenizer-parity-sample.jsonl")).unwrap();
+    let mut v: Vec<String> = sample.lines().map(|l| serde_json::from_str::<String>(l).unwrap()).collect();
+    assert!(v.len() >= 122, "the fixed sample has {} texts", v.len());
+    let j: Value = serde_json::from_slice(&std::fs::read(tokenizer_json).unwrap()).unwrap();
+    let pieces: Vec<String> = j["model"]["vocab"].as_array().unwrap().iter().map(|p| p[0].as_str().unwrap().to_string()).collect();
+    assert_eq!(pieces.len(), 250_002);
+    for p in &pieces {
+        v.push(p.clone());
+        v.push(p.replace('\u{2581}', " "));
+    }
+    let seps = ["", " ", "  ", "\t", "\n", "\u{3000}"];
+    let mut r = Mix(2217);
+    for _ in 0..20_000 {
+        let k = 1 + r.below(8);
+        let mut s = String::new();
+        for _ in 0..k {
+            s.push_str(&pieces[r.below(pieces.len() as u64) as usize]);
+            s.push_str(seps[r.below(seps.len() as u64) as usize]);
+        }
+        v.push(s);
+    }
+    for _ in 0..5_000 {
+        let k = 1 + r.below(24);
+        let mut s = String::new();
+        for _ in 0..k {
+            let c = match r.below(3) {
+                0 => 32 + r.below(0x2fff - 32),
+                1 => if r.below(2) == 0 { 0x3000 + r.below(0xd7ff - 0x3000) } else { 0xe000 + r.below(0xffef - 0xe000) },
+                _ => 0x10000 + r.below(0x1faff - 0x10000),
+            };
+            s.push(char::from_u32(c as u32).unwrap());
+        }
+        v.push(s);
+    }
+    for t in ["<s>", "</s>", "<pad>", "<unk>", "<mask>"] {
+        v.push(format!("before {t} after"));
+        v.push(format!("{t}{t} x"));
+        v.push(format!("  {t}  "));
+    }
+    v
+}
+
+fn mismatches(reference: &tokenizers::Tokenizer, ours: &E5Tokenizer, inputs: &[String]) -> (usize, Option<String>) {
+    let mut bad = 0;
+    let mut first = None;
+    for t in inputs {
+        let a = reference.encode(t.as_str(), true).unwrap();
+        let b = ours.encode(t.as_str(), true).unwrap();
+        if a.get_ids() != b.get_ids() {
+            bad += 1;
+            if first.is_none() {
+                first = Some(format!("{t:?}: HF {:?} ours {:?}", a.get_ids(), b.get_ids()));
+            }
+        }
+    }
+    (bad, first)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tokenizer_parity_the_compact_unigram_gives_hf_ids_on_sample_vocab_and_random_text() {
+    let tj = real_models_dir().await.join("e5-small/tokenizer.json");
+    let reference = tokenizers::Tokenizer::from_file(&tj).unwrap();
+    let ours = unigram::load_tokenizer(&tj).unwrap();
+    let inputs = parity_inputs(&tj);
+    assert!(inputs.len() >= 122 + 500_004 + 25_000 + 15, "{} inputs", inputs.len());
+    let (bad, first) = mismatches(&reference, &ours, &inputs);
+    assert_eq!(bad, 0, "{bad} of {} inputs differ from HF; first: {first:?}", inputs.len());
+    // The memory it holds: about 8 MB (HF's trie was 251 MiB). A ratchet, not a target.
+    let held = ours.get_model().heap_bytes();
+    assert!(held < 16 * 1024 * 1024, "the compact model holds {held} bytes");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tokenizer_parity_every_mutant_is_caught() {
+    let tj = real_models_dir().await.join("e5-small/tokenizer.json");
+    let reference = tokenizers::Tokenizer::from_file(&tj).unwrap();
+    let inputs = parity_inputs(&tj);
+    for m in [Mutant::TieBreakLater, Mutant::NoFuseUnk, Mutant::MaxLenShort] {
+        let t = unigram::load_tokenizer_mutant(&tj, m).unwrap();
+        // The first difference is enough to fail the gate.
+        let caught = inputs.iter().any(|x| reference.encode(x.as_str(), true).unwrap().get_ids() != t.encode(x.as_str(), true).unwrap().get_ids());
+        assert!(caught, "mutant {m:?} passed the parity gates: they do not test what they claim");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tokenizer_canary_file_is_hf_output_for_the_declared_tokenizer() {
+    let tj = real_models_dir().await.join("e5-small/tokenizer.json");
+    let reference = tokenizers::Tokenizer::from_file(&tj).unwrap();
+    let c = unigram::canary();
+    let e = Registry::declared().by_id("e5-small").unwrap().clone();
+    assert_eq!(c.tokenizer_sha256, e.files.iter().find(|f| f.name == "tokenizer.json").unwrap().sha256, "the canary belongs to the declared tokenizer.json");
+    assert!(c.cases.len() >= 20);
+    for case in &c.cases {
+        assert_eq!(reference.encode(case.text.as_str(), true).unwrap().get_ids(), case.ids.as_slice(), "canary {:?} is not HF's output", case.text);
+    }
+    assert_eq!(unigram::self_check(&unigram::load_tokenizer(&tj).unwrap()), Ok(c.cases.len()));
+    // The self-check catches a model that tokenizes differently.
+    assert!(unigram::self_check(&unigram::load_tokenizer_mutant(&tj, Mutant::NoFuseUnk).unwrap()).is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tokenizer_parity_the_vectors_are_exactly_those_of_hf_ids() {
+    let dir = real_models_dir().await;
+    let tj = dir.join("e5-small/tokenizer.json");
+    let reference = tokenizers::Tokenizer::from_file(&tj).unwrap();
+    let m = Arc::new(Models::new(dir, 0, 900, 2, 512));
+    let e = Registry::declared().by_id("e5-small").unwrap().clone();
+    let sample = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/e5-tokenizer-parity-sample.jsonl")).unwrap();
+    let mut texts: Vec<String> = sample.lines().map(|l| serde_json::from_str::<String>(l).unwrap()).take(60).collect();
+    texts.extend(unigram::canary().cases.into_iter().map(|c| c.text));
+    let hf: Vec<Vec<u32>> = texts.iter().map(|t| reference.encode(t.as_str(), true).unwrap().get_ids().to_vec()).collect();
+    let (m2, e2) = (m.clone(), e.clone());
+    let (ours_ids, a, b) = tokio::task::spawn_blocking(move || {
+        let x = m2.e5(&e2).unwrap();
+        let ids: Vec<Vec<u32>> = texts.iter().map(|t| x.token_ids(t).unwrap()).collect();
+        let (a, _) = x.embed(&texts).unwrap();
+        let mut b = Vec::new();
+        for h in &hf {
+            b.push(x.run_ids(std::slice::from_ref(h)).unwrap().0.remove(0));
+        }
+        (ids, a, (hf, b))
+    })
+    .await
+    .unwrap();
+    assert_eq!(ours_ids, b.0, "the embedder's ids are HF's");
+    assert_eq!(a.len(), b.1.len());
+    for (i, (x, y)) in a.iter().zip(&b.1).enumerate() {
+        assert_eq!(x, y, "vector {i} differs from the vector of HF's ids");
+    }
+    assert_eq!(m.self_check("e5-small"), Some(Ok(unigram::canary().cases.len())));
+}
+
+/// A copy of the real model whose tokenizer.json has two equal-length pieces swapped: same size (installed), different ids.
+fn broken_tokenizer_dir(real: &std::path::Path) -> PathBuf {
+    let root = tmpdir("badtok");
+    let d = root.join("e5-small");
+    std::fs::create_dir_all(&d).unwrap();
+    let src = real.join("e5-small");
+    if std::fs::hard_link(src.join("model.onnx"), d.join("model.onnx")).is_err() {
+        std::fs::copy(src.join("model.onnx"), d.join("model.onnx")).unwrap();
+    }
+    let s = std::fs::read_to_string(src.join("tokenizer.json")).unwrap();
+    // Both pieces are in canary 0 ("... the fare from Madrid ..."); the file is pretty-printed, one piece per line.
+    let (a, b) = ("\"\u{2581}fare\",", "\"\u{2581}from\",");
+    assert_eq!(a.len(), b.len());
+    assert_eq!(s.matches(a).count(), 1);
+    assert_eq!(s.matches(b).count(), 1);
+    let t = s.replace(a, "\u{0}").replace(b, a).replace('\u{0}', b);
+    assert_eq!(t.len(), s.len());
+    std::fs::write(d.join("tokenizer.json"), t).unwrap();
+    root
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tokenizer_self_check_failure_refuses_e5_small_and_the_status_shows_it() {
+    let real = real_models_dir().await;
+    let dir = broken_tokenizer_dir(&real);
+    let base = fake_embeddings(Arc::new(AtomicUsize::new(0))).await;
+    let g = start(&base, dir, false).await;
+    // The startup check, as main runs it.
+    c3_ml_routing_api::spawn_housekeeping(g.st.clone());
+    let mut waited = 0;
+    while g.st.models.self_check("e5-small").is_none() {
+        assert!(waited < 600, "the startup self-check never ran");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        waited += 1;
+    }
+    assert!(matches!(g.st.models.self_check("e5-small"), Some(Err(_))));
+    assert!(g.log.text().contains("\"event\":\"tokenizer_self_check\"") && g.log.text().contains("\"ok\":false"));
+    let (s, v) = g.post("/v1/embeddings", json!({ "model": "local/e5-small", "input": "query: Where is my parcel?" })).await;
+    assert_eq!(s, 503, "{v}");
+    assert_eq!(v["error"]["type"], "tokenizer_self_check_failed");
+    assert!(v["error"]["message"].as_str().unwrap().contains("refused"), "{v}");
+    assert!(!g.st.models.is_loaded("e5-small"), "no session is built for a tokenizer that failed");
+    let ex: Value = g.http.get(format!("{}/v1/experts", g.url)).send().await.unwrap().json().await.unwrap();
+    assert!(ex.to_string().contains("tokenizer_self_check_failed"), "{ex}");
+    let ready: Value = g.http.get(format!("{}/ready", g.url)).send().await.unwrap().json().await.unwrap();
+    assert!(!ready["experts_ready"].as_array().unwrap().iter().any(|x| x == "e5-small"), "{ready}");
+    // The real files pass the same startup check.
+    let ok = start(&base, real, false).await;
+    c3_ml_routing_api::spawn_housekeeping(ok.st.clone());
+    let mut waited = 0;
+    while ok.st.models.self_check("e5-small").is_none() {
+        assert!(waited < 600, "the startup self-check never ran");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        waited += 1;
+    }
+    assert_eq!(ok.st.models.self_check("e5-small"), Some(Ok(unigram::canary().cases.len())));
+}
