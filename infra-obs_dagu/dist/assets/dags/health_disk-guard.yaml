@@ -5,17 +5,17 @@
 # which is not deployed on the fleet VMs, so it printed "SKIP ... not reachable" and
 # never alerted. This guard does not depend on an agent: it measures `df /` over the
 # same ssh key the prune DAG uses.
-#   WARN_PCT      used% at/above which the DAG fails and ntfy is sent (priority 4)
-#   CRIT_PCT      used% at/above which the ntfy priority is 5 (urgent)
-#   MIN_FREE_GB   free GB below which it also alerts (the ship floor is
-#                 SHIP_MIN_FREE_GB=5; the janitor alerts at 12; warn at 15 so there
-#                 is room to act before a ship is refused)
+# #2249 one definition with the ship preflight (cloudy-t-infra ship_runtime_reserve_mib) and health_cloud-full:
+#   R             runtime reserve = ceil(5% x (df total - os_reserve_gb)) MiB, os_reserve_gb per VM from
+#                 lib/disk-budget.json (undeclared: 5% of the whole disk, stricter)
+#   CRIT          free < R                                   ntfy priority 5
+#   WARN          free < R + alert_burst_mib + 1 GiB         the DAG fails and ntfy is sent (priority 4)
 # An unreachable VM is reported as UNREACHABLE and counts as an alert (never silent).
 # #2117 P2/P3: one alert per VM through lib/alert-state.sh. It posts when the VM enters the alert
-# (priority 4, or 5 at CRIT_PCT), again only when it climbs to CRIT or as a daily reminder, and one
-# "Disk guard OK" when the VM is back below the thresholds. It used to re-post the same text every
+# (priority 4, or 5 at CRIT), again only when it climbs to CRIT or as a daily reminder, and one
+# "Disk guard OK" when the VM is back above the thresholds. It used to re-post the same text every
 # 30 minutes (335 posts in 7 days, 2026-12-07..14) and never said when a disk recovered.
-# Thresholds are plain env so they are reviewed in source; the guard test
+# Thresholds are declared in lib/disk-budget.json so they are reviewed in source; the guard test
 # test_health_disk-guard.py proves each one red by mutation.
 schedule: "*/15 * * * *"
 env:
@@ -26,9 +26,6 @@ env:
   # #2184: a VM that is stopped on purpose is HELD: skipped (one "held" post, never an UNREACHABLE alert). Reversible by
   # emptying HELD_VMS. gcp-proxy: TERMINATED (stopped, not deleted) in us-central1-a, GCP project reinstated 2026-12-18.
   - HELD_VMS: gcp-proxy
-  - WARN_PCT: "85"
-  - CRIT_PCT: "92"
-  - MIN_FREE_GB: "15"
 mail_on:
   failure: false
   success: false
@@ -50,6 +47,7 @@ steps:
       failure: true
     command: |
       . "$ALERT_LIB"
+      BUDGET="$(dirname "$ALERT_LIB")/disk-budget.json"
       ALERTS=""
       PRIO=4
       for entry in $VM_LIST; do
@@ -63,13 +61,14 @@ steps:
         esac
         # three tries: at the top of the hour many DAGs dial sshd at once and MaxStartups drops some of them (#2229)
         for try in 1 2 3; do
-          LINE=$($SSH "$USER@$IP" "df -Pk / | awk 'NR==2{gsub(\"%\",\"\",\$5); printf \"%d %d\", \$5, \$4/1048576}'" 2>/dev/null || true)
+          LINE=$($SSH "$USER@$IP" "df -Pk / | awk 'NR==2{gsub(\"%\",\"\",\$5); printf \"%d %d %d\", \$5, (\$4+1023)/1024, (\$2+1023)/1024}'" 2>/dev/null || true)
           [ -n "$LINE" ] && break
           [ "$try" = 3 ] || sleep "${RETRY_SLEEP:-20}"
         done
         PCT=$(echo "$LINE" | cut -d' ' -f1)
-        FREE=$(echo "$LINE" | cut -d' ' -f2)
-        case "$PCT$FREE" in
+        FREE_MIB=$(echo "$LINE" | cut -d' ' -f2)
+        TOTAL_MIB=$(echo "$LINE" | cut -d' ' -f3)
+        case "$PCT$FREE_MIB$TOTAL_MIB" in
           ""|*[!0-9]*)
             echo "$NAME: UNREACHABLE (df not measured)"
             ALERTS="${ALERTS}${NAME}: UNREACHABLE (df not measured)\n"
@@ -77,12 +76,21 @@ steps:
               "$(printf "Disk guard:\n%s: UNREACHABLE (df not measured)\n\nDagu: https://workflows.diegonmarcos.com" "$NAME")" "warning,floppy_disk"
             continue ;;
         esac
+        FREE=$((FREE_MIB / 1024))
+        # #2249 the runtime reserve, computed like ship_runtime_reserve_mib: 5% of (disk - OS), rounded up, in MiB
+        OS_GB=$(jq -r --arg n "$NAME" '.vms[$n].os_reserve_gb // 0' "$BUDGET" 2>/dev/null || true)
+        BURST=$(jq -r --arg n "$NAME" '.vms[$n].alert_burst_mib // 1024' "$BUDGET" 2>/dev/null || true)
+        case "$OS_GB" in ''|*[!0-9]*) OS_GB=0 ;; esac
+        case "$BURST" in ''|*[!0-9]*) BURST=1024 ;; esac
+        BASE=$((TOTAL_MIB - OS_GB * 1024)); [ "$BASE" -gt 0 ] || BASE=$TOTAL_MIB
+        R=$(((BASE * 5 + 99) / 100))
+        NEED=$((R + BURST + 1024))
         alert_clear "disk-guard-unreachable-$NAME" health_resources "Disk guard: $NAME reachable" "$NAME: df measured again (${PCT}% used, ${FREE} GB free)."
-        echo "$NAME: ${PCT}% used, ${FREE} GB free"
+        echo "$NAME: ${PCT}% used, ${FREE} GB free (${FREE_MIB} MiB; crit<${R}, warn<${NEED} MiB)"
         VMPRIO=4
-        if [ "$PCT" -ge "$CRIT_PCT" ]; then PRIO=5; VMPRIO=5; fi
-        if [ "$PCT" -ge "$WARN_PCT" ] || [ "$FREE" -lt "$MIN_FREE_GB" ]; then
-          VMMSG="${NAME}: ${PCT}% used, ${FREE} GB free (warn>=${WARN_PCT}% or <${MIN_FREE_GB} GB; ship floor 5 GB)\n"
+        if [ "$FREE_MIB" -lt "$R" ]; then PRIO=5; VMPRIO=5; fi
+        if [ "$FREE_MIB" -lt "$NEED" ]; then
+          VMMSG="${NAME}: ${PCT}% used, ${FREE} GB free (${FREE_MIB} MiB; warn<${NEED} MiB, crit<${R} MiB = runtime reserve)\n"
           ALERTS="${ALERTS}${VMMSG}"
           # Where the space is, so the alert is actionable. Read-only.
           DF=$($SSH "$USER@$IP" "docker system df 2>/dev/null | head -5" 2>/dev/null || true)
@@ -90,7 +98,7 @@ steps:
           alert_fire "disk-guard-$NAME" health_resources "$VMPRIO" "Disk guard: $NAME" \
             "$(printf "Disk guard:\n%b\nDagu: https://workflows.diegonmarcos.com" "$VMMSG")" "warning,floppy_disk"
         else
-          alert_clear "disk-guard-$NAME" health_resources "Disk guard OK: $NAME" "$NAME: ${PCT}% used, ${FREE} GB free (below ${WARN_PCT}% and above ${MIN_FREE_GB} GB)."
+          alert_clear "disk-guard-$NAME" health_resources "Disk guard OK: $NAME" "$NAME: ${PCT}% used, ${FREE} GB free (${FREE_MIB} MiB, at or above ${NEED} MiB)."
         fi
       done
       if [ -n "$ALERTS" ]; then
@@ -98,7 +106,7 @@ steps:
         echo "highest priority this run: $PRIO"
         exit 1
       fi
-      echo "All VMs below ${WARN_PCT}% and above ${MIN_FREE_GB} GB free"
+      echo "All VMs have their runtime reserve plus ship burst free"
   # #2249: the per-container half. Compares what each container really holds with the caps in lib/disk-budget.json
   # and stops ONLY the one over its cap (VMs in mode "enforce"; "alert" reports, never stops). Measuring and deciding is
   # lib/disk_budget.py, run on the VM; the CI half is _shared/test/disk-budget-guard.py. ext4 without the project
