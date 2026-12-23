@@ -13,6 +13,8 @@ export const ROUTING = {
   // #2201 alert audit (same declarations as the Cloud Chat router, build.json#alert_routing.errors_only)
   info_topics: ["dev_commits", "ci_repos-commits", "dev_pull-requests", "dev_releases"],
   info_topics_page_priority: 4,
+  // successes and recoveries are published to this topic tagged from-<topic>; they are folded as that topic's messages
+  info_topic: "info_digest",
   noise_body: ["sshd\\[\\d+\\]: error: (send_error|kex_exchange_identification|Connection reset|maximum authentication)", "sshd\\[\\d+\\]: (Connection closed by|Timeout before authentication)"],
   open_body: ["(?i)\\b(FAILED|UNREACHABLE|DOWN)\\b", "CRIT=[1-9]", "Disk: (9\\d|100)%"],
   subject_strip: ["(?i)\\b(resolved|recovered|is running again|reachable again|ok|auto-repaired)\\b", "\\([^)]*\\)", "[:.,]"],
@@ -113,6 +115,13 @@ export function targets(m: Msg & { host?: string }, topicChannel: Map<string, st
   return [...new Set(out)];
 }
 
+/** A message of the info topic tagged from-<topic> is that topic's message (a recovery closes its open item there). */
+export function fromOrigin(m: Msg): Msg {
+  if (m.topic !== ROUTING.info_topic) return m;
+  const origin = (m.tags ?? []).map(String).find((x) => x.startsWith("from-"));
+  return origin ? { ...m, topic: origin.slice(5) } : m;
+}
+
 /** Fold the messages (any order) into the open items of every channel. [readOk] false = the channel's topics could not be read. */
 export function openByChannel(channels: ChanIn[], msgs: Msg[], opts: { readOk?: boolean; reason?: string | null } = {}): ChannelOpen[] {
   const topicChannel = new Map<string, string>();
@@ -120,7 +129,8 @@ export function openByChannel(channels: ChanIn[], msgs: Msg[], opts: { readOk?: 
   const peers = new Set(channels.filter((c) => c.name.startsWith(ROUTING.host_prefix)).map((c) => c.name.slice(ROUTING.host_prefix.length)));
   const per = new Map<string, Map<string, OpenItem>>();
   for (const c of channels) per.set(c.name, new Map());
-  for (const m of [...msgs].sort((a, b) => a.time - b.time)) {
+  for (const raw of [...msgs].sort((a, b) => a.time - b.time)) {
+    const m = fromOrigin(raw);
     const kind = classify(m, m.topic);
     if (kind === "drop") continue;
     for (const ch of targets(m, topicChannel, peers)) {

@@ -16,7 +16,9 @@ const t = (name: string, fn: () => void) => { fn(); n++; console.log("ok   " + n
 
 const chat = JSON.parse(readFileSync(join(here, "..", "..", "user-comm_chat-mattermost", "build.json"), "utf8")).alert_routing;
 t("P1 the errors-only regex sets equal the chat router's", () => {
-  for (const k of ["resolve_title", "ok_tags", "informational_title", "open_body", "subject_strip", "info_topics", "noise_body"]) assert.deepEqual((m.ROUTING as any)[k], chat.errors_only[k], k);
+  for (const k of ["resolve_title", "ok_tags", "informational_title", "open_body", "subject_strip", "noise_body", "info_topic"]) assert.deepEqual((m.ROUTING as any)[k], chat.errors_only[k], k);
+  // the router posts its exempt feeds (#2243 commits); a feed post is still never an OPEN alert, so both lists are feeds here
+  assert.deepEqual([...m.ROUTING.info_topics].sort(), [...chat.errors_only.info_topics, ...chat.errors_only.exempt_topics].sort(), "info_topics");
   assert.equal(m.ROUTING.drop_priority_max, chat.errors_only.drop_priority_max); assert.equal(m.ROUTING.info_topics_page_priority, chat.errors_only.info_topics_page_priority);
 });
 t("P2 split topics, base topics, host aliases, page channel and title equal the chat router's", () => {
@@ -37,6 +39,14 @@ const CH: m.ChanIn[] = [
 ];
 const msg = (topic: string, time: number, title: string, message = "", priority = 4, extra: Record<string, unknown> = {}): m.Msg => ({ topic, time, title, message, priority, ...extra } as m.Msg);
 const by = (rows: m.ChannelOpen[], name: string) => rows.find((r) => r.channel === name)!;
+
+t("O0 a recovery published to the info topic (from-<topic>) closes the item of that topic; without the tag it closes nothing", () => {
+  const err = msg("sec_tls", 1000, "TLS cert expiring: vault.example", "", 4);
+  const ok = (tags: string[]) => msg("info_digest", 2000, "TLS cert expiring: vault.example resolved", "", 2, { tags });
+  assert.equal(by(m.openByChannel(CH, [err, ok(["white_check_mark", "from-sec_tls"])]), "c3-obsv-sec-tls").status, "clean");
+  assert.equal(by(m.openByChannel(CH, [err, ok(["white_check_mark"])]), "c3-obsv-sec-tls").status, "open");
+  assert.equal(by(m.openByChannel(CH, [msg("dev_commits", 1, "[PUSH] x", "", 3)]), "c3-obsv-sec-tls").status, "clean");
+});
 
 t("O1 an error opens an item with since / last_event / severity; a channel with nothing open is clean", () => {
   const r = m.openByChannel(CH, [msg("sec_tls", 1000, "TLS cert expires in 3 days: vault.example", "", 4)]);
