@@ -33,6 +33,12 @@
 #                                  src symlinks to 1_cloud-configs/dist/build-caddy*.json renders from
 #                                  EVERY service's declaration, so its dist drifts on any build.json change
 #                                  (code-server protocol -> caddy routes: Build red on caddy, Ships 50261529899 ...)
+#   push, a _shared/ path X changed -> every service that consumes X renders too (#2217): its src/*.nix or build.sh
+#                                  names _shared/X (or a directory holding it), or a src symlink points at it, or it
+#                                  consumes a _shared file that (transitively, by _shared/... or a ./ ../ relative
+#                                  path) refers to X. A _shared change used to ship at once while the consumers' dist
+#                                  still held the old render (agents-api copies _shared/jev-gate: Ship 51251686427).
+#                                  A _shared path nothing consumes ships as before.
 #   push, range not diffable   -> ship                    (new branch / purged before: old behaviour)
 set -euo pipefail
 
@@ -44,6 +50,60 @@ commit() { git -C "$repo" cat-file -e "${1}^{commit}" 2>/dev/null; }
 
 case "$before" in ''|*[!0]*) ;; *) emit ship "" "" "$after"; exit 0;; esac   # all-zero before: branch creation
 if ! commit "$before" || ! commit "$after"; then emit ship "" "" "$after"; exit 0; fi
+
+# #2217 the services that consume a _shared/ path changed in <from>..<to>, one per line (unfiltered service dirs).
+# A reference is a _shared/<path> string in a consumer file, a ./ or ../ path in a _shared file resolved against its
+# directory, or a src symlink target; a reference to a directory covers everything under it. The changed set grows
+# through the _shared files that refer to it until nothing new is added, then the service consumers are read off it.
+shared_consumers() {
+  local from=$1 to=$2 changed
+  changed=$(git -C "$repo" diff --no-renames --name-only "$from" "$to" -- _shared/)
+  [ -n "$changed" ] || return 0
+  {
+    printf '%s\n' "$changed" | sed 's/^/C\t/'
+    # literal _shared/<path> in the files that drive a render (src nix, build.sh) and in _shared itself
+    git -C "$repo" grep -I -o -E '_shared/[A-Za-z0-9_.@+/-]+' "$to" -- '*/src/*.nix' '*/build.sh' '_shared/' 2>/dev/null |
+      sed -E "s|^$to:||; s|^([^:]+):.*(_shared/[A-Za-z0-9_.@+/-]+)\$|R\t\1\t\2|" || true
+    # ./x and ../x inside _shared files, resolved by awk below
+    git -C "$repo" grep -I -o -E '(^|[^A-Za-z0-9_.-])\.\.?/[A-Za-z0-9_.@+/-]+' "$to" -- '_shared/' 2>/dev/null |
+      sed -E "s|^$to:||; s|^([^:]+):[^.]*(\.\.?/.*)\$|L\t\1\t\2|" || true
+    # src symlinks (relative targets, resolved below)
+    git -C "$repo" ls-tree -r "$to" 2>/dev/null | awk '$1=="120000" && $4 ~ /^[^\/]+\/src\//{print $3" "$4}' |
+      git -C "$repo" cat-file --batch='%(objectname) %(rest)' 2>/dev/null |
+      awk 'NR % 2 == 1 { path = substr($0, index($0, " ") + 1); next } { print "L\t" path "\t" $0 }' || true   # a link blob has no newline
+  } | awk -F'\t' '
+    function norm(dir, rel,   n, i, parts, out, k) {
+      n = split(dir "/" rel, parts, "/"); k = 0
+      for (i = 1; i <= n; i++) {
+        if (parts[i] == "" || parts[i] == ".") continue
+        if (parts[i] == "..") { if (k > 0) k--; continue }
+        out[++k] = parts[i]
+      }
+      rel = ""; for (i = 1; i <= k; i++) rel = rel (i > 1 ? "/" : "") out[i]
+      return rel
+    }
+    function covers(r, c) { return c == r || index(c, r "/") == 1 }
+    $1 == "C" { aff[$2] = 1; next }
+    { f = $2; r = $3
+      if ($1 == "L") { d = f; sub(/\/[^\/]*$/, "", d); r = norm(d, r) }
+      sub(/[.\/]+$/, "", r)
+      if (r !~ /^_shared\// || r == f) next
+      ref[++nref] = f; to[nref] = r }
+    END {
+      do { grew = 0
+        for (i = 1; i <= nref; i++) {
+          if (ref[i] !~ /^_shared\// || (ref[i] in aff)) continue
+          for (c in aff) if (covers(to[i], c)) { aff[ref[i]] = 1; grew = 1; break }
+        }
+      } while (grew)
+      for (i = 1; i <= nref; i++) {
+        if (ref[i] ~ /^_shared\//) continue
+        top = ref[i]; sub(/\/.*/, "", top)
+        if (top in seen) continue
+        for (c in aff) if (covers(to[i], c)) { seen[top] = 1; print top; break }
+      }
+    }'
+}
 
 # The services whose render inputs changed in <from>..<to>, one line, space-separated.
 render_inputs() {
@@ -60,7 +120,7 @@ render_inputs() {
     # render-dist would fail on it (no flake) and the push would never ship, so it ships from the push as before
     git -C "$repo" cat-file -e "$to:$top/dist" 2>/dev/null || git -C "$repo" cat-file -e "$to:$top/src/flake.nix" 2>/dev/null || continue
     case " $services " in *" $top "*) ;; *) services="${services:+$services }$top";; esac
-  done < <(git -C "$repo" diff --no-renames --name-only "$from" "$to")
+  done < <(git -C "$repo" diff --no-renames --name-only "$from" "$to"; shared_consumers "$from" "$to" | sed 's|$|/src/_shared-consumer|')
 
   # Fleet-derived services: a symlink under <svc>/src pointing at 1_cloud-configs/dist/build-caddy*.json (the Caddy
   # routes generated from every service's build.json; the other dist links are per-service slices). Any build.json change re-renders them too.

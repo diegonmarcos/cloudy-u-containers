@@ -99,4 +99,47 @@ g checkout -q "$rb"; echo r2 > "$t/svc-a/src/app.conf"; g commit -qam "svc-a aga
 want "dropped run is recovered from the watermark" "$(WATERMARK=$r0 bash "$decide" push "$rb" "$re" "$t")" services "svc-a svc-b"
 want "a failed render ships as before" "$(RENDER_FAILED=true RENDERED=svc-a RENDERED_FROM=$ra bash "$decide" workflow_dispatch "$r0" "$rc" "$t")" action ship
 
+# #2217: a _shared/ change is a render input of every service that consumes it (Ship 51251686427: agents-api's flake copies
+# _shared/jev-gate; the _shared push shipped first and the dist drift guard refused agents-api).
+g checkout -q -B shared "$re"
+mkdir -p "$t/_shared/lib" "$t/_shared/jev-gate" "$t/svc-eng/src" "$t/svc-eng/dist" "$t/svc-jev/src" "$t/svc-jev/dist" "$t/svc-lnk/src" "$t/svc-lnk/dist"
+printf '{ x = builtins.readFile ./lib/defaults.json; }\n' > "$t/_shared/engine.nix"; echo '{}' > "$t/_shared/lib/defaults.json"
+echo 'v1' > "$t/_shared/jev-gate/gate.py"; echo '{}' > "$t/_shared/peers.json"; echo 'n' > "$t/_shared/notes.md"
+for s_ in svc-eng svc-jev svc-lnk; do echo '{}' > "$t/$s_/build.json"; echo '#!/bin/sh' > "$t/$s_/build.sh"; echo d > "$t/$s_/dist/d"; done
+printf 'let engine = import ../../_shared/engine.nix; in engine\n' > "$t/svc-eng/src/flake.nix"
+printf '{ files = [ ../../_shared/jev-gate ]; }\n' > "$t/svc-jev/src/flake.nix"
+ln -s ../../_shared/peers.json "$t/svc-lnk/src/peers.json"
+g add -A; g commit -qm "shared consumers"; s0=$(g rev-parse HEAD)
+echo '{"a":1}' > "$t/_shared/lib/defaults.json"; g commit -qam "shared: defaults"; s1=$(g rev-parse HEAD)
+out=$(bash "$decide" push "$s0" "$s1" "$t")
+want "_shared file read by engine.nix (./ relative) renders the engine's consumer" "$out" services svc-eng
+want "_shared change with a consumer is handed to render, no Ship" "$out" action render
+echo v2 > "$t/_shared/jev-gate/gate.py"; g commit -qam "shared: jev-gate"; s2=$(g rev-parse HEAD)
+want "a file under a consumed _shared directory renders its consumer" "$(bash "$decide" push "$s1" "$s2" "$t")" services svc-jev
+echo '{"p":1}' > "$t/_shared/peers.json"; g commit -qam "shared: peers"; s3=$(g rev-parse HEAD)
+want "a src symlink into _shared makes its service a consumer" "$(bash "$decide" push "$s2" "$s3" "$t")" services svc-lnk
+echo m > "$t/_shared/notes.md"; g commit -qam "shared: notes"; s4=$(g rev-parse HEAD)
+out=$(bash "$decide" push "$s3" "$s4" "$t")
+want "a _shared path nothing consumes ships as before" "$out" action ship
+want "a _shared path nothing consumes renders nothing" "$out" services ""
+printf '{ x = builtins.readFile ./lib/defaults.json; y = 2; }\n' > "$t/_shared/engine.nix"; g commit -qam "shared: engine"; s5=$(g rev-parse HEAD)
+want "engine.nix itself renders its consumer" "$(bash "$decide" push "$s4" "$s5" "$t")" services svc-eng
+# the render of a _shared change hands back -> Ship; a hand-back that did not cover the consumer defers it
+echo d2 > "$t/svc-eng/dist/d"; g commit -qam "ci(render-dist): svc-eng"; s6=$(g rev-parse HEAD)
+want "the consumer's render hands back -> Ship" "$(RENDERED=svc-eng RENDERED_FROM=$s5 bash "$decide" workflow_dispatch "$s4" "$s6" "$t")" action ship
+echo e3 > "$t/svc-jev/src/extra"; g add -A; g commit -qm "svc-jev: src"; s7=$(g rev-parse HEAD)
+echo v3 > "$t/_shared/jev-gate/gate.py"; g commit -qam "shared: jev-gate again"; s8=$(g rev-parse HEAD)
+echo d3 > "$t/svc-jev/dist/d"; g commit -qam "ci(render-dist): svc-jev"; s9=$(g rev-parse HEAD)
+out=$(RENDERED=svc-jev RENDERED_FROM=$s7 bash "$decide" workflow_dispatch "$s6" "$s9" "$t")
+want "a _shared change after the render's source: nothing consistent to ship, render only" "$out" action render
+want "and renders it again" "$out" services svc-jev
+# a docs push while a _shared render is in flight leaves the consumer out of Ship
+echo n2 > "$t/_shared/notes.md"; g commit -qam docs2; s10=$(g rev-parse HEAD)
+want "docs push during a _shared render defers the consumer" "$(WATERMARK=$s6 bash "$decide" push "$s9" "$s10" "$t")" defer svc-jev
+# mutant: the decision without the _shared consumers ships the engine change at once
+mut=$(mktemp); sed 's/; shared_consumers "$from" "$to" | sed .*$/)/' "$decide" > "$mut"
+grep -q 'shared_consumers "$from"' "$mut" && { echo "FAIL the _shared mutant is not a mutant"; fail=1; }
+want "the mutant without _shared consumers is caught" "$(bash "$mut" push "$s4" "$s5" "$t")" action ship
+rm -f "$mut"
+
 [ "$fail" = 0 ] && echo "courier-decide: all cases pass" || { echo "courier-decide: FAILED"; exit 1; }
