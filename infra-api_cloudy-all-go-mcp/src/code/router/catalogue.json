@@ -496,11 +496,11 @@
    }
   },
   "mail": {
-   "count": 13,
+   "count": 18,
    "readonly": false,
    "access": {
     "write": 8,
-    "read": 5
+    "read": 10
    }
   },
   "mail.debug": {
@@ -583,11 +583,11 @@
    }
   },
   "phone": {
-   "count": 14,
+   "count": 25,
    "readonly": false,
    "access": {
-    "write": 7,
-    "read": 6,
+    "write": 15,
+    "read": 9,
     "admin": 1
    }
   },
@@ -1058,23 +1058,28 @@
   "services/workspace_sheets"
  ],
  "snapshot_tools": {
-  "cloud-me-cgc-pvt-mcp": [
-   "knowledge.spec",
-   "knowledge.docs",
-   "knowledge.inventory",
-   "knowledge.config",
-   "knowledge.skill",
-   "cgc.octocode.search",
-   "cgc.octocode.graphrag",
-   "cgc.octocode.index",
-   "cgc.codegraph.overview",
-   "cgc.codegraph.search",
-   "cgc.codegraph.get_node",
-   "cgc.codegraph.dependencies",
-   "cgc.codegraph.impact_analysis",
-   "cgc.codegraph.trace_call_path",
-   "cgc.kgstore.query",
-   "cgc.kgstore.overview"
+  "cloudy-c3-mcp": [
+   "infra_devops",
+   "infra_obs",
+   "infra_sec",
+   "infra_finops",
+   "infra_health",
+   "infra_notify",
+   "infra_plugin",
+   "infra_peers",
+   "infra_browser",
+   "infra_help",
+   "c3_ops",
+   "c3_projects",
+   "c3_containers",
+   "c3_infra",
+   "c3_stores",
+   "c3_home",
+   "c3_network",
+   "c3_configs",
+   "c3_orch",
+   "c3_tree",
+   "c3_help"
   ],
   "cloudy-android-mcp": [
    "infra_devops",
@@ -1088,18 +1093,18 @@
    "infra_browser",
    "infra_help",
    "c3_ops",
+   "c3_projects",
    "c3_containers",
    "c3_infra",
-   "c3_orch",
+   "c3_stores",
    "c3_home",
    "c3_network",
    "c3_configs",
+   "c3_orch",
    "c3_tree",
    "c3_help",
    "superapp",
-   "superapp_help",
-   "c3_projects",
-   "c3_stores"
+   "superapp_help"
   ],
   "cloudy-apps-communication-mcp": [
    "mail",
@@ -1108,29 +1113,6 @@
   "cloudy-apps-drive-mcp": [
    "drive",
    "cloud_vault"
-  ],
-  "cloudy-c3-mcp": [
-   "infra_devops",
-   "infra_obs",
-   "infra_sec",
-   "infra_finops",
-   "infra_health",
-   "infra_notify",
-   "infra_plugin",
-   "infra_peers",
-   "infra_browser",
-   "infra_help",
-   "c3_ops",
-   "c3_containers",
-   "c3_infra",
-   "c3_orch",
-   "c3_home",
-   "c3_network",
-   "c3_configs",
-   "c3_tree",
-   "c3_help",
-   "c3_projects",
-   "c3_stores"
   ],
   "cloudy-cgc-pub-mcp": [
    "knowledge.spec",
@@ -1150,8 +1132,23 @@
    "cgc.kgstore.query",
    "cgc.kgstore.overview"
   ],
-  "google-personal-mcp": [
-   "google_personal"
+  "cloud-me-cgc-pvt-mcp": [
+   "knowledge.spec",
+   "knowledge.docs",
+   "knowledge.inventory",
+   "knowledge.config",
+   "knowledge.skill",
+   "cgc.octocode.search",
+   "cgc.octocode.graphrag",
+   "cgc.octocode.index",
+   "cgc.codegraph.overview",
+   "cgc.codegraph.search",
+   "cgc.codegraph.get_node",
+   "cgc.codegraph.dependencies",
+   "cgc.codegraph.impact_analysis",
+   "cgc.codegraph.trace_call_path",
+   "cgc.kgstore.query",
+   "cgc.kgstore.overview"
   ],
   "google-workspace-mcp": [
    "workspace_gmail",
@@ -1160,6 +1157,9 @@
    "workspace_drive",
    "workspace_calendar",
    "workspace_misc"
+  ],
+  "google-personal-mcp": [
+   "google_personal"
   ],
   "services": [
    "meta.registry.services_list",
@@ -10747,6 +10747,162 @@
    ]
   },
   {
+   "name": "mail.graph_neighbors",
+   "group": "mail",
+   "domain": "mail",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Neighbours of one node in the mail knowledge graph",
+   "description": "Neighbours of one node in the mail knowledge graph. Access: READ-ONLY (changes nothing). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_graph_neighbors. Params: node (string, required): An address, a domain, a person's name, a thread id, or kind:key (address:, person:, domain:, thread:, message:, folder:); edge (string enum sent|to|cc|replied_to|in_thread|filed_as|at|uses|introduced): Follow only this edge kind; depth (integer, default 1): Hops, 1 to 3; limit (integer, default 50): Results.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string",
+      "description": "An address, a domain, a person's name, a thread id, or kind:key (address:, person:, domain:, thread:, message:, folder:)",
+      "minLength": 1
+     },
+     "edge": {
+      "type": "string",
+      "description": "Follow only this edge kind",
+      "enum": [
+       "sent",
+       "to",
+       "cc",
+       "replied_to",
+       "in_thread",
+       "filed_as",
+       "at",
+       "uses",
+       "introduced"
+      ]
+     },
+     "depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "default": 1,
+      "description": "Hops, 1 to 3"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "default": 50,
+      "description": "Results"
+     }
+    },
+    "required": [
+     "node"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "email inbox imap",
+   "backend": {
+    "server": "cloudy-apps-communication-mcp",
+    "tool": "mail",
+    "method": "mail_graph_neighbors",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-apps-communication-mcp/mail#mail_graph_neighbors"
+   ]
+  },
+  {
+   "name": "mail.graph_path",
+   "group": "mail",
+   "domain": "mail",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Shortest path between two nodes of the mail knowledge graph",
+   "description": "Shortest path between two nodes of the mail knowledge graph. Access: READ-ONLY (changes nothing). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_graph_path. Params: a (string, required): Start node (same forms as node); b (string, required): End node; max_depth (integer, default 6): Hops at most (a mail between two people is 2 hops).",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "description": "Start node (same forms as node)",
+      "minLength": 1
+     },
+     "b": {
+      "type": "string",
+      "description": "End node",
+      "minLength": 1
+     },
+     "max_depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6,
+      "default": 6,
+      "description": "Hops at most (a mail between two people is 2 hops)"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "email inbox imap",
+   "backend": {
+    "server": "cloudy-apps-communication-mcp",
+    "tool": "mail",
+    "method": "mail_graph_path",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-apps-communication-mcp/mail#mail_graph_path"
+   ]
+  },
+  {
+   "name": "mail.graph_threads",
+   "group": "mail",
+   "domain": "mail",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Threads of a person, an address or a domain, optionally those awaiting a reply",
+   "description": "Threads of a person, an address or a domain, optionally those awaiting a reply. Access: READ-ONLY (changes nothing). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_graph_threads. Params: node (string, required): A person, an address or a domain; state (string enum awaiting_me|awaiting_them): awaiting_me = the last message is not mine; awaiting_them = it is; limit (integer, default 20): Results.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string",
+      "description": "A person, an address or a domain",
+      "minLength": 1
+     },
+     "state": {
+      "type": "string",
+      "description": "awaiting_me = the last message is not mine; awaiting_them = it is",
+      "enum": [
+       "awaiting_me",
+       "awaiting_them"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20,
+      "description": "Results"
+     }
+    },
+    "required": [
+     "node"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "email inbox imap",
+   "backend": {
+    "server": "cloudy-apps-communication-mcp",
+    "tool": "mail",
+    "method": "mail_graph_threads",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-apps-communication-mcp/mail#mail_graph_threads"
+   ]
+  },
+  {
    "name": "mail.intel.switches",
    "group": "mail.intel",
    "domain": "mail",
@@ -11427,6 +11583,68 @@
    ]
   },
   {
+   "name": "mail.semantic_search",
+   "group": "mail",
+   "domain": "mail",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Search the mail by meaning and words (Mail Intelligence)",
+   "description": "Search the mail by meaning and words (Mail Intelligence). Access: READ-ONLY (changes nothing). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_semantic_search. Params: q (string, required): What to look for, in plain words; mode (string enum semantic|hybrid|keyword, default \"hybrid\"): semantic = by meaning; hybrid = meaning + words (default); keyword = words only; folder (string): Declared folder code, e.g. 1A1; from (string): Sender address or domain; after (string): ISO date: only mail received after it; limit (integer, default 20): Results.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string",
+      "description": "What to look for, in plain words",
+      "minLength": 1
+     },
+     "mode": {
+      "type": "string",
+      "description": "semantic = by meaning; hybrid = meaning + words (default); keyword = words only",
+      "enum": [
+       "semantic",
+       "hybrid",
+       "keyword"
+      ],
+      "default": "hybrid"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Declared folder code, e.g. 1A1"
+     },
+     "from": {
+      "type": "string",
+      "description": "Sender address or domain"
+     },
+     "after": {
+      "type": "string",
+      "description": "ISO date: only mail received after it"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 20,
+      "description": "Results"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "email inbox imap",
+   "backend": {
+    "server": "cloudy-apps-communication-mcp",
+    "tool": "mail",
+    "method": "mail_semantic_search",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-apps-communication-mcp/mail#mail_semantic_search"
+   ]
+  },
+  {
    "name": "mail.send",
    "group": "mail",
    "domain": "mail",
@@ -11592,6 +11810,39 @@
    },
    "legacy": [
     "cloudy-apps-communication-mcp/mail#stalwart_admin_settings"
+   ]
+  },
+  {
+   "name": "mail.thread",
+   "group": "mail",
+   "domain": "mail",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "One mail thread by its id",
+   "description": "One mail thread by its id. Access: READ-ONLY (changes nothing). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_thread. Params: id (string, required): Thread id (from mail_graph_threads or a graph node thread:<id>).",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Thread id (from mail_graph_threads or a graph node thread:<id>)",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "email inbox imap",
+   "backend": {
+    "server": "cloudy-apps-communication-mcp",
+    "tool": "mail",
+    "method": "mail_thread",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-apps-communication-mcp/mail#mail_thread"
    ]
   },
   {
@@ -13500,6 +13751,60 @@
    ]
   },
   {
+   "name": "phone.opendive_run_goal",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Open Dive on the phone: its observe-plan-act loop on a goal, in an off-screen WebView",
+   "description": "Open Dive on the phone: its observe-plan-act loop on a goal, in an off-screen WebView. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method opendive_run_goal. Params: goal (string, required): The task, in plain words; url (string): http(s) start address (default: the engine's open tab); wait_ms (integer): How long to wait for the end before answering with the running job (default 30000); max_steps (integer); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "The task, in plain words"
+     },
+     "url": {
+      "type": "string",
+      "description": "http(s) start address (default: the engine's open tab)"
+     },
+     "wait_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30000,
+      "description": "How long to wait for the end before answering with the running job (default 30000)"
+     },
+     "max_steps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 40
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "goal"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "opendive_run_goal",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#opendive_run_goal",
+    "peers.opendive_run_goal"
+   ]
+  },
+  {
    "name": "phone.screencap",
    "group": "phone",
    "domain": "phone",
@@ -13750,6 +14055,479 @@
    "legacy": [
     "cloudy-c3-mcp/infra_peers#wake",
     "peers.wake"
+   ]
+  },
+  {
+   "name": "phone.webbrain_run_goal",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Browser Use / WebBrain on the phone: the DevTools-protocol agent on a goal, in an off-screen WebView",
+   "description": "Browser Use / WebBrain on the phone: the DevTools-protocol agent on a goal, in an off-screen WebView. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webbrain_run_goal. Params: goal (string, required): The task, in plain words; url (string): http(s) start address (default: the engine's open tab); wait_ms (integer): How long to wait for the end before answering with the running job (default 30000); max_steps (integer); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "The task, in plain words"
+     },
+     "url": {
+      "type": "string",
+      "description": "http(s) start address (default: the engine's open tab)"
+     },
+     "wait_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30000,
+      "description": "How long to wait for the end before answering with the running job (default 30000)"
+     },
+     "max_steps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 40
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "goal"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webbrain_run_goal",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webbrain_run_goal",
+    "peers.webbrain_run_goal"
+   ]
+  },
+  {
+   "name": "phone.webview_click",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Tap one element on the phone's agent-engine page",
+   "description": "Tap one element on the phone's agent-engine page. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_click. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); tab (string): Tab id from webview_tabs (default: the selected one); ref (integer, required): Element number from webview_read; phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "tab": {
+      "type": "string",
+      "description": "Tab id from webview_tabs (default: the selected one)"
+     },
+     "ref": {
+      "type": "integer",
+      "description": "Element number from webview_read"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "ref"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_click",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_click",
+    "peers.webview_click"
+   ]
+  },
+  {
+   "name": "phone.webview_fill",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Type into one field of the phone's agent-engine page.",
+   "description": "Type into one field of the phone's agent-engine page. Password, card and code fields are refused. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_fill. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); tab (string): Tab id from webview_tabs (default: the selected one); ref (integer, required): Element number from webview_read; text (string, required); submit (boolean); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "tab": {
+      "type": "string",
+      "description": "Tab id from webview_tabs (default: the selected one)"
+     },
+     "ref": {
+      "type": "integer",
+      "description": "Element number from webview_read"
+     },
+     "text": {
+      "type": "string"
+     },
+     "submit": {
+      "type": "boolean"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "ref",
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_fill",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_fill",
+    "peers.webview_fill"
+   ]
+  },
+  {
+   "name": "phone.webview_navigate",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Open an http(s) address in the phone's agent-engine tab",
+   "description": "Open an http(s) address in the phone's agent-engine tab. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_navigate. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); tab (string): Tab id from webview_tabs (default: the selected one); url (string, required); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "tab": {
+      "type": "string",
+      "description": "Tab id from webview_tabs (default: the selected one)"
+     },
+     "url": {
+      "type": "string"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_navigate",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_navigate",
+    "peers.webview_navigate"
+   ]
+  },
+  {
+   "name": "phone.webview_read",
+   "group": "phone",
+   "domain": "phone",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Read the phone's agent-engine page: address, title, text and numbered elements",
+   "description": "Read the phone's agent-engine page: address, title, text and numbered elements. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_read. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); tab (string): Tab id from webview_tabs (default: the selected one); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "tab": {
+      "type": "string",
+      "description": "Tab id from webview_tabs (default: the selected one)"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent page tabs cdp",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_read",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_read",
+    "peers.webview_read"
+   ]
+  },
+  {
+   "name": "phone.webview_screenshot",
+   "group": "phone",
+   "domain": "phone",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "A JPEG (base64) of the phone's agent-engine page",
+   "description": "A JPEG (base64) of the phone's agent-engine page. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_screenshot. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); tab (string): Tab id from webview_tabs (default: the selected one); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "tab": {
+      "type": "string",
+      "description": "Tab id from webview_tabs (default: the selected one)"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent page tabs cdp",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_screenshot",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_screenshot",
+    "peers.webview_screenshot"
+   ]
+  },
+  {
+   "name": "phone.webview_scroll",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Scroll the phone's agent-engine page by dy pixels",
+   "description": "Scroll the phone's agent-engine page by dy pixels. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_scroll. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); tab (string): Tab id from webview_tabs (default: the selected one); dy (integer); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "tab": {
+      "type": "string",
+      "description": "Tab id from webview_tabs (default: the selected one)"
+     },
+     "dy": {
+      "type": "integer"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_scroll",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_scroll",
+    "peers.webview_scroll"
+   ]
+  },
+  {
+   "name": "phone.webview_status",
+   "group": "phone",
+   "domain": "phone",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "The agent engine's tabs and goal jobs on the phone",
+   "description": "The agent engine's tabs and goal jobs on the phone. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_status. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); id (string): One job, with its last picture; phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "id": {
+      "type": "string",
+      "description": "One job, with its last picture"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent page tabs cdp",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_status",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_status",
+    "peers.webview_status"
+   ]
+  },
+  {
+   "name": "phone.webview_stop",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Stop the agent engine's running goal on the phone",
+   "description": "Stop the agent engine's running goal on the phone. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_stop. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); id (string); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "id": {
+      "type": "string"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_stop",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_stop",
+    "peers.webview_stop"
+   ]
+  },
+  {
+   "name": "phone.webview_tabs",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "The agent engine's own tabs on the phone: list, open, close or select",
+   "description": "The agent engine's own tabs on the phone: list, open, close or select. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_tabs. Params: engine (string enum opendive|webbrain): Which engine's tabs (default opendive); action (string enum list|open|close|select); url (string); tab (string): Tab id from webview_tabs (default: the selected one); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "opendive",
+       "webbrain"
+      ],
+      "description": "Which engine's tabs (default opendive)"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "open",
+       "close",
+       "select"
+      ]
+     },
+     "url": {
+      "type": "string"
+     },
+     "tab": {
+      "type": "string",
+      "description": "Tab id from webview_tabs (default: the selected one)"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "additionalProperties": false
+   },
+   "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "webview_tabs",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#webview_tabs",
+    "peers.webview_tabs"
    ]
   },
   {

@@ -618,6 +618,20 @@
     },
     {
       "server": "cloudy-c3-mcp",
+      "match": "^peers\\.webview_(read|status|screenshot)$",
+      "name": "phone.webview_$1",
+      "access": "read",
+      "keywords": "phone android webview browser agent page tabs cdp"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^peers\\.(webview_.+|opendive_run_goal|webbrain_run_goal)$",
+      "name": "phone.$1",
+      "access": "write",
+      "keywords": "phone android webview browser agent tabs goal cdp opendive webbrain browser use"
+    },
+    {
+      "server": "cloudy-c3-mcp",
       "match": "^peers\\.(.+)$",
       "name": "phone.$1",
       "access": "write",

@@ -881,6 +881,177 @@
     "required": [],
     "additionalProperties": false
    }
+  },
+  "mail_semantic_search": {
+   "description": "Search the mail by meaning and words (Mail Intelligence)",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string",
+      "description": "What to look for, in plain words",
+      "minLength": 1
+     },
+     "mode": {
+      "type": "string",
+      "description": "semantic = by meaning; hybrid = meaning + words (default); keyword = words only",
+      "enum": [
+       "semantic",
+       "hybrid",
+       "keyword"
+      ],
+      "default": "hybrid"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Declared folder code, e.g. 1A1"
+     },
+     "from": {
+      "type": "string",
+      "description": "Sender address or domain"
+     },
+     "after": {
+      "type": "string",
+      "description": "ISO date: only mail received after it"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 20,
+      "description": "Results"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_graph_neighbors": {
+   "description": "Neighbours of one node in the mail knowledge graph",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string",
+      "description": "An address, a domain, a person's name, a thread id, or kind:key (address:, person:, domain:, thread:, message:, folder:)",
+      "minLength": 1
+     },
+     "edge": {
+      "type": "string",
+      "description": "Follow only this edge kind",
+      "enum": [
+       "sent",
+       "to",
+       "cc",
+       "replied_to",
+       "in_thread",
+       "filed_as",
+       "at",
+       "uses",
+       "introduced"
+      ]
+     },
+     "depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "default": 1,
+      "description": "Hops, 1 to 3"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "default": 50,
+      "description": "Results"
+     }
+    },
+    "required": [
+     "node"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_graph_path": {
+   "description": "Shortest path between two nodes of the mail knowledge graph",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "description": "Start node (same forms as node)",
+      "minLength": 1
+     },
+     "b": {
+      "type": "string",
+      "description": "End node",
+      "minLength": 1
+     },
+     "max_depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6,
+      "default": 6,
+      "description": "Hops at most (a mail between two people is 2 hops)"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_graph_threads": {
+   "description": "Threads of a person, an address or a domain, optionally those awaiting a reply",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string",
+      "description": "A person, an address or a domain",
+      "minLength": 1
+     },
+     "state": {
+      "type": "string",
+      "description": "awaiting_me = the last message is not mine; awaiting_them = it is",
+      "enum": [
+       "awaiting_me",
+       "awaiting_them"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20,
+      "description": "Results"
+     }
+    },
+    "required": [
+     "node"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mail_thread": {
+   "description": "One mail thread by its id",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Thread id (from mail_graph_threads or a graph node thread:<id>)",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
   }
  }
 }
