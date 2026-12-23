@@ -1,0 +1,46 @@
+# ops_git-partial-convert (#2239 D2-alt, Fable Dedupe item 1 + amendment) - ONE-SHOT, never scheduled.
+# Converts ONE clone (octocode_repos or cloud-git-tree) in place into a blob:none partial clone, byte-proven:
+# lib/git-partial-convert.sh keeps every local-only object, drops only history-only blobs reachable from a tip
+# Gitea advertises, proves refs/stash/status/worktree equal and fsck clean, and restores on any failure.
+# Dry run by default: start with params DIR=<dir> (and VOLUME=cloud-git-tree for an agent clone); APPLY=yes
+# converts. lib/git-partial-plan.py decides fail-closed (private repos, security_data_scan history walkers,
+# REPO_MAP, origin on Gitea, idle agent clone) and names the promisor: remote "gitea" for octocode (origin
+# stays GitHub), origin for agent clones (step (a) put it on the current-name Gitea mirror).
+# The conversion runs as the repo owner's uid (alpine/git, the ops_git-sync image) and reports df before/after.
+# Order (Fable): one octocode canary first, then one at a time; agent clones only when idle.
+env:
+  - SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+  - OCI_APPS: ubuntu@10.0.0.6
+  - LIB: /var/lib/dagu/dags/lib
+  - DAGS: /var/lib/dagu/dags
+  - GIT_IMAGE: alpine/git:latest
+  - GITEA_BASE: http://10.0.0.6:3002/diego   # gitea-gate, the same base as GITEA_API in sync_gitea-mirrors
+  # Fable amendment (C): skipped until a gitea read credential is declared for ops_git-sync only.
+  - PRIVATE_SKIP: cloud-me-pvt-data cloud-me-pvt-my-ai
+params:
+  - VOLUME: octocode_repos
+  - DIR: ""
+  - APPLY: "no"
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: convert
+    command: |
+      case "$APPLY" in yes|no) ;; *) echo "APPLY must be yes or no"; exit 2 ;; esac
+      [ -n "$DIR" ] || { echo "DIR is required (one repo per run)"; exit 2; }
+      REPO_MAP=$(sed -n 's/^  - REPO_MAP: //p' "$DAGS/ops_git-sync.yaml")
+      [ -n "$REPO_MAP" ] || { echo "REPO_MAP not found in ops_git-sync.yaml"; exit 2; }
+      PLAN=$($SSH "$OCI_APPS" "sudo python3 - '$VOLUME' '$DIR' '$GITEA_BASE' '$REPO_MAP' '$PRIVATE_SKIP'" < "$LIB/git-partial-plan.py")
+      rc=$?; echo "plan: $PLAN"
+      [ $rc = 0 ] || exit $rc
+      case "$PLAN" in UID=*) ;; *) echo "plan output not understood"; exit 3 ;; esac
+      eval "$PLAN"
+      MODE=; [ "$APPLY" = yes ] && MODE=--apply
+      $SSH "$OCI_APPS" "df -B1 / | awk 'NR==2{printf \"before: free %.2f GiB (%.2f GB)\\n\", \$4/1073741824, \$4/1e9}'"
+      $SSH "$OCI_APPS" "docker run --rm -i --network host --user $UID:$GID -e HOME=/tmp \
+          -e PROMISOR_REMOTE=$PROMISOR -e IDLE_MIN=$IDLE_MIN \
+          -v $VOLUME:/v --entrypoint sh $GIT_IMAGE -s -- /v/$DIR $URL $MODE" < "$LIB/git-partial-convert.sh"
+      rc=$?
+      $SSH "$OCI_APPS" "df -B1 / | awk 'NR==2{printf \"after: free %.2f GiB (%.2f GB)\\n\", \$4/1073741824, \$4/1e9}'"
+      exit $rc
