@@ -310,7 +310,7 @@ converge_interval() {
 # time). Before the API DELETE both mirrors' sync is PAUSED (mirror_interval 0) and
 # R4 and R5 are re-run on the paused repos; the twin's interval is restored afterwards.
 # The GitHub token goes on curl's stdin config, never on argv.
-RETIRE_APPLY=" cloud-t-infra "
+RETIRE_APPLY=" cloud-unix "
 GITEA_REPOS_DIR="${GITEA_REPOS_DIR:-/data/git/repositories/diego}"
 GITEA_LFS_DIR="${GITEA_LFS_DIR:-/data/git/lfs}"
 CLONE_VOLUMES="octocode_repos cloud-git-tree"
