@@ -4,6 +4,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Backend, ServerEntry, ToolInfo } from "./router.ts";
+import { errorTag } from "./errclass.ts";
 
 const TIMEOUT_MS = parseInt(process.env.ROUTER_TIMEOUT_MS || "30000", 10);
 // #2110: a tool call may legitimately take longer than a connect or a tools/list (cloud-infra-mcp answers
@@ -28,7 +29,7 @@ async function withClient<T>(entry: ServerEntry, fn: (c: Client) => Promise<T>):
       await client.connect(transport, { timeout: TIMEOUT_MS });
       return await fn(client);
     } catch (err) {
-      errors.push(`${url}: ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(`${url}: ${errorTag(err)}${err instanceof Error ? err.message : String(err)}`);
     } finally {
       await client.close().catch(() => {});
     }

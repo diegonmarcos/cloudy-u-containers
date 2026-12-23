@@ -35,7 +35,7 @@ const (
 	Diff           = "DIFF"             // confirmed by the immediate re-sample: resets the clean clock
 	Transient      = "TRANSIENT"        // differed once, equal on the re-sample: logged, does not reset the clock
 	ShadowNoBearer = "SHADOW-NO-BEARER" // reference reached the child over the public fallback, the bearer-less shadow cannot
-	BothDown       = "BOTH-UNREACHABLE" // neither router could reach the endpoint at all: no evidence either way, not counted
+	BothDown       = "BOTH-UNREACHABLE" // neither router answered, or both failed on the backend with one error class (unreach.go): no evidence either way, not counted
 )
 
 // Config of one sampler.
@@ -223,9 +223,10 @@ type Step struct {
 }
 
 type side struct {
-	norm string
-	err  string
-	text string // first text content, for the bearer classification
+	norm    string
+	err     string
+	text    string // first text content, for the bearer and error-class classification
+	isError bool   // the tool result is an error result
 }
 
 func (s *Sampler) one(ctx context.Context, base string, st Step) side {
@@ -237,6 +238,7 @@ func (s *Sampler) one(ctx context.Context, base string, st Step) side {
 	out := side{norm: canon(n)}
 	if m, ok := n.(map[string]any); ok {
 		if r, ok := m["result"].(map[string]any); ok {
+			out.isError, _ = r["isError"].(bool)
 			if cs, ok := r["content"].([]any); ok && len(cs) > 0 {
 				if cm, ok := cs[0].(map[string]any); ok {
 					out.text, _ = cm["text"].(string)
@@ -293,8 +295,20 @@ func (s *Sampler) Compare(ctx context.Context, st Step) Record {
 		rec.Verdict, rec.Detail = ShadowNoBearer, "reference reached the child through the public fallback; the shadow has no ROUTER_BEARER by design"
 		return rec
 	}
+	if st.Name == "list_tools" {
+		if detail, ok := sameUnreachable(ref, cand); ok {
+			rec.Verdict, rec.Detail = BothDown, detail
+			return rec
+		}
+	}
 	// Re-sample once straight away.
 	ref2, cand2 := run()
+	if st.Name == "list_tools" {
+		if detail, ok := sameUnreachable(ref2, cand2); ok {
+			rec.Verdict, rec.Detail = BothDown, detail
+			return rec
+		}
+	}
 	if ref2.err == "" && cand2.err == "" && ref2.norm == cand2.norm {
 		rec.Verdict, rec.Detail = Transient, "equal on the immediate re-sample"
 		rec.Ref, rec.Cand = clip(ref.norm+ref.err), clip(cand.norm+cand.err)
