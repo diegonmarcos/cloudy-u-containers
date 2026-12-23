@@ -333,6 +333,10 @@ function coreSuite(m: ChM, cat: CatM, quiet = false): number {
     const ok = m.buildReport([row("a", "websites", "up")], "t");
     assert.equal(ok.priority, 2); assert.equal(ok.title, "Health: all 1 judged targets up");
   });
+  c("P1b errors only: an all-up report posts to the info topic (tagged from the health topic), a report with something down to the health topic", () => {
+    assert.deepEqual(m.reportTarget({ priority: 2, tags: "white_check_mark" }, "health_targets", "info_digest"), { topic: "info_digest", tags: "white_check_mark,from-health_targets" });
+    assert.deepEqual(m.reportTarget({ priority: 4, tags: "warning" }, "health_targets", "info_digest"), { topic: "health_targets", tags: "warning" });
+  });
   return fails();
 }
 

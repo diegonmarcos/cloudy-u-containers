@@ -26,5 +26,5 @@ steps:
         curl -s -X POST "$NTFY_URL/ops_reports" -H "Title: Memory lifecycle sweep FAILED" -H "Priority: 4" -H "Tags: warning" -d "am-api /sweep answered HTTP $CODE: $SUMMARY" >/dev/null 2>&1
         exit 1
       fi
-      case "$SUMMARY" in applied=0\ *) ;; *) curl -s -X POST "$NTFY_URL/ops_reports" -H "Title: Memory lifecycle sweep" -H "Priority: 2" -H "Tags: brain" -d "$SUMMARY" >/dev/null 2>&1 || echo "ntfy unreachable (report not posted)" ;; esac
+      case "$SUMMARY" in applied=0\ *) ;; *) curl -s -X POST "$NTFY_URL/info_digest" -H "Title: Memory lifecycle sweep" -H "Priority: 2" -H "Tags: brain,from-ops_reports" -d "$SUMMARY" >/dev/null 2>&1 || echo "ntfy unreachable (report not posted)" ;; esac
       exit 0

@@ -38,6 +38,9 @@ steps:
       # A repo that fails to sync is recorded; the others still sync, and the last step fails the run on it (#2261: a smudge
       # error left cloudy-u-android stale while the DAG reported success).
       : > "$FAILED_LIST"
+      # Pulled once here, not by the first sync: that pull inside `docker run` lost the new container to a concurrent
+      # prune ("No such container") and the repo stayed stale.
+      $SSH "$OCI_APPS" "docker image inspect $GIT_IMAGE >/dev/null 2>&1 || docker pull -q $GIT_IMAGE" || echo "WARN: could not pull $GIT_IMAGE"
       for entry in $REPO_MAP; do
         DIR=$(echo "$entry" | cut -d: -f1)
         REMOTE=$(echo "$entry" | cut -d: -f2)
@@ -48,12 +51,18 @@ steps:
           echo "plan: $PLAN"
           case "$PLAN" in URL=*) GITEA_URL=${PLAN#URL=} ;; esac
         fi
-        $SSH "$OCI_APPS" "docker run --rm -i --network host \
-          -v $REPOS_VOLUME:/repos \
-          -v /opt/ssh-keys/dagu:/home/dagu/.ssh:ro \
-          -e 'GIT_SSH_COMMAND=ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
-          --entrypoint sh $GIT_IMAGE -s -- sync /repos/$DIR git@github.com:diegonmarcos/$REMOTE.git $GITEA_URL" \
-          < "$LIB/git-partial-sync.sh" || { echo "WARN: Failed to sync $DIR"; echo "$DIR" >> "$FAILED_LIST"; }
+        # the sync is idempotent: one retry, so only a failure that lasts is reported
+        ok=
+        for try in 1 2; do
+          $SSH "$OCI_APPS" "docker run --rm -i --network host \
+            -v $REPOS_VOLUME:/repos \
+            -v /opt/ssh-keys/dagu:/home/dagu/.ssh:ro \
+            -e 'GIT_SSH_COMMAND=ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+            --entrypoint sh $GIT_IMAGE -s -- sync /repos/$DIR git@github.com:diegonmarcos/$REMOTE.git $GITEA_URL" \
+            < "$LIB/git-partial-sync.sh" && { ok=1; break; }
+          [ "$try" = 2 ] || sleep "${SYNC_RETRY_SECONDS:-30}"
+        done
+        [ -n "$ok" ] || { echo "WARN: Failed to sync $DIR"; echo "$DIR" >> "$FAILED_LIST"; }
       done
       echo "Sync pass complete for $REPOS_VOLUME: $(grep -c . "$FAILED_LIST") failed"
 

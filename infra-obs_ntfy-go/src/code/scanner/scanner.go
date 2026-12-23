@@ -24,6 +24,7 @@ var ConfiguredTopics = []string{
 	"ci_gha", "ci_dagu", "ci_repos-commits",
 	"health_mesh", "health_endpoints", "health_dns", "health_resources", "health_containers",
 	"ops_backups", "ops_reports",
+	"info_digest",
 	"sec_audit", "sec_tls", "sec_connections", "sec_yara",
 }
 

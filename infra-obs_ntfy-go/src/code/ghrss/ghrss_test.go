@@ -86,8 +86,8 @@ func TestCyclePublishesOnceAndMirrorsToAll(t *testing.T) {
 	if len(mirrors) != 2 || mirrors[0].Topic != "all" || strings.Join(mirrors[0].Tags, ",") != "arrow_up,octocat,dev_commits" {
 		t.Fatalf("the universal-inbox copy is kept as a mirror: %+v", mirrors)
 	}
-	if mirrors[1].Topic != TopicReposCommits || mirrors[1].Title != msgs[0].Title || strings.Join(mirrors[1].Tags, ",") != "arrow_up,octocat" {
-		t.Fatalf("#2119 a push is copied to the Repos Commits channel: %+v", mirrors)
+	if mirrors[1].Topic != TopicInfo || mirrors[1].Title != msgs[0].Title || strings.Join(mirrors[1].Tags, ",") != "arrow_up,octocat,from-ci_repos-commits" {
+		t.Fatalf("#2119 a push is copied for the Repos Commits channel, on the info topic (a push is not an error): %+v", mirrors)
 	}
 	b.Seen["old:x"] = 1
 	b.Seen["new:y"] = 1_800_000_000

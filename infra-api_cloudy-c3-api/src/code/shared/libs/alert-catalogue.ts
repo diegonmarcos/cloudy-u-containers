@@ -354,7 +354,7 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
     rss_base: `https://${str(inp.ntfy.proxy?.primary?.domain) ?? "rss.diegonmarcos.com"}/feed`,
     web_base: `https://${str(inp.ntfy.proxy?.primary?.domain) ?? "rss.diegonmarcos.com"}`,
     config: {
-      topic_prefix: cfg.topic_prefix ?? {}, topic_pattern: cfg.topic_pattern ?? "", health_report_topic: cfg.health_report_topic ?? "",
+      topic_prefix: cfg.topic_prefix ?? {}, topic_pattern: cfg.topic_pattern ?? "", health_report_topic: cfg.health_report_topic ?? "", info_topic: cfg.info_topic ?? "",
       probe: cfg.probe ?? {}, post: cfg.post ?? {},
     },
     counts: { apps: count("apps"), websites: count("websites"), infra: count("infra"), c3: count("c3"), total: channels.length, by_kind },

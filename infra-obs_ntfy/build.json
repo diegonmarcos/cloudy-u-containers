@@ -207,6 +207,13 @@
       "desc": "YARA malware scanner alerts & status"
     },
     {
+      "name": "info_digest",
+      "category": "info",
+      "title": "Info digest",
+      "path": "Cloud-Infra/Info",
+      "desc": "Errors only: successes, recoveries and routine reports that used to post to the alert topics (tag from-<topic> names the origin)"
+    },
+    {
       "name": "health_report_cloud-health-full-daily",
       "category": "health",
       "title": "Health \u2014 Daily Full",
@@ -247,6 +254,7 @@
     "topic_prefix": { "app": "al-app", "website": "al-web", "pages": "al-web", "web-service": "al-svc" },
     "topic_pattern": "^al-(app|web|svc)-[a-z0-9-]{1,30}-[0-9a-f]{20}$",
     "health_report_topic": "health_targets",
+    "info_topic": "info_digest",
     "infra_extra": [
       { "name": "cloud-sa-notifications", "category": "advisory", "title": "Advisories", "desc": "Out-of-band install and repair notices (Cloud C3 advisory scope)" },
       { "name": "fleet_advisory", "category": "advisory", "title": "Fleet advisory", "desc": "Fleet-wide advisories (Cloud C3 advisory scope)" },

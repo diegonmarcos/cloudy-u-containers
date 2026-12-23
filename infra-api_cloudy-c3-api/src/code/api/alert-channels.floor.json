@@ -88,6 +88,7 @@
   "infra:logs_journal",
   "infra:ops_backups",
   "infra:ops_reports",
+    "infra:info_digest",
   "infra:sec_audit",
   "infra:sec_connections",
   "infra:sec_tls",

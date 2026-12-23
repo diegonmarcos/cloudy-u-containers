@@ -87,8 +87,8 @@ steps:
       DATE=$(date +%Y-%m-%d)
       VM_COUNT=4
       MSG="Evidence vault capture $DATE\n$VM_COUNT VMs targeted\nBucket: cloud-backups-evidence\nRetention: 30d/12w/12m\nDagu: https://workflows.diegonmarcos.com"
-      curl -s -X POST "$NTFY_URL/sec_audit" \
+      curl -s -X POST "$NTFY_URL/info_digest" \
         -H "Title: Evidence Vault — $DATE" \
         -H "Priority: 2" \
-        -H "Tags: shield,white_check_mark" \
+        -H "Tags: shield,white_check_mark,from-sec_audit" \
         -d "$(echo -e "$MSG")"

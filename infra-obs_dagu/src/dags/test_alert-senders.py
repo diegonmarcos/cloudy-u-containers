@@ -92,7 +92,7 @@ p4 = lib('alert_fire k t 5 "T" "B"', st, {"ALERT_REMIND_SECONDS": "0"})
 check("A3 the daily reminder posts and carries the repeat count", p4 == ["t|5|T"], p4)
 p5 = lib('alert_clear k t "OK" "fine"', st)
 p6 = lib('alert_clear k t "OK" "fine"', st)
-check("A4 clear posts one priority-2 resolved, then nothing", p5 == ["t|2|OK"] and p6 == [], (p5, p6))
+check("A4 clear posts one priority-2 resolved, then nothing", p5 == ["info_digest|2|OK"] and p6 == [], (p5, p6))
 st2 = tempfile.mkdtemp()
 lib('alert_fire k t 4 "T" "B"', st2, {"STUB_CURL_FAIL": "1"})
 p7 = lib('alert_fire k t 4 "T" "B"', st2)
@@ -168,7 +168,7 @@ json.dump({"services": {"gitea": {"domain": "git.diegonmarcos.com", "monitoring"
           open(os.path.join(dd, "cloud-data", "_cloud-data-consolidated.json"), "w"))
 r1, p1 = run_step("health_dns-resolution", {"RETRY_SECONDS": "0"}, s, dd)
 r2, p2 = run_step("health_dns-resolution", {"RETRY_SECONDS": "0"}, s, dd)
-check("D4 recovery posts one 'DNS resolution OK', then nothing", p1 == ["health_dns|2|DNS resolution OK"] and p2 == [], (p1, p2))
+check("D4 recovery posts one 'DNS resolution OK', then nothing", p1 == ["info_digest|2|DNS resolution OK"] and p2 == [], (p1, p2))
 
 # ── S: security_ssh-audit / security_auth-events ────────────────────────
 def ssh_stub(out):
@@ -182,7 +182,7 @@ dd = tempfile.mkdtemp()
 r, posts = run_step("security_ssh-audit", {"STUB_OUT": CLEAN}, s, dd)
 body = open(os.path.join(s, "log.bodies")).read() if os.path.exists(os.path.join(s, "log.bodies")) else ""
 check("S1 clean day: one priority-2 analysis with the real counts, exit 0",
-      r.returncode == 0 and posts == ["sec_audit|2|Auth log analysis"] and "accepted 1072 | failed 0" in body, (r.returncode, posts, body[:300]))
+      r.returncode == 0 and posts == ["info_digest|2|Auth log analysis"] and "accepted 1072 | failed 0" in body, (r.returncode, posts, body[:300]))
 r, posts = run_step("security_ssh-audit", {"STUB_OUT": ATTACK}, s, dd)
 p5 = [p for p in posts if p.startswith("sec_audit|5|")]
 check("S2 57 failed logins: priority 5 per VM, step fails", r.returncode == 1 and len(p5) == 4, posts)
@@ -232,7 +232,7 @@ check("B1 local and offsite stale: priority 4, evidence newest first with age",
 r, posts = run_step("ops_backup-check", env, s, dd)
 check("B2 the same stale state next run is de-duplicated", posts == [], posts)
 r, posts = run_step("ops_backup-check", dict(env, STUB_COUNT="2"), s, dd)
-check("B3 fresh again: one 'Backups fresh again'", posts == ["ops_backups|2|Backups fresh again"], posts)
+check("B3 fresh again: one 'Backups fresh again'", posts == ["info_digest|2|Backups fresh again"], posts)
 r, posts = run_step("ops_backup-check", env, s, backup_data(3))
 check("B4 local stale but offsite fresh: priority 2 notice, not silent", posts == ["ops_backups|2|Backup Alert: gcp-proxy"], posts)
 src = open(os.path.join(HERE, "ops_backup-databases.yaml")).read()

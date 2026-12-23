@@ -56,7 +56,7 @@ steps:
         USER=$(echo "$entry" | cut -d: -f3)
         case " $HELD_VMS " in *" $NAME "*)
           echo "$NAME: HELD (stopped on purpose), not measured"
-          alert_fire "disk-guard-held-$NAME" health_resources 2 "Disk guard: $NAME is held" "$NAME is declared HELD (stopped on purpose): the disk guard skips it until HELD_VMS no longer lists it." "pause_button"
+          alert_fire "disk-guard-held-$NAME" info_digest 2 "Disk guard: $NAME is held" "$NAME is declared HELD (stopped on purpose): the disk guard skips it until HELD_VMS no longer lists it." "pause_button,from-health_resources"
           continue ;;
         esac
         # three tries: at the top of the hour many DAGs dial sshd at once and MaxStartups drops some of them (#2229)

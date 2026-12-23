@@ -24,6 +24,8 @@ const (
 	// TopicReposCommits is the Alerts > "Repos Commits" channel (#2119): every push/branch event is copied there as well;
 	// dev_commits stays the trigger topic of the Dagu sync DAGs (infra-obs_dagu triggers.json).
 	TopicReposCommits = "ci_repos-commits"
+	// TopicInfo: the alert topics carry errors only, so that copy is published here, tagged from-<TopicReposCommits>.
+	TopicInfo = "info_digest"
 )
 
 // Feed is one monitored feed.
@@ -349,7 +351,7 @@ func (b *Bridge) send(n Notification) bool {
 		}
 	}
 	if ok && n.Topic == TopicCommits {
-		rc := ntfyc.Message{Topic: TopicReposCommits, Title: n.Title, Body: n.Body, Priority: "default", Tags: n.Tags, Click: n.Click}
+		rc := ntfyc.Message{Topic: TopicInfo, Title: n.Title, Body: n.Body, Priority: "default", Tags: append(append([]string{}, n.Tags...), "from-"+TopicReposCommits), Click: n.Click}
 		if mp, isMirror := b.Pub.(ntfyc.Mirrorer); isMirror {
 			_ = mp.Mirror(rc, 5*time.Second)
 		} else {

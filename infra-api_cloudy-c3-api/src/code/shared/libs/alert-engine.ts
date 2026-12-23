@@ -11,7 +11,7 @@ import { join } from "node:path";
 import http from "node:http";
 import https from "node:https";
 import type { Catalogue, Channel, Probe } from "./alert-catalogue.js";
-import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, parseCurlLine, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
+import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, reportTarget, parseCurlLine, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
 import { realProbes } from "../../api/mailLive.js";
 import { LOGS_DIR } from "../../api/routes/publicLogs.js";
 import { getConfig, resolveVmId } from "./config.js";
@@ -23,7 +23,7 @@ export function catalogue(): Catalogue {
   if (!_cat) _cat = JSON.parse(readFileSync(new URL("../../api/alert-channels.json", import.meta.url), "utf8")) as Catalogue;
   return _cat;
 }
-const cfg = () => catalogue().config as { topic_prefix: Record<string, string>; health_report_topic: string; probe: Record<string, any>; post: Record<string, any> };
+const cfg = () => catalogue().config as { topic_prefix: Record<string, string>; health_report_topic: string; info_topic?: string; probe: Record<string, any>; post: Record<string, any> };
 const KEY = alertKey(process.env);
 export const keyHeld = (): boolean => KEY !== null;
 /**
@@ -321,7 +321,8 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
     const every = Number(P.report_every_min ?? 60) * 60_000;
     if (!opts.only && (opts.report || nowMs - st.last_report >= every)) {
       const rep = buildReport(Object.values(st.outcomes).filter((o) => channelById(o.id)), new Date(nowMs).toISOString(), Number(P.tls_warn_days ?? 14));
-      if (await publish(cfg().health_report_topic || "health_targets", rep.title, rep.body, rep.priority, rep.tags)) { st.last_report = nowMs; posts.push("report posted"); }
+      const to = reportTarget(rep, cfg().health_report_topic || "health_targets", cfg().info_topic || "info_digest");
+      if (await publish(to.topic, rep.title, rep.body, rep.priority, to.tags)) { st.last_report = nowMs; posts.push("report posted"); }
     }
     saveState();
   } finally { if (!opts.only) _probing = false; }

@@ -61,9 +61,9 @@ steps:
       done
       MSG=$(printf "Auth log analysis, last 24 h (journal):\n%b\nThresholds: failed SSH > %s or any root login alerts at priority 5.\nDagu: https://workflows.diegonmarcos.com" "$SUMMARY" "$FAIL_MAX")
       printf '%s\n' "$MSG"
-      curl -s -X POST "$NTFY_URL/sec_audit" \
+      curl -s -X POST "$NTFY_URL/info_digest" \
         -H "Title: Auth log analysis" \
         -H "Priority: 2" \
-        -H "Tags: lock,mag" \
+        -H "Tags: lock,mag,from-sec_audit" \
         -d "$MSG"
       [ "$ALERTED" = 0 ]

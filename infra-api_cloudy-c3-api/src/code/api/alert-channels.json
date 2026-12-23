@@ -15,6 +15,7 @@
     },
     "topic_pattern": "^al-(app|web|svc)-[a-z0-9-]{1,30}-[0-9a-f]{20}$",
     "health_report_topic": "health_targets",
+    "info_topic": "info_digest",
     "probe": {
       "via_vm": "oci-apps",
       "every_ticks": 5,
@@ -36,15 +37,15 @@
   "counts": {
     "apps": 61,
     "websites": 98,
-    "infra": 30,
+    "infra": 31,
     "c3": 60,
-    "total": 249,
+    "total": 250,
     "by_kind": {
       "app": 61,
       "web-service": 68,
       "website": 25,
       "pages": 5,
-      "infra": 30,
+      "infra": 31,
       "c3-channel": 60
     }
   },
@@ -6127,6 +6128,27 @@
       "chat_group": "SEC"
     },
     {
+      "id": "infra:info_digest",
+      "section": "infra",
+      "kind": "infra",
+      "name": "info_digest",
+      "label": "Info digest",
+      "group": "info",
+      "desc": "Errors only: successes, recoveries and routine reports that used to post to the alert topics (tag from-<topic> names the origin)",
+      "source": "cloudy-u-containers infra-obs_ntfy/build.json",
+      "topic": "info_digest",
+      "legacy_ids": [],
+      "probes": [],
+      "channel": "c3-obsv-engines-ops-reports",
+      "path": [
+        "C3",
+        "C3-OBSV",
+        "ENGINES"
+      ],
+      "chat_project": "c3",
+      "chat_group": "ENGINES"
+    },
+    {
       "id": "infra:health_report_cloud-health-full-daily",
       "section": "infra",
       "kind": "infra",
@@ -7292,7 +7314,8 @@
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
       "topic_key": "c3:c3-obsv-engines-ops-reports",
       "aliases": [
-        "ops_reports"
+        "ops_reports",
+        "info_digest"
       ],
       "legacy_ids": [
         "c3:c3_obsv_engines_ops-reports"

@@ -41,8 +41,10 @@ steps:
       PRIO=2
       ADV=$(sh "$JEV_ASK" security_digest report="$(printf '%b' "$REPORT" | head -c 3000)")
       case "$ADV" in *"not confident"*) ;; *anomalous=yes*) PRIO=3; MSG="$MSG$(printf '\n\n')$ADV";; esac
-      curl -s -X POST "$NTFY_URL/sec_connections" \
+      # errors only: the periodic report goes to the info channel; a report that flags something (P3+) stays in sec_connections
+      TOPIC=info_digest; TAGS="key,shield,from-sec_connections"; [ "$PRIO" -ge 3 ] && { TOPIC=sec_connections; TAGS="key,shield"; }
+      curl -s -X POST "$NTFY_URL/$TOPIC" \
         -H "Title: Daily Connection Report" \
         -H "Priority: $PRIO" \
-        -H "Tags: key,shield" \
+        -H "Tags: $TAGS" \
         -d "$MSG"

@@ -13,7 +13,7 @@ steps:
     command: |
       # Polls the latest GitHub Actions run per repo (outbound HTTPS to
       # api.github.com — no new inbound exposure) and publishes a formatted
-      # status message to ntfy's ci_gha topic (#2119 Alerts > GHA, was dev_gha-status). WG-only: this runs
+      # status message to ntfy (a failure to the ci_gha topic, anything else to info_digest) (#2119 Alerts > GHA, was dev_gha-status). WG-only: this runs
       # inside the dagu container on oci-apps and posts to ntfy over the
       # WireGuard mesh IP (10.0.0.6), never via a public route.
       # POSIX sh, not bash: dagu runs this step with the container's /bin/sh,
@@ -45,21 +45,33 @@ steps:
         # the earlier failure.
         [ "$STATUS" = completed ] || continue
 
+        # errors only: ci_gha gets the runs that failed; success, skipped, neutral and cancelled go to the info channel
+        # (tagged from-ci_gha, so Cloud Chat still resolves the earlier failure post).
+        TOPIC=ci_gha
         case "$CONCLUSION" in
-          success)  PRIORITY=2; TAG="white_check_mark" ;;
+          success)  PRIORITY=2; TAG="white_check_mark,from-ci_gha"; TOPIC=info_digest ;;
+          skipped|neutral) PRIORITY=2; TAG="fast_forward,from-ci_gha"; TOPIC=info_digest ;;
           failure)  PRIORITY=4; TAG="x" ;;
-          cancelled) PRIORITY=2; TAG="no_entry_sign" ;;
+          cancelled) PRIORITY=2; TAG="no_entry_sign,from-ci_gha"; TOPIC=info_digest ;;
           *)        PRIORITY=3; TAG="hourglass_flowing_sand" ;;
         esac
+
+        # one post per finished run: the newest run of a repo is polled every 10 min and was re-posted every time
+        SEEN="${GHA_STATE_DIR:-/var/lib/dagu/data/gha-posted}/$repo"
+        [ "$(cat "$SEEN" 2>/dev/null)" = "$HTML_URL $CONCLUSION" ] && continue
 
         MSG=$(printf "Repo: %s/%s\nBranch: %s\nStatus: %s (%s)\n\nRun: %s" \
           "$GH_ORG" "$repo" "$BRANCH" "$STATUS" "$CONCLUSION" "$HTML_URL")
 
-        curl -s -X POST "$NTFY_URL/ci_gha" \
+        if curl -sf -X POST "$NTFY_URL/$TOPIC" \
           -H "Title: [${repo}] ${WF_NAME}" \
           -H "Priority: ${PRIORITY}" \
           -H "Tags: ${TAG}" \
           -H "Click: ${HTML_URL}" \
-          -d "$MSG" || { echo "ERROR: ntfy post for ${repo} failed" >&2; BAD=1; }
+          -d "$MSG"; then
+          mkdir -p "${SEEN%/*}" && printf '%s\n' "$HTML_URL $CONCLUSION" > "$SEEN"
+        else
+          echo "ERROR: ntfy post for ${repo} failed" >&2; BAD=1
+        fi
       done
       [ "$BAD" = 0 ]

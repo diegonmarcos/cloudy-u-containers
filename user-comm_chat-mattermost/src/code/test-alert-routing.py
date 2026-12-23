@@ -9,7 +9,7 @@
   P  #2215 route parity of the channel-tree renames against the frozen routing (fixtures/routing-before-2215.json): every former channel
      has one new slug, every topic and message of the corpus resolves to rename() of what it did, errors-only unchanged, mutations red
 Run: python3 -I test-alert-routing.py   (needs the repo checkout: reads ../../build.json)"""
-import importlib.util, json, os, sys, types
+import copy, importlib.util, json, os, sys, types
 sys.modules.setdefault("requests", types.ModuleType("requests"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("mmp", os.path.join(HERE, "mm-provision.py"))
@@ -114,7 +114,30 @@ check("X an all-green run through the router posts nothing and writes nothing", 
 
 # A #2201 live alert audit (24 h): nothing but a real error or its resolve-in-place reaches a channel
 cl = lambda topic, msg: mmp.classify(msg, R, topic)
-check("A a push / PR / release activity feed post is dropped (not an error)", all(cl(tp, m(ti, "Repo: x", 3)) == "drop" for tp, ti in [("dev_commits", "[PUSH] diegonmarcos pushed r"), ("dev_pull-requests", "[PR] opened"), ("dev_releases", "[RELEASE] v1"), ("ci_repos-commits", "x")]))
+check("A a push / PR / release activity feed post is dropped (not an error)", all(cl(tp, m(ti, "Repo: x", 3)) == "drop" for tp, ti in [("dev_pull-requests", "[PR] opened"), ("dev_releases", "[RELEASE] v1"), ("ci_repos-commits", "x")]))
+# #2243 the commits feed: dev_commits is exempt from errors-only, whatever the title, priority or repetition
+def commits_bad(rt):
+    pushes = [m("[PUSH] diegonmarcos pushed r", "Repo: x", 3), m("[PUSH] OK: all recovered", "Repo: x", 2), m("[BRANCH] x", "sshd[1]: Connection closed by y", 1)]
+    bad = [p["title"] for p in pushes if mmp.classify(p, rt, "dev_commits") != "post"]
+    hooks = []
+    earlier = {"id": "p9", "message": "**[PUSH] diegonmarcos pushed r**\nRepo: x", "root_id": "", "create_at": __import__("time").time() * 1000 - 60e3}
+    rr = mmp.Router(rt, API([earlier]), lambda ch, text, hook=None: hooks.append(ch), lambda: "t", lambda: IDS)
+    rr.handle("dev_commits", pushes[0])
+    if hooks != ["c3-stores-1-src-commits"]: bad.append(f"a second push of one repo reached {hooks}")
+    return bad
+check("C dev_commits is never classified as info: every push posts to c3-stores-1-src-commits, also the second of one repo", commits_bad(R) == [])
+_nx = copy.deepcopy(R); _nx["errors_only"]["exempt_topics"] = []; _nx["errors_only"]["info_topics"].append("dev_commits")
+check("C red on mutant: dev_commits treated as an info feed again", commits_bad(_nx) != [])
+# a success or recovery published to the info topic with from-<topic> is handled as that topic
+r, api, hooks = router([err])
+did = r.handle("info_digest", dict(m("[arm-server-1] disk-watchdog resolved", "disk-watchdog.service is inactive", 2), tags=["white_check_mark", "from-logs_journal"]))
+check("I a recovery from the info topic still resolves the original error post and posts nothing new", did == [("resolve", "c3-infra-host-oci-apps")] and hooks == [])
+r, api, hooks = router([])
+for tg in ("from-ci_gha", "from-health_targets", "from-ci_repos-commits"):
+    r.handle("info_digest", dict(m("w", "Status: completed (success)", 2), tags=["white_check_mark", tg]))
+r.handle("info_digest", m("Weekly Capacity Review", "Disk: 40%", 2))
+check("I successes on the info topic post nothing to any channel", hooks == [])
+check("I the info topic is declared as a layout topic and as the router's info_topic", R["errors_only"]["info_topic"] == "info_digest" and R["topic_channels"]["info_digest"])
 check("A a priority-4 event on a feed topic still posts (an actual failure is never hidden)", cl("dev_commits", m("[PUSH] webhook failing", "x", 4)) == "post")
 check("A a tier-1 restart ATTEMPT is dropped; the CIRCUIT OPEN after the third attempt is the error", cl("health_resources", m("[web-server] Tier-1 restart: x", "Attempt 1/3 - x was not running.", 4)) == "drop" and cl("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: x", "failed to stay up", 5)) == "post")
 check("A sshd connection-reset journal noise is dropped, a failed unit is not", cl("logs_journal", m("[services-server] unknown (err)", "Dec 19 13:15:00 sshd[70985]: error: send_error: write: Connection reset by peer", 3)) == "drop" and cl("logs_journal", m("[arm-server-1] disk-watchdog (err)", "systemd[1]: Failed to start disk-watchdog.service", 3)) == "post")
@@ -369,6 +392,17 @@ def route_parity(old_r, new_r):
         if not n_mv or not set(o_mv["from"]) <= set(n_mv[0].get("from") or []):
             errs.append(f"3 the merges into {o_mv['to']} are not kept on {rename(o_mv['to'])}")
     return errs
+def declared_since_freeze(r):
+    """The routing changes declared after the freeze, applied to it so parity still covers everything else: the info topic for
+    successes and recoveries (mirrored into the engines reports channel) and the commits feed exempt from errors-only (#2243)."""
+    r = copy.deepcopy(r)
+    r["topic_channels"]["info_digest"] = r["topic_channels"]["ops_reports"]  # the frozen name of that channel
+    r["errors_only"]["info_topic"] = "info_digest"
+    r["errors_only"]["exempt_topics"] = ["dev_commits"]
+    r["errors_only"]["info_topics"].remove("dev_commits")
+    r["errors_only"]["_doc_exempt"] = B["alert_routing"]["errors_only"]["_doc_exempt"]
+    return r
+FR = declared_since_freeze(FR)
 perr = route_parity(FR, B["alert_routing"])
 check("P 1/3/5 route parity against the frozen routing (total, one-to-one, every topic and message of the corpus, errors-only): " + "; ".join(perr[:5]), not perr)
 check("P the corpus covers every frozen topic, the host split, aliases, the page path and the errors-only cases (%d messages)" % len(CORPUS), len(CORPUS) >= 2 * len(FR["topic_channels"]) + 20)

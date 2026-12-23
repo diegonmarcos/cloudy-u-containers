@@ -499,10 +499,10 @@ steps:
       grep '^REPAIRED_OK' "$TMP/repair.log" | cut -f3 | head -15 > "$TMP/repaired_subjects.txt"
 
       if [ "$VERDICT" = ok ]; then
-        curl -s -X POST "$NTFY_URL/infra_mail-health" \
+        curl -s -X POST "$NTFY_URL/info_digest" \
           -H "Title: Mail auto-repaired - $SENT message(s) recovered from Gmail" \
           -H "Priority: 3" \
-          -H "Tags: email,white_check_mark" \
+          -H "Tags: email,white_check_mark,from-infra_mail-health" \
           -d "$(printf '%s message(s) present in Gmail for %s .. %s were missing from maddy and have been re-injected via SMTP.\n\nRepaired:\n%s\n' \
                 "$SENT" "$FROM" "$TO" "$(cat "$TMP/repaired_subjects.txt")")"
         echo "auto-repair complete: $SENT repaired, 0 deferred, 0 failed"
@@ -510,10 +510,10 @@ steps:
       fi
 
       if [ "$VERDICT" = partial ]; then
-        curl -s -X POST "$NTFY_URL/infra_mail-health" \
+        curl -s -X POST "$NTFY_URL/info_digest" \
           -H "Title: Mail auto-repaired - $SENT recovered, $DEFERRED deferred to next run" \
           -H "Priority: 3" \
-          -H "Tags: email,hourglass" \
+          -H "Tags: email,hourglass,from-infra_mail-health" \
           -d "$(printf 'Auto-repair for %s .. %s: %s re-injected into maddy, %s hit a transient SMTP failure. The next run (every 3h) re-checks those against maddy and re-sends only the ones still absent.\n\nRepaired:\n%s\n' \
                 "$FROM" "$TO" "$SENT" "$DEFERRED" "$(cat "$TMP/repaired_subjects.txt")")"
         echo "auto-repair partial: $SENT repaired, $DEFERRED deferred to the next run"
@@ -798,9 +798,9 @@ steps:
       echo "stalwart repaired=$SENT deferred=$DEFERRED failed=$RFAILED"
       grep '^REPAIRED_OK' "$TMP/repair.log" | cut -f3 | head -15 > "$TMP/repaired_subjects.txt"
       if [ "$RFAILED" -eq 0 ] && { [ "$SENT" -gt 0 ] || [ "$DEFERRED" -eq 0 ]; }; then
-        curl -s -X POST "$NTFY_URL/infra_mail-health" \
+        curl -s -X POST "$NTFY_URL/info_digest" \
           -H "Title: Stalwart auto-repaired - $SENT recovered, $DEFERRED deferred" \
-          -H "Priority: 3" -H "Tags: email,white_check_mark" \
+          -H "Priority: 3" -H "Tags: email,white_check_mark,from-infra_mail-health" \
           -d "$(printf '%s message(s) were in Gmail+maddy but missing from Stalwart and were re-injected into Stalwart:2025 (%s deferred to the next run).\n\n%s\n' "$SENT" "$DEFERRED" "$(cat "$TMP/repaired_subjects.txt")")"
         exit 0
       fi

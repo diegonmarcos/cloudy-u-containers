@@ -35,6 +35,17 @@ def probed(s):
     return rc == 0 and got[:1] != [] and got[0].startswith(b"SSH-2.0-")
 checks.append(("S an SSH peer is probed with an SSH identification string", probed,
    lambda s: s.replace('printf "SSH-2.0-mesh-probe', 'printf "QUIT')))
+def sustained(s):
+    """#2229: one dropped probe (an sshd MaxStartups burst) is not an outage; three in a row are."""
+    fn = re.search(r"sustained_down\(\) \{.*?return 0\n *\}\n", cmd(s), re.S)
+    if not fn: return False
+    def down(failures):
+        script = ('n=0; probe() { n=$((n+1)); [ $n -gt %d ]; }\n' % failures) + fn.group(0) + "sustained_down h 22"
+        return subprocess.run(["sh", "-c", script], env=dict(os.environ, PROBE_BACKOFF_SECONDS="0"), timeout=20).returncode == 0
+    return [down(0), down(1), down(2), down(3)] == [False, False, False, True] and 'if sustained_down "$ip" "$port"; then' in cmd(s)
+
+checks.append(("B a peer is unreachable only when three spaced probes all fail", sustained,
+   lambda s: s.replace("for try in 1 2 3; do", "for try in 3; do")))
 bad = 0
 for name, ok, mut in checks:
     a, b = ok(SRC), not ok(mut(SRC))
