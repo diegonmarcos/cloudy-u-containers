@@ -75,6 +75,12 @@ check("B10 pending: usage above the baseline alerts", "baseline" in run(decl=pen
 check("B11 a volume with no cap is reported, never silent", "undeclared-va" in run(decl=dict(DECL, volumes={"vb": 5}))[0])
 check("B12 images above the declared sum alert", "images" in run(images=4 * G)[0] and "images" not in run(images=2 * G)[0])
 
+m = measured()
+m["containers"]["a"]["mounts"] += [mt("tmp_vol"), mt("/opt/containers/p/assets/dags")]
+m["sizes"].update({"tmp_vol": G, "/opt/containers/p/assets/dags": G})
+check("B13 tmpfs volumes declared exempt and shipped project files need no cap",
+      not [k for k, _, _ in db.evaluate(dict(DECL, exempt_volumes=["tmp_vol"]), m)[0] if k.startswith("undeclared-/") or k == "undeclared-tmp_vol"])
+
 # mutants of the decision code: each must break the behaviour above
 SRC = open(os.path.join(here, "lib", "disk_budget.py")).read()
 

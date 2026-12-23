@@ -26,6 +26,14 @@
           "image_gb": 0.13,
           "rw_gb": 0.1
         },
+        "infra-ai_cloudy-ai-api": {
+          "containers": [
+            "cloudy-ai-api"
+          ],
+          "volumes": [],
+          "image_gb": 0.23,
+          "rw_gb": 0.25
+        },
         "infra-ai_cloudy-ai-embeddings-api": {
           "containers": [
             "cloudy-ai-embeddings-api",
@@ -206,6 +214,26 @@
           "image_gb": 3.95,
           "rw_gb": 0.5
         },
+        "infra-dat_backup-borg": {
+          "containers": [
+            "borg-server"
+          ],
+          "volumes": [
+            "backup-borg_borg_data"
+          ],
+          "image_gb": 0.06,
+          "rw_gb": 0.25
+        },
+        "infra-dat_backup-bup": {
+          "containers": [
+            "bup-server"
+          ],
+          "volumes": [
+            "backup-bup_bup_data"
+          ],
+          "image_gb": 0.03,
+          "rw_gb": 0.25
+        },
         "infra-dat_gitea": {
           "containers": [
             "gitea",
@@ -214,12 +242,28 @@
           "image_gb": 0.39,
           "rw_gb": 0.5
         },
+        "infra-db_postlite": {
+          "containers": [
+            "postlite-authelia"
+          ],
+          "volumes": [],
+          "image_gb": 0.11,
+          "rw_gb": 0.25
+        },
         "infra-db_redis": {
           "containers": [
             "redis"
           ],
           "image_gb": 0.13,
           "rw_gb": 0.1
+        },
+        "infra-net_cloudflared": {
+          "containers": [
+            "cloudflared"
+          ],
+          "volumes": [],
+          "image_gb": 0.07,
+          "rw_gb": 0.25
         },
         "infra-net_mesh-v6-shim": {
           "containers": [
@@ -306,6 +350,16 @@
           ],
           "image_gb": 1.19,
           "rw_gb": 0.1
+        },
+        "infra-ops_agents-tmp-reaper": {
+          "containers": [
+            "agents-tmp-reaper"
+          ],
+          "volumes": [
+            "agents-tmp-reaper-logs"
+          ],
+          "image_gb": 0.04,
+          "rw_gb": 0.25
         },
         "infra-ops_c3-execd": {
           "containers": [
@@ -479,6 +533,16 @@
           "image_gb": 1.85,
           "rw_gb": 0.25
         },
+        "user-ai_cloudy-ai-memory-api": {
+          "containers": [
+            "cloudy-ai-memory-api"
+          ],
+          "volumes": [
+            "session-memory-data"
+          ],
+          "image_gb": 0.34,
+          "rw_gb": 0.25
+        },
         "user-ai_cloudy-cgc-pub-graph-api": {
           "containers": [
             "cloudy-cgc-pub-graph-api"
@@ -529,6 +593,14 @@
             "cloud-mail-intel-api"
           ],
           "image_gb": 0.11,
+          "rw_gb": 0.25
+        },
+        "user-comm_cloud-webmail": {
+          "containers": [
+            "cloud-webmail"
+          ],
+          "volumes": [],
+          "image_gb": 0.25,
           "rw_gb": 0.25
         },
         "user-comm_matrix-continuwuity": {
@@ -715,6 +787,8 @@
         "c3-infra-api_c3_fleet_profiles": 0.25,
         "c3-infra-api_c3_data": 0.5,
         "motis-api_motis_data": 0.25,
+        "backup-borg_borg_data": 0.25,
+        "backup-bup_bup_data": 0.25,
         "gitea_gitea_data": 12.5,
         "configs-sync-work": 0.25,
         "dagu_dagu_data": 3,
@@ -728,6 +802,7 @@
         "openobserve_openobserve_data": 2,
         "umami_db_data": 0.25,
         "umami_config": 0.25,
+        "agents-tmp-reaper-logs": 0.25,
         "c3bot-relay-parity-data": 0.25,
         "c3bot-relay_c3bot_relay_state": 0.25,
         "authelia_authelia_data": 0.25,
@@ -746,6 +821,7 @@
         "octocode_db_pvt": 1.5,
         "my-ai-api-home": 1,
         "claude-superset-api-home": 3.5,
+        "session-memory-data": 0.25,
         "db-agent-data": 0.25,
         "db-agent-logs": 0.25,
         "hermes-agent-data": 3,
@@ -778,7 +854,10 @@
         "send_send_uploads": 0.25,
         "vaultwarden_vaultwarden_data": 0.25,
         "paca_paca_postgres": 0.25,
-        "paca_paca_valkey": 0.25
+        "paca_paca_valkey": 0.25,
+        "paca_paca_backend_plugins": 0.1,
+        "paca_paca_frontend_plugins": 0.1,
+        "paca_paca_mcp_plugins": 0.1
       },
       "binds": {
         "/home/ubuntu/.config/gcloud": 0.25,
@@ -823,14 +902,20 @@
       ],
       "unmanaged_volumes": [
         "paca_paca_postgres",
-        "paca_paca_valkey"
+        "paca_paca_valkey",
+        "paca_paca_backend_plugins",
+        "paca_paca_frontend_plugins",
+        "paca_paca_mcp_plugins"
       ],
       "pending": {
         "ticket": 2249,
         "baseline_gb": 106.7,
         "measured_gb": 106.7,
         "measured_on": "2026-12-23"
-      }
+      },
+      "exempt_volumes": [
+        "gitea_gitea_http"
+      ]
     },
     "oci-mail": {
       "ssh": "ubuntu@10.0.0.3",
@@ -890,6 +975,16 @@
       "default_rw_gb": 0.25,
       "unmanaged_gb": 1.5,
       "services": {
+        "bc-obs_alerts-api": {
+          "containers": [
+            "alerts-api"
+          ],
+          "volumes": [
+            "alerts-api_alerts-data"
+          ],
+          "image_gb": 0.14,
+          "rw_gb": 0.25
+        },
         "infra-api_cloud-me-api": {
           "containers": [
             "cloud-me-api"
@@ -962,6 +1057,7 @@
         }
       },
       "volumes": {
+        "alerts-api_alerts-data": 0.5,
         "caddy-public_caddy_public_logs": 0.5,
         "caddy-public_caddy_public_data": 0.25,
         "caddy-public_caddy_public_config": 0.25,

@@ -9,9 +9,11 @@ json-file logs are already hard-capped by the compose defaults; tmpfs is memory,
 usage: python3 - <base64 of one VM block of disk-budget.json>
 Output, one per line:  ALERT|<key>|<priority>|<text>   STOPPED|<container>|<reason>   INFO|<text>
 """
-import base64, json, subprocess, sys
+import base64, json, re, subprocess, sys
 
 GIB = 2 ** 30
+# files a deploy ships into the project dir, not data a container grows (same rule as the CI guard)
+SHIPPED = re.compile(r"^/opt/containers/[^/]+/(configs|assets|code|\.secrets)")
 
 
 def evaluate(decl, m):
@@ -42,7 +44,7 @@ def evaluate(decl, m):
     for name, c in m["containers"].items():
         used = c["rw"]
         for mt in c["mounts"]:
-            if not mt["rw"]:
+            if not mt["rw"] or mt["id"] in decl.get("exempt_volumes", []) or SHIPPED.match(mt["id"]):
                 continue
             if mt["anonymous"]:  # an image's VOLUME line: belongs to this container alone
                 used += m["sizes"].get(mt["id"], 0)
