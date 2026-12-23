@@ -889,7 +889,7 @@
         "disk-janitor"
       ],
       "job_rw_gb": {
-        "cloud-builder-*": 6,
+        "cloud-builder-*": 4,
         "paca-*": 0.25
       },
       "never_stop": [
@@ -915,7 +915,12 @@
       },
       "exempt_volumes": [
         "gitea_gitea_http"
-      ]
+      ],
+      "ship_burst": {
+        "per_runner_gb": 4,
+        "runners": 5,
+        "measured": "2026-12-23 08:31Z: free fell about 4 GiB during one ship wave and came back"
+      }
     },
     "oci-mail": {
       "ssh": "ubuntu@10.0.0.3",

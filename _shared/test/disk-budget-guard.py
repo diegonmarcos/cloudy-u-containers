@@ -160,6 +160,13 @@ def check(decl, projs):
         for src in sorted(set(caps) - used - set(v.get("unmanaged_volumes", []))):
             bad.append("%s: cap for %s which no service writes (stale)" % (vm, src))
         jobs = sum(v.get("job_rw_gb", {}).values())
+        ship = [c for e in services.values() for c in e.get("containers", []) if c.startswith("%s-ship-" % vm)]
+        burst = v.get("ship_burst")
+        if ship:  # self-hosted ship runners: every one of them may pull, extract and build at the same time
+            if not burst or not positive(burst.get("per_runner_gb")) or burst.get("runners") != len(ship):
+                bad.append("%s: %d ship runners but ship_burst declares %s" % (vm, len(ship), burst))
+            else:
+                jobs += burst["per_runner_gb"] * burst["runners"] - v.get("job_rw_gb", {}).get("cloud-builder-*", 0)
         total = images + sum(caps.values()) + rw + jobs + logs
         budget = (v["fs_gb"] - v["os_reserve_gb"]) * 0.95
         limit = min(budget, v["fs_gb"] - v["os_reserve_gb"] - v["floor_free_gb"])
@@ -205,6 +212,8 @@ def self_test(decl, projs):
     expect("service without any cap", lambda d, p: mail(d)["services"].pop("user-comm_tools-maddy"), "declares no disk cap")
     expect("unrendered project without a cap", lambda d, p: d["vms"]["oci-apps"]["services"].pop("infra-net_cloudflared"), "declares no disk cap")
     expect("unrendered project volume without a cap", lambda d, p: d["vms"]["oci-apps"]["volumes"].pop("backup-bup_bup_data"), "which has no cap")
+    expect("ship runners without a burst", lambda d, p: d["vms"]["oci-apps"].pop("ship_burst"), "ship_burst declares")
+    expect("one more ship runner than budgeted", lambda d, p: d["vms"]["oci-apps"]["ship_burst"].__setitem__("runners", 4), "ship_burst declares")
     expect("no writable-layer cap", lambda d, p: svc(d).pop("rw_gb"), "no writable-layer cap")
     expect("no image size", lambda d, p: svc(d).pop("image_gb"), "no image size")
     expect("volume without a cap", lambda d, p: mail(d)["volumes"].pop("maddy_maddy_data"), "which has no cap")
