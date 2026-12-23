@@ -26,7 +26,7 @@
 //   G11 the declared password never reaches curl argv nor the script's output
 //   G17 admin create failing for any reason but "already exists" -> exit 1 (was: swallowed)
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, existsSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -51,6 +51,8 @@ type Mirror = { name: string; upstream: string; private: boolean };
 
 const overrides: Record<string, string> = build.gitea.mirror_interval_overrides ?? {};
 let forced: Record<string, string> = {};
+let retire: Record<string, string> = {};
+let retireApply: string[] = [];
 function render(mirrors: Mirror[]): string {
   const vars: Record<string, string> = {
     PORT_HTTP: String(build.ports.app),
@@ -61,6 +63,9 @@ function render(mirrors: Mirror[]): string {
     EXCLUDE_BLOCK: exclude.map((n) => `remove_excluded ${q(n)}`).join("\n"),
     INTERVAL_BLOCK: Object.entries({ ...overrides, ...forced }).filter(([n]) => n in forced || mirrors.some((m) => m.name === n)).map(([n, i]) => `converge_interval ${q(n)} ${q(i)}`).join("\n"),
     MIRROR_BLOCK: mirrors.map((m) => `converge_mirror ${q(m.name)} ${q(m.upstream)} ${m.private}`).join("\n"),
+    // #2239 D1, rendered as flake.nix renders it (retireMap attrNames, retireApply joined).
+    RETIRE_BLOCK: Object.keys(retire).sort().map((n) => `retire_duplicate ${q(n)} ${q(retire[n])}`).join("\n"),
+    RETIRE_APPLY: retireApply.join(" "),
   };
   let out = tpl;
   for (const [k, v] of Object.entries(vars)) out = out.split(`@${k}@`).join(v);
@@ -103,6 +108,13 @@ case "$method $path" in
     [ -n "$fmt" ] && printf '%s' "$code"; [ "$code" = 200 ] || exit 22 ;;
   "POST /users/"*"/tokens") echo '{"sha1":"stub-admin-token"}' ;;
   "GET /users/"*) echo '{}' ;;
+  "GET https://api.github.com/repos/"*)
+    case "$cfg" in *"Bearer "*) ;; *) exit 22 ;; esac
+    f="$STATE/gh/$(printf '%s' "\${url#https://api.github.com/repos/}" | tr / _).json"; [ -f "$f" ] || exit 22; cat "$f" ;;
+  "GET /repos/"*/*/*)
+    p2="\${path#/repos/*/}"; name="\${p2%%/*}"; kind="\${p2#*/}"; kind="\${kind%%\\?*}"
+    [ -f "$STATE/$name.json" ] || exit 22
+    f="$STATE/$name.$kind.json"; if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi ;;
   "GET /repos/"*)
     f="$STATE/\${path##*/}.json"; [ -f "$f" ] || exit 22; cat "$f" ;;
   "DELETE /repos/"*)
@@ -110,7 +122,8 @@ case "$method $path" in
     echo "DELETE \${path##*/}" >> "$CALLS"; rm -f "$f" ;;
   "PATCH /repos/"*)
     f="$STATE/\${path##*/}.json"; [ -f "$f" ] || exit 22
-    echo "PATCH \${path##*/} $(printf '%s' "$data" | jq -r .mirror_interval)" >> "$CALLS" ;;
+    echo "PATCH \${path##*/} $(printf '%s' "$data" | jq -r .mirror_interval)" >> "$CALLS"
+    if [ -n "\${PATCH_HOOK:-}" ]; then sh -c "$PATCH_HOOK"; fi ;;
   "POST /repos/migrate")
     name=$(printf '%s' "$data" | jq -r .repo_name)
     auth=$(printf '%s' "$data" | jq -r 'if .auth_token then "auth" else "anon" end')
@@ -136,7 +149,7 @@ echo "$*" >> "$STATE/../docker.log"
 shift 3
 while [ "$1" = -e ]; do shift 2; done
 shift   # container name
-if [ "$1 $2" = "sh -c" ]; then exec sh -c "$3" "\${@:4}"; fi
+if [ "$1 $2" = "sh -c" ]; then if [ "\${DOCKER_SH_FAIL:-0}" = 1 ] && { [ "$5" = "$GITEA_REPOS_DIR" ] || [ "$5" = "$GITEA_LFS_DIR" ]; }; then echo "Error: container is not running" >&2; exit 1; fi; exec sh -c "$3" "\${@:4}"; fi
 exec gitea "$@"
 `;
 const GITEA = `#!/usr/bin/env bash
@@ -158,6 +171,7 @@ function run(mirrors: Mirror[], existing: Record<string, object>, env: Record<st
   const dir = mkdtempSync(join(tmpdir(), "init-mirrors-"));
   const bin = join(dir, "bin"), state = join(dir, "state"), configs = join(dir, "configs");
   for (const d of [bin, state, configs]) mkdirSync(d);
+  mkdirSync(join(state, "gh"));
   writeFileSync(join(bin, "curl"), CURL); chmodSync(join(bin, "curl"), 0o755);
   writeFileSync(join(bin, "docker"), DOCKER); chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(bin, "gitea"), GITEA); chmodSync(join(bin, "gitea"), 0o755);
@@ -317,6 +331,127 @@ const TOKEN = { GITHUB_MIRROR_TOKEN: "stub-github-token" };
   const r = run([pub("back-api")], { "back-api": { empty: false, private: false } }, TOKEN);
   forced = {};
   t("G16 override without a mirror: exit 1", r.code === 1, `code=${r.code}`);
+}
+
+// ── G18-G30 #2239 D1: retire_duplicate (old-name duplicate mirrors) ─────────
+// Real bare repos stand in for /data/git/repositories/<org>; the docker stub runs the
+// in-container shell for real, so the byte proof (rev-list --objects | cat-file) is exercised.
+function fixture(opts: { extraInOld?: boolean } = {}) {
+  const d = mkdtempSync(join(tmpdir(), "retire-"));
+  const repos = join(d, "repos"), lfs = join(d, "lfs"), w = join(d, "w");
+  mkdirSync(repos); mkdirSync(lfs);
+  const sh = (c: string) => { const r = spawnSync("sh", ["-c", c], { encoding: "utf8" }); if (r.status !== 0) throw new Error(c + "\n" + r.stderr); };
+  const G = "git -c user.email=a@b -c user.name=n -c init.defaultBranch=main";
+  sh(`${G} init -q --bare ${repos}/twin-x.git && ${G} init -q ${w} && cd ${w} && echo a > a && ${G} add a && ${G} commit -qm a && echo b > b && ${G} add b && ${G} commit -qm b && ${G} push -q ${repos}/twin-x.git HEAD:refs/heads/main && ${G} tag v1 && ${G} push -q ${repos}/twin-x.git v1`);
+  sh(`${G} clone -q --mirror ${repos}/twin-x.git ${repos}/old-x.git`);
+  if (opts.extraInOld) sh(`cd ${w} && echo only-old > c && ${G} add c && ${G} commit -qm only-old && ${G} push -q ${repos}/old-x.git HEAD:refs/heads/stale`);
+  return { d, repos, lfs, w, sh, G };
+}
+const OLDMETA = { empty: false, private: false, mirror: true, original_url: "https://github.com/diegonmarcos/old-x.git", mirror_interval: "1h0m0s" };
+const TWINMETA = { empty: false, private: false, mirror: true, original_url: "https://github.com/diegonmarcos/Twin-X.git", mirror_interval: "1h0m0s" };
+function retireRun(fx: ReturnType<typeof fixture>, o: { apply?: boolean; ghOld?: number | null; ghTwin?: number | null; extra?: Record<string, object>; env?: Record<string, string>; noToken?: boolean } = {}) {
+  retire = { "old-x": "twin-x" }; retireApply = o.apply ? ["old-x"] : [];
+  // GitHub stub lives under STATE/gh: written through `existing` with a path-like key.
+  const existing: Record<string, object> = { "back-api": { empty: false, private: false }, "old-x": OLDMETA, "twin-x": TWINMETA, ...(o.extra ?? {}) };
+  const ghOld = o.ghOld === undefined ? 4242 : o.ghOld, ghTwin = o.ghTwin === undefined ? 4242 : o.ghTwin;
+  if (ghOld !== null) existing["gh/diegonmarcos_old-x"] = { id: ghOld, full_name: "diegonmarcos/Twin-X" };
+  if (ghTwin !== null) existing["gh/diegonmarcos_Twin-X"] = { id: ghTwin, full_name: "diegonmarcos/Twin-X" };
+  const r = run([pub("back-api")], existing, { ...(o.noToken ? {} : TOKEN), GITEA_REPOS_DIR: fx.repos, GITEA_LFS_DIR: fx.lfs, ...(o.env ?? {}) });
+  retire = {}; retireApply = [];
+  return r;
+}
+const del = (r: Run) => r.calls.filter((c) => c.startsWith("DELETE old-x"));
+// G18 proven duplicate, not in retire_apply: dry run only, nothing mutated
+{
+  const fx = fixture(); const r = retireRun(fx);
+  t("G18 proven duplicate outside retire_apply: DRY-RUN, no DELETE and no PATCH, exit 0",
+    r.code === 0 && /PROVEN old-x -> twin-x/.test(r.out) && /DRY-RUN would delete old-x/.test(r.out) && r.calls.length === 0, `code=${r.code} calls=${r.calls.join("|")} ${r.out.slice(-400)}`);
+}
+// G19 in retire_apply: pause both, re-check, DELETE, restore the twin's interval; df before/after logged
+{
+  const fx = fixture(); const r = retireRun(fx, { apply: true });
+  t("G19 apply: PATCH old 0, PATCH twin 0, DELETE old, twin interval restored — in that order",
+    r.code === 0 && r.calls.join("|") === "PATCH old-x 0|PATCH twin-x 0|DELETE old-x|PATCH twin-x 1h0m0s", `code=${r.code} ${r.calls.join("|")} ${r.out.slice(-300)}`);
+  t("G19 ... free space logged before and after the delete", /BEFORE delete: .*GiB.*GB/.test(r.out) && /AFTER delete: .*GiB.*GB/.test(r.out), r.out.slice(-300));
+  t("G19 ... and the summary counts it", /RETIRE deleted=1 /.test(r.out), r.out.slice(-300));
+}
+// G20 a SOLE copy: the old repo holds an object the twin lacks -> kept, even in apply
+{
+  const fx = fixture({ extraInOld: true }); const r = retireRun(fx, { apply: true });
+  t("G20 old repo with an object missing from the twin is KEPT (R4), no DELETE, no PATCH",
+    r.code === 0 && del(r).length === 0 && r.calls.length === 0 && /KEEP old-x -> twin-x: R4 objects missing in twin \/ total: [1-9]/.test(r.out), `${r.calls.join("|")} ${r.out.slice(-400)}`);
+}
+// G21 the GitHub old name redirects somewhere else (or nowhere) -> kept
+{
+  const fx = fixture();
+  const a = retireRun(fx, { apply: true, ghOld: 9999 });
+  const b = retireRun(fx, { apply: true, ghOld: null });
+  t("G21 old name resolving to a DIFFERENT GitHub repo id is KEPT (R2)", del(a).length === 0 && /R2 GitHub old name does not resolve/.test(a.out), a.out.slice(-300));
+  t("G21 ... and an old name GitHub does not resolve at all is KEPT", del(b).length === 0 && /R2 /.test(b.out), b.out.slice(-300));
+}
+// G22 Gitea-only data blocks the delete: issues, pulls, releases, webhooks, deploy keys, wiki, LFS
+{
+  for (const kind of ["issues", "pulls", "releases", "hooks", "keys"]) {
+    const fx = fixture(); const r = retireRun(fx, { apply: true, extra: { [`old-x.${kind}`]: [{ id: 1 }] } });
+    t(`G22 ${kind} on the old repo: KEPT (R3)`, del(r).length === 0 && new RegExp(`R3 Gitea-only data: ${kind}=1`).test(r.out), r.out.slice(-300));
+  }
+  const fw = fixture(); fw.sh(`git init -q --bare ${fw.repos}/old-x.wiki.git`);
+  const w = retireRun(fw, { apply: true });
+  t("G22 a wiki repo on disk: KEPT (R3)", del(w).length === 0 && /R3 Gitea-only data: wiki/.test(w.out), w.out.slice(-300));
+  const fl = fixture(); fl.sh(`mkdir -p ${fl.lfs}/ab/cd && echo x > ${fl.lfs}/ab/cd/abcdef`);
+  const l = retireRun(fl, { apply: true });
+  t("G22 any LFS object in the store: KEPT (R3, no LFS oid compare yet)", del(l).length === 0 && /R3 the LFS store/.test(l.out), l.out.slice(-300));
+}
+// G23 no GitHub token: the redirect cannot be proven -> kept
+{
+  const fx = fixture(); const r = retireRun(fx, { apply: true, noToken: true });
+  t("G23 no GITHUB_MIRROR_TOKEN: KEPT (R2 unprovable)", del(r).length === 0 && /R2 /.test(r.out), r.out.slice(-300));
+}
+// G24 a mirror sync lands between the first proof and the delete -> the re-check after pause keeps it
+{
+  const fx = fixture();
+  const hook = `[ -e ${fx.d}/hooked ] || { touch ${fx.d}/hooked; cd ${fx.w} && echo late > late && ${fx.G} add late && ${fx.G} commit -qm late && ${fx.G} push -q ${fx.repos}/old-x.git HEAD:refs/heads/late; }`;
+  const r = retireRun(fx, { apply: true, env: { PATCH_HOOK: hook } });
+  t("G24 objects arriving during the pause: re-check KEEPS it, no DELETE", del(r).length === 0 && /R4 re-check after pause failed/.test(r.out), `${r.calls.join("|")} ${r.out.slice(-300)}`);
+  t("G24 ... and the twin's interval is restored", r.calls[r.calls.length - 1] === "PATCH twin-x 1h0m0s", r.calls.join("|"));
+}
+// G25 gitea container not running: every in-container probe fails closed
+{
+  const fx = fixture(); const r = retireRun(fx, { apply: true, env: { DOCKER_SH_FAIL: "1" } });
+  t("G25 gitea stopped: KEPT, no DELETE", del(r).length === 0 && /KEEP old-x/.test(r.out), r.out.slice(-300));
+}
+// G26 the GitHub token never reaches curl's argv
+{
+  const fx = fixture(); const r = retireRun(fx);
+  t("G26 GITHUB_MIRROR_TOKEN is not on any curl argv", !r.curlArgv.some((a) => a.includes(TOKEN.GITHUB_MIRROR_TOKEN)) && r.curlArgv.some((a) => a.includes("api.github.com")), r.curlArgv.filter((a) => a.includes("github")).join("|"));
+}
+// G27-G30 the declaration
+{
+  const mp = build.gitea.mirror_policy;
+  const rm: Record<string, string> = mp.retire_duplicates ?? {};
+  const ap: string[] = mp.retire_apply ?? [];
+  t("G27 retire_duplicates is declared and non-empty", Object.keys(rm).length > 0, JSON.stringify(rm));
+  t("G27 ffront and cloud_db_lfs are NOT retired (twin unnamed, no LFS oid compare)", !("ffront" in rm) && !("cloud_db_lfs" in rm), JSON.stringify(Object.keys(rm)));
+  t("G28 no twin is itself retired, and no repo is its own twin", Object.entries(rm).every(([o, w]) => o !== w && !(w in rm)), JSON.stringify(rm));
+  t("G28 retire_apply only names declared duplicates", ap.every((n) => n in rm), JSON.stringify(ap));
+  t("G28 an excluded repo is never a retire candidate or twin", Object.entries(rm).every(([o, w]) => !exclude.includes(o) && !exclude.includes(w)));
+  const flake = readFileSync(join(here, "flake.nix"), "utf8");
+  t("G29 flake.nix renders RETIRE_BLOCK and RETIRE_APPLY from mirror_policy", /RETIRE_BLOCK\s*=\s*retireBlock/.test(flake) && /retire_duplicates or \{\}/.test(flake) && /RETIRE_APPLY\s*=/.test(flake));
+  // G30 "no declared config references the old name": scan the repo's declared sources for a
+  // Gitea URL of a retired name (dist/ is generated, z_archive is retired, this dir documents them).
+  const root = join(here, "../.."), hits: string[] = [];
+  const names = Object.keys(rm).map((n) => n.replace(/[.]/g, "\\."));
+  const re = new RegExp(`(?:3002|gitea[^\\s"']*|AGENT_GIT_FETCH_BASE[^\\s"']*)/(?:diego/)?(?:${names.join("|")})\\.git\\b`);
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if ([".git", "node_modules", "dist", "z_archive", "infra-dat_gitea"].includes(e.name)) continue;
+      const pth = join(dir, e.name);
+      if (e.isDirectory()) walk(pth);
+      else if (/\.(json|nix|ya?ml|sh|tpl|ts|mjs|py)$/.test(e.name) && existsSync(pth) && statSync(pth).size < 2e6 && re.test(readFileSync(pth, "utf8"))) hits.push(pth.slice(root.length + 1));
+    }
+  };
+  walk(root);
+  t("G30 no declared config fetches a retired old name from Gitea", hits.length === 0, hits.join(", "));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

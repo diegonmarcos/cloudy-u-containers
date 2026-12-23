@@ -39,6 +39,11 @@
       (builtins.attrNames intervalOverrides);
     excludeBlock   = lib.concatMapStringsSep "\n"
       (n: "remove_excluded ${q n}") excludeNames;
+    # #2239 D1: old-name duplicate mirrors (old -> twin); only retire_apply names are deleted.
+    retireMap      = giteaConfig.mirror_policy.retire_duplicates or {};
+    retireBlock    = lib.concatMapStringsSep "\n"
+      (n: "retire_duplicate ${q n} ${q retireMap.${n}}") (builtins.attrNames retireMap);
+    retireApply    = giteaConfig.mirror_policy.retire_apply or [];
 
     initMirrorsVars = {
       PORT_HTTP       = toString buildJson.ports.app;
@@ -49,6 +54,8 @@
       EXCLUDE_BLOCK   = excludeBlock;
       MIRROR_BLOCK    = mirrorBlock;
       INTERVAL_BLOCK  = intervalBlock;
+      RETIRE_BLOCK    = retireBlock;
+      RETIRE_APPLY    = lib.concatStringsSep " " retireApply;
     };
 
   in {
