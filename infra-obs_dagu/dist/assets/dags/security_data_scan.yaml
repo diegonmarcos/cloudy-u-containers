@@ -27,6 +27,12 @@ steps:
     # sends no SMTP mail at all (no `send` call anywhere in this DAG) — the
     # "hollow green mailed to Diego" failure mode #392 is about does not apply
     # here regardless of the guard question. No change needed.
+    #
+    # #2239 D2-alt (Fable Dedupe cond 5): the scan reads octocode_repos, whose clones become blob:none
+    # partial clones, and walks history (git log --all -p). The repos it scans are excluded from the
+    # conversion (git-partial-plan.py, derived from repo_scan), and the run carries the same transport
+    # block as the other readers (user-ai_cloud-cgc-pub-mcp build.json runtime.octocode.git_reader_env,
+    # asserted equal by test_git-partial-plan.py): a missing blob fails the read, never fetches.
     command: |
       docker run --rm --network host \
         --pull always \
@@ -45,6 +51,8 @@ steps:
          # NOREPLY_PASSWORD probe.` \
         -e CLOUD_REPO_DIR=/var/lib/dagu/data/cloud-source \
         -e BEARER_TOKEN="$(printenv AUTHELIA_BEARER_TOKEN)" \
+        -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=protocol.allow -e GIT_CONFIG_VALUE_0=never \
+        -e GIT_ALLOW_PROTOCOL=none \
         ghcr.io/diegonmarcos/cloud-data-reports:latest \
         bash src/build.sh sec
       # App SOURCE left cloud-infra in the 2026-09-06 a_solutions split —

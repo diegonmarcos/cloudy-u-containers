@@ -109,4 +109,17 @@ MUTANTS = [
 check(suite(SRC), "all plan cases green on the real helper")
 for name, a, b in MUTANTS:
     check(a in SRC and not suite(SRC.replace(a, b), quiet=True), "PROVEN RED  " + name)
+
+# #2239 cond 5 (Fable): the security_data_scan run (a history walker over octocode_repos) carries the readers'
+# transport block, the very pairs user-ai_cloud-cgc-pub-mcp declares in runtime.octocode.git_reader_env.
+REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+want = json.load(open(os.path.join(REPO, "user-ai_cloud-cgc-pub-mcp", "build.json")))["runtime"]["octocode"]["git_reader_env"]
+check(want == {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.allow", "GIT_CONFIG_VALUE_0": "never", "GIT_ALLOW_PROTOCOL": "none"},
+      "the readers' declared block is protocol.allow=never (command scope) + GIT_ALLOW_PROTOCOL=none")
+dag = open(os.path.join(HERE, "security_data_scan.yaml")).read()
+i = dag.index("      docker run ")
+scan = dag[i:dag.index("        bash src/build.sh sec\n", i)]
+check("-v octocode_repos:/repos:ro" in scan, "security_data_scan's scan run is the one that reads octocode_repos")
+check(all(("-e %s=%s" % (k, v)) in scan for k, v in want.items()), "security_data_scan's scan run carries every pair of the reader block")
+check("GIT_CONFIG_KEY_1" not in scan and "GIT_NO_LAZY_FETCH=0" not in scan, "... and nothing that widens or undoes it")
 sys.exit(1 if fails else 0)
