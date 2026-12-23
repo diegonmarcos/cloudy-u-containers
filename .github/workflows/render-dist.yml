@@ -185,6 +185,19 @@ jobs:
           echo "pushed $(git rev-parse --short HEAD)"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # A render that changes nothing leaves no commit behind, so record what was rendered (#2236): a manual Ship
+      # reads refs/courier/rendered/<service> to tell "rendered, dist already fresh" from "still waiting".
+      - name: Record the commit each service was rendered from
+        if: success() && inputs.keep_committed == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for SERVICE in $SERVICES; do
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/courier/rendered/${SERVICE}" -f sha="$SRC_FULL" -F force=true >/dev/null 2>&1 \
+              || gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/courier/rendered/${SERVICE}" -f sha="$SRC_FULL" >/dev/null
+          done
+
       # The courier only ships commits whose dist matches src: this render commit, or the source commit
       # when the render was already fresh. On a chained run (the courier handed this push over) that
       # could not finish the render, hand back the source commit anyway, exactly what the courier would
