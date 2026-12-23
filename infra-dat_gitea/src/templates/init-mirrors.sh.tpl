@@ -42,6 +42,12 @@ for _required in GITEA_ADMIN_USER GITEA_ADMIN_PASSWORD GITEA_ADMIN_EMAIL; do
   fi
 done
 
+# One run at a time: two overlapping runs (2026-12-23) read each other's paused mirror_interval
+# and left a twin's sync off. A second run waits for the first.
+exec 9>"${INIT_LOCK_FILE:-$(cd "$(dirname "$0")/.." && pwd)/.init-mirrors.lock}" \
+  && flock -w "${INIT_LOCK_WAIT:-900}" 9 \
+  || { echo "[init-mirrors] FAILED: another init-mirrors run holds the lock" >&2; exit 1; }
+
 # ── Per-repo outcome accounting ───────────────────────────────────────
 # Every mirror used to be provisioned as
 #   api -X POST ... && echo "  OK <repo>" || echo "  FAIL <repo>"
@@ -352,7 +358,13 @@ retire_keep() { echo "  KEEP $1 -> $2: $3"; tally retire_kept "$1 -> $2: $3"; }
 retire_duplicate() {
   local old="$1" twin="$2" om tm oid tid up c k mt cr prev
   echo "RETIRE-CHECK @ORG@/$old (twin $twin)"
-  om=$(api "$API/repos/@ORG@/$old" 2>/dev/null) || { echo "  ABSENT $old (already retired)"; tally retire_absent "$old"; return 0; }
+  om=$(api "$API/repos/@ORG@/$old" 2>/dev/null) || {
+    echo "  ABSENT $old (already retired)"; tally retire_absent "$old"
+    # a twin left paused (two init runs overlapping on the delete) gets its sync back
+    case "$(api "$API/repos/@ORG@/$twin" 2>/dev/null | jq -r '.mirror_interval // empty' 2>/dev/null)" in
+      0 | 0s) api -X PATCH "$API/repos/@ORG@/$twin" -d '{"mirror_interval":"@MIRROR_INTERVAL@"}' >/dev/null 2>&1 && echo "  RESUMED mirror sync of $twin (@MIRROR_INTERVAL@)" ;;
+    esac
+    return 0; }
   tm=$(api "$API/repos/@ORG@/$twin" 2>/dev/null) || { retire_keep "$old" "$twin" "R1 twin missing in Gitea"; return 0; }
   [ "$(printf '%s' "$om" | jq -r .mirror)" = true ] && [ "$(printf '%s' "$tm" | jq -r .mirror)" = true ] \
     || { retire_keep "$old" "$twin" "R1 not both mirrors"; return 0; }
@@ -375,6 +387,7 @@ retire_duplicate() {
   echo "  PROVEN $old -> $twin: github id $oid, 0 of ${mt#* } objects missing, no Gitea-only data, 0 of ${cr#* } clone configs reference it"
   case "$RETIRE_APPLY" in *" $old "*) ;; *) echo "  DRY-RUN would delete $old (not in mirror_policy.retire_apply)"; tally retire_dryrun "$old"; return 0 ;; esac
   prev=$(printf '%s' "$tm" | jq -r '.mirror_interval // empty')
+  case "$prev" in 0 | 0s) prev="@MIRROR_INTERVAL@" ;; esac   # never "restore" another run's pause
   for k in "$old" "$twin"; do
     api -X PATCH "$API/repos/@ORG@/$k" -d '{"mirror_interval":"0"}' >/dev/null 2>&1 \
       || { retire_keep "$old" "$twin" "could not pause mirror sync of $k"; [ -n "$prev" ] && api -X PATCH "$API/repos/@ORG@/$twin" -d "$(jq -n --arg i "$prev" '{mirror_interval:$i}')" >/dev/null 2>&1; return 0; }

@@ -25,7 +25,7 @@
 //   G10 live == declared -> no change-password call (idempotent)
 //   G11 the declared password never reaches curl argv nor the script's output
 //   G17 admin create failing for any reason but "already exists" -> exit 1 (was: swallowed)
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, existsSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -531,6 +531,32 @@ const del = (r: Run) => r.calls.filter((c) => c.startsWith("DELETE old-x"));
     ["octocode_repos", "cloud-git-tree"].every((v) => (mp.clone_reference_volumes ?? []).includes(v)) && typeof mp.clone_probe_image === "string" && mp.clone_probe_image.length > 0, JSON.stringify(mp.clone_reference_volumes));
   const flake = readFileSync(join(here, "flake.nix"), "utf8");
   t("G32 flake.nix renders CLONE_VOLUMES and CLONE_IMAGE from mirror_policy", /CLONE_VOLUMES\s*=\s*lib\.concatStringsSep " " cloneVolumes/.test(flake) && /clone_reference_volumes or \[\]/.test(flake) && /CLONE_IMAGE\s*=\s*cloneImage/.test(flake) && /clone_probe_image or ""/.test(flake));
+}
+// G33 live 2026-12-23: two init runs overlapped on the canary delete; the second read the twin's interval
+// while the first had it paused and "restored" 0s, leaving the twin's mirror sync off.
+{
+  const declared = build.gitea.mirror_interval;
+  const paused = { ...TWINMETA, mirror_interval: "0s" };
+  const fx = fixture(); const r = retireRun(fx, { apply: true, extra: { "twin-x": paused } });
+  t("G33 a twin found paused is restored to the declared interval after the delete, never to 0s",
+    r.calls[r.calls.length - 1] === `PATCH twin-x ${declared}` && del(r).length === 1, r.calls.join("|"));
+  const gone = (twin: object) => {
+    const f = fixture(); retire = { "old-x": "twin-x" };
+    const o = run([pub("back-api")], { "back-api": { empty: false, private: false }, "twin-x": twin }, { ...TOKEN, GITEA_REPOS_DIR: f.repos, GITEA_LFS_DIR: f.lfs, CLONE_ROOT: f.vols });
+    retire = {}; return o;
+  };
+  const a = gone(paused), b = gone(TWINMETA);
+  t("G33 old already retired and the twin paused: sync resumed", a.code === 0 && a.calls.join("|") === `PATCH twin-x ${declared}`, a.calls.join("|") + " " + a.out.slice(-300));
+  t("G33 ... a healthy twin is not touched", b.code === 0 && b.calls.length === 0, b.calls.join("|"));
+}
+// G34 runs never overlap: while another process holds the lock, a run fails without touching Gitea
+{
+  const d = mkdtempSync(join(tmpdir(), "lock-")), lock = join(d, "lock"), ready = join(d, "ready");
+  const holder = spawn("flock", [lock, "sh", "-c", `touch ${ready}; exec sleep 30`], { stdio: "ignore", detached: true });
+  for (let i = 0; i < 100 && !existsSync(ready); i++) spawnSync("sleep", ["0.1"]);
+  const r = run([pub("back-api")], {}, { INIT_LOCK_FILE: lock, INIT_LOCK_WAIT: "1" });
+  process.kill(-holder.pid!);
+  t("G34 lock held elsewhere: exit 1 naming the lock, no Gitea call", r.code === 1 && /holds the lock/.test(r.out) && r.calls.length === 0 && r.curlArgv.length === 0, `code=${r.code} ${r.calls.join("|")} ${r.out.slice(-300)}`);
 }
 // G27-G30 the declaration
 {
