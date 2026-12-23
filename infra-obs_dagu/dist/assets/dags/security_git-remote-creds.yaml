@@ -1,0 +1,38 @@
+# security_git-remote-creds (#2241): host check. No .git/config on a declared clone root of any VM may hold a remote URL with
+# embedded credentials (six clones on oci-apps carried the fleet's GitHub PAT for six months). Fails and alerts; an
+# unreachable VM fails too (unchecked is never a pass). Roots: lib/git-clone-roots.txt. Fix: ops_git-remote-creds-scrub.
+schedule: "20 5 * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+  - CREDS_LIB: /var/lib/dagu/dags/lib
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: check-git-remotes
+    command: |
+      . "$ALERT_LIB"
+      SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=20 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+      ROOTS=$(grep -v '^#' "$CREDS_LIB/git-clone-roots.txt" | tr '\n' ' ')
+      BAD=""
+      for t in diego@10.0.0.1:gcp-proxy ubuntu@10.0.0.6:oci-apps ubuntu@10.0.0.3:oci-mail ubuntu@10.0.0.4:oci-analytics; do
+        rc=0
+        OUT=$($SSH "${t%:*}" "sudo -n sh -s -- check $ROOTS" < "$CREDS_LIB/git-remote-creds.sh" 2>&1) || rc=$?
+        echo "== ${t##*:} (exit $rc)"; echo "$OUT"
+        case $rc in
+          0) ;;
+          1) BAD="$BAD
+      ${t##*:}: $(echo "$OUT" | grep '^CRED' | head -10)" ;;
+          *) BAD="$BAD
+      ${t##*:}: not checked (exit $rc)" ;;
+        esac
+      done
+      if [ -z "$BAD" ]; then
+        alert_clear git-remote-creds sec_audit "Git remotes are credential-free again" "No declared clone root holds a remote URL with embedded credentials."
+      else
+        alert_fire git-remote-creds sec_audit 4 "Credentials in a git remote URL" "$BAD
+
+      Fix: run ops_git-remote-creds-scrub in Dagu and rotate the exposed token." "rotating_light,key"
+        exit 1
+      fi

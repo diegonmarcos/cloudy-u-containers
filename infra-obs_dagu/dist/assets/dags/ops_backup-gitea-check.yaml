@@ -1,0 +1,27 @@
+# ops_backup-gitea-check (#2242): reads the restic repository itself (not a stamp written by the backup job) and alerts when
+# the newest gitea snapshot is missing, older than 26 h, or holds no database bytes. Unreadable repository alerts too.
+schedule: "15 11 * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+  - BACKUP_LIB: /var/lib/dagu/dags/lib
+  - RUSTIC_REPO: "s3:https://axpmn3qtq4ig.compat.objectstorage.eu-marseille-1.oraclecloud.com/cloud-backups-db"
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: check-gitea-snapshot
+    command: |
+      . "$ALERT_LIB"
+      . "$BACKUP_LIB/gitea-backup-remote.sh"
+      rc=0
+      OUT=$(gitea_remote check 2>&1) || rc=$?
+      echo "$OUT"
+      if [ "$rc" = 0 ]; then
+        alert_clear gitea-backup-freshness ops_backups "Gitea backup is fresh again" "$(printf '%s' "$OUT" | tail -1)"
+      else
+        alert_fire gitea-backup-freshness ops_backups 4 "Gitea backup empty or stale" "$(printf '%s' "$OUT" | tail -5)
+
+      Dagu: run ops_backup-gitea and read its log." "rotating_light,floppy_disk"
+        exit 1
+      fi
