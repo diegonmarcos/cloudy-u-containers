@@ -473,7 +473,7 @@ git -C "$T/demo" remote set-url origin http://gitea.mesh.test/diego/cloudy-demo.
   || git -C "$T/demo" remote add origin http://gitea.mesh.test/diego/cloudy-demo.git
 ck "(#2239) prep follows an origin already on the Gitea base (in-place rename)" \
    "$(prep r1 > /dev/null; git -C "$T/demo" remote get-url github)" "http://gitea.mesh.test/diego/cloudy-demo.git"
-git -C "$T/demo" remote set-url origin https://github.com/diegonmarcos/demo.git
+git -C "$T/demo" remote set-url origin https://upstream.invalid/diegonmarcos/demo.git
 ck "(#2239) ...but an origin OFF the Gitea base never becomes the remote (dir-name mirror instead)" \
    "$(prep r2 > /dev/null; git -C "$T/demo" remote get-url github)" "http://gitea.mesh.test/diego/demo.git"
 
