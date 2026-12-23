@@ -5,7 +5,7 @@
   S  an SSH peer gets an SSH identification string, never junk
   V  a VM with status retired (or retired:true) is filtered out of the peer list
 Each check runs again against a planted mutation and must turn red.  Run: python3 src/dags/test_mesh_change_only.py"""
-import os, socket, subprocess, sys, threading, yaml
+import os, re, socket, subprocess, sys, threading, yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = open(os.path.join(HERE, "health_mesh-connectivity.yaml")).read()
 def cmd(s): return yaml.safe_load(s)["steps"][0]["command"]
@@ -19,7 +19,7 @@ checks = [
 ]
 def probed(s):
     """Run the DAG's own probe() against a fake SSH server: what it sends, and whether it says the peer is up."""
-    c = cmd(s); fn = c[c.index("probe() {"):]; fn = fn[:fn.index("\n}\n") + 3]
+    fn = re.search(r"probe\(\) \{.*?\n *\}\n", cmd(s), re.S).group(0)
     got, srv = [], socket.socket()
     srv.bind(("127.0.0.1", 0)); srv.listen(1); srv.settimeout(10)
     def serve():
