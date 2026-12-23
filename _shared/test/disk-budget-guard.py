@@ -21,7 +21,8 @@ def load_compose(path):
 
 
 def projects(root):
-    """[(dir, host, compose, project_name, deploy_dir)] for every deployed project with a rendered compose."""
+    """[(dir, host, compose, project_name, deploy_dir)] for every deployed container project. compose is None when the
+    project commits no dist/compose render; extra = the container names its build.json declares."""
     out = []
     for f in sorted(glob.glob(os.path.join(root, "*/build.json"))):
         d = os.path.basename(os.path.dirname(f))
@@ -30,11 +31,16 @@ def projects(root):
         b = json.load(open(f))
         deploy = b.get("deploy") or {}
         c = os.path.join(root, d, "dist/compose/docker-compose.yml")
-        if not deploy.get("host") or not os.path.exists(c):
+        if not deploy.get("host"):
             continue
-        compose = load_compose(c)
-        if not compose.get("services"):
+        compose = load_compose(c) if os.path.exists(c) else None
+        if compose is not None and not compose.get("services"):
             continue
+        if compose is None:
+            if not any(os.path.exists(os.path.join(root, d, x)) for x in ("src/compose.nix", "dist/docker-compose.yml")):
+                continue
+            names = sorted(x["container_name"] for x in (b.get("containers") or {}).values() if x.get("container_name"))
+            compose = {"unrendered": True, "names": names}
         rdir = (deploy.get("remote_path") or "/opt/containers/%s" % b.get("name", d)).rstrip("/")
         out.append((d, deploy["host"], compose, compose.get("name") or os.path.basename(rdir), rdir))
     return out
@@ -90,6 +96,10 @@ def check(decl, projs):
     pct = decl.get("budget_pct")
     if pct != 95:
         bad.append("budget_pct is %r, must be 95" % pct)
+    d = json.load(open(os.path.join(ROOT, "_shared/compose-defaults.json")))["defaults"]
+    decl = dict(decl, default_log_gb=log_gb(d) or 0)
+    if not decl["default_log_gb"]:
+        bad.append("the fleet default has no log cap")
     for host in sorted({p[1] for p in projs} - {"all", "local"} - set(decl["vms"])):
         bad.append("%s: services are deployed there but it declares no budget" % host)
     for vm, v in sorted(decl["vms"].items()):
@@ -116,6 +126,19 @@ def check(decl, projs):
                 bad.append("%s: %s has no writable-layer cap (rw_gb)" % (vm, d))
             if not positive(entry.get("image_gb")):
                 bad.append("%s: %s has no image size (image_gb)" % (vm, d))
+            if compose.get("unrendered"):
+                # no committed render to read: the declaration lists the containers and the volumes/binds it writes
+                names = sorted(entry.get("containers", []))
+                if not names or not set(compose["names"]) <= set(names):
+                    bad.append("%s: %s containers declared %s, build.json names %s" % (vm, d, names, compose["names"]))
+                images += entry.get("image_gb") or 0
+                rw += (entry.get("rw_gb") or 0) * len(names)
+                logs += len(names) * decl["default_log_gb"]
+                for src in entry.get("volumes", []):
+                    used.add(src)
+                    if not positive(caps.get(src)):
+                        bad.append("%s: %s writes %s which has no cap" % (vm, d, src))
+                continue
             names = sorted(s.get("container_name") or "%s-%s-1" % (project, k) for k, s in compose["services"].items())
             if sorted(entry.get("containers", [])) != names:
                 bad.append("%s: %s containers declared %s, rendered %s" % (vm, d, sorted(entry.get("containers", [])), names))
@@ -180,6 +203,8 @@ def self_test(decl, projs):
     mail = lambda d: d["vms"]["oci-mail"]
     svc = lambda d: mail(d)["services"]["user-comm_tools-maddy"]
     expect("service without any cap", lambda d, p: mail(d)["services"].pop("user-comm_tools-maddy"), "declares no disk cap")
+    expect("unrendered project without a cap", lambda d, p: d["vms"]["oci-apps"]["services"].pop("infra-net_cloudflared"), "declares no disk cap")
+    expect("unrendered project volume without a cap", lambda d, p: d["vms"]["oci-apps"]["volumes"].pop("backup-bup_bup_data"), "which has no cap")
     expect("no writable-layer cap", lambda d, p: svc(d).pop("rw_gb"), "no writable-layer cap")
     expect("no image size", lambda d, p: svc(d).pop("image_gb"), "no image size")
     expect("volume without a cap", lambda d, p: mail(d)["volumes"].pop("maddy_maddy_data"), "which has no cap")
