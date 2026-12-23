@@ -160,9 +160,12 @@ smtp @LISTEN_25@ {
 # the loopback duplicates are no longer needed and can be dropped. Tracker:
 # pair-removal with etc-hosts-clean activation (see commits 8048d87da/ffce1b537).
 # 587 (2026-12-23): STARTTLS submission for clients that cannot speak implicit TLS (Dagu 2.5.0 hung 30 s on 465 and no
-# failure mail left). Bound to the mesh address only (build.json extra_ports[port=587].bind); same auth and pipeline as
-# 465. Maddy offers no AUTH before STARTTLS (insecure_auth stays off). Guard: src/test-submission-587.py.
-submission @LISTEN_465@ tls://127.0.0.1:465 @LISTEN_587@ {
+# failure mail left). Bound to the mesh address only (build.json extra_ports[port=587].bind). Both endpoints import ONE
+# snippet (submission_pipeline), so auth, limits and routing cannot drift. Maddy offers no AUTH before STARTTLS
+# (insecure_auth stays off). 587 alone adds SASL LOGIN (#2258): Dagu 2.5.0 tries LOGIN first and its PLAIN fallback
+# reuses the connection it closed; LOGIN over TLS carries the same secret as PLAIN. Remove it once Dagu is fixed
+# (follow-up ticket). 465 stays PLAIN-only. Guard: src/test-submission-587.py.
+(submission_pipeline) {
     limits {
         all rate 50 1s
     }
@@ -198,6 +201,15 @@ submission @LISTEN_465@ tls://127.0.0.1:465 @LISTEN_587@ {
             reject 550 5.7.1 "Relay denied: external sender + external recipient (open-relay guard)"
         }
     }
+}
+
+submission @LISTEN_465@ tls://127.0.0.1:465 {
+    import submission_pipeline
+}
+
+submission @LISTEN_587@ {
+    sasl_login yes
+    import submission_pipeline
 }
 
 # ── Stalwart relay (local JMAP/IMAP store ingest) ─────────────────
