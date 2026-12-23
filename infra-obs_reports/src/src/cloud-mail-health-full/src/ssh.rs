@@ -575,7 +575,7 @@ pub async fn ssh_batch_apps() -> Result<RemoteDataApps, String> {
 
     let script = format!(
         r#"echo "===mailMcpStatus==="
-docker ps --filter name=^{}$ --format '{{{{.Status}}}}' 2>/dev/null || echo "NOT FOUND"
+{}
 echo "===dnsResolve==="
 {}
 echo "===imapTls==="
@@ -590,7 +590,7 @@ echo "===smtpAuth==="
 {}
 echo "===stalwartBanRegistry==="
 {}"#,
-        mail_tools, dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js, ban_registry
+        crate::decl::status_line(&mail_tools), dns_resolve_js, imap_tls_js, smtp_tls_js, imap_wg_js, imap_login_js, smtp_auth_js, ban_registry
     );
 
     eprintln!("[mail-health] SSH batch oci-apps: connecting...");

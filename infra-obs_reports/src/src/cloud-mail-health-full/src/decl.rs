@@ -33,6 +33,12 @@ pub fn container_of(data: &Value, service: &str) -> String {
         .to_string()
 }
 
+/// The status probe of one container. The remote login shell is fish, which rejects a bare `$` before a space, so the
+/// anchored name is quoted.
+pub fn status_line(container: &str) -> String {
+    format!(r#"docker ps --filter name='^{container}$' --format '{{{{.Status}}}}' 2>/dev/null || echo "NOT FOUND""#)
+}
+
 /// The provider CLI call that prints the lifecycle state of the VM with this ssh alias, from its declared instance.
 pub fn state_command(data: &Value, alias: &str) -> Option<String> {
     let vm = data["vms"].as_object()?.values().find(|v| v["ssh_alias"] == alias)?;
@@ -79,6 +85,12 @@ mod tests {
         assert!(state_command(&d, "oci-apps").unwrap().contains("--instance-id ocid1.instance.x "));
         assert!(state_command(&d, "bad").is_none());
         assert!(state_command(&d, "nope").is_none());
+    }
+
+    #[test]
+    fn the_status_probe_quotes_its_anchor_for_fish() {
+        let line = status_line("svc");
+        assert!(line.starts_with("docker ps --filter name='^svc$' --format '{{.Status}}'"), "{line}");
     }
 
     #[test]
