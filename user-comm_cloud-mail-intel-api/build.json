@@ -69,8 +69,9 @@
         "folders_tier1": false,
         "folders_tier2": false,
         "search_semantic": false,
-        "search_graph": false
+        "search_graph": true
       },
+      "_doc_switches": "#2214 M3: search_graph is the first module ON, to run the live JMAP change feed: it reads headers only (Email/get of no ids, Email/changes), writes nothing to the mailbox and calls no model, so it costs 0 USD; its queue (bounded by queue_max) waits for the M7 graph builder. The other three stay OFF until their slice ships.",
       "poll_interval_s": 300,
       "queue_max": 20000,
       "jmap_url": "https://10.0.0.6:2443",

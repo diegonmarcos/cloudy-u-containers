@@ -5,7 +5,7 @@
 # WireGuard IP (10.0.0.6), reachable from the mesh only; never a public NIC.
 #
 # Declared data reaches the binary as environment, rendered here from build.json runtime.mail_intel:
-#   MAIL_INTEL_SWITCHES  the module switch defaults (every module OFF at start)
+#   MAIL_INTEL_SWITCHES  the module switch defaults (build.json runtime.mail_intel.switches; search_graph ON since M3)
 #   JMAP_URL, VERIFY_URL, POLL_INTERVAL, QUEUE_MAX
 # The JMAP credential: JMAP_USER is declared (build.json runtime.mail_intel.jmap_user); JMAP_PASSWORD is the
 # sorter's ME_PASSWORD, imported per key into .secrets by the Ship step (build.json secrets_from).
