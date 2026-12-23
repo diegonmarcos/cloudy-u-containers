@@ -4,11 +4,12 @@ smtp:
   # #2258: maddy's mesh-only STARTTLS submission listener. Dagu 2.5.0 cannot speak implicit TLS (:465 ended every mail
   # with "mail sending timeout after 30s"). The host is maddy's mesh name, never its IP or mail.diegonmarcos.com (which
   # is the webmail here): the name must resolve to maddy and be a SAN on its cert. No skip-verify, no plaintext.
+  # The password is maddy's own no-reply secret, imported by build.json secrets_from (a second copy in Dagu's file drifted).
   # Guard: src/dags/test_smtp-submission.py.
   host: maddy.mesh.diegonmarcos.com
   port: "587"
   username: "no-reply@diegonmarcos.com"
-  password: "$NOREPLY_PASSWORD"
+  password: "$MADDY_NOREPLY_PASSWORD"
 
 mail_on:
   failure: false

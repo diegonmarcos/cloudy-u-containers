@@ -102,6 +102,11 @@
   },
   "secrets_from": [
     {
+      "service": "user-comm_tools-maddy",
+      "keys": {"NOREPLY_PASSWORD": "MADDY_NOREPLY_PASSWORD"},
+      "_doc": "#2258 the SMTP login of base.yaml (maddy :587, no-reply account) uses maddy's own password, the value maddy's init.sh writes into its credentials db. Dagu's separate NOREPLY_PASSWORD copy drifted (535 Invalid credentials). Guard: src/dags/test_smtp-submission.py."
+    },
+    {
       "service": "infra-api_cloudy-apps-drive-mcp",
       "keys": {"GITEA_TOKEN": "GITEA_TOKEN"},
       "_doc": "#2227 read-only Gitea token (vault-provision): the mirror freshness check of sync_gitea-mirrors."
