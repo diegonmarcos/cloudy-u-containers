@@ -16,10 +16,11 @@ GIB = 2 ** 30
 SHIPPED = re.compile(r"^/opt/containers/[^/]+/(configs|assets|code|\.secrets)")
 
 
-def evaluate(decl, m):
+def evaluate(decl, m, quiet=None):
     """Pure decision. decl = the VM block; m = measured:
     {containers: {name: {rw, running, mounts: [{id, rw, anonymous}]}}, sizes: {id: bytes}, images: bytes, free: bytes,
-     total_used: bytes}. id = volume name or bind source path. Returns (alerts, stops)."""
+     total_used: bytes}. id = volume name or bind source path. Returns (alerts, stops).
+    Something without a cap alerts only when it holds more than undeclared_min_gb; smaller ones are collected in `quiet`."""
     alerts, stops = [], {}
     caps = dict(decl.get("volumes", {}))
     caps.update(decl.get("binds", {}))
@@ -31,6 +32,8 @@ def evaluate(decl, m):
             owner[c], rw_caps[c] = project, svc["rw_gb"]
     rw_caps.update(decl.get("job_rw_gb", {}))
     default_rw = decl.get("default_rw_gb", 0.25)
+    meaningful = decl.get("undeclared_min_gb", 0.5) * GIB
+    quiet = [] if quiet is None else quiet
 
     def act(name, reason):
         if name in never:
@@ -55,7 +58,10 @@ def evaluate(decl, m):
         if cap is None:
             cap = default_rw
             if name not in owner:
-                alerts.append(("undeclared-" + name, 4, "%s: container %s has no declared disk cap" % (decl["name"], name)))
+                if used > meaningful:
+                    alerts.append(("undeclared-" + name, 4, "%s: container %s (%.2f GiB) has no declared disk cap" % (decl["name"], name, used / GIB)))
+                else:
+                    quiet.append(name)
         if c["running"] and used > cap * GIB:
             reason = "writable layer %.2f GiB > cap %.2f GiB" % (used / GIB, cap)
             if name in owner or job is not None:
@@ -69,7 +75,10 @@ def evaluate(decl, m):
             alerts.append(("unmeasured-" + vid, 4, "%s: %s could not be measured" % (decl["name"], vid)))
             continue
         if vid not in caps:
-            alerts.append(("undeclared-" + vid, 4, "%s: %s (%.2f GiB) has no declared disk cap" % (decl["name"], vid, used / GIB)))
+            if used > meaningful:
+                alerts.append(("undeclared-" + vid, 4, "%s: %s (%.2f GiB) has no declared disk cap" % (decl["name"], vid, used / GIB)))
+            else:
+                quiet.append(vid)
             continue
         if used <= caps[vid] * GIB:
             continue
@@ -151,7 +160,10 @@ def measure():
 
 def main():
     decl = json.loads(base64.b64decode(sys.argv[1]))
-    alerts, stops = evaluate(decl, measure())
+    quiet = []
+    alerts, stops = evaluate(decl, measure(), quiet)
+    if quiet:
+        print("INFO|%s: no cap, under %s GiB (not alerted): %s" % (decl["name"], decl.get("undeclared_min_gb", 0.5), " ".join(sorted(quiet))))
     for name, reason in sorted(stops.items()):
         r = subprocess.run(["docker", "stop", name], capture_output=True, text=True)
         if r.returncode == 0:

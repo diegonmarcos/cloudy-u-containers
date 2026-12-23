@@ -114,8 +114,19 @@ steps:
         while IFS='|' read -r KIND KEY PRIO TEXT; do
           [ "$KIND" = ALERT ] || continue
           FAILED=1
-          SEEN="$SEEN $(_alert_key "disk-budget-$NAME-$KEY")"
-          alert_fire "disk-budget-$NAME-$KEY" health_resources "$PRIO" "Disk budget: $NAME" "$TEXT" "warning,floppy_disk"
+          K=$(_alert_key "disk-budget-$NAME-$KEY")
+          SEEN="$SEEN $K"
+          # one post per key and day, also when it cleared and came back in between (a value hovering at a limit)
+          DAY="$ALERT_STATE_DIR/day-$K"
+          if ! alert_open "$K" && [ -f "$DAY" ] && read -r AT AP < "$DAY" && [ $(($(date +%s) - AT)) -lt 86400 ] && [ "$PRIO" -le "$AP" ]; then
+            echo "alert $K: posted within the last day, not re-posted"
+            continue
+          fi
+          alert_fire "$K" health_resources "$PRIO" "Disk budget: $NAME" "$TEXT" "warning,floppy_disk"
+          if alert_open "$K"; then
+            read -r _first AT AP _rep < "$ALERT_STATE_DIR/$K"
+            echo "$AT $AP" > "$DAY"
+          fi
         done <<EOF
       $OUT
       EOF
@@ -125,6 +136,8 @@ steps:
           K=$(basename "$F")
           case " $SEEN " in *" $K "*) continue ;; esac
           case "$K" in disk-budget-"$NAME"-stopped-*) continue ;; esac
+          # a missing cap is a declaration gap, not a breach: it goes away without an OK post
+          case "$K" in disk-budget-"$NAME"-undeclared-*) rm -f "$F"; continue ;; esac
           alert_clear "$K" health_resources "Disk budget OK: $NAME" "$NAME: back within its disk budget."
         done
       done
