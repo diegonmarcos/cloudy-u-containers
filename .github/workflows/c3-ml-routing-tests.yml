@@ -20,6 +20,11 @@ on:
   pull_request:
     paths: ['infra-ai_c3-ml-routing-api/**']
   workflow_dispatch:
+    inputs:
+      arm64_bench_binary:
+        description: "#2217 risk 11: also build tests/bench.rs for arm64 and upload it (artifact c3ml-bench-arm64), to run on oci-apps beside the gateway"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -164,3 +169,34 @@ jobs:
             echo "|---|---:|---:|---:|---:|---:|---:|---:|"
             grep '^| arena=' cells.log
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # #2217 G4 risk 11: the same bench binary for the host (oci-apps is arm64 and no runner of this repository runs
+  # there). Built here, never on the host; it is run there inside the gateway's own image (same runtime libraries)
+  # with the gateway's cpus limit, against the installed model volume, at a quiet load.
+  bench-binary-arm64:
+    if: github.event_name == 'workflow_dispatch' && inputs.arm64_bench_binary
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: infra-ai_c3-ml-routing-api/src/crate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: infra-ai_c3-ml-routing-api/src/crate
+          key: tokenizer-bench-release-arm64
+      - name: build tests/bench.rs (release, arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=$(cargo test --release --locked -p c3-ml-routing-api --test bench --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "bench" and .executable != null) | .executable' | tail -1)
+          test -x "$exe"
+          mkdir -p ../bench-out && cp "$exe" ../bench-out/c3ml-bench && file ../bench-out/c3ml-bench && sha256sum ../bench-out/c3ml-bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c3ml-bench-arm64
+          path: infra-ai_c3-ml-routing-api/src/bench-out/c3ml-bench
+          retention-days: 3
