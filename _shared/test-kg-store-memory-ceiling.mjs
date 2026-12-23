@@ -275,6 +275,15 @@ check("M17 the guard covers EVERY container, not just the first",
     "applyMemoryCeiling is defined but never applied — decoration");
 }
 
+// #2247: the engine listens on loopback only, so the container must be declared public:false; otherwise the derive
+// gives it mesh and hub routes that can only answer 502.
+for (const svc of SERVICES) {
+  const loop = /--bind 127\.0\.0\.1:/.test(readFileSync(join(ROOT, svc, "src/compose.nix"), "utf8"));
+  const app = JSON.parse(readFileSync(join(ROOT, svc, "build.json"), "utf8")).containers.app;
+  check(`M21 ${svc} a loopback-only engine declares containers.app.public false (no route)`,
+    !loop || app.public === false, `compose binds loopback but public=${app.public}`);
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 if (fail) { console.error("NOT GREEN"); process.exit(1); }
 console.log("ALL GREEN");
