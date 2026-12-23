@@ -189,7 +189,14 @@ for repo in $REPOS; do
   fi
   exclude_submodules "$d"
   if [ "$PULL" = "1" ] && [ -d "$d/.git" ] && command -v git >/dev/null 2>&1; then
-    git -C "$d" pull --ff-only 2>&1 | tail -1 || echo "[reindex] pull $repo failed (continuing)"
+    # #2239: OCTOCODE_PULL=1 is incompatible with the partial-clone transport block; updating clones is ops_git-sync's job only. Enabling it needs Fable/owner.
+    # A refused or failed pull FAILS the job: indexing a clone that did not update would publish stale data as fresh.
+    if ! pull_out=$(git -C "$d" pull --ff-only 2>&1); then
+      printf '%s\n' "$pull_out" | tail -3 >&2
+      echo "[reindex] FATAL: pull $repo refused or failed (OCTOCODE_PULL=1 under the #2239 transport block): refusing to index stale data" >&2
+      exit 3
+    fi
+    printf '%s\n' "$pull_out" | tail -1
   fi
   nfiles=$(find "$d" -type f 2>/dev/null | wc -l)
   ok=0

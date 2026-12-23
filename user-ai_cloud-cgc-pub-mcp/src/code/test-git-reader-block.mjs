@@ -71,7 +71,13 @@ const reindex = readFileSync(join(HERE, "reindex.sh"), "utf8").split("\n");
 const pullAt = reindex.findIndex((l) => /git -C "\$d" pull --ff-only/.test(l));
 check("B1 the only transport call in the reader code is reindex.sh's gated pull",
   hits.length === 1 && hits[0] === `reindex.sh:${pullAt + 1}`, hits.join(", "));
-check("B2 ... gated by PULL, which defaults to 0", pullAt > 0 && /\$PULL" = "1"/.test(reindex[pullAt - 1]) && reindex.some((l) => /^PULL="\$\{OCTOCODE_PULL:-0\}"/.test(l)));
+const gateAt = reindex.findIndex((l) => /^\s*if \[ "\$PULL" = "1" \]/.test(l));
+check("B2 ... gated by PULL, which defaults to 0", gateAt > 0 && gateAt < pullAt && pullAt - gateAt <= 3 && reindex.some((l) => /^PULL="\$\{OCTOCODE_PULL:-0\}"/.test(l)));
+check("B3 ... with the Fable note at the pull (incompatible with the block, ops_git-sync's job, needs Fable/owner)",
+  reindex.slice(gateAt, pullAt).some((l) => /#2239: OCTOCODE_PULL=1 is incompatible with the partial-clone transport block; updating clones is ops_git-sync's job only\. Enabling it needs Fable\/owner\./.test(l)));
+// The real gated block of reindex.sh, run as written (from its `if` to its closing `fi`).
+const endAt = reindex.findIndex((l, i) => i > pullAt && /^  fi$/.test(l));
+const PULL_BLOCK = reindex.slice(gateAt, endAt + 1).join("\n");
 
 // ── C. real git: the block refuses the lazy fetch ──────────────────────────
 const base = mkdtempSync(join(tmpdir(), "git-reader-block-"));
@@ -118,6 +124,24 @@ const d = fresh("control");
 const rd = read(d.d, {});
 check("C6 control: without the block the same read lazily fetches the blob (the fixture is not vacuous)",
   rd.status === 0 && rd.stdout.trim() === "old" && /upload-pack|fetch-pack|remote/.test(rd.stderr), rd.stderr.slice(-300));
+
+// C7-C9 Fable cond (a): OCTOCODE_PULL=1 under the block is refused with no connection and the job FAILS LOUDLY.
+{
+  const e = fresh("pulljob");
+  spawnSync("sh", ["-c", "echo newer > f && git -c user.email=a@b -c user.name=n commit -qam 3"], { cwd: src, env: ENV0 });
+  const head0 = must(["-C", e.d, "rev-parse", "HEAD"]);
+  const job = (pull, env) => spawnSync("sh", ["-c", `set -eu\n${PULL_BLOCK}\necho INDEXING`], { cwd: base, encoding: "utf8",
+    env: { ...ENV0, ...env, GIT_TRACE: "1", PULL: pull, d: e.d, repo: "fixture" } });
+  const on = job("1", WANT);
+  check("C7 OCTOCODE_PULL=1 under the block: the job exits non-zero before indexing, with a FATAL line",
+    on.status === 3 && !/INDEXING/.test(on.stdout) && /\[reindex\] FATAL: pull fixture refused/.test(on.stderr), `${on.status} ${on.stderr.slice(-300)}`);
+  check("C8 ... GIT_TRACE shows no upload-pack / fetch-pack, and the clone did not move", !/upload-pack|fetch-pack/.test(on.stderr) && must(["-C", e.d, "rev-parse", "HEAD"]) === head0, on.stderr.slice(-300));
+  const off = job("0", WANT);
+  check("C9 OCTOCODE_PULL=0 (declared): the block is a no-op and indexing proceeds", off.status === 0 && /INDEXING/.test(off.stdout), off.stderr.slice(-200));
+  const ctl = job("1", {});
+  check("C10 control: OCTOCODE_PULL=1 without the block really pulls (the C7 failure is the block's doing)",
+    ctl.status === 0 && /INDEXING/.test(ctl.stdout) && must(["-C", e.d, "rev-parse", "HEAD"]) !== head0, ctl.stderr.slice(-300));
+}
 
 console.log(`\n${failed ? "FAILED" : "OK"}: ${failed} failed`);
 process.exit(failed ? 1 : 0);
