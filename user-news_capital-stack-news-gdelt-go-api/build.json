@@ -4,7 +4,7 @@
     "group": "Cloud Apps",
     "category": "Inboxes"
   },
-  "description": "GDELT news aggregator (Go), live since the #1882 cutover on 10.0.0.6:3019 with the news-gdelt SQLite cache volume",
+  "description": "GDELT news aggregator (Go): fetch worker, SQLite cache and read API /news/articles /timeline /tone /topics, live on the news-gdelt cache volume since the #1882 cutover",
   "ports": {
     "app": 3019
   },
