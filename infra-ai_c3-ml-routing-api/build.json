@@ -231,6 +231,16 @@
           "pii": "reversible",
           "media": "block"
         },
+        "termux-agents": {
+          "label": "Cloud Termux agent CLIs (goose, hermes) through the opt-in gateway profile (c3-gateway-profile; the default stays the person's own key until A7)",
+          "pii": "reversible",
+          "media": "block"
+        },
+        "nix-agents": {
+          "label": "Cloud Nix-on-Droid agent CLIs (goose, hermes) through the opt-in gateway profile (c3-gateway-profile; the default stays the person's own key until A7)",
+          "pii": "reversible",
+          "media": "block"
+        },
         "mail-smart-folders": {
           "label": "Mail Intelligence tier 1 and 2 folders (#2214)",
           "pii": "mask",
