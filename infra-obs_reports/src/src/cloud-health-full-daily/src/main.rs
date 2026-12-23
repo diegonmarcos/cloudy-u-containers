@@ -388,6 +388,8 @@ async fn main() -> Result<()> {
             ]
         };
 
+        let declared = held::Held::load();
+
         // VMs
         for vm in &vms {
             match vm.status {
@@ -441,7 +443,7 @@ async fn main() -> Result<()> {
             }
 
             // Exited containers
-            for name in &vm.exited_names {
+            for name in vm.exited_names.iter().filter(|n| !declared.on_demand.contains(*n)) {
                 warnings += 1;
                 issues.push(Issue {
                     severity: "WARN".into(),

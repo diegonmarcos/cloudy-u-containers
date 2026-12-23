@@ -7,6 +7,8 @@ use std::collections::HashSet;
 #[derive(Default)]
 pub struct Held {
     pub containers: HashSet<String>,
+    /// #2133 declared `on_demand: true`: stopped while idle is its normal state, so an exited one is not an issue.
+    pub on_demand: HashSet<String>,
     names: HashSet<String>,
     hosts: HashSet<String>,
 }
@@ -27,6 +29,13 @@ impl Held {
                 into.containers.extend(cts.values().filter_map(|c| c["container_name"].as_str().map(String::from)));
             }
         }
+        held.on_demand = all
+            .iter()
+            .filter_map(|bj| bj["containers"].as_object())
+            .flat_map(|cts| cts.values())
+            .filter(|c| c["on_demand"].as_bool() == Some(true))
+            .filter_map(|c| c["container_name"].as_str().map(String::from))
+            .collect();
         held.containers.retain(|c| !live.containers.contains(c));
         held.names.retain(|n| !live.names.contains(n));
         held.hosts.retain(|h| !live.hosts.contains(h));
@@ -52,10 +61,35 @@ impl Held {
     }
 }
 
+/// Why a declared container that `docker ps -a` does not list is expected to be missing; None = it is an outage.
+/// A completed init job is removed by the prune (umami-setup was reported "missing from VM" as Critical).
+pub fn expected_absent(on_demand: bool, init_job: bool, held: bool) -> Option<&'static str> {
+    if on_demand {
+        Some("stopped (on-demand)")
+    } else if init_job {
+        Some("init job, not kept")
+    } else if held {
+        Some("held, not shipped")
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Held;
+    use super::{expected_absent, Held};
     use serde_json::json;
+
+    #[test]
+    fn held_absences_are_only_the_declared_ones() {
+        assert_eq!(expected_absent(true, false, false), Some("stopped (on-demand)"));
+        assert_eq!(expected_absent(false, true, false), Some("init job, not kept"));
+        assert_eq!(expected_absent(false, false, true), Some("held, not shipped"));
+        assert_eq!(expected_absent(false, false, false), None);
+        let h = Held::from_declarations(&[json!({"name": "e", "containers": {
+            "front": {"container_name": "front"}, "app": {"container_name": "model", "on_demand": true}}})]);
+        assert!(h.on_demand.contains("model") && !h.on_demand.contains("front"));
+    }
 
     #[test]
     fn only_what_is_declared_held_and_not_also_shipped() {

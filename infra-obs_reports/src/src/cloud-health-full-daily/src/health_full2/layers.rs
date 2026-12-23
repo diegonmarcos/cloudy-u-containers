@@ -573,16 +573,13 @@ pub fn layer_containers(ctx: &Context, vm_batch: &HashMap<String, VmBatchData>) 
                 }
                 None => {
                     let vm_reachable = vm_data.map(|vd| vd.reachable).unwrap_or(false);
-                    if vm_reachable && (ct.on_demand || held.containers.contains(&ct.container_name)) {
+                    let expected = crate::held::expected_absent(ct.on_demand, ct.init_job, held.containers.contains(&ct.container_name));
+                    if let (true, Some(why)) = (vm_reachable, expected) {
                         // #2133: absent from docker ps is also "stopped (on-demand)" for a declared on-demand container.
                         checks.push(Check {
                             name: format!("Container {}/{}", svc.name, ct.container_name),
                             passed: true,
-                            details: format!(
-                                "{} on {}: not running [{}]",
-                                ct.container_name, svc.vm_alias,
-                                if ct.on_demand { "stopped (on-demand)" } else { "held, not shipped" }
-                            ),
+                            details: format!("{} on {}: not running [{}]", ct.container_name, svc.vm_alias, why),
                             duration_ms: 0,
                             error: None,
                             severity: Severity::Info,
@@ -1208,6 +1205,16 @@ pub fn layer_drift(
         .map(|c| c.container_name.clone())
         .collect();
 
+    // Declared init jobs (`init_job`/`one_shot`): they run, exit and are pruned.
+    let init_job_names: HashSet<String> = ctx
+        .services
+        .iter()
+        .filter(|s| s.enabled)
+        .flat_map(|s| s.containers.iter())
+        .filter(|c| c.init_job)
+        .map(|c| c.container_name.clone())
+        .collect();
+
     // Collect all running container names by VM
     let mut running_by_vm: HashMap<String, HashSet<String>> = HashMap::new();
     for (alias, batch) in vm_batch {
@@ -1238,6 +1245,15 @@ pub fn layer_drift(
                     name: format!("Drift missing: {}/{}", vm_alias, name),
                     passed: true,
                     details: format!("{} on {}: not running [stopped (on-demand)]", name, vm_alias),
+                    duration_ms: 0,
+                    error: None,
+                    severity: Severity::Info,
+                });
+            } else if !found && init_job_names.contains(name) {
+                checks.push(Check {
+                    name: format!("Drift missing: {}/{}", vm_alias, name),
+                    passed: true,
+                    details: format!("{} on {}: not running [init job, not kept]", name, vm_alias),
                     duration_ms: 0,
                     error: None,
                     severity: Severity::Info,
