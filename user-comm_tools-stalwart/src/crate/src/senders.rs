@@ -795,6 +795,48 @@ mod tests {
         assert!(homes_follow_precedence(&claims, &mutant).is_err());
     }
 
+    /// #2214 tier 1 rollback: the intel service removes the $c3s_<code> keyword (and its $c3s_t1 provenance) it wrote, and
+    /// nothing else. The next full rescan re-files the sender by its remaining claims: a sender only tier 1 claimed goes back
+    /// to the fallback (the home copy is created when missing, each message's membership moves, Inbox is never named, the
+    /// stale tier 1 copy is merged away); a sender a tier 0 rule claims never moved in the first place.
+    #[test]
+    fn a_rolled_back_tier1_claim_re_homes_the_sender_at_the_next_full_rescan() {
+        let s = live_st();
+        let label = "never-seen.example";
+        let applied = email_kw("a@never-seen.example", &["$c3s_1c1", "$c3s_t1"]);
+        let rolled_back = email_kw("a@never-seen.example", &[]);
+        assert_eq!(claim_of(&applied, &s, &[], 0.0), Some((RANK_TIER1, 3)));
+        assert_eq!(claim_of(&rolled_back, &s, &[], 0.0), Some((RANK_FALLBACK, 5)));
+        let home_applied = home_groups([(label, claim_of(&applied, &s, &[], 0.0).unwrap())]);
+        let home_after = home_groups([(label, claim_of(&rolled_back, &s, &[], 0.0).unwrap())]);
+        assert_eq!(home_applied[label], 3, "tier 1 filed it under 1C1");
+        assert_eq!(home_after[label], 5, "after the rollback its home is the fallback 1Z9");
+        // only the tier 1 copy exists: the full rescan still targets the home (the loop creates the 1Z9 copy) ...
+        let only_1c1: BTreeMap<usize, String> = [(3, "t-1c1".to_string())].into();
+        assert_eq!(pass_group(5, true, &only_1c1), 5);
+        assert_eq!(pass_group(5, false, &only_1c1), 3, "an incremental pass waits for the full rescan");
+        // ... and moves the message's one sender membership from the 1C1 copy to it, never naming Inbox
+        let patch = sender_patch("t-1z9", &["t-1c1".to_string()]).expect("a move");
+        let keys: Vec<&str> = patch.keys().map(String::as_str).collect();
+        assert_eq!(keys.len(), 2, "{keys:?}");
+        assert!(keys.iter().all(|k| k.contains("t-1z9") || k.contains("t-1c1")), "{keys:?}");
+        assert!(keys.iter().all(|k| !k.to_ascii_lowercase().contains("inbox")), "{keys:?}");
+        // the next full rescan merges the stale 1C1 copy into the home copy and leaves the home alone
+        let gids = gids();
+        let by_key: HashMap<(String, String), String> = [
+            (("g1c1".to_string(), label.to_string()), "t-1c1".to_string()),
+            (("g1z9".to_string(), label.to_string()), "t-1z9".to_string()),
+        ]
+        .into();
+        let plan = plan_tag_copies(&home_after, &gids, &by_key);
+        assert_eq!(plan["t-1c1"], TagCopy::Merge("t-1z9".to_string()));
+        assert_eq!(plan["t-1z9"], TagCopy::Home);
+        // a sender a tier 0 rule claims (github.com under 1C1 live; wise.com under 1A1 here) keeps its home either way
+        let rule_applied = email_kw("a@wise.com", &["$c3s_1c1", "$c3s_t1"]);
+        let rule_after = email_kw("a@wise.com", &[]);
+        assert_eq!(claim_of(&rule_applied, &s, &[], 0.0), claim_of(&rule_after, &s, &[], 0.0));
+    }
+
     #[test]
     fn an_incremental_pass_never_creates_a_second_copy() {
         let none = BTreeMap::new();

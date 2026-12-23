@@ -35,6 +35,12 @@ jobs:
       - name: inbox guard tests ran
         shell: bash
         run: grep -E "inbox_guard::tests::.* ok" test.log | tee /dev/stderr | wc -l | awk '{ if ($1 < 6) { print "expected >= 6 inbox_guard tests"; exit 1 } }'
+      - name: the tier 1 rollback re-homing test ran (#2214 a removed $c3s_ keyword re-files the sender at the next full rescan)
+        shell: bash
+        run: |
+          n=$(grep -cE "^test senders::tests::a_rolled_back_tier1_claim_re_homes_the_sender_at_the_next_full_rescan \.\.\. ok$" test.log || true)
+          echo "tier 1 rollback re-homing tests passed: $n"
+          test "$n" -ge 1
 
   mail-intel-api:
     runs-on: ubuntu-latest
