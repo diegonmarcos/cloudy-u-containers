@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { derive, hubsByHost } from "./gen-mesh-peers.mjs";
-import { NOT_DECLARED, ROUTE_ORDER, callPeer, fleetBearer, findPeer, health, parsePeers, parseRpcBody, peerTools, phoneBase, routeGaps, toolPath, type Deps, type Peer } from "./mcp/peers/mesh-route.ts";
+import { NOT_DECLARED, ROUTE_ORDER, callPeer, fleetBearer, findPeer, health, parsePeers, parseRpcBody, runWebview, WEBVIEW_TOOLS, peerTools, phoneBase, routeGaps, toolPath, type Deps, type Peer } from "./mcp/peers/mesh-route.ts";
 import { phoneBase as coreBase } from "./mcp/tools/phone-api-core.ts";
 
 let n = 0;
@@ -236,6 +236,29 @@ await t("#2156 every phone tool the router sends (peers.*) is one the phone's me
   const sent = [...src.matchAll(/^\s{2}tool\(\s*\n\s*"(peers\.[a-z_]+)"/gm)].map((m) => m[1]);
   assert.ok(sent.length >= 15, `found the router's phone tools: ${sent.length}`);
   assert.deepEqual([...sent].sort(), [...PHONE_SERVES].sort(), "the router's phone tools and the phone's served tools are the same set");
+});
+
+// #2261 the WebView engine tools: each is listed (registered as peers.<name>), forwarded over the phone's MCP only, and a silent phone says so
+const registered = (src: string) => [...src.matchAll(/^\s*tool\("peers\.([a-z_]+)"/gm)].map((m) => m[1]).sort();
+const webviewSrc = readFileSync(here("mcp/tools/peers-webview.ts"), "utf8");
+const listed = (src: string) => assert.deepEqual(registered(src), [...WEBVIEW_TOOLS].sort(), "every WebView tool is listed, and no other");
+
+await t("WebView: every tool is registered, the registry calls the registration, and a dropped one is caught (mutant)", () => {
+  listed(webviewSrc);
+  assert.match(readFileSync(here("mcp/factory.ts"), "utf8"), /^\s*registerPeersWebviewTools\(s\);/m);
+  for (const name of WEBVIEW_TOOLS) assert.throws(() => listed(webviewSrc.replace(`tool("peers.${name}"`, "skip(")), `mutant without ${name} survived`);
+});
+
+const phonePeer = peers.find((p) => p.kind === "phone")!;
+await t("WebView: the call is the phone's own tool over MCP, a goal waits no longer than the request, an offline phone is named", async () => {
+  const calls: Call[] = [];
+  await runWebview("webview_tabs", { engine: "webbrain" }, phonePeer.id, peers, deps({ calls }));
+  assert.deepEqual(JSON.parse(calls[0].body!).params, { name: "webview_tabs", arguments: { engine: "webbrain" } });
+  assert.ok(calls[0].url.endsWith("/mcp") && calls.length === 1);
+  await runWebview("opendive_run_goal", { goal: "g", wait_ms: 600000 }, phonePeer.id, peers, deps({ calls }));
+  assert.equal(JSON.parse(calls[1].body!).params.arguments.wait_ms, 30000);
+  const offline = { ...deps(), http: async () => { throw new Error("connect ETIMEDOUT"); }, ssh: async () => { throw new Error("ssh must not be tried"); } };
+  await assert.rejects(runWebview("webview_tabs", {}, phonePeer.id, peers, offline), /^Error: phone unreachable: .*ETIMEDOUT/);
 });
 
 console.log(`${n} passed`);

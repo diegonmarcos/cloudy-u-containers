@@ -37,6 +37,8 @@ export interface Deps {
   /** Run a POSIX sh script on `host` over ssh (script on stdin); throws on failure. */
   ssh(host: string, script: string): Promise<string>;
   now(): number;
+  /** Deadline of one HTTP request; the default is [TIMEOUT]. */
+  timeoutMs?: number;
 }
 
 export function fleetBearer(env: NodeJS.ProcessEnv = process.env): string {
@@ -119,7 +121,7 @@ async function httpText(p: Peer, d: Deps, method: string, path: string, body?: s
   if (isMcp && initialize) mcpSession.delete(base);
   const sid = isMcp ? mcpSession.get(base) : undefined;
   if (sid) headers["mcp-session-id"] = sid;
-  const r = await d.http(base + path, { method, headers, body, signal: AbortSignal.timeout(TIMEOUT) });
+  const r = await d.http(base + path, { method, headers, body, signal: AbortSignal.timeout(d.timeoutMs ?? TIMEOUT) });
   const got = isMcp ? r.headers?.get?.("mcp-session-id") : null;
   if (got) mcpSession.set(base, got);
   const text = await r.text();
@@ -305,4 +307,31 @@ export async function runOnPhone(i: RouteIn): Promise<PhoneServed> {
   if (route === "mesh") throw new Error(`mesh route to ${i.alias} unavailable (route=mesh, ssh not tried): ${why}`);
   const text = await i.ssh();
   return { route: "ssh", text, note: `mesh unavailable: ${why.slice(0, 300)}` };
+}
+
+// #2261 the Cloud Browser WebView agent engines, served by the phone's Cloud C3 Webserver MCP (server/src/meshmcp.rs WEBVIEW). The router
+// lists each as peers.<name> and forwards it over the mesh only: the phones run no sshd, and these have no ssh or API form.
+export const WEBVIEW_TOOLS = [
+  "webview_read", "webview_click", "webview_fill", "webview_navigate", "webview_tabs", "webview_scroll", "webview_screenshot",
+  "webview_status", "webview_stop", "opendive_run_goal", "webbrain_run_goal",
+] as const;
+export type WebviewTool = (typeof WEBVIEW_TOOLS)[number];
+
+/** A goal outlives one request: the phone answers within this and the caller polls webview_status. */
+export const WEBVIEW_WAIT_MS = 30_000;
+export const WEBVIEW_TIMEOUT_MS = 45_000;
+
+/** One WebView tool on one phone over the mesh. Throws "phone unreachable" when the phone did not answer, or the phone's own error. */
+export async function runWebview(tool: WebviewTool, args: Record<string, unknown>, alias: string, peers: Peer[], deps: Deps): Promise<string> {
+  const peer = meshPeerOf(peers, alias);
+  if (!peer) throw new Error(`phone unreachable: ${alias} is not a declared mesh phone peer`);
+  const sent = tool.endsWith("_run_goal") ? { ...args, wait_ms: Math.min(WEBVIEW_WAIT_MS, Number(args.wait_ms ?? WEBVIEW_WAIT_MS)) } : args;
+  try {
+    return (await callPeer(peer, tool, sent, { ...deps, timeoutMs: WEBVIEW_TIMEOUT_MS }, "mcp")).text;
+  } catch (e) {
+    const f = classifyMeshError(String((e as Error).message ?? e));
+    if (/unknown tool/i.test(f.message)) throw new Error(`${alias}: its Cloud C3 Webserver does not serve ${tool} yet (update the app)`);
+    if (f.kind === "unavailable") throw new Error(`phone unreachable: ${alias} did not answer over the mesh (${f.message.slice(0, 300)})`);
+    throw new Error(`${alias}: ${f.message.slice(0, 400)}`);
+  }
 }
