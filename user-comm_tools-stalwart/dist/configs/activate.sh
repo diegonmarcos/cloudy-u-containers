@@ -50,6 +50,8 @@ LISTENERS_FILE="$CONFIGS_DIR/proxy-listeners.json"
 APPLY_LISTENERS_PY="$CONFIGS_DIR/apply-listeners.py"
 TRACERS_FILE="$CONFIGS_DIR/tracers.json"
 APPLY_TRACERS_PY="$CONFIGS_DIR/apply-tracers.py"
+TREE_FILE="$CONFIGS_DIR/mailbox-tree.json"
+APPLY_TREE_PY="$CONFIGS_DIR/apply-mailbox-tree.py"
 TLS_DIR="/opt/containers/maddy/tls"
 
 # Admin identity sourced from build.json#users.admin (data-driven). The
@@ -294,27 +296,6 @@ if created:
 PYEOF
 fi
 
-# Resolve a mailbox id by name from current Mailbox/get response (JSON in $1).
-# Outputs the id (no quotes) or empty string.
-mailbox_id_for() {
-  printf '%s' "$1" | python3 -c "
-import sys, json, re
-data = sys.stdin.read()
-name = '''$2'''
-# Find the most-recent Mailbox/get 'list' array.
-m = re.search(r'\"list\":\\s*(\\[.*?\\])\\s*,\\s*\"notFound\"', data, re.DOTALL)
-if not m:
-    sys.exit()
-try:
-    for box in json.loads(m.group(1)):
-        if box.get('name') == name:
-            print(box['id'])
-            break
-except Exception:
-    pass
-"
-}
-
 # ── Per-user setup ────────────────────────────────────────────────────
 for PAIR in 42=MAIL_DEFAULT_PASSWORD me=ME_PASSWORD admin=ADMIN_PASSWORD no-reply=NOREPLY_PASSWORD noreply-auth=AUTH_NOREPLY_PASSWORD yo=MAIL_DEFAULT_PASSWORD; do
   U=${PAIR%%=*}
@@ -339,52 +320,24 @@ for PAIR in 42=MAIL_DEFAULT_PASSWORD me=ME_PASSWORD admin=ADMIN_PASSWORD no-repl
   fi
   tally users_ok "$USER"
 
-  # ── Step B: create missing mailboxes ─────────────────────────────
-  refresh_existing() {
-    EXISTING=$(curl -sk -u "$USER:$USER_PW" -X POST "$BASE/jmap/" \
-      -H "Content-Type: application/json" \
-      -d "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\"],\"methodCalls\":[[\"Mailbox/get\",{\"accountId\":\"$ACCOUNT_ID\",\"ids\":null,\"properties\":[\"id\",\"name\",\"parentId\"]},\"0\"]]}" 2>/dev/null)
-  }
-  refresh_existing
-
-  printf '%s\n' '92    📥 Archive|
-2C2 ❕ Spam|
-2AZ 📁 Others|
-2A1___ 👤 Me (Cloud Me)|
-2A2 💼 Work|' | while IFS='|' read -r FNAME FPARENT; do
-    [ -z "$FNAME" ] && continue
-
-    # Skip if already exists.
-    EXISTING_ID=$(mailbox_id_for "$EXISTING" "$FNAME")
-    if [ -n "$EXISTING_ID" ]; then
-      continue
-    fi
-
-    # Resolve parentId (null for top-level, otherwise lookup parent's id).
-    PARENT_JSON="null"
-    if [ -n "$FPARENT" ]; then
-      PARENT_ID=$(mailbox_id_for "$EXISTING" "$FPARENT")
-      if [ -z "$PARENT_ID" ]; then
-        echo "[activate]   FAIL '$FNAME' — parent '$FPARENT' not yet created" >&2
-        tally mailboxes_failed "$USER/$FNAME: parent '$FPARENT' missing"
-        continue
-      fi
-      PARENT_JSON="\"$PARENT_ID\""
-    fi
-
-    RESP=$(curl -sk -u "$USER:$USER_PW" -X POST "$BASE/jmap/" \
-      -H "Content-Type: application/json" \
-      -d "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\"],\"methodCalls\":[[\"Mailbox/set\",{\"accountId\":\"$ACCOUNT_ID\",\"create\":{\"new\":{\"name\":\"$FNAME\",\"parentId\":$PARENT_JSON}}},\"0\"]]}" 2>/dev/null)
-
-    if printf '%s' "$RESP" | grep -q '"created":{[^}]*"id"'; then
-      echo "[activate]   created mailbox '$FNAME'"
-      tally mailboxes_created "$USER/$FNAME"
-      refresh_existing
-    else
-      echo "[activate]   FAIL create '$FNAME': $(printf '%s' "$RESP" | head -c 200)" >&2
-      tally mailboxes_failed "$USER/$FNAME: $(printf '%s' "$RESP" | head -c 120)"
-    fi
-  done
+  # ── Step B: the declared mailbox tree, BEFORE the sieve (#2214) ──────
+  # $APPLY_TREE_PY creates the tree jmap-sorter declares ($TREE_FILE, compiled
+  # by derive-mail-rules.ts): renames in place, reparents a straggler, creates
+  # what is missing, parents first; it never destroys and never moves mail.
+  # It must run before Step C: the script files with plain `fileinto` (no
+  # :create), and Stalwart's :create made a second copy of a declared folder
+  # whenever delivery beat the sorter's rename (M1b, 2A3F-2 Build). The old
+  # step created five legacy names at ROOT by name only.
+  if [ -s "$TREE_FILE" ] && [ -f "$APPLY_TREE_PY" ]; then
+    TREE_OUT=$(MB_USER="$USER" MB_PW="$USER_PW" python3 "$APPLY_TREE_PY" "$TREE_FILE" "$BASE" 2>&1) \
+      || tally mailboxes_failed "$USER: apply-mailbox-tree.py rc=$?"
+    printf '%s\n' "$TREE_OUT" | sed "s|^|[activate]   $USER |"
+    printf '%s\n' "$TREE_OUT" | grep '^  \[tree\] created: ' | sed "s|^  \[tree\] created: |$USER/|" \
+      | while IFS= read -r CREATED_LINE; do tally mailboxes_created "$CREATED_LINE"; done
+  else
+    echo "[activate]   ERROR $TREE_FILE or $APPLY_TREE_PY missing — mailbox tree not applied for $USER" >&2
+    tally mailboxes_failed "$USER: mailbox-tree data or helper absent"
+  fi
 
   # ── Step C: upload + activate sieve script ─────────────────────────
   if [ ! -f "$SIEVE_FILE" ]; then
