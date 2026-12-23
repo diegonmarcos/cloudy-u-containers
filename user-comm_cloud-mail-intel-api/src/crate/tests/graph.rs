@@ -201,3 +201,101 @@ fn replied_to_resolves_in_either_order_and_a_move_replaces_filed_as() {
     // a row without an id or a thread is not a mail
     assert!(!ingest(&mut conn, &json!({ "id": "x" }), &folders(), &own).unwrap());
 }
+
+/// #2214 a notification address carrying the account holder's display name never becomes that person, so it never joins
+/// a sender to the owner; a merge an earlier ingest made is removed when the mail is read again, without new edges.
+#[test]
+fn a_notification_address_never_joins_the_owner_and_an_old_merge_is_removed() {
+    use mail_intel::graph::{ingest_with, is_automated, no_person_merge};
+    let a = |e: &str, n: &str| json!({ "email": e, "name": n });
+    let gh = json!({ "id": "g1", "threadId": "TG", "messageId": ["<g1@github>"], "subject": "[repo] CI", "receivedAt": "2026-12-05T10:00:00Z",
+        "from": [a("notifications@github.com", "Owner Name")], "to": [a("me@diegonmarcos.com", "Owner Name")], "mailboxIds": { "inbox": true } });
+    let own = own_domains("diegonmarcos.com");
+    let pats = no_person_merge("");
+    assert!(is_automated("notifications@github.com", &pats) && is_automated("No-Reply@x.org", &pats) && is_automated("donotreply@bank.example", &pats));
+    assert!(!is_automated("alice@acme.com", &pats) && !is_automated("me@diegonmarcos.com", &pats));
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    mail_intel::graph::init(&conn).unwrap();
+    // the old behaviour (no patterns): the display name merges the notification sender into the owner's person
+    ingest_with(&mut conn, &gh, &folders(), &own, &[]).unwrap();
+    let person = resolve(&conn, "person:owner name").unwrap().unwrap();
+    let merged = neighbors(&conn, person.id, Some("uses"), 1, 10).unwrap();
+    assert_eq!(merged["neighbors"].as_array().unwrap().len(), 2, "the merge the fix removes: one person over both addresses");
+    let edges_before = stats(&conn).unwrap()["edges"].as_i64().unwrap();
+    // the declared patterns: read the same mail again
+    ingest_with(&mut conn, &gh, &folders(), &own, &pats).unwrap();
+    let notif = resolve(&conn, "notifications@github.com").unwrap().unwrap();
+    let me = resolve(&conn, "me@diegonmarcos.com").unwrap().unwrap();
+    let uses = neighbors(&conn, notif.id, Some("uses"), 1, 10).unwrap();
+    assert_eq!(uses["neighbors"].as_array().unwrap().len(), 0, "the notification address has no person");
+    let theirs = neighbors(&conn, person.id, Some("uses"), 1, 10).unwrap();
+    assert_eq!(theirs["neighbors"].as_array().unwrap().iter().map(|n| n["node"]["key"].as_str().unwrap()).collect::<Vec<_>>(), vec!["me@diegonmarcos.com"]);
+    assert_eq!(stats(&conn).unwrap()["edges"].as_i64().unwrap(), edges_before - 1, "one uses edge removed, nothing added");
+    // still joined through the mail itself (sent / to): 2 hops via the message, never through a person
+    let via_mail = path(&conn, notif.id, me.id, 6).unwrap().expect("through the mail");
+    assert!(via_mail["hops"].as_array().unwrap().iter().all(|h| h["edge"] != "uses"), "{via_mail}");
+    // idempotent: a third read changes nothing
+    ingest_with(&mut conn, &gh, &folders(), &own, &pats).unwrap();
+    assert_eq!(stats(&conn).unwrap()["edges"].as_i64().unwrap(), edges_before - 1);
+}
+
+/// #2214 the declared list and the service's default are the same list.
+#[test]
+fn the_no_merge_patterns_are_the_declared_ones() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().find(|p| p.join("build.json").is_file() && p.join("src").is_dir()).unwrap().to_path_buf();
+    let b: Value = serde_json::from_str(&std::fs::read_to_string(root.join("build.json")).unwrap()).unwrap();
+    let declared: Vec<String> = b["runtime"]["mail_intel"]["graph"]["no_person_merge"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert_eq!(declared, mail_intel::graph::DEFAULT_NO_PERSON_MERGE.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(mail_intel::graph::no_person_merge(" Foo , bar"), vec!["foo".to_string(), "bar".to_string()]);
+}
+
+/// #2214 a domain-to-domain path resolves past a hub: one sender at hub.example mails 60 messages, 100 recipients each;
+/// only the OLDEST reaches the owner. A one-sided walk spends its 5000-node budget on the recipients of the newer mails;
+/// the two-sided walk meets at the owner's address.
+#[test]
+fn a_domain_to_domain_path_resolves_past_a_hub() {
+    let a = |e: String, n: &str| json!({ "email": e, "name": n });
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    mail_intel::graph::init(&conn).unwrap();
+    let own = own_domains("diegonmarcos.com");
+    for i in 0..60 {
+        let mut to: Vec<Value> = (0..100).map(|k| a(format!("r{k}@d{i}x{k}.example"), "")).collect();
+        if i == 0 {
+            to.push(a("me@diegonmarcos.com".into(), ""));
+        }
+        let em = json!({ "id": format!("h{i}"), "threadId": format!("TH{i}"), "messageId": [format!("<h{i}@hub>")], "subject": "s",
+            "receivedAt": format!("2026-11-{:02}T10:00:00Z", 1 + (i % 28)), "from": [a("news@hub.example".into(), "")], "to": to, "mailboxIds": { "inbox": true } });
+        ingest(&mut conn, &em, &folders(), &own).unwrap();
+    }
+    let hub = resolve(&conn, "domain:hub.example").unwrap().unwrap();
+    let mine = resolve(&conn, "domain:diegonmarcos.com").unwrap().unwrap();
+    let p = path(&conn, hub.id, mine.id, 6).unwrap().expect("domain to domain");
+    assert_eq!(p["length"], 4, "domain -at- address -sent- message -to- address -at- domain: {p}");
+    let kinds: Vec<&str> = p["hops"].as_array().unwrap().iter().map(|h| h["edge"].as_str().unwrap()).collect();
+    assert_eq!(kinds, vec!["at", "sent", "to", "at"]);
+    assert_eq!(p["hops"][0]["from"]["key"], "hub.example");
+    assert_eq!(p["hops"][3]["to"]["key"], "diegonmarcos.com");
+    // both directions, and the depth limit still holds
+    assert_eq!(path(&conn, mine.id, hub.id, 6).unwrap().expect("reverse")["length"], 4);
+    assert!(path(&conn, hub.id, mine.id, 3).unwrap().is_none(), "not within 3 hops");
+}
+
+/// #2214 a store built by an earlier graph epoch re-reads its history once, and the re-read adds no duplicate edge.
+#[tokio::test]
+async fn a_new_graph_epoch_re_reads_the_history_once_without_duplicates() {
+    let w: Shared = Arc::new(Mutex::new(World::default()));
+    let jm = Jmap::new(&start(w.clone()).await, "me", "pw").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModuleStore::open(dir.path(), "search_graph").unwrap();
+    let own = own_domains("diegonmarcos.com");
+    build_pass(&jm, &store, &taxonomy(), &own, std::time::Duration::from_secs(30)).await.unwrap();
+    assert_eq!(store.get("graph_epoch").unwrap().as_deref(), Some(mail_intel::graph::GRAPH_EPOCH));
+    let before = stats(&store.sql()).unwrap();
+    // as if built by epoch 1
+    store.set("graph_epoch", "1").unwrap();
+    let r = build_pass(&jm, &store, &taxonomy(), &own, std::time::Duration::from_secs(30)).await.unwrap();
+    assert_eq!((r.backfilled, r.backfill_done), (4, true), "{r:?}");
+    assert_eq!(stats(&store.sql()).unwrap(), before, "same nodes and edges, no duplicates");
+    let r = build_pass(&jm, &store, &taxonomy(), &own, std::time::Duration::from_secs(30)).await.unwrap();
+    assert_eq!(r.backfilled, 0, "once");
+}

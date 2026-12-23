@@ -55,6 +55,7 @@ in
         TIER1_COLLAPSE_MIN_DOMAINS = toString mi.tier1.collapse_min_domains;
         TIER1_COLLAPSE_MAX_SD = toString mi.tier1.collapse_max_sd;
         OWN_DOMAINS         = mi.own_domains;
+        GRAPH_NO_PERSON_MERGE = builtins.concatStringsSep "," mi.graph.no_person_merge;
         RUST_LOG            = "info";
       };
       volumes = [

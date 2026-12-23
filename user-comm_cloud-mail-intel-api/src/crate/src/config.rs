@@ -49,6 +49,9 @@ pub struct Config {
     /// #2214 M7 the owner's mail domains (build.json runtime.mail_intel.own_domains), comma-separated:
     /// a thread whose last message is from one of them is `awaiting_them`, else `awaiting_me`.
     pub own_domains: String,
+    /// #2214 the local-part patterns of notification-style addresses that never become a person (build.json
+    /// runtime.mail_intel.graph.no_person_merge), comma-separated.
+    pub graph_no_person_merge: String,
 }
 
 fn env(key: &str) -> Option<String> {
@@ -80,6 +83,7 @@ impl Config {
             tier1_collapse_min_domains: env("TIER1_COLLAPSE_MIN_DOMAINS").unwrap_or_else(|| crate::tier1::DEFAULT_COLLAPSE_MIN_DOMAINS.to_string()),
             tier1_collapse_max_sd: env("TIER1_COLLAPSE_MAX_SD").unwrap_or_else(|| crate::tier1::DEFAULT_COLLAPSE_MAX_SD.to_string()),
             own_domains: env("OWN_DOMAINS").unwrap_or_else(|| "diegonmarcos.com".into()),
+            graph_no_person_merge: env("GRAPH_NO_PERSON_MERGE").unwrap_or_default(),
         }
     }
 

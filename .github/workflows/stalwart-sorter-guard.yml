@@ -75,3 +75,9 @@ jobs:
           n=$(grep -cE "^test (graph::tests::[a-z0-9_]+|the_backfill_builds_the_graph[a-z0-9_]*|replied_to_resolves_in_either_order[a-z0-9_]*|graph_routes_say_switched_off[a-z0-9_]*) \.\.\. ok$" test.log || true)
           echo "M7 tests passed: $n"
           test "$n" -ge 6
+      - name: the knowledge graph fix tests ran (#2214 no person merge across notification addresses, two-sided path, epoch re-read)
+        shell: bash
+        run: |
+          n=$(grep -cE "^test (a_notification_address_never_joins_the_owner[a-z_]*|the_no_merge_patterns_are_the_declared[a-z_]*|a_domain_to_domain_path_resolves_past_a_hub[a-z_]*|a_new_graph_epoch_re_reads[a-z_]*) \.\.\. ok$" test.log || true)
+          echo "graph fix tests passed: $n"
+          test "$n" -ge 4

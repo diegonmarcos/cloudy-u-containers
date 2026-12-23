@@ -83,7 +83,8 @@ async fn main() -> Result<()> {
                         if let Some(store) = st.stores.get("search_graph") {
                             let own = mail_intel::graph::own_domains(&st.cfg.own_domains);
                             let budget = Duration::from_secs(mail_intel::graph::PASS_BUDGET_S);
-                            match mail_intel::graph::build_pass(&jmap, store, &st.taxonomy, &own, budget).await {
+                            let no_merge = mail_intel::graph::no_person_merge(&st.cfg.graph_no_person_merge);
+                            match mail_intel::graph::build_pass_with(&jmap, store, &st.taxonomy, &own, &no_merge, budget).await {
                                 Ok(r) => {
                                     if r.ingested > 0 || r.backfilled > 0 || r.error.is_some() {
                                         tracing::info!(

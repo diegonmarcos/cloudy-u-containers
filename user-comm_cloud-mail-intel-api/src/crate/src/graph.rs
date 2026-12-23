@@ -44,6 +44,26 @@ pub const MAX_PATH_DEPTH: usize = 6;
 pub const FANOUT: usize = 200;
 /// Nodes visited per walk at most.
 pub const VISIT_CAP: usize = 5000;
+/// #2214 bumped when the ingest changes what it derives (2: no person merge across notification-style addresses): a
+/// running service re-reads its history once, idempotently (edges are keyed, nodes are upserted).
+pub const GRAPH_EPOCH: &str = "2";
+/// #2214 the declared default of build.json runtime.mail_intel.graph.no_person_merge (GRAPH_NO_PERSON_MERGE): an address
+/// whose local part contains one of these is automated, and its display name (often the account holder's own, as on
+/// GitHub notifications) never makes it a person, so it can never join a sender to the owner.
+pub const DEFAULT_NO_PERSON_MERGE: &[&str] =
+    &["noreply", "no-reply", "no_reply", "donotreply", "do-not-reply", "do_not_reply", "notification", "notify", "mailer-daemon", "bounce", "postmaster"];
+
+/// The no-merge patterns from `GRAPH_NO_PERSON_MERGE` (comma-separated), lowercase; empty means the declared default.
+pub fn no_person_merge(raw: &str) -> Vec<String> {
+    let v: Vec<String> = raw.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect();
+    if v.is_empty() { DEFAULT_NO_PERSON_MERGE.iter().map(|s| s.to_string()).collect() } else { v }
+}
+
+/// Is `addr` a notification-style address (its local part contains a no-merge pattern)?
+pub fn is_automated(addr: &str, patterns: &[String]) -> bool {
+    let local = addr.rsplit_once('@').map(|(l, _)| l).unwrap_or(addr).to_lowercase();
+    patterns.iter().any(|p| !p.is_empty() && local.contains(p.as_str()))
+}
 /// Seconds of building per pass.
 pub const PASS_BUDGET_S: u64 = 60;
 /// What the graph reads of a mail: headers only.
@@ -199,6 +219,12 @@ pub fn is_own(addr: &str, own: &[String]) -> bool {
 /// Add one mail to the graph. Idempotent; a mail that moved has its `filed_as` edges replaced.
 /// Returns false for a row without an id or thread.
 pub fn ingest(conn: &mut Connection, em: &Value, folders: &HashMap<String, String>, own: &[String]) -> Result<bool> {
+    let defaults: Vec<String> = DEFAULT_NO_PERSON_MERGE.iter().map(|s| s.to_string()).collect();
+    ingest_with(conn, em, folders, own, &defaults)
+}
+
+/// [`ingest`] with the declared no-merge patterns.
+pub fn ingest_with(conn: &mut Connection, em: &Value, folders: &HashMap<String, String>, own: &[String], no_merge: &[String]) -> Result<bool> {
     let Some(id) = em.get("id").and_then(Value::as_str) else { return Ok(false) };
     let Some(thread) = em.get("threadId").and_then(Value::as_str) else { return Ok(false) };
     let at = em.get("receivedAt").and_then(Value::as_str).and_then(parse_utc).unwrap_or(0);
@@ -239,7 +265,10 @@ pub fn ingest(conn: &mut Connection, em: &Value, folders: &HashMap<String, Strin
             let dn = node(&tx, "domain", d, "")?;
             edge(&tx, a, "at", dn, "", 0)?;
         }
-        if !name.is_empty() && !name.eq_ignore_ascii_case(e) {
+        if is_automated(e, no_merge) {
+            // #2214 a notification address is no one's: drop a merge an earlier ingest made
+            tx.execute("DELETE FROM g_edges WHERE kind = 'uses' AND dst = ?1", params![a])?;
+        } else if !name.is_empty() && !name.eq_ignore_ascii_case(e) {
             let p = node(&tx, "person", &name.to_lowercase(), name)?;
             edge(&tx, p, "uses", a, "", 0)?;
         }
@@ -318,12 +347,12 @@ pub fn own_domains(raw: &str) -> Vec<String> {
     raw.split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect()
 }
 
-fn ingest_all(store: &ModuleStore, emails: &[Value], folders: &HashMap<String, String>, own: &[String]) -> Result<usize> {
+fn ingest_all(store: &ModuleStore, emails: &[Value], folders: &HashMap<String, String>, own: &[String], no_merge: &[String]) -> Result<usize> {
     let mut conn = store.sql();
     init(&conn)?;
     let mut n = 0usize;
     for em in emails {
-        if ingest(&mut conn, em, folders, own)? {
+        if ingest_with(&mut conn, em, folders, own, no_merge)? {
             n += 1;
         }
     }
@@ -332,6 +361,16 @@ fn ingest_all(store: &ModuleStore, emails: &[Value], folders: &HashMap<String, S
 
 /// One pass: drain the change-feed queue, then advance the backfill cursor, within `budget`.
 pub async fn build_pass(jmap: &Jmap, store: &ModuleStore, taxonomy: &Value, own: &[String], budget: std::time::Duration) -> Result<GraphReport> {
+    let defaults: Vec<String> = DEFAULT_NO_PERSON_MERGE.iter().map(|s| s.to_string()).collect();
+    build_pass_with(jmap, store, taxonomy, own, &defaults, budget).await
+}
+
+/// [`build_pass`] with the declared no-merge patterns. A store built by an earlier [`GRAPH_EPOCH`] re-reads its history once.
+pub async fn build_pass_with(jmap: &Jmap, store: &ModuleStore, taxonomy: &Value, own: &[String], no_merge: &[String], budget: std::time::Duration) -> Result<GraphReport> {
+    if store.get("graph_epoch")?.as_deref() != Some(GRAPH_EPOCH) {
+        store.set("graph_backfill", "pos:0")?;
+        store.set("graph_epoch", GRAPH_EPOCH)?;
+    }
     let t0 = std::time::Instant::now();
     let mut rep = GraphReport::default();
     {
@@ -352,7 +391,7 @@ pub async fn build_pass(jmap: &Jmap, store: &ModuleStore, taxonomy: &Value, own:
                 break;
             }
         };
-        let n = ingest_all(store, &emails, &folders, own)?;
+        let n = ingest_all(store, &emails, &folders, own, no_merge)?;
         rep.ingested += n;
         rep.gone += ids.len().saturating_sub(emails.len());
         store.remove(&ids)?;
@@ -371,6 +410,8 @@ pub async fn build_pass(jmap: &Jmap, store: &ModuleStore, taxonomy: &Value, own:
         if ids.is_empty() {
             state = format!("done:{}", crate::now_epoch());
             store.set("graph_backfill", &state)?;
+            // persons left without an address (an earlier merge across a notification address) go
+            store.sql().execute("DELETE FROM g_nodes WHERE kind = 'person' AND id NOT IN (SELECT src FROM g_edges WHERE kind = 'uses')", [])?;
             break;
         }
         let emails = match jmap.email_get(&ids, PROPS).await {
@@ -380,7 +421,7 @@ pub async fn build_pass(jmap: &Jmap, store: &ModuleStore, taxonomy: &Value, own:
                 break;
             }
         };
-        rep.backfilled += ingest_all(store, &emails, &folders, own)?;
+        rep.backfilled += ingest_all(store, &emails, &folders, own, no_merge)?;
         state = format!("pos:{}", pos + ids.len());
         store.set("graph_backfill", &state)?;
     }
@@ -506,40 +547,69 @@ pub fn neighbors(conn: &Connection, start: i64, edge: Option<&str>, depth: usize
 /// The shortest path between two nodes (both directions of every edge), at most `max_depth` hops
 /// (capped at [`MAX_PATH_DEPTH`]). None when there is none within the cap.
 pub fn path(conn: &Connection, a: i64, b: i64, max_depth: usize) -> Result<Option<Value>> {
+    // #2214 bidirectional breadth-first search, the smaller frontier first, under the same caps (fan-out 200 per node,
+    // 5000 nodes visited over both sides): a one-sided walk spent its budget on message and folder hubs before it reached
+    // a 4-hop domain-to-domain path; two sides meet at the addresses in the middle.
     let max_depth = max_depth.clamp(1, MAX_PATH_DEPTH);
-    let mut prev: HashMap<i64, (i64, String, bool)> = HashMap::new();
-    let mut q: VecDeque<(i64, usize)> = VecDeque::from([(a, 0)]);
-    let mut visited = HashSet::from([a]);
-    let mut found = a == b;
-    'bfs: while let Some((n, d)) = q.pop_front() {
-        if d >= max_depth {
-            continue;
-        }
-        for (m, kind, outgoing) in adjacent(conn, n, None, FANOUT)? {
-            if visited.len() >= VISIT_CAP {
-                break 'bfs;
-            }
-            if visited.insert(m) {
-                prev.insert(m, (n, kind, outgoing));
-                if m == b {
-                    found = true;
+    if a == b {
+        return Ok(Some(json!({ "length": 0, "hops": [] })));
+    }
+    // node -> (the node it was reached from, edge kind, outgoing from that node)
+    let mut pa: HashMap<i64, (i64, String, bool)> = HashMap::new();
+    let mut pb: HashMap<i64, (i64, String, bool)> = HashMap::new();
+    let mut seen_a: HashSet<i64> = HashSet::from([a]);
+    let mut seen_b: HashSet<i64> = HashSet::from([b]);
+    let (mut fa, mut fb) = (vec![a], vec![b]);
+    let (mut depth_a, mut depth_b) = (0usize, 0usize);
+    let mut meet: Option<i64> = None;
+    'bfs: while depth_a + depth_b < max_depth && !fa.is_empty() && !fb.is_empty() {
+        let from_a = fa.len() <= fb.len();
+        let mut next = Vec::new();
+        let frontier = if from_a { std::mem::take(&mut fa) } else { std::mem::take(&mut fb) };
+        for n in frontier {
+            for (m, kind, outgoing) in adjacent(conn, n, None, FANOUT)? {
+                if seen_a.len() + seen_b.len() >= VISIT_CAP {
                     break 'bfs;
                 }
-                q.push_back((m, d + 1));
+                let (seen, prev, other) = if from_a { (&mut seen_a, &mut pa, &seen_b) } else { (&mut seen_b, &mut pb, &seen_a) };
+                if seen.insert(m) {
+                    prev.insert(m, (n, kind, outgoing));
+                    if other.contains(&m) {
+                        meet = Some(m);
+                        break 'bfs;
+                    }
+                    next.push(m);
+                }
             }
         }
+        if from_a {
+            fa = next;
+            depth_a += 1;
+        } else {
+            fb = next;
+            depth_b += 1;
+        }
     }
-    if !found {
-        return Ok(None);
-    }
+    let Some(m) = meet else { return Ok(None) };
     let mut hops: Vec<Value> = Vec::new();
-    let mut cur = b;
+    // a .. m, walked back from m
+    let mut cur = m;
     while cur != a {
-        let (p, kind, outgoing) = prev[&cur].clone();
+        let (p, kind, outgoing) = pa[&cur].clone();
         hops.push(json!({ "from": node_by_id(conn, p)?, "edge": kind, "direction": if outgoing { "out" } else { "in" }, "to": node_by_id(conn, cur)? }));
         cur = p;
     }
     hops.reverse();
+    // m .. b: the b side was walked towards m, so each hop is read the other way round
+    let mut cur = m;
+    while cur != b {
+        let (p, kind, outgoing) = pb[&cur].clone();
+        hops.push(json!({ "from": node_by_id(conn, cur)?, "edge": kind, "direction": if outgoing { "in" } else { "out" }, "to": node_by_id(conn, p)? }));
+        cur = p;
+    }
+    if hops.len() > max_depth {
+        return Ok(None);
+    }
     Ok(Some(json!({ "length": hops.len(), "hops": hops })))
 }
 
