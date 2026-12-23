@@ -1,0 +1,19 @@
+# ops_git-remote-creds-scrub (#2241): ONE-SHOT, no schedule, started by hand. Rewrites every remote URL with embedded
+# credentials in the .git/config files of the declared clone roots on oci-apps to its credential-free form (same remote path).
+# Touches nothing else: no deletion, no fetch, no git command. DRY RUN by default (lists the files); APPLY=yes rewrites.
+# Idempotent. Test: test_git-remote-creds.py.
+env:
+  - CREDS_LIB: /var/lib/dagu/dags/lib
+params:
+  - APPLY: "no"
+steps:
+  - name: scrub-oci-apps
+    command: |
+      SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=20 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+      ROOTS=$(grep -v '^#' "$CREDS_LIB/git-clone-roots.txt" | tr '\n' ' ')
+      MODE=check
+      [ "$APPLY" = yes ] && MODE=scrub
+      rc=0
+      $SSH ubuntu@10.0.0.6 "sudo -n sh -s -- $MODE $ROOTS" < "$CREDS_LIB/git-remote-creds.sh" || rc=$?
+      [ "$MODE" = check ] && [ "$rc" = 1 ] && { echo "DRY RUN: nothing was changed. Run with APPLY=yes to rewrite the files listed above."; exit 0; }
+      exit $rc

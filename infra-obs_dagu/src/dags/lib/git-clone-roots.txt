@@ -1,0 +1,14 @@
+# #2241 the fleet's declared clone roots: every .git/config below these is checked by security_git-remote-creds and
+# rewritten by ops_git-remote-creds-scrub. A root a VM does not have is skipped. One path per line; a * matches user homes.
+/repos
+/home/*
+/root
+/opt/containers
+/var/lib/docker/volumes/cloud-git-tree/_data
+/var/lib/docker/volumes/cloud-git-gh/_data
+/var/lib/docker/volumes/octocode_repos/_data
+/var/lib/docker/volumes/claude-superset-api-home/_data
+/var/lib/docker/volumes/my-ai-api-home/_data
+/var/lib/docker/volumes/dagu_dagu_data/_data
+/var/lib/docker/volumes/antigravity_antigravity_persist/_data
+/var/lib/docker/volumes/openclaw-state/_data
