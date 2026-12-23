@@ -1349,7 +1349,7 @@
           "container_name": "cloud-me-cgc-pvt-graph-api",
           "port": 8001,
           "protocol": "http",
-          "mesh_route": true
+          "mesh_route": false
         }
       ],
       "routes": [],
@@ -1450,7 +1450,7 @@
           "container_name": "cloudy-cgc-pub-graph-api",
           "port": 8002,
           "protocol": "http",
-          "mesh_route": true
+          "mesh_route": false
         }
       ],
       "routes": [],
