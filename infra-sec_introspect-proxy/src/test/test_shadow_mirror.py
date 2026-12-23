@@ -1,8 +1,10 @@
 """#1872/#1877: SHADOW_MIRROR_URL replays each /auth decision to the Go port and compares, log only.
 Off by default; never changes the live answer; counts match/mismatch; never logs a token."""
 import http.server
+import json
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -130,3 +132,37 @@ def test_dead_mirror_never_breaks_live_path(monkeypatch):
 def test_stats_endpoint(go):
     r = main.app.test_client().get("/shadow-stats")
     assert r.status_code == 200 and r.get_json()["enabled"] is True
+
+
+_RESTART_SCRIPT = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import main
+for name in sys.argv[2:]:
+    main._shadow_bump(name)
+print(json.dumps(main.app.test_client().get("/shadow-stats").get_json()))
+"""
+
+
+def test_counters_survive_a_restart(tmp_path):
+    """Each run is its own process, as after a container restart: the 7-clean-day history must carry over."""
+    state = tmp_path / "shadow-stats.json"
+
+    def run(*bumps):
+        env = dict(os.environ, SHADOW_STATS_FILE=str(state))
+        out = subprocess.run([sys.executable, "-c", _RESTART_SCRIPT, os.path.dirname(main.__file__), *bumps],
+                             env=env, check=True, capture_output=True, text=True).stdout
+        return json.loads(out.strip().splitlines()[-1])
+
+    first = run("match", "match", "mismatch", "dropped", "mirror_error")
+    state.write_text(json.dumps(dict(json.loads(state.read_text()), since="2026-01-01T00:00:00Z")))
+    second = run("match")
+    assert {k: second[k] for k in ("match", "mismatch", "dropped", "mirror_error")} == {"match": 3, "mismatch": 1, "dropped": 1, "mirror_error": 1}
+    assert second["since"] == "2026-01-01T00:00:00Z"
+    assert second["last_mismatch_at"] == first["last_mismatch_at"] != ""
+
+
+def test_unwritable_stats_file_never_breaks_live_path(go, monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "SHADOW_STATS_FILE", str(tmp_path / "missing" / "s.json"))
+    assert _call().status_code == 401
+    _wait("match")

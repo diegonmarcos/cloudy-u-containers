@@ -46,6 +46,7 @@ in
         # Off if the sidecar is down: the replay logs an ERROR line and the legacy answer is returned.
         C3_EXECD_URL = "http://127.0.0.1:4187";
         C3_EXECD_TOKEN_FILE = "/run/c3-execd/token";
+        C3_EXECD_SHADOW_STATE = "/app/data/execd-shadow.json"; # the MATCH/MISMATCH tally, on c3_data: survives redeploys
       };
       volumes = [
         "/opt/ssh-keys/c3-infra-api:/root/.ssh:ro" # #1450: the host state dir keeps its old name

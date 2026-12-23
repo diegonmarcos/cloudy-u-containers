@@ -31,6 +31,8 @@ func TestMain(m *testing.M) {
 		classify = func(string) string { return classRefused }
 	case "no-rule": // the decision not applied
 		sameUnreachable = func(side, side) (string, bool) { return "", false }
+	case "old-timeout": // the sampler gives up before the reference router does
+		clientTimeout = 45 * time.Second
 	default:
 		fmt.Fprintln(os.Stderr, "unknown SAMPLER_MUTATE")
 		os.Exit(2)
@@ -136,4 +138,45 @@ func TestUnknownErrorsAndOneSidedFailuresAreAMismatch(t *testing.T) {
 	mustDiffer(t, "only the reference fails", tsFail(tsTags[classRefused]), `{"server":"b","tools":[]}`)
 	mustDiffer(t, "another backend url", tsFail(tsTags[classRefused]), strings.ReplaceAll(goFail(goErr[classRefused]), meshB, "http://other.mesh:1/mcp"))
 	mustDiffer(t, "candidate dialled nothing", tsFail(tsTags[classRefused]), "b: list_tools failed: "+meshB+": "+noBearer+" | "+publicB+": "+noBearer)
+}
+
+// slow answers list_tools of server b only after the given time (per router host), without waiting for it: a client
+// whose deadline is shorter gets the deadline error it would have got.
+type slow map[string]time.Duration
+
+func (s slow) RoundTrip(r *http.Request) (*http.Response, error) {
+	body, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(strings.NewReader(string(body)))
+	if strings.Contains(string(body), `"server":"b"`) {
+		if dl, ok := r.Context().Deadline(); ok && time.Until(dl) < s[r.URL.Host] {
+			return nil, context.DeadlineExceeded
+		}
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestSixtySecondHangIsBothUnreachableNotAMismatch(t *testing.T) {
+	for name, candHang := range map[string]time.Duration{
+		"both routers answer after 60 s":            60 * time.Second,
+		"reference after 60 s, candidate after 30 s": 30 * time.Second, // the bearer-less shadow dials the mesh leg only
+	} {
+		a, b := failing(tsFail(tsTags[classTimeout])), failing(goFail(goErr[classTimeout]))
+		now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+		s := newS(t, a.URL, b.URL, &now) // the default client: its timeout is what is under test
+		if s.Cfg.Client.Timeout == 0 {
+			t.Fatal("the sampler client must have a timeout")
+		}
+		s.Cfg.Client.Transport = slow{strings.TrimPrefix(a.URL, "http://"): 60 * time.Second, strings.TrimPrefix(b.URL, "http://"): candHang}
+		now = now.Add(24 * time.Hour)
+		for _, r := range s.Round(context.Background()) {
+			if r.Step == "list_tools" && (r.Verdict != BothDown || !strings.Contains(r.Detail, "same error class") || !strings.Contains(r.Detail, classTimeout)) {
+				t.Fatalf("%s: %+v", name, r)
+			}
+		}
+		if sm := s.Summary(); sm.Verdicts[BothDown] != 1 || sm.Verdicts[Diff] != 0 || sm.CleanSince != "2026-12-14T12:00:00Z" {
+			t.Fatalf("%s: %+v", name, sm)
+		}
+		a.Close()
+		b.Close()
+	}
 }

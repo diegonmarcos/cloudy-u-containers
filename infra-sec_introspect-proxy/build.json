@@ -46,7 +46,7 @@
       "proxy": null,
       "healthcheck": "/health",
       "monitoring": null,
-      "volumes": [],
+      "volumes": ["introspect-proxy-shadow-state:/app/shadow-state"],
       "env_file": true,
       "depends_on": [],
       "resources": null,

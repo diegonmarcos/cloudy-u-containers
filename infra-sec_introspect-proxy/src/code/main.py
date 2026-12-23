@@ -331,18 +331,53 @@ def auth():
 # Authorization + X-Forwarded-Host are replayed to the Go port in a background thread and the
 # two decisions (status, body, X-Auth-* headers) are compared. The live answer is never
 # touched, a slow or dead Go port costs nothing (bounded threads, short timeout), and only
-# a short sha256 of the token is logged, never the token. Counters: GET /shadow-stats.
+# a short sha256 of the token is logged, never the token. Counters: GET /shadow-stats, kept in
+# SHADOW_STATS_FILE (on a volume) so a restart or redeploy does not reset the parity history.
 SHADOW_MIRROR_URL = os.environ.get("SHADOW_MIRROR_URL", "")
 SHADOW_MIRROR_TIMEOUT = float(os.environ.get("SHADOW_MIRROR_TIMEOUT", "5"))
 _shadow_sem = threading.BoundedSemaphore(int(os.environ.get("SHADOW_MIRROR_MAX_INFLIGHT", "8")))
 _shadow_stats = {"match": 0, "mismatch": 0, "dropped": 0, "mirror_error": 0}
 _shadow_lock = threading.Lock()
+SHADOW_STATS_FILE = os.environ.get("SHADOW_STATS_FILE", "")
+_shadow_times = {"since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "last_mismatch_at": ""}
 _SHADOW_HEADERS = ("X-Auth-User", "X-Auth-Subject", "X-Auth-Email", "X-Auth-Client", "X-Auth-Scopes")
+
+
+def _shadow_load():
+    import json
+    try:
+        with open(SHADOW_STATS_FILE) as f:
+            saved = json.load(f)
+        _shadow_stats.update({k: int(saved[k]) for k in _shadow_stats if k in saved})
+        _shadow_times.update({k: str(saved[k]) for k in _shadow_times if k in saved})
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, TypeError) as e:
+        logger.error(f"shadow-mirror stats not loaded: {type(e).__name__}")
+
+
+def _shadow_save():
+    import json
+    try:
+        with open(SHADOW_STATS_FILE + ".tmp", "w") as f:
+            json.dump(dict(_shadow_stats, **_shadow_times), f)
+        os.replace(SHADOW_STATS_FILE + ".tmp", SHADOW_STATS_FILE)
+    except OSError as e:  # the mirror must never affect the live answer
+        logger.error(f"shadow-mirror stats not saved: {type(e).__name__}")
 
 
 def _shadow_bump(name):
     with _shadow_lock:
         _shadow_stats[name] += 1
+        if name == "mismatch":
+            _shadow_times["last_mismatch_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        if SHADOW_STATS_FILE:
+            _shadow_save()
+
+
+if SHADOW_STATS_FILE:
+    _shadow_load()
+    _shadow_save()  # the start of the history is recorded before the first decision
 
 
 def _shadow_compare(method, fwd, status, body, hdrs, tag):
@@ -394,7 +429,7 @@ def _shadow_mirror(resp):
 def shadow_stats():
     import json
     with _shadow_lock:
-        out = dict(_shadow_stats, enabled=bool(SHADOW_MIRROR_URL))
+        out = dict(_shadow_stats, **_shadow_times, enabled=bool(SHADOW_MIRROR_URL))
     return Response(json.dumps(out), status=200, mimetype="application/json")
 
 

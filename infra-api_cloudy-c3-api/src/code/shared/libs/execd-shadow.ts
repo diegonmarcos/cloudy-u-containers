@@ -6,7 +6,7 @@
 // idempotent are replayed (a replayed `docker restart` would restart twice); the legacy
 // result is always what the caller gets. With C3_EXECD_URL unset nothing happens.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 export interface ShadowResult { stdout: string; stderr: string; exitCode: number; ok: boolean; timedOut: boolean }
 
@@ -49,13 +49,34 @@ export function execdToken(env: Record<string, string | undefined> = process.env
 }
 
 export const shadowStats = { replayed: 0, match: 0, mismatch: 0, error: 0 };
-const shadowStartedAt = new Date().toISOString();
+let shadowStartedAt = new Date().toISOString();
+let lastFailAt = ""; // last MISMATCH or ERROR: where the clean days start again
 
-/** Counts since this process started, for /health: the live MATCH/MISMATCH tally of the shadow parity record (#1875).
+/** C3_EXECD_SHADOW_STATE names a file on a volume: the tally is loaded from it and saved on every change, so a restart
+ * or redeploy does not reset the parity history. Unset = in memory only. A read or write failure never reaches the caller. */
+const stateFile = process.env.C3_EXECD_SHADOW_STATE ?? "";
+function saveState(): void {
+  if (!stateFile) return;
+  try {
+    writeFileSync(`${stateFile}.tmp`, JSON.stringify({ since: shadowStartedAt, last_fail_at: lastFailAt, ...shadowStats }));
+    renameSync(`${stateFile}.tmp`, stateFile);
+  } catch (e) { process.stderr.write(`[execd-shadow] state not saved: ${(e as Error).message}\n`); }
+}
+if (stateFile) {
+  try {
+    const saved = JSON.parse(readFileSync(stateFile, "utf-8"));
+    for (const k of Object.keys(shadowStats) as (keyof typeof shadowStats)[]) shadowStats[k] = Number(saved[k]) || 0;
+    if (saved.since) shadowStartedAt = String(saved.since);
+    lastFailAt = String(saved.last_fail_at ?? "");
+  } catch (e) { if ((e as { code?: string }).code !== "ENOENT") process.stderr.write(`[execd-shadow] state not loaded: ${(e as Error).message}\n`); }
+  saveState(); // the start of the history is recorded before the first replay
+}
+
+/** Counts since the history started (kept across restarts), for /health: the live MATCH/MISMATCH tally of the shadow parity record (#1875).
  * Counts only, never a command or an alias. `completed` is match + mismatch + error (a replay still in flight is not counted). */
-export function shadowSummary(): { since: string; replayed: number; match: number; mismatch: number; error: number; completed: number } {
+export function shadowSummary(): { since: string; replayed: number; match: number; mismatch: number; error: number; completed: number; last_fail_at?: string } {
   const { replayed, match, mismatch, error } = shadowStats;
-  return { since: shadowStartedAt, replayed, match, mismatch, error, completed: match + mismatch + error };
+  return { since: shadowStartedAt, replayed, match, mismatch, error, completed: match + mismatch + error, ...(lastFailAt ? { last_fail_at: lastFailAt } : {}) };
 }
 
 /** One running-total line every SUMMARY_EVERY completed replays, so the tally survives in `docker logs` without grepping every line. */
@@ -91,6 +112,7 @@ export function shadowSsh(
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs + 5_000);
   shadowStats.replayed++;
+  saveState();
   return f(`${url}/v1/ssh`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-execd-token": opts.token ?? execdToken() },
@@ -101,12 +123,15 @@ export function shadowSsh(
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const side = (await r.json()) as ShadowResult;
       const diffs = shadowDiff(command, legacy, side);
-      if (diffs.length === 0) shadowStats.match++; else shadowStats.mismatch++;
+      if (diffs.length === 0) shadowStats.match++; else { shadowStats.mismatch++; lastFailAt = new Date().toISOString(); }
+      saveState();
       log(shadowLine(alias, command, diffs));
       maybeSummary(log);
     })
     .catch((e: unknown) => {
       shadowStats.error++;
+      lastFailAt = new Date().toISOString();
+      saveState();
       log(`[execd-shadow] ERROR ${alias}: ${(e as Error).message}`);
       maybeSummary(log);
     })

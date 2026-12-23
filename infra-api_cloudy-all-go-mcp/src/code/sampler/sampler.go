@@ -71,13 +71,17 @@ type Sampler struct {
 	St  State
 }
 
+// clientTimeout is how long the sampler waits for one router answer. The TypeScript router can take 60 s on a hung
+// backend (30 s mesh + 30 s public), so it must be above that: giving up first leaves no error to class on that side.
+var clientTimeout = 75 * time.Second
+
 // New loads (or starts) the clock.
 func New(cfg Config) *Sampler {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
 	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: 45 * time.Second}
+		cfg.Client = &http.Client{Timeout: clientTimeout}
 	}
 	s := &Sampler{Cfg: cfg}
 	s.St = State{Verdicts: map[string]int{}, GateDays: 7}

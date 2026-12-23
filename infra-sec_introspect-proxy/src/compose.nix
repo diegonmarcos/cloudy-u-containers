@@ -72,7 +72,11 @@ in
         # (infra-sec_introspect-proxy-go, :4186) and compared; GET /shadow-stats shows match/mismatch.
         # Switch-over to Go only when mismatch stays 0 over real traffic. Remove this line to turn it off.
         SHADOW_MIRROR_URL = buildJson.shadow_mirror_url;
+        # The mirror counters live on a volume: a restart or redeploy must not reset the parity history. The image
+        # ships /app/shadow-state (owned by appuser), so the fresh named volume is writable.
+        SHADOW_STATS_FILE = "/app/shadow-state/shadow-stats.json";
       };
+      volumes = [ "shadow_state:/app/shadow-state" ];
       healthcheck = {
         # Hit the actual bind address (host network + wg0-only bind = no localhost
         # listener). bind_host is data-driven from build.json (10.0.0.1 on gcp-proxy).
@@ -101,4 +105,5 @@ in
         // (if buildJson.resources ? mem_reservation then { reservations = { memory = buildJson.resources.mem_reservation; }; } else {});
     };
   };
+  volumes.shadow_state = { name = "introspect-proxy-shadow-state"; };
 }
