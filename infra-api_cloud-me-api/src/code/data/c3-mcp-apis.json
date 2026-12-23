@@ -1636,18 +1636,18 @@
     {
       "service": "user-news_capital-stack-news-gdelt-go-api",
       "name": "capital-stack-news-gdelt-go-api",
-      "description": "GDELT news aggregator (Go): fetch worker, SQLite cache and read API /news/articles /timeline /tone /topics, live on the news-gdelt cache volume since the #1882 cutover",
+      "description": "Go port of capital-stack-news-gdelt-api (GDELT news aggregator: fetch worker + SQLite cache + read API /news/articles /timeline /tone /topics), shadow stage: runs next to the Node container on its own port and its own cache, outside every request path (ticket #1882)",
       "category": "tools",
       "enabled": true,
       "host": "oci-apps",
       "ports": {
-        "app": 3019
+        "app": 3142
       },
       "containers": [
         {
           "key": "app",
           "container_name": "capital-stack-news-gdelt-go-api",
-          "port": 3019,
+          "port": 3142,
           "protocol": "http",
           "mesh_route": false
         }
