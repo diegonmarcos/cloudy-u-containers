@@ -2,7 +2,8 @@
 """#2258: Dagu sends mail through maddy's mesh-only STARTTLS submission port, with the certificate verified.
 base.yaml.tpl's smtp block must name maddy's declared mesh dns and its :587 port and carry no option that weakens TLS.
 It logs in as maddy's no-reply account with maddy's own password: imported from maddy's secrets (secrets_from), never a
-second copy in Dagu's file, which drifted and ended every mail with 535 Invalid credentials."""
+second copy in Dagu's file. Dagu 2.5.0 expands smtp fields only from DAG env and `secrets:`, never from the container
+environment (a bare $VAR was sent literally: 535 Invalid credentials), so base.yaml must declare it as an env secret."""
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -28,6 +29,18 @@ def passed_through(nix, name):
     return bool(env) and f'"{name}"' in re.sub(r"#.*", "", env.group(1))
 
 
+def env_secret(text, name):
+    """A top-level `secrets:` entry {name, provider: env, key} for name."""
+    block = re.search(r"^secrets:\n((?:[ \t]+.*\n)+)", text, re.M)
+    if not block:
+        return False
+    for item in re.split(r"^  - ", block.group(1), flags=re.M)[1:]:
+        kv = dict(re.findall(r"^\s*(\w+):\s*\"?([^\"\n]*?)\"?\s*$", "name: " + item.split("name:", 1)[-1] if "name:" in item else item, re.M))
+        if kv.get("name") == name and kv.get("provider") == "env" and kv.get("key") == name:
+            return True
+    return False
+
+
 def check(text, build, nix=compose):
     block = re.search(r"^smtp:\n((?:[ \t]+.*\n)+)", text, re.M)
     if not block:
@@ -47,6 +60,8 @@ def check(text, build, nix=compose):
         return f"Dagu does not import maddy's {NOREPLY['pass_env']} (secrets_from user-comm_tools-maddy)"
     if keys.get("password") != "$" + name:
         return f"password is {keys.get('password')!r}, not the imported ${name}"
+    if not env_secret(text, name):
+        return f"base.yaml declares no `secrets:` env entry for {name}: Dagu would send the literal ${name}"
     if not passed_through(nix, name):
         return f"{name} is not in compose.nix stepEnv: a scheduled run would expand it to nothing"
     return None
@@ -72,8 +87,14 @@ if own_copy == tpl or check(own_copy, dagu) is None:
 no_import = {**dagu, "secrets_from": [i for i in dagu.get("secrets_from", []) if i.get("service") != "user-comm_tools-maddy"]}
 if check(tpl, no_import) is None:
     sys.exit("FAIL: mutant survived: import dropped")
+no_secret = re.sub(r"^secrets:\n(?:[ \t]+.*\n)+", "", tpl, flags=re.M)
+if no_secret == tpl or check(no_secret, dagu) is None:
+    sys.exit("FAIL: mutant survived: secrets entry dropped")
+wrong_provider = tpl.replace("    provider: env\n", "    provider: file\n", 1)
+if wrong_provider == tpl or check(wrong_provider, dagu) is None:
+    sys.exit("FAIL: mutant survived: secrets provider not env")
 dropped = compose.replace(f'"{as_name}"', '"DROPPED_FROM_STEPENV"')
 if dropped == compose or check(tpl, dagu, dropped) is None:
     sys.exit("FAIL: mutant survived: passthrough dropped")
 print(f"ok   dagu smtp: {maddy['dns']}:587 as {NOREPLY['name']} with maddy's password (${as_name}), "
-      "passed through, no TLS-weakening option; 6 mutants red")
+      "declared as an env secret and passed through, no TLS-weakening option; 8 mutants red")
