@@ -276,6 +276,86 @@ converge_interval() {
   fi
 }
 
+# ── retire_duplicate <old> <twin> (#2239 D1, Fable Dedupe 2) ─────────
+# An OLD-NAME mirror left behind by a GitHub rename duplicates its current-name twin
+# (same upstream, same objects). It is deleted ONLY when every condition holds, checked
+# in this order, and any failure KEEPS it (tallied retire_kept, listed in the summary):
+#   R1 both exist in Gitea and both are mirrors
+#   R2 GitHub resolves the old name to the SAME repository id as the twin's upstream
+#      (the rename redirect leads to the twin, not to an unrelated repo)
+#   R3 no Gitea-only data: issues, pulls, releases, webhooks, deploy keys all zero,
+#      no <old>.wiki.git on disk, and the LFS store holds no object at all
+#   R4 byte proof: every object reachable from ANY ref of the old repo exists in the
+#      twin (git object ids are content hashes, so id presence is byte equality)
+# Real deletion needs the name in mirror_policy.retire_apply (canary, then one at a
+# time). Before the API DELETE both mirrors' sync is PAUSED (mirror_interval 0) and
+# R4 is re-run on the paused repos; the twin's interval is restored afterwards.
+# The GitHub token goes on curl's stdin config, never on argv.
+RETIRE_APPLY="  "
+GITEA_REPOS_DIR="${GITEA_REPOS_DIR:-/data/git/repositories/diego}"
+GITEA_LFS_DIR="${GITEA_LFS_DIR:-/data/git/lfs}"
+in_gitea() { docker exec -u git "$CONTAINER" sh -c "$1" sh "${@:2}"; }
+gh_repo_id() {
+  [ -n "${GITHUB_MIRROR_TOKEN:-}" ] || { echo ""; return 0; }
+  printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_MIRROR_TOKEN" \
+    | curl -sfL -K - "https://api.github.com/repos/$1" 2>/dev/null | jq -r '.id // empty' 2>/dev/null
+}
+# prints "<missing> <total>" for objects of $2 checked against $3, or "ERR"
+objects_missing() {
+  in_gitea 'cd "$1" || exit 2; t=$(mktemp) || exit 2
+    git --git-dir="$2.git" rev-list --objects --all > "$t" || { rm -f "$t"; exit 2; }
+    n=$(wc -l < "$t" | tr -d " ")
+    m=$(cut -d" " -f1 "$t" | git --git-dir="$3.git" cat-file --batch-check="%(objectname) %(objecttype)" | grep -c " missing$")
+    rm -f "$t"; echo "$m $n"' "$GITEA_REPOS_DIR" "$1" "$2" 2>/dev/null || echo ERR
+}
+count_api() { api "$API/repos/diego/$1/$2" 2>/dev/null | jq -r 'if type=="array" then length else "ERR" end' 2>/dev/null || echo ERR; }
+df_line() { df -Pk / 2>/dev/null | awk 'NR==2 {printf "%d KiB free (%.2f GiB, %.2f GB)", $4, $4/1048576, $4*1024/1e9}'; }
+retire_keep() { echo "  KEEP $1 -> $2: $3"; tally retire_kept "$1 -> $2: $3"; }
+retire_duplicate() {
+  local old="$1" twin="$2" om tm oid tid up c k mt prev
+  echo "RETIRE-CHECK diego/$old (twin $twin)"
+  om=$(api "$API/repos/diego/$old" 2>/dev/null) || { echo "  ABSENT $old (already retired)"; tally retire_absent "$old"; return 0; }
+  tm=$(api "$API/repos/diego/$twin" 2>/dev/null) || { retire_keep "$old" "$twin" "R1 twin missing in Gitea"; return 0; }
+  [ "$(printf '%s' "$om" | jq -r .mirror)" = true ] && [ "$(printf '%s' "$tm" | jq -r .mirror)" = true ] \
+    || { retire_keep "$old" "$twin" "R1 not both mirrors"; return 0; }
+  up=$(printf '%s' "$tm" | jq -r '.original_url // empty' | sed -E 's#\.git$##; s#^.*github\.com[:/]##')
+  oid=$(gh_repo_id "$(printf '%s' "$om" | jq -r '.original_url // empty' | sed -E 's#\.git$##; s#^.*github\.com[:/]##')")
+  tid=$(gh_repo_id "$up")
+  { [ -n "$oid" ] && [ "$oid" = "$tid" ]; } || { retire_keep "$old" "$twin" "R2 GitHub old name does not resolve to the twin's upstream ($up): id '${oid:-none}' vs '${tid:-none}'"; return 0; }
+  for k in "issues?state=all&type=issues&limit=1" "pulls?state=all&limit=1" "releases?limit=1" hooks keys; do
+    c=$(count_api "$old" "$k")
+    [ "$c" = 0 ] || { retire_keep "$old" "$twin" "R3 Gitea-only data: ${k%%\?*}=$c"; return 0; }
+  done
+  in_gitea 'test ! -e "$1/$2.wiki.git"' "$GITEA_REPOS_DIR" "$old" || { retire_keep "$old" "$twin" "R3 Gitea-only data: wiki repo present"; return 0; }
+  # Fail closed: the probe must answer END (an unreachable container answers nothing).
+  [ "$(in_gitea '[ -d "$1" ] || [ ! -e "$1" ] || exit 2; find "$1" -type f 2>/dev/null | head -1; echo END' "$GITEA_LFS_DIR" 2>/dev/null)" = END ] \
+    || { retire_keep "$old" "$twin" "R3 the LFS store is not empty or not readable (LFS oids not compared)"; return 0; }
+  mt=$(objects_missing "$old" "$twin")
+  case "$mt" in "0 "[1-9]*) ;; *) retire_keep "$old" "$twin" "R4 objects missing in twin / total: $mt"; return 0 ;; esac
+  echo "  PROVEN $old -> $twin: github id $oid, 0 of ${mt#* } objects missing, no Gitea-only data"
+  case "$RETIRE_APPLY" in *" $old "*) ;; *) echo "  DRY-RUN would delete $old (not in mirror_policy.retire_apply)"; tally retire_dryrun "$old"; return 0 ;; esac
+  prev=$(printf '%s' "$tm" | jq -r '.mirror_interval // empty')
+  for k in "$old" "$twin"; do
+    api -X PATCH "$API/repos/diego/$k" -d '{"mirror_interval":"0"}' >/dev/null 2>&1 \
+      || { retire_keep "$old" "$twin" "could not pause mirror sync of $k"; [ -n "$prev" ] && api -X PATCH "$API/repos/diego/$twin" -d "$(jq -n --arg i "$prev" '{mirror_interval:$i}')" >/dev/null 2>&1; return 0; }
+  done
+  mt=$(objects_missing "$old" "$twin")
+  if case "$mt" in "0 "[1-9]*) false ;; *) true ;; esac; then
+    retire_keep "$old" "$twin" "R4 re-check after pause failed: $mt"
+  else
+    echo "  BEFORE delete: $(df_line)"
+    if api -X DELETE "$API/repos/diego/$old" >/dev/null 2>&1; then
+      echo "  RETIRED $old (twin $twin, 0 of ${mt#* } objects missing at delete time)"; echo "  AFTER delete: $(df_line)"
+      tally retire_deleted "$old"
+    else
+      echo "  FAIL deleting $old" >&2; tally retire_failed "$old: proven duplicate but DELETE refused"
+      api -X PATCH "$API/repos/diego/$old" -d "$(jq -n --arg i "${prev:-1h}" '{mirror_interval:$i}')" >/dev/null 2>&1
+    fi
+  fi
+  [ -n "$prev" ] && api -X PATCH "$API/repos/diego/$twin" -d "$(jq -n --arg i "$prev" '{mirror_interval:$i}')" >/dev/null 2>&1
+  return 0
+}
+
 # Step 3: Ensure the mirror OWNER exists
 # The create used to discard its exit status (no `set -e` in this script), so a
 # failure here was invisible — and it is not survivable: every repo below is
@@ -361,6 +441,17 @@ converge_mirror z-archived_cloud-me-pub-data https://github.com/diegonmarcos/z-a
 converge_mirror z-archived_cloud-me-pvt-containers https://github.com/diegonmarcos/z-archived_cloud-me-pvt-containers.git true
 converge_mirror z-archived_cloud-me-pvt-data-private https://github.com/diegonmarcos/z-archived_cloud-me-pvt-data-private.git true
 converge_mirror z-archived_cloud-me-pvt-legacy https://github.com/diegonmarcos/z-archived_cloud-me-pvt-legacy.git true
+# Step 4a: retire old-name duplicate mirrors (#2239 D1) — after converge so a twin that
+# was just created is not judged missing, before the interval step restores declared intervals.
+echo "-- Retiring old-name duplicate mirrors (mirror_policy.retire_duplicates) --"
+retire_duplicate cloud-android cloudy-u-android
+retire_duplicate cloud-h-webapps cloudy-h-webapps-mob
+retire_duplicate cloud-infra-desktop cloudy-u-desktop
+retire_duplicate cloud-t-infra cloudy-t-infra
+retire_duplicate cloud-u-android cloudy-u-android
+retire_duplicate cloud-unix cloudy-u-desktop
+retire_duplicate cloud-webapps cloudy-h-webapps-mob
+retire_duplicate cloudy-h-webapps cloudy-h-webapps-mob
 # Step 4b: per-repo mirror interval overrides (build.json gitea.mirror_interval_overrides)
 converge_interval cloud-me-pvt-my-ai 10m
 
@@ -397,6 +488,12 @@ MIRRORS_FAILED=$(tally_count mirrors_failed)
 MIRRORS_DEGRADED=$(tally_count mirrors_degraded)
 MIRRORS_REMOVED=$(tally_count mirrors_removed)
 MIRRORS_REMOVE_FAILED=$(tally_count mirrors_remove_failed)
+RETIRE_DELETED=$(tally_count retire_deleted)
+RETIRE_DRYRUN=$(tally_count retire_dryrun)
+RETIRE_KEPT=$(tally_count retire_kept)
+RETIRE_FAILED=$(tally_count retire_failed)
+echo "[init-mirrors] RETIRE deleted=$RETIRE_DELETED dryrun=$RETIRE_DRYRUN kept=$RETIRE_KEPT failed=$RETIRE_FAILED absent=$(tally_count retire_absent)"
+[ "$RETIRE_KEPT" -gt 0 ] && sed 's|^|[init-mirrors]   retire kept: |' "$TALLY_DIR/retire_kept"
 echo "[init-mirrors] SUMMARY revision=${SHIP_REVISION:-unknown} org=diego mirrors_created=$MIRRORS_CREATED mirrors_exists=$MIRRORS_EXISTS mirrors_failed=$MIRRORS_FAILED mirrors_degraded=$MIRRORS_DEGRADED mirrors_removed=$MIRRORS_REMOVED mirrors_remove_failed=$MIRRORS_REMOVE_FAILED"
 
 # An excluded repo that is still present is the exact failure this step exists
@@ -404,6 +501,11 @@ echo "[init-mirrors] SUMMARY revision=${SHIP_REVISION:-unknown} org=diego mirror
 if [ "$MIRRORS_REMOVE_FAILED" -gt 0 ]; then
   echo "[init-mirrors] FAILED: $MIRRORS_REMOVE_FAILED excluded repo(s) still exist in Gitea:" >&2
   sed 's|^|[init-mirrors]   |' "$TALLY_DIR/mirrors_remove_failed" >&2
+  exit 1
+fi
+if [ "$RETIRE_FAILED" -gt 0 ]; then
+  echo "[init-mirrors] FAILED: $RETIRE_FAILED proven duplicate(s) could not be deleted:" >&2
+  sed 's|^|[init-mirrors]   |' "$TALLY_DIR/retire_failed" >&2
   exit 1
 fi
 if [ "$MIRRORS_DEGRADED" -gt 0 ]; then
