@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test of the alert-channels drift check (.github/workflows/alert-channels-drift.yml): on a throwaway copy of the
+# Test of the alert-channels drift check (job alert-catalogue of .github/workflows/build-json-links-guard.yml): on a throwaway copy of the
 # generator and its inputs, `gen-alert-channels.ts --check` passes right after a generation and exits 1 once the
 # committed file or any kind of input differs, or when the cloudy-t-infra inputs are missing.
 set -euo pipefail

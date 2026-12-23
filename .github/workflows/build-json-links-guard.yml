@@ -7,7 +7,10 @@ name: build-json links guard
 on:
   push:
     branches: [main]
-    paths: ['*/build.json', '*/src/build-*.json', '_shared/test/build-json-links-follow-containers.sh', '.github/workflows/build-json-links-guard.yml']
+    paths: ['*/build.json', '*/src/build-*.json', '_shared/test/build-json-links-follow-containers.sh', '.github/workflows/build-json-links-guard.yml',
+            'infra-api_cloudy-c3-api/src/code/**', '.github/scripts/test-alert-channels-drift.sh']
+  schedule:
+    - cron: '47 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -19,6 +22,7 @@ concurrency:
 
 jobs:
   guard:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -34,3 +38,28 @@ jobs:
           base="${BEFORE:-}"
           case "$base" in ''|0000000000000000000000000000000000000000) base="HEAD~1" ;; esac
           bash _shared/test/build-json-links-follow-containers.sh "$base"
+  # #1875 / #2119: infra-api_cloudy-c3-api/src/code/api/alert-channels.json is generated (gen-alert-channels.ts) from the
+  # build.json files of this repo, declared-apks.json and two inputs out of cloudy-t-infra 1_cloud-configs/dist. It is
+  # regenerated here and the run fails when the committed file differs: on a push that touches an input of this repo, and
+  # daily for the inputs that live in cloudy-t-infra. Fix a red run with `node gen-alert-channels.ts` and commit the file.
+  alert-catalogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/checkout@v4
+        with:
+          repository: diegonmarcos/cloudy-t-infra
+          path: _cloud-infra
+          sparse-checkout: 1_cloud-configs/dist
+      # the committed input files are symlinks to ../../../1_cloud-configs/dist (see per-service-tests-one.yml)
+      - name: Resolve the 1_cloud-configs symlinks of the repo
+        run: ln -sfn "$GITHUB_WORKSPACE/_cloud-infra/1_cloud-configs" "$(dirname "$GITHUB_WORKSPACE")/1_cloud-configs"
+      - name: the check itself fails on drift
+        run: bash .github/scripts/test-alert-channels-drift.sh
+      - name: the committed catalogue is what the generator emits
+        working-directory: infra-api_cloudy-c3-api/src/code
+        run: node gen-alert-channels.ts --check
