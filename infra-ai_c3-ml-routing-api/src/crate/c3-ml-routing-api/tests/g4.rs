@@ -362,8 +362,10 @@ fn build_json_declares_the_memory_options_and_the_limit_stays_768m() {
     assert_eq!(m["cpu_arena"], json!(false));
     assert_eq!(m["memory_pattern"], json!(false));
     assert_eq!(m["trim_on_unload"], json!(true));
+    assert_eq!(m["prepacking"], json!(false), "risk 11: weight prepacking is off");
+    assert_eq!(m["intra_threads"], json!(2), "intra_threads 1 saved no memory and cost 18% on 32 inputs (measured 2026-12-23)");
     assert_eq!(bj["resources"]["mem_limit"], json!("768M"), "the memory slice keeps the 768M limit");
-    assert_eq!(MemoryOptions::default(), MemoryOptions { cpu_arena: false, memory_pattern: false, trim_on_unload: true });
+    assert_eq!(MemoryOptions::default(), MemoryOptions { cpu_arena: false, memory_pattern: false, trim_on_unload: true, prepacking: false });
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -375,7 +377,8 @@ async fn an_arena_off_session_embeds_exactly_like_an_arena_on_one_and_still_unlo
         .map(|s| s.to_string())
         .collect();
     let mut out = Vec::new();
-    for mem in [MemoryOptions { cpu_arena: true, memory_pattern: true, trim_on_unload: false }, MemoryOptions::default()] {
+    // The old settings (arena, memory pattern and prepacking on) against today's: the same vectors.
+    for mem in [MemoryOptions { cpu_arena: true, memory_pattern: true, trim_on_unload: false, prepacking: true }, MemoryOptions::default()] {
         let m = Arc::new(Models::new(dir.clone(), 0, 0, 2, 512).with_memory(mem));
         let (m2, e2, t2) = (m.clone(), e.clone(), texts.clone());
         let (v, _) = tokio::task::spawn_blocking(move || m2.e5(&e2).unwrap().embed(&t2).unwrap()).await.unwrap();
@@ -388,6 +391,6 @@ async fn an_arena_off_session_embeds_exactly_like_an_arena_on_one_and_still_unlo
     for (a, b) in out[0].iter().zip(&out[1]) {
         let a: Vec<f64> = a.iter().map(|x| *x as f64).collect();
         let b: Vec<f64> = b.iter().map(|x| *x as f64).collect();
-        assert!(cos(&a, &b) > 0.99999, "the allocator settings move no vector: cos {}", cos(&a, &b));
+        assert!(cos(&a, &b) > 0.99999, "the allocator and prepacking settings move no vector: cos {}", cos(&a, &b));
     }
 }

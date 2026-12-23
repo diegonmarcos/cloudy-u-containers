@@ -111,6 +111,7 @@ pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
             cpu_arena: cfg.models.cpu_arena,
             memory_pattern: cfg.models.memory_pattern,
             trim_on_unload: cfg.models.trim_on_unload,
+            prepacking: cfg.models.prepacking,
         }),
         lanes: state::Lanes {
             interactive: Arc::new(Semaphore::new(cfg.lanes.interactive)),

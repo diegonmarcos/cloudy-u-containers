@@ -94,6 +94,9 @@ pub struct Models {
     pub cpu_arena: bool,
     pub memory_pattern: bool,
     pub trim_on_unload: bool,
+    /// #2217 G4 risk 11: ONNX Runtime weight prepacking (false = session.disable_prepacking). Absent = off.
+    #[serde(default)]
+    pub prepacking: bool,
     pub embeddings_api: EmbeddingsApi,
 }
 

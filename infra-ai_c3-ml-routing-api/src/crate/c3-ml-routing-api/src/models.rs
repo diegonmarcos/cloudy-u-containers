@@ -52,6 +52,8 @@ impl E5 {
             .map_err(|e| format!("ort cpu arena: {e}"))?
             .with_memory_pattern(mem.memory_pattern)
             .map_err(|e| format!("ort memory pattern: {e}"))?
+            .with_prepacking(mem.prepacking)
+            .map_err(|e| format!("ort prepacking: {e}"))?
             .commit_from_file(dir.join("model.onnx"))
             .map_err(|e| format!("ort load: {e}"))?;
         let input_names = session.inputs().iter().map(|o| o.name().to_string()).collect();
@@ -170,11 +172,14 @@ pub struct MemoryOptions {
     pub memory_pattern: bool,
     /// Hand freed heap pages back to the kernel (glibc malloc_trim) after an idle unload.
     pub trim_on_unload: bool,
+    /// #2217 G4 risk 11: ONNX Runtime's weight prepacking (session.disable_prepacking when false). Prepacking keeps a second,
+    /// reordered copy of every MatMul weight for the session's life; off, the weights are used as loaded.
+    pub prepacking: bool,
 }
 
 impl Default for MemoryOptions {
     fn default() -> Self {
-        MemoryOptions { cpu_arena: false, memory_pattern: false, trim_on_unload: true }
+        MemoryOptions { cpu_arena: false, memory_pattern: false, trim_on_unload: true, prepacking: false }
     }
 }
 
