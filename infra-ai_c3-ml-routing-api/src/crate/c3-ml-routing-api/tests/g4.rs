@@ -519,8 +519,11 @@ async fn tokenizer_canary_file_is_hf_output_for_the_declared_tokenizer() {
         assert_eq!(reference.encode(case.text.as_str(), true).unwrap().get_ids(), case.ids.as_slice(), "canary {:?} is not HF's output", case.text);
     }
     assert_eq!(unigram::self_check(&unigram::load_tokenizer(&tj).unwrap()), Ok(c.cases.len()));
-    // The self-check catches a model that tokenizes differently.
-    assert!(unigram::self_check(&unigram::load_tokenizer_mutant(&tj, Mutant::NoFuseUnk).unwrap()).is_err());
+    // The startup self-check catches every mutant the parity gates catch (the canaries hold an equal-score tie, runs of
+    // unknown characters and the longest piece).
+    for m in [Mutant::TieBreakLater, Mutant::NoFuseUnk, Mutant::MaxLenShort] {
+        assert!(unigram::self_check(&unigram::load_tokenizer_mutant(&tj, m).unwrap()).is_err(), "the canaries let mutant {m:?} through");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
