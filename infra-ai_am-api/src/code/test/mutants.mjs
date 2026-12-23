@@ -25,6 +25,7 @@ const M = [
   ['app.mjs', "x.commit = x.files.length ? commit(x.files, `memory: lifecycle sweep", "x.commit = null && commit(x.files, `memory: lifecycle sweep", 'sweep not pushed'],
   ['semantic.mjs', "const todo = [...want.entries()].filter(([id, w]) => !vec[id] || vec[id].sha !== w.sha);", "const todo = [...want.entries()];", 're-embeds unchanged entries'],
   ['semantic.mjs', "batch = 4,", "batch = 16,", 'batches too large to answer in time'],
+  ['semantic.mjs', "if (pauseRatio > 0 &&", "if (false &&", 'the backfill never rests'],
   ['semantic.mjs', "if (stalls++ < retries) setTimeout", "if (false) setTimeout", 'a failed pass is never retried'],
   ['semantic.mjs', "        save();\n        stalls = 0;\n", "        stalls = 0;\n", 'finished batches not saved'],
   ['semantic.mjs', "try { vec = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { vec = {}; }", "vec = {};", 'stored vectors ignored on start'],

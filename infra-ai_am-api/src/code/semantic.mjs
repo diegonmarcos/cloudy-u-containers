@@ -5,12 +5,14 @@
 // The embeddings service is on demand and slow on CPU (a batch takes minutes), so every finished batch is saved at
 // once: a restart resumes where it stopped, and an unchanged corpus makes no embedding call at all.
 // A batch must answer within fetch's own 300 s header timeout, whatever timeoutMs says; 16 long entries did not on
-// CPU ("fetch failed"), and the pass then stopped at the same batch on every start. Hence batches of 4.
+// CPU ("fetch failed"), and the pass then stopped at the same batch on every start. Hence small batches.
+// The embeddings service takes two cores while it works and shares the host: one batch is in flight at a time, and a
+// backfill then rests pauseRatio times as long as that batch took (build.json runtime.semantic).
 import fs from 'node:fs';
 import path from 'node:path';
 import { sha256, semanticText, semanticRank, scan, buildLookup } from './am.mjs';
 
-export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 20000, batch = 4, retryMs = 600000, retries = 6 }) {
+export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 20000, batch = 4, retryMs = 600000, retries = 6, pauseRatio = 0 }) {
   let vec = {};
   try { vec = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { vec = {}; }
   let last = { at: null, embedded: 0, total: 0, error: null };
@@ -36,10 +38,12 @@ export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 
     try {
       for (let i = 0; i < todo.length; i += batch) {
         const part = todo.slice(i, i + batch);
+        const t0 = Date.now();
         const vs = await embed(part.map(([, w]) => w.t));
         part.forEach(([id, w], k) => { if (vs[k]) { vec[id] = { sha: w.sha, v: vs[k] }; n++; } });
         save();
         stalls = 0;
+        if (pauseRatio > 0 && i + batch < todo.length) await new Promise((ok) => setTimeout(ok, pauseRatio * (Date.now() - t0)));
       }
       // vectors of entries that left the index go; a scan that found nothing (tree not there) never empties it
       const gone = want.size ? Object.keys(vec).filter((id) => !want.has(id)) : [];

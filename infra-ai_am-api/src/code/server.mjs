@@ -23,6 +23,7 @@ const semantic = repo && process.env.AM_SEMANTIC !== '0' ? makeSemantic({
   // #2133 the embeddings service is on demand: a request that finds it stopped is held while it loads the models (wake_timeout_s 420 in
   // its build.json), so this budget is longer than that, never the 20 s default that a cold start would always miss.
   timeoutMs: Number(process.env.AM_EMBED_TIMEOUT_MS) || 480000,
+  batch: RT.semantic?.batch, pauseRatio: RT.semantic?.pause_ratio,
 }) : null;
 const app = createApp({
   schema, repo: repo || '/nonexistent', verify, semantic,

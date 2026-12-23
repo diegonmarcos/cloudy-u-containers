@@ -55,8 +55,8 @@ try {
 
   // ── stub embeddings: bag-of-words hashed into 64 dims ──
   const vecOf = (t) => { const v = new Array(64).fill(0); for (const w of String(t).toLowerCase().split(/\W+/).filter(Boolean)) v[crypto.createHash('md5').update(w).digest()[0] % 64] += 1; return v; };
-  let embedCalls = 0, embedInputs = 0, failAt = 0, widest = 0;
-  const embPort = await listen((q, r) => { let s = ''; q.on('data', (d) => (s += d)).on('end', () => { embedCalls++; const b = JSON.parse(s); if (embedCalls === failAt) { r.writeHead(500); r.end('{}'); return; } embedInputs += b.input.length; widest = Math.max(widest, b.input.length); r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: b.input.map((t, i) => ({ index: i, embedding: vecOf(t) })) })); }); });
+  let embedCalls = 0, embedInputs = 0, failAt = 0, widest = 0, slowMs = 0; const at = [];
+  const embPort = await listen((q, r) => { let s = ''; q.on('data', (d) => (s += d)).on('end', () => { embedCalls++; const b = JSON.parse(s); if (embedCalls === failAt) { r.writeHead(500); r.end('{}'); return; } embedInputs += b.input.length; widest = Math.max(widest, b.input.length); at.push([Date.now()]); const k = at.length - 1; setTimeout(() => { at[k].push(Date.now()); r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: b.input.map((t, i) => ({ index: i, embedding: vecOf(t) })) })); }, slowMs); }); });
 
   const PROPOSE = 'propose-' + crypto.randomBytes(16).toString('hex'), LIFE = 'life-' + crypto.randomBytes(16).toString('hex');
   const semantic = makeSemantic({ schema, repo: R, url: `http://127.0.0.1:${embPort}/embeddings`, model: 'm', cacheFile: path.join(T, 'data/vectors.json') });
@@ -154,6 +154,10 @@ try {
   failAt = embedCalls + 1; const late = sem('data/retry.json', 4, { retryMs: 20 }); await late.refresh().catch(() => {}); failAt = 0;
   for (let i = 0; i < 100 && late.status().error !== null; i++) await new Promise((ok) => setTimeout(ok, 20));
   check('S12 a failed pass is retried by itself and completes', late.status().error === null && late.status().cached > 4, JSON.stringify(late.status()));
+
+  at.length = 0; slowMs = 60; await sem('data/paced.json', 4, { pauseRatio: 2 }).refresh(); slowMs = 0;
+  const rests = at.slice(1).map((c, i) => c[0] - at[i][1]);
+  check('S13 a paced backfill rests between batches, one request in flight', rests.length > 0 && rests.every((ms) => ms >= 110), JSON.stringify(rests));
 
   // ── health report ──
   r = await call('GET', '/health-report', { tok: fleet }); check('HR1 health report has caps and counts', r.s === 200 && r.j.sizes['home-diego'].cap === 6000 && r.j.counts.active >= 3 && r.j.service.writes >= 4, JSON.stringify(r.j?.service));
