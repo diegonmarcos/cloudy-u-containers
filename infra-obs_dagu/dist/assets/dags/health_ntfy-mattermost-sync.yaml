@@ -37,7 +37,7 @@ steps:
     command: |
       # #2226 the expected channels are the DECLARED ones (notify-policy.json alert_layout, derived into build-notify.json), each under
       # its new slug or one of its legacy names (the #2215 rename is applied in place), and the server is asked over its local admin
-      # socket (mmctl --local on the Mattermost host), so no bot token is needed. Templated per-host / per-app entries are skipped.
+      # socket (mmctl --local on the Mattermost host), so no bot token is needed. Templated per-host / per-app entries and `kept` ntfy topics (no channel) are skipped.
       echo "── Channel sync check ──"
       POLICY="${NOTIFY_JSON:-/var/lib/dagu/data/cloud-source/1_cloud-configs/dist/build-notify.json}"
       [ -f "$POLICY" ] || { echo "ERROR: $POLICY not found"; exit 1; }
@@ -45,7 +45,7 @@ steps:
       HAVE=$($SSH ubuntu@10.0.0.6 "docker exec mattermost mmctl --local channel list $MM_TEAM" | grep -v "(archived)" | awk '{print $1}')
       [ -n "$HAVE" ] || { echo "ERROR: could not list the channels"; exit 1; }
       WANT=$(mktemp)
-      jq -r '.alert_layout.channels | to_entries[] | select(.key | contains("<") | not) | [.key] + (.value.legacy_names // []) | join(" ")' "$POLICY" > "$WANT"
+      jq -r '.alert_layout.channels | to_entries[] | select((.key | contains("<") | not) and (.value.kept != true)) | [.key] + (.value.legacy_names // []) | join(" ")' "$POLICY" > "$WANT"
       TOTAL=0; OK=0; MISSING=""
       while read -r names; do
         TOTAL=$((TOTAL + 1)); found=0

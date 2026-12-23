@@ -43,9 +43,13 @@ total=$(count "$BUILDS")
 [ "$total" -gt 0 ] || { echo "ERROR: no encrypted secrets found in $BUILDS_REL" >&2; exit 1; }
 
 # 3. verify every file: non-empty, parses, carries SOPS metadata (never prints a value)
+# #2202 a file declared retired (cloudy-t-infra 2_secrets/build.json retired_files) is accepted BY NAME while it stays empty; anything
+# else that fails below still fails the run, and a retired file that gets content is verified like every other.
+RETIRED=$(jq -r '.retired_files // {} | keys[]' "$SRC/2_secrets/build.json" 2>/dev/null || true)
 bad=0
 for f in "$BUILDS"/*.yaml; do
   n=$(basename "$f")
+  if [ ! -s "$f" ] && printf '%s\n' "$RETIRED" | grep -qxF "$n"; then echo "retired (declared): $n"; continue; fi
   if [ ! -s "$f" ]; then echo "BAD $n: empty file" >&2; bad=$((bad+1)); continue; fi
   if ! grep -q -E '^sops:|"sops":' "$f"; then echo "BAD $n: no SOPS metadata (not encrypted?)" >&2; bad=$((bad+1)); continue; fi
   if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null; then

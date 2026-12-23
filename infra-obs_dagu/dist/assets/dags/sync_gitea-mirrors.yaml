@@ -16,7 +16,7 @@ steps:
       [ -n "$(printenv GITEA_TOKEN)" ] && [ -n "$(printenv GITHUB_TOKEN)" ] || { echo "ERROR: GITEA_TOKEN or GITHUB_TOKEN is not provisioned: mirrors cannot be checked"; exit 1; }
       W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
       gitea() { printf 'header = "Authorization: token %s"\n' "$(printenv GITEA_TOKEN)" | curl -sf -m 30 -K - "$GITEA_API/$1"; }
-      github() { printf 'header = "Authorization: Bearer %s"\n' "$(printenv GITHUB_TOKEN)" | curl -sf -m 30 -K - "$GITHUB_API/$1"; }
+      github() { printf 'header = "Authorization: Bearer %s"\n' "$(printenv GITHUB_TOKEN)" | curl -sfL -m 30 -K - "$GITHUB_API/$1"; }   # -L: a renamed repository answers 301
       # ISO time with "Z" or a +hh:mm offset -> epoch (jq: busybox date cannot read the "T" form)
       epoch() { jq -rn --arg t "$1" '$t | (.[0:19] + "Z" | fromdateiso8601) - (if test("[+-][0-9]{2}:[0-9]{2}$") then ((.[-5:-3] | tonumber) * 3600 + (.[-2:] | tonumber) * 60) * (if .[-6:-5] == "+" then 1 else -1 end) else 0 end)'; }
       : > "$W/mirrors"
@@ -37,6 +37,7 @@ steps:
         GH=$(github "repos/$slug/commits/$branch" </dev/null) || { echo "$name: cannot read the GitHub head of $slug" >> "$W/bad"; continue; }
         MINE=$(gitea "repos/$name/branches/$branch" </dev/null) || { echo "$name: no $branch branch on the mirror" >> "$W/bad"; continue; }
         gh_sha=$(printf '%s' "$GH" | jq -r .sha); my_sha=$(printf '%s' "$MINE" | jq -r .commit.id)
+        case "$gh_sha$my_sha" in *null*|"") echo "$name: no head commit readable for $slug ($branch)" >> "$W/bad"; continue ;; esac
         [ "$gh_sha" = "$my_sha" ] && continue
         gh_t=$(epoch "$(printf '%s' "$GH" | jq -r .commit.committer.date)")
         my_t=$(epoch "$(printf '%s' "$MINE" | jq -r .commit.timestamp)")
