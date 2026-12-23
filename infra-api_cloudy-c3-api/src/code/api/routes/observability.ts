@@ -3,6 +3,7 @@
 
 import { parseDeployEvent } from "../../shared/libs/deploy-history-remote.ts";
 import { runShipIngest } from "../../shared/libs/ship-ingest-live.ts";
+import { HOST_SERIES, downsample } from "../../shared/libs/host-probe.ts";
 import { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
@@ -38,6 +39,7 @@ import {
 import {
   getHealthHistory,
   getServiceEvents,
+  queryMetricSeries,
   getLatestServiceEvents,
   getUptimeReport,
   getAuditLog,
@@ -53,7 +55,7 @@ import {
 import { resolveVmId, getConfig } from "../../shared/libs/config.js";
 import { endpointList, filterEndpoints } from "../../shared/libs/endpoint-list.js";
 import { DAGU_API, DAGU_API_PATH, daguHeaders } from "../../shared/libs/ops.js";
-import { pollerEvents, getLastFleetHealthSnapshot, getTickTimings, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
+import { pollerEvents, getLastFleetHealthSnapshot, getTickTimings, getHostReadings, getLastPaths, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
 import { phaseSummary } from "../../shared/libs/tick-phases.js";
 import { SEVERITIES, durationS, reconcile, sortIncidents, type Severity } from "../../shared/libs/incidents.js";
 import { classifyExpiry, collectTlsExpiry, sortTlsRows, tlsHosts, type TlsRow } from "../../shared/libs/tls-expiry.js";
@@ -699,6 +701,37 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
       ? { snapshot: snap, age_s: Math.max(0, Math.round((Date.now() - Date.parse(snap.timestamp)) / 1000)) }
       : { snapshot: null, age_s: null, reason: "the poller has not completed a tick since the API started" };
   });
+
+  app.get("/v2/health/hosts", {
+    schema: { tags: ["Observability v2"], summary: "#2248 per host: load, CPU, IO wait, memory, disk (with the declared floor), net, conntrack now, and their series over ?hours=24" },
+  }, async (req) => {
+    const hours = Math.min(720, Math.max(1, num((req.query as { hours?: string }).hours) ?? 24));
+    const to = Date.now(), from = to - hours * 3600_000;
+    const snap = getLastFleetHealthSnapshot();
+    const readings = getHostReadings();
+    const vms = getConfig().vms as Record<string, { wg_ip?: string; ssh_alias?: string; gha?: { min_free_gb?: number } }>;
+    return {
+      at: snap?.timestamp ?? null, hours,
+      hosts: Object.entries(vms).filter(([id, v]) => id !== "local" && id !== "all" && v.wg_ip).map(([id, v]) => {
+        const s = snap?.vms.find((x) => x.vm === id);
+        const h = readings.get(id);
+        return {
+          vm: id, alias: v.ssh_alias ?? id, reachable: s?.reachable ?? null, error: s?.error ?? null,
+          cores: h?.cores ?? null, load1: h?.load1 ?? null, load5: h?.load5 ?? null, load15: h?.load15 ?? null,
+          cpu_pct: h?.cpuPct ?? null, iowait_pct: h?.iowaitPct ?? null, net_mbit: h?.netMbit ?? null,
+          conntrack: h?.conntrack ?? null, conntrack_max: h?.conntrackMax ?? null,
+          mem_used_mb: s?.mem?.usedMb ?? null, mem_total_mb: s?.mem?.totalMb ?? null,
+          disk_used_bytes: h?.diskUsed ?? null, disk_total_bytes: h?.diskTotal ?? null,
+          disk_floor_gb: v.gha?.min_free_gb ?? null,
+          series: Object.fromEntries(HOST_SERIES.map((m) => [m, downsample(queryMetricSeries(id, m, new Date(from).toISOString(), new Date(to).toISOString()), from, to)])),
+        };
+      }),
+    };
+  });
+
+  app.get("/v2/health/paths", {
+    schema: { tags: ["Observability v2"], summary: "#2248 mesh path matrix: every VM's pings of every other (IPv6, IPv4), its public edge time, mesh DNS time and v6 listeners" },
+  }, async () => getLastPaths() ?? { at: null, sources: [], reason: "no path probe has completed since the API started" });
 
   // #1977 per-SERVICE history: the poller stores one service_events row per container CHANGE (service-events.ts)
   app.get("/v2/health/services/history", {

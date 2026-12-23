@@ -57,6 +57,11 @@
     "path": "/c3-infra-api/health"
   },
   "tests": {
+    "host-probe": {
+      "cmd": "node test-host-probe.ts",
+      "cwd": "src",
+      "_doc": "#2248 host headroom (load, CPU, IO wait, net, disk, conntrack) and mesh path probes parse into real figures; what a host did not say is null."
+    },
     "drift-multi-container": {
       "cmd": "node test-drift-multi-container.ts",
       "cwd": "src"

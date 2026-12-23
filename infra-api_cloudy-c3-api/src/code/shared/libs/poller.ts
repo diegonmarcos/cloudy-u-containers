@@ -47,6 +47,7 @@ import { runAlertProbes, catalogue as alertCatalogue, channelForContainer, postT
 import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
 import { onDemandSet, oneShotSet, shouldAlertEvent, confirmGone } from "./health-match.js";
 import { runShipIngest } from "./ship-ingest-live.ts";
+import { HOST_CMD, parseHost, hostNow, hostSamples, pathCmd, parsePaths, PATH_PROBE, type HostNow, type PathSource, type PathTarget } from "./host-probe.ts";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
 const ROLLUP_EVERY_N_TICKS = 10; // fold raw samples into rollup every ~10 ticks
@@ -80,6 +81,36 @@ export interface FleetHealthSnapshot {
 }
 
 let _lastSnapshot: FleetHealthSnapshot | null = null;
+
+/** #2248 the last host reading of every VM (the previous one is what the next tick's rates are taken against). */
+const _hosts = new Map<string, HostNow>();
+export function getHostReadings(): ReadonlyMap<string, HostNow> {
+  return _hosts;
+}
+
+/** #2248 mesh paths: every VM pings every other on the mesh, v4 and v6; detached from the tick, every PATH_EVERY_N_TICKS ticks. */
+const PATH_EVERY_N_TICKS = Number(process.env.C3_PATH_EVERY_N_TICKS ?? 5);
+let _paths: { at: string; sources: PathSource[] } | null = null;
+let _pathsRunning = false;
+export function getLastPaths(): { at: string; sources: PathSource[] } | null {
+  return _paths;
+}
+
+async function samplePaths(): Promise<void> {
+  const vms = Object.entries(getConfig().vms).filter(([id, v]) => id !== "local" && id !== "all" && v.wg_ip);
+  const hub = vms.find(([, v]) => (v as { wg_role?: string }).wg_role === "hub")?.[1].wg_ip ?? PATH_PROBE.dnsServer;
+  const targets: PathTarget[] = vms.flatMap(([id, v]) => {
+    const v6 = (v as { wg_ipv6?: string }).wg_ipv6;
+    return [{ to: id, family: "v4" as const, ip: v.wg_ip as string }, ...(v6 ? [{ to: id, family: "v6" as const, ip: v6 }] : [])];
+  });
+  const sources = await Promise.all(vms.map(async ([id]) => {
+    const others = targets.filter((t) => t.to !== id);
+    const r = await sshExecAsync(id, pathCmd(others, PATH_PROBE.publicUrl, hub, PATH_PROBE.dnsName, PATH_PROBE.v6Prefix), 40_000);
+    if (!r.ok && !r.stdout.includes("PUB ")) return { vm: id, reachable: false, peers: [], public_ms: null, public_http: null, dns_ms: null, shim_listeners: null };
+    return parsePaths(id, r.stdout, others);
+  }));
+  _paths = { at: new Date().toISOString(), sources };
+}
 /** #1977 the last ticks' per-phase timings (newest first via list()) */
 const _tickTimings = new TickRing(Number(process.env.C3_TICK_TIMINGS_KEEP ?? 120));
 export function getTickTimings(limit?: number): TickTiming[] {
@@ -104,6 +135,7 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
   await Promise.all(
     vmIds.map(async (vmId) => {
       const cmd = [
+        HOST_CMD,
         `echo '===STATS===' && docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemPerc}}|{{.NetIO}}' 2>/dev/null || echo 'unavailable'`,
         `echo '===DISK===' && df -h / 2>/dev/null | tail -1`,
         `echo '===MEM===' && (free -m 2>/dev/null || true)`,
@@ -150,7 +182,13 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
         if (!Number.isNaN(usePercent)) { recordMetricSample(vmId, "disk", usePercent); diskPercent = usePercent; }
       }
 
-      snapshot.vms.push({ vm: vmId, reachable: true, containers, latency_ms: latencyMs, mem: parseFreeMem(memBlock) });
+      const mem = parseFreeMem(memBlock);
+      snapshot.vms.push({ vm: vmId, reachable: true, containers, latency_ms: latencyMs, mem });
+      if (result.stdout.includes("===HOST===")) {
+        const host = hostNow(parseHost(extractBlock(result.stdout, "===HOST===", "===STATS===")), _hosts.get(vmId), snapshot.timestamp);
+        _hosts.set(vmId, host);
+        for (const [metric, value] of hostSamples(host, mem?.usedMb ?? null)) recordMetricSample(vmId, metric as MetricName, value);
+      }
       safeRecord(healthRecordFor({
         vm: vmId, ok: true, latencyMs, containersUp: containers.length, containersTotal: containers.length,
         diskPercent, memText: memBlock,
@@ -351,6 +389,12 @@ async function runTick(): Promise<void> {
       void runShipIngest({ pages: _tickCount < 5 ? 2 : 1 })
         .then((r) => { const l = (r as { last?: { ingested: number; events: number } }).last; if (l && l.ingested) process.stdout.write(`[c3-api] ship ingest: ${l.ingested} run(s), ${l.events} deploy event(s)\n`); })
         .catch((err) => process.stderr.write(`[c3-api] ship ingest failed: ${err instanceof Error ? err.message : String(err)}\n`));
+    }
+    if (_tickCount % PATH_EVERY_N_TICKS === 1 % PATH_EVERY_N_TICKS && !_pathsRunning) {
+      _pathsRunning = true;
+      void samplePaths()
+        .catch((err) => process.stderr.write(`[c3-api] path probe failed: ${err instanceof Error ? err.message : String(err)}\n`))
+        .finally(() => { _pathsRunning = false; });
     }
     const probeObs = _alertProbeObs;
     _alertProbeObs = [];

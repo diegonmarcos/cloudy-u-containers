@@ -604,7 +604,9 @@ export function pruneOldRecords(daysToKeep = 30): { healthDeleted: number; audit
 
 // ── Metrics: raw samples + rollup/downsample ────────────────────────────
 
-export type MetricName = "cpu" | "mem" | "net" | "disk";
+export type MetricName = "cpu" | "mem" | "net" | "disk"
+  // #2248 per-host series (host-probe.ts)
+  | "load" | "mem_gb" | "disk_free_gb" | "iowait" | "net_mbit" | "conntrack_pct";
 
 /** Bucket floor to 5-minute ISO string (UTC), used as the rollup key. */
 function bucket5m(ts: Date): string {
