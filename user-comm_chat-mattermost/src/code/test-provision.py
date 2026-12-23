@@ -704,6 +704,13 @@ class Tree(unittest.TestCase):
         self.assertEqual(P.rename_families(prov, rows, dict(CHAT["alert_routing"], chat_tree=TREE)), 1)
         self.assertEqual(fake.by_name["c3-svc-web-mail-diegonmarcos-com"]["id"], old["id"], "renamed in place, same id, history kept")
         self.assertNotIn("web-maddy", prov.channels_by_name)
+        # a channel already renamed to its family name before the catalogue named websites by address is renamed again, same id
+        fam = fake.add_channel("c3-svc-web-grist", "Svc-Web: sheets.diegonmarcos.com", "")
+        prov.refresh_channels()
+        grist = [{"id": "site:grist", "section": "websites", "kind": "website", "name": "grist", "label": "sheets.diegonmarcos.com", "address": "sheets.diegonmarcos.com",
+                  "channel": "c3-svc-web-sheets-diegonmarcos-com"}]
+        self.assertEqual(P.rename_families(prov, grist, dict(CHAT["alert_routing"], chat_tree=TREE)), 1)
+        self.assertEqual(fake.by_name["c3-svc-web-sheets-diegonmarcos-com"]["id"], fam["id"], "the family-named channel moves to the address name in place")
 
     def test_existing_target_is_never_overwritten(self):
         fake, prov, agents, old = self.today()

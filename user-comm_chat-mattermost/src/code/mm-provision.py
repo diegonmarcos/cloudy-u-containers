@@ -248,7 +248,9 @@ def rename_families(prov, rows, routing):
         if rid.partition(":")[0] not in fam or r.get("kind") == "c3-channel":
             continue
         new = r.get("channel") or row_channel_name(rid, routing)          # #2243 the catalogue's channel (a website by its address)
-        old = next((o for o in row_legacy_names(rid, routing) if o in prov.channels_by_name and o != new), None)
+        # #2243 the family name (c3-svc-web-<name>) is a former name too once the catalogue names a website by its address
+        olds = ([row_channel_name(rid, routing)] if r.get("channel") else []) + row_legacy_names(rid, routing)
+        old = next((o for o in olds if o in prov.channels_by_name and o != new), None)
         src = prov.channels_by_name.get(old) if old else None
         if old is None or src is None:
             continue
