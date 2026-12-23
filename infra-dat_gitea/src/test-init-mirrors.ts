@@ -192,6 +192,7 @@ esac
 `;
 const DECLARED_PW = "Decl4redPw-sentinel";
 type Run = { code: number; gitea: string[]; health: string[]; src: string; out: string; calls: string[]; docker: string[]; curlArgv: string[]; livePw: string; sqlite: string[] };
+const REAL_FLOCK = spawnSync("sh", ["-c", "command -v flock"], { encoding: "utf8" }).stdout.trim();
 function run(mirrors: Mirror[], existing: Record<string, object>, env: Record<string, string>): Run {
   const dir = mkdtempSync(join(tmpdir(), "init-mirrors-"));
   const bin = join(dir, "bin"), state = join(dir, "state"), configs = join(dir, "configs");
@@ -200,6 +201,8 @@ function run(mirrors: Mirror[], existing: Record<string, object>, env: Record<st
   writeFileSync(join(bin, "curl"), CURL); chmodSync(join(bin, "curl"), 0o755);
   writeFileSync(join(bin, "docker"), DOCKER); chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(bin, "gitea"), GITEA); chmodSync(join(bin, "gitea"), 0o755);
+  // oci-apps flock is BusyBox: any option but -s -x -u -n is a usage error there
+  writeFileSync(join(bin, "flock"), `#!/bin/sh\nfor a in "$@"; do case "$a" in -s|-x|-u|-n) ;; -*) echo "flock: invalid option -- '$a'" >&2; exit 1 ;; *) break ;; esac; done\nexec ${REAL_FLOCK} "$@"\n`); chmodSync(join(bin, "flock"), 0o755);
   if (env.NO_SQLITE !== "1") { writeFileSync(join(bin, "sqlite3"), SQLITE); chmodSync(join(bin, "sqlite3"), 0o755); }
   writeFileSync(join(dir, "declared-pw"), DECLARED_PW);
   writeFileSync(join(state, ".live-pw"), env.LIVE_PW ?? DECLARED_PW);
@@ -557,6 +560,14 @@ const del = (r: Run) => r.calls.filter((c) => c.startsWith("DELETE old-x"));
   const r = run([pub("back-api")], {}, { INIT_LOCK_FILE: lock, INIT_LOCK_WAIT: "1" });
   process.kill(-holder.pid!);
   t("G34 lock held elsewhere: exit 1 naming the lock, no Gitea call", r.code === 1 && /holds the lock/.test(r.out) && r.calls.length === 0 && r.curlArgv.length === 0, `code=${r.code} ${r.calls.join("|")} ${r.out.slice(-300)}`);
+}
+// G35 the wait is a real wait: a lock freed within INIT_LOCK_WAIT lets the run proceed
+{
+  const d = mkdtempSync(join(tmpdir(), "lock2-")), lock = join(d, "lock"), ready = join(d, "ready");
+  spawn("flock", [lock, "sh", "-c", `touch ${ready}; exec sleep 2`], { stdio: "ignore" });
+  for (let i = 0; i < 100 && !existsSync(ready); i++) spawnSync("sleep", ["0.1"]);
+  const r = run([pub("back-api")], { "back-api": { empty: false, private: false } }, { INIT_LOCK_FILE: lock, INIT_LOCK_WAIT: "20" });
+  t("G35 lock freed during the wait: the run proceeds, exit 0", r.code === 0 && !/holds the lock/.test(r.out) && r.curlArgv.length > 0, `code=${r.code} ${r.out.slice(-300)}`);
 }
 // G27-G30 the declaration
 {
