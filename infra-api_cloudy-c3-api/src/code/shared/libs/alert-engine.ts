@@ -419,6 +419,8 @@ export async function channelRows(nowMs = Date.now(), withPosts = true) {
     return {
       id: c.id, section: c.section, kind: c.kind, name: c.name, label: c.label, group: c.group, desc: c.desc, source: c.source,
       topic, rss: topic ? `${cat.rss_base}/c/${topic}.atom` : null, web: topic ? `${cat.web_base}/${topic}` : null,
+      // #2243 what mm-provision files the row's Cloud Chat channel by (a website is named by its address) and Channel Info shows
+      channel: c.channel ?? null, path: c.path ?? null, chat_project: c.chat_project ?? null, chat_group: c.chat_group ?? null, address: c.address ?? null,
       status: s.status, status_reason: s.reason ?? (topic ? null : "no topic key held by this API"), status_since: t?.since ?? null, last_check: t?.last_check ?? null,
       latency_ms: o?.latency_ms ?? null, http: o?.http ?? null, tls_days: o?.tls_days ?? null, release_at: o?.release_at ?? null, crashes: o?.crashes ?? null,
       probes: c.probes.map((p) => `${p.kind}${p.via ? ` (${p.via})` : ""} ${p.url ?? p.host ?? p.app ?? ""}`.trim()),

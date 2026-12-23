@@ -413,6 +413,10 @@ coreSuite(chM, catM);
     const t = readFileSync(new URL("../../infra-obs_ntfy/src/templates/server.yml.tpl", import.meta.url), "utf8");
     assert.match(t, /^visitor-request-limit-exempt-hosts: "127\.0\.0\.1,10\.0\.0\.0\/24,10\.1\.0\.0\/24,172\.16\.0\.0\/12"$/m);
   });
+  ok("W8 #2243 GET /alerts/channels serves what mm-provision names and files a channel by (channel, path, chat_project, chat_group, address)", () => {
+    const e = src("./code/shared/libs/alert-engine.ts");
+    for (const f of ["channel", "path", "chat_project", "chat_group", "address"]) assert.ok(e.includes(`${f}: c.${f} ?? null`), f);
+  });
   ok("W4 every post goes through redact() and the gate; probes post only on a state change", () => {
     const e = src("./code/shared/libs/alert-engine.ts");
     assert.match(e, /const d = gate\.decide\(/); assert.match(e, /const body = redact\(/);
