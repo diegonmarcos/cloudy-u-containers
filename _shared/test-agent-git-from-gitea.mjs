@@ -151,5 +151,13 @@ const mutants = [
 for (const [name, caught] of mutants) check(name + " is caught", caught());
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);
+// The Gitea host's helper list is reset before the scoped helper: any helper from a config file would otherwise
+// answer first with the wrong credential.
+{
+  const engine = readFileSync(join(SHARED, "engine.nix"), "utf8");
+  const keys = [...engine.matchAll(/\{ k = "credential\.http:\/\/10\.0\.0\.6:3002\.helper"; v = ([^;]+); \}/g)].map((m) => m[1]);
+  check("H1 the Gitea helper list is reset, then the scoped helper", JSON.stringify(keys) === JSON.stringify(['""', "giteaCredentialHelper"]), keys.join(","));
+}
+
 console.log(fail ? "NOT GREEN" : "ALL GREEN");
 process.exit(fail ? 1 : 0);

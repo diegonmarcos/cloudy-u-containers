@@ -352,6 +352,9 @@ let
       # GitHub: without these two, insteadOf alone would send that push to the pull-only Gitea mirror.
       { k = "url.${gitTreePushBase}.pushInsteadOf"; v = "https://github.com/diegonmarcos/"; }
       { k = "url.${gitTreePushBase}.pushInsteadOf"; v = "git@github.com:diegonmarcos/"; }
+      # The empty value first RESETS the helper list for this host: a helper left in the container's ~/.gitconfig
+      # answered before ours with the GitHub token, so every private fetch from Gitea failed (#2134, 2026-12-23).
+      { k = "credential.http://10.0.0.6:3002.helper"; v = ""; }
       { k = "credential.http://10.0.0.6:3002.helper"; v = giteaCredentialHelper; }
     ]
     ++ (if writable
