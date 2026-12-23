@@ -11,6 +11,7 @@ pub mod caddy;
 pub mod fleet;
 pub mod perf;
 pub mod run_state;
+pub mod disk_reserve;
 // Phase 1: tiered audit modules
 pub mod mesh_audit;
 pub mod caddy_audit;

@@ -12,9 +12,12 @@ Warning: Permanently added 10.0.0.6 (ED25519) to the list of known hosts.
 Mem:           23996       12000        2000         100       9876        9120
 Swap:           4095         512        3583
 @@disk
-Filesystem     1048576-blocks  Used Available Capacity Mounted on
-/dev/sda1              46000 41400      4600      90% /
-/dev/sdb1             100000 20000     80000      20% /mnt/data volume
+Filesystem        Type        1048576-blocks  Used Available Capacity Mounted on
+/dev/sda1         ext4                 46000 41400      4600      90% /
+/dev/sdb1         ext4                100000 20000     80000      20% /mnt/data volume
+/dev/sda16        ext4                   890   179       650      22% /boot
+efivarfs          efivarfs                 1     1         0     100% /sys/firmware/efi/efivars
+oci{x}:my-photos  fuse.rclone            100   100         0     100% /opt/rclone/originals
 @@containers
 vaultwarden|running|Up 2 hours (unhealthy)|vaultwarden/server:latest
 caddy|running|Up 3 days (healthy)|caddy:2

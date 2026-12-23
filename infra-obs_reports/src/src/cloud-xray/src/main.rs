@@ -139,7 +139,7 @@ async fn main() -> anyhow::Result<()> {
     } else {
         Vec::new()
     };
-    let fleet = Fleet { vms, services: svcs, certs };
+    let fleet = Fleet { vms, services: svcs, certs, disk_declaration: reports_common::disk_reserve::declaration() };
     let finished = chrono::Utc::now().to_rfc3339();
     let run = Run {
         id: std::env::var("GITHUB_RUN_ID").unwrap_or_else(|_| format!("local-{}", chrono::Utc::now().timestamp())),

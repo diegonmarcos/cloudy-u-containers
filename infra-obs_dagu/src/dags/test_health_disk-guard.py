@@ -63,6 +63,15 @@ def level(i, free, command=None):
 for i, name, R, need in ((0, "oci-apps", 6567, 11203), (1, "oci-mail", 1284, 3332), (2, "oci-analytics", 1249, 3297), (3, "gcp-proxy (no OS reserve: 5% of the disk)", 2279, 4327)):
     got = [level(i, need), level(i, need - 1), level(i, R), level(i, R - 1)]
     check("G2c %s: R=%d CRIT below it, WARN below %d (%s)" % (name, R, need, got), got == ["ok", "warn", "warn", "crit"])
+# #2249 floor_free_gb plans the caps fit, so it must not sit under the WARN line of the same disk. The line is read from
+# the DAG itself (run on the measured totals), never recomputed here.
+def under_warn(budget):
+    r, _ = run(["60 80"] * 4, {"HELD_VMS": ""})
+    need = {m[1]: int(m[2]) for m in re.finditer(r"^(\S+): .*warn<(\d+) MiB", r.stdout, re.M)}
+    live = {n: v for n, v in budget.items() if not v.get("held")}
+    return sorted(n for n, v in live.items() if n not in need or v["floor_free_gb"] * 1024 < need[n])
+check("G8 floor_free_gb is at least the WARN threshold on every live host %s" % under_warn(vms), under_warn(vms) == [])
+check("M floor under WARN is proven red", under_warn(dict(vms, **{"oci-apps": dict(vms["oci-apps"], floor_free_gb=10)})) == ["oci-apps"])
 def mutant(name, old, new, probe):
     check("M %s is proven red" % name, old in cmd and probe(cmd) and not probe(cmd.replace(old, new)))
 mutant("R ignoring os_reserve", "TOTAL_MIB - OS_GB * 1024", "TOTAL_MIB", lambda c: level(0, 6567, c) == "warn")

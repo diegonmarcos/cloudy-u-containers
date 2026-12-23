@@ -1,6 +1,6 @@
 {
   "_comment": "#2249 disk budget, the one declaration (CI: _shared/test/disk-budget-guard.py; runtime: health_disk-budget.yaml + disk_budget.py). Sizes in GiB. disk_gb = boot_volume_size_gb of cloudy-t-infra c_vps/vps_oci/src/terraform.json; fs_gb = df size of /; os_reserve_gb = non-container use measured 2026-12-23 (oci-analytics includes the 6 GiB disk ballast). A new service, volume or bind needs a cap here or the guard is red. Caps are never set below what a volume holds; nothing is deleted to fit.",
-  "_reserve": "#2249 alerts, the budget guard and the ship preflight share one runtime reserve: R = ceil(5% x (df total - os_reserve_gb)) MiB. CRIT free < R; WARN free < R + alert_burst_mib + 1 GiB. alert_burst_mib: oci-apps = largest measured ship leg burst; other VMs have no measured pull burst, 1 GiB assumed. floor_free_gb is not this reserve.",
+  "_reserve": "#2249 alerts, the budget guard and the ship preflight share one runtime reserve: R = ceil(5% x (df total - os_reserve_gb)) MiB. CRIT free < R; WARN free < R + alert_burst_mib + 1 GiB. alert_burst_mib: oci-apps = largest measured ship leg burst; other VMs have no measured pull burst, 1 GiB assumed. floor_free_gb is only the caps-fit planning input (never below WARN, test_health_disk-guard G8); nothing alerts on it.",
   "budget_pct": 95,
   "vms": {
     "oci-apps": {

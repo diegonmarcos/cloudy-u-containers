@@ -22,7 +22,7 @@ fn hub_facts() -> VmFacts {
         load: Some((0.1, 0.2, 0.3)),
         cpus: Some(2),
         mem: Some(parse::Mem { total_mb: 2000, available_mb: 1000, swap_total_mb: 0, swap_used_mb: 0 }),
-        disks: vec![parse::Disk { mount: "/".into(), size_mb: 10000, used_mb: 5000, pct: 50 }],
+        disks: vec![parse::Disk { source: "/dev/sda1".into(), fs_type: "ext4".into(), mount: "/".into(), size_mb: 10000, used_mb: 5000, free_mb: 5000, pct: 50 }],
         containers: Some(vec![Container { name: "caddy".into(), state: "running".into(), status: "Up 1 day".into(), image: "caddy:2".into(), restarts: Some(0), oom_killed: Some(false), health: String::new() }]),
         failed_units: Some(vec![]),
         journal_errors_1h: Some(0),
@@ -59,7 +59,15 @@ fn fleet() -> Fleet {
             SvcObs { enabled: false, ..svc("off", "oci-apps", Some(1), &["off-ctr"], None) },
         ],
         certs: vec![],
+        disk_declaration: DISKS.into(),
     }
+}
+
+const DISKS: &str = r#"{"vms":{"oci-apps":{"os_reserve_gb":16,"alert_burst_mib":3612},"gcp-proxy":{"os_reserve_gb":0,"alert_burst_mib":1024}}}"#;
+
+/// One row of 46000 MiB on the oci-apps figures: R = 1481, WARN below 6117.
+fn disk(mount: &str, fs_type: &str, free_mb: u64) -> parse::Disk {
+    parse::Disk { source: "/dev/sda1".into(), fs_type: fs_type.into(), mount: mount.into(), size_mb: 46000, used_mb: 46000 - free_mb, free_mb, pct: 50 }
 }
 
 fn st(b: &Built, id: &str) -> Status {
@@ -75,10 +83,12 @@ fn thresholds_at_every_edge() {
     assert_eq!(mem_status(9), Status::Warn);
     assert_eq!(mem_status(3), Status::Warn);
     assert_eq!(mem_status(2), Status::Down);
-    assert_eq!(disk_status(84), Status::Ok);
-    assert_eq!(disk_status(85), Status::Warn);
-    assert_eq!(disk_status(94), Status::Warn);
-    assert_eq!(disk_status(95), Status::Down);
+    let root = |free| disk_status("oci-apps", &disk("/", "ext4", free), DISKS).0;
+    assert_eq!([root(1480), root(1481), root(6116), root(6117)], [Status::Down, Status::Warn, Status::Warn, Status::Ok]);
+    // another block device: CRIT only, under 5% of itself
+    let other = |free| disk_status("oci-apps", &disk("/boot", "ext4", free), DISKS).0;
+    assert_eq!([other(2299), other(2300)], [Status::Down, Status::Ok]);
+    assert_eq!(disk_status("oci-apps", &disk("/run", "tmpfs", 0), DISKS).0, Status::NotServed);
     assert_eq!(load_status(2.98, 2), Status::Ok);
     assert_eq!(load_status(3.0, 2), Status::Warn);
     assert_eq!(load_status(5.98, 2), Status::Warn);
@@ -104,6 +114,21 @@ fn container_readings() {
     let (s, d) = container_status(Some(&c("running", "", 0, true)));
     assert_eq!(s, Status::Warn);
     assert!(d.contains("OOM"), "{}", d);
+}
+
+#[test]
+fn pseudo_and_remote_filesystems_are_listed_and_never_alert() {
+    let f = fleet();
+    let b = build(&f, "t");
+    assert_eq!(st(&b, "res.disk:oci-apps:boot"), Status::Ok, "650 of 890 MiB free");
+    assert!(!b.checks.iter().any(|c| c.id.contains("efivars") || c.id.contains("rclone")), "no check, so nothing can alert or grey a light");
+    let apps = f.vms.iter().find(|v| v.id == "oci-apps").unwrap();
+    let ss = vm_sections(apps, &f, &b, "");
+    let x3 = ss.iter().find(|s| s.id == "X3").unwrap();
+    let get = |k: &str| x3.rows.iter().find(|r| r.key == k).map(|r| r.value.clone()).unwrap_or_default();
+    assert_eq!(get("/sys/firmware/efi/efivars"), "not_served");
+    assert_eq!(get("/sys/firmware/efi/efivars usage"), "not served: pseudo fs, no budget; 100% used (1 of 1 MB)");
+    assert_eq!(get("/opt/rclone/originals usage"), "not served: remote quota, not host disk; 100% used (100 of 100 MB)");
 }
 
 #[test]
@@ -282,7 +307,7 @@ fn the_diff_reports_band_changes_and_ignores_jitter() {
     assert!(same.json.arr("missing").is_empty());
     // the disk fills: the band of / changes from warn to down
     let mut f2 = fleet();
-    if let Some(Ok(fx)) = f2.vms[0].ssh.as_mut() { fx.disks[0].pct = 97; fx.journal_errors_1h = Some(13); }
+    if let Some(Ok(fx)) = f2.vms[0].ssh.as_mut() { fx.disks[0].pct = 97; fx.disks[0].free_mb = 1000; fx.journal_errors_1h = Some(13); }
     let b2 = build(&f2, "t");
     let next = full_report(&f2, &b2, &Run::default(), Some(&prev));
     let d = next.json.arr("sections").into_iter().find(|s| s.str("id") == "diff").unwrap();

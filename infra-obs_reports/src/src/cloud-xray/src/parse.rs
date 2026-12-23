@@ -13,7 +13,7 @@ echo @@uptime; cat /proc/uptime 2>/dev/null
 echo @@loadavg; cat /proc/loadavg 2>/dev/null
 echo @@nproc; nproc 2>/dev/null
 echo @@mem; free -m 2>/dev/null
-echo @@disk; df -P -m -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null
+echo @@disk; df -P -T -m -x overlay 2>/dev/null
 echo @@containers; docker ps -a --format '{{.Names}}|{{.State}}|{{.Status}}|{{.Image}}' 2>/dev/null
 echo @@inspect; docker ps -aq 2>/dev/null | xargs -r docker inspect --format '{{.Name}}|{{.RestartCount}}|{{.State.OOMKilled}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' 2>/dev/null
 echo @@failed; systemctl --failed --no-legend --plain 2>/dev/null
@@ -58,9 +58,12 @@ impl Mem {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Disk {
+    pub source: String,
+    pub fs_type: String,
     pub mount: String,
     pub size_mb: u64,
     pub used_mb: u64,
+    pub free_mb: u64,
     pub pct: u64,
 }
 
@@ -146,17 +149,18 @@ pub fn parse_free(lines: &[String]) -> Option<Mem> {
     Some(m)
 }
 
-/// `df -P -m`: header skipped; mount is the last column, so a mount path with spaces keeps them.
+/// `df -P -T -m`: header skipped; mount is the last column, so a mount path with spaces keeps them.
 pub fn parse_df(lines: &[String]) -> Vec<Disk> {
     let mut out = Vec::new();
     for l in lines {
         let cols: Vec<&str> = l.split_whitespace().collect();
-        if cols.len() < 6 || cols[0] == "Filesystem" { continue; }
-        let (size, used, pct) = match (cols[1].parse::<u64>(), cols[2].parse::<u64>(), cols[4].trim_end_matches('%').parse::<u64>()) {
-            (Ok(s), Ok(u), Ok(p)) => (s, u, p),
+        if cols.len() < 7 || cols[0] == "Filesystem" { continue; }
+        let n = |i: usize| cols[i].trim_end_matches('%').parse::<u64>();
+        let (size, used, free, pct) = match (n(2), n(3), n(4), n(5)) {
+            (Ok(s), Ok(u), Ok(f), Ok(p)) => (s, u, f, p),
             _ => continue,
         };
-        out.push(Disk { mount: cols[5..].join(" "), size_mb: size, used_mb: used, pct });
+        out.push(Disk { source: cols[0].into(), fs_type: cols[1].into(), mount: cols[6..].join(" "), size_mb: size, used_mb: used, free_mb: free, pct });
     }
     out
 }
@@ -243,8 +247,8 @@ mod tests {
         let m = f.mem.clone().unwrap();
         assert_eq!((m.total_mb, m.available_mb, m.swap_total_mb, m.swap_used_mb), (23996, 9120, 4095, 512));
         assert_eq!(m.available_pct(), 38);
-        assert_eq!(f.disks.len(), 2);
-        assert_eq!(f.disks[0], Disk { mount: "/".into(), size_mb: 46000, used_mb: 41400, pct: 90 });
+        assert_eq!(f.disks.len(), 5);
+        assert_eq!(f.disks[0], Disk { source: "/dev/sda1".into(), fs_type: "ext4".into(), mount: "/".into(), size_mb: 46000, used_mb: 41400, free_mb: 4600, pct: 90 });
         assert_eq!(f.disks[1].mount, "/mnt/data volume");
         let c = f.containers.clone().unwrap();
         assert_eq!(c.len(), 3);
@@ -290,8 +294,8 @@ mod tests {
 
     #[test]
     fn df_skips_header_and_garbage() {
-        let d = parse_df(&["Filesystem 1048576-blocks Used Available Capacity Mounted on".into(), "junk".into(), "/dev/sda1 100 50 50 50% /".into()]);
-        assert_eq!(d, vec![Disk { mount: "/".into(), size_mb: 100, used_mb: 50, pct: 50 }]);
+        let d = parse_df(&["Filesystem Type 1048576-blocks Used Available Capacity Mounted on".into(), "junk".into(), "/dev/sda1 ext4 100 50 40 50% /".into()]);
+        assert_eq!(d, vec![Disk { source: "/dev/sda1".into(), fs_type: "ext4".into(), mount: "/".into(), size_mb: 100, used_mb: 50, free_mb: 40, pct: 50 }]);
     }
 
     #[test]

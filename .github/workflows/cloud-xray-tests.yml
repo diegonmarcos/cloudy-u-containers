@@ -13,6 +13,8 @@ on:
     paths:
       - 'infra-obs_reports/src/src/cloud-xray/**'
       - 'infra-obs_reports/src/src/reports-common/src/run_state.rs'
+      - 'infra-obs_reports/src/src/reports-common/src/disk_reserve.rs'
+      - 'infra-obs_reports/src/src/reports-common/Cargo.toml'
       - 'infra-obs_reports/src/src/cloud-health-full-daily/src/**'
       - 'infra-obs_reports/src/src/Cargo.toml'
       - '.github/workflows/cloud-xray-tests.yml'
@@ -54,8 +56,18 @@ jobs:
         run: cargo test -p reports-common run_state -- --nocapture
       - name: health report, declared absences (on-demand, init job, held) are not outages
         run: cargo test -p cloud-health-full-daily held -- --nocapture
-      - name: health report, disk WARN/CRIT follow the runtime reserve (#2249)
-        run: cargo test -p cloud-health-full-daily disk_reserve -- --nocapture
+      - name: the one disk rule of the reports (#2249, reports-common disk_reserve)
+        run: cargo test -p reports-common disk_reserve -- --nocapture
+      - name: the planted disk mutants go red (GiB rounding, a pseudo filesystem alerting)
+        run: |
+          set -uo pipefail
+          for m in mutant-disk-gib-rounding:a_boot_partition_is_crit_under_five_percent_in_mib_and_never_warns \
+                   mutant-disk-pseudo-alerts:pseudo_and_remote_filesystems_are_never_judged; do
+            if cargo test -p reports-common --features "${m%%:*}" disk_reserve 2>&1 | tee mutant.log; then echo "::error::${m%%:*} survived"; exit 1; fi
+            grep -qE "^test disk_reserve::tests::${m##*:} \.\.\. FAILED$" mutant.log || { echo "::error::${m%%:*}: ${m##*:} did not fail"; exit 1; }
+          done
+      - name: health report, the mail disk check follows the shared rule (#2249)
+        run: cargo test -p cloud-health-full-daily disk -- --nocapture
       - name: release build of the binary
         run: cargo build --release -p cloud-xray
 
@@ -93,3 +105,5 @@ jobs:
           if [ -s mutants.out/missed.txt ]; then echo "::error::surviving mutants"; cat mutants.out/missed.txt; fi
           if [ -s mutants.out/timeout.txt ]; then echo "::error::timed-out mutants"; cat mutants.out/timeout.txt; fi
           exit $rc
+      - name: cargo mutants on the shared disk rule (#2249, no survivor)
+        run: cargo mutants --no-shuffle -p reports-common --jobs 2 --timeout 120 -f reports-common/src/disk_reserve.rs -o mutants-disk -- disk_reserve

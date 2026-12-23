@@ -201,7 +201,7 @@ pub struct VmData {
     pub disk_pct: u32,
     /// #2249 free disk against the runtime reserve (disk_reserve)
     #[serde(default)]
-    pub disk_alert: crate::disk_reserve::DiskAlert,
+    pub disk_alert: reports_common::disk_reserve::DiskAlert,
     pub mem: String,
     pub mem_pct: u32,
     pub kernel: String,

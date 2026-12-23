@@ -2,6 +2,7 @@ use super::checks::*;
 use super::constants::*;
 use super::ssh;
 use super::types::*;
+use reports_common::disk_reserve::DiskAlert;
 use std::time::Instant;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -528,28 +529,7 @@ pub async fn preflight() -> (
 
     // System metrics from oci-mail (from cache)
     if let Some(ref data) = mail_data {
-        let disk_pct: i32 = data.disk.trim().parse().unwrap_or(-1);
-        if disk_pct >= 0 {
-            let warn = disk_pct >= 80;
-            checks.push(Check {
-                name: "Disk space".into(),
-                passed: disk_pct < 90,
-                details: format!("{}% used{}", disk_pct, if warn { " WARNING" } else { "" }),
-                duration_ms: 0,
-                error: if disk_pct >= 90 {
-                    Some(format!("{}% disk used", disk_pct))
-                } else {
-                    None
-                },
-                severity: if disk_pct >= 90 {
-                    Severity::Critical
-                } else if warn {
-                    Severity::Warning
-                } else {
-                    Severity::Info
-                },
-            });
-        }
+        checks.extend(disk_check(&data.disk, &reports_common::disk_reserve::declaration()));
 
         // Memory
         let mem_pct = data
@@ -2020,4 +2000,41 @@ pub async fn e2e_delivery(mail_data: &Option<RemoteData>) -> Vec<Check> {
     checks.push(cf_check);
 
     checks
+}
+
+/// #2249 "/" of the mail VM on the shared disk rule; `df` = "<free MiB> <total MiB>", unreadable = no check.
+fn disk_check(df: &str, declaration: &str) -> Option<Check> {
+    let (alert, note) = reports_common::disk_reserve::root_alert(df, MAIL_ALIAS, declaration)?;
+    let crit = alert == DiskAlert::Crit;
+    Some(Check {
+        name: "Disk space".into(),
+        passed: !crit,
+        details: format!("{}{}", note, if alert == DiskAlert::Warn { " WARNING" } else { "" }),
+        duration_ms: 0,
+        error: if crit { Some(format!("disk under the runtime reserve: {}", note)) } else { None },
+        severity: match alert {
+            DiskAlert::Crit => Severity::Critical,
+            DiskAlert::Warn => Severity::Warning,
+            DiskAlert::Ok => Severity::Info,
+        },
+    })
+}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+
+    #[test]
+    fn disk_check_follows_the_shared_rule_at_each_boundary() {
+        let decl = r#"{"vms":{"oci-mail":{"os_reserve_gb":19,"alert_burst_mib":1024}}}"#;
+        let at = |free: u64| {
+            let c = disk_check(&format!("{} 45130", free), decl).unwrap();
+            (c.passed, matches!(c.severity, Severity::Warning), matches!(c.severity, Severity::Critical), c.error.is_some())
+        };
+        assert_eq!(at(1283), (false, false, true, true));
+        assert_eq!(at(1284), (true, true, false, false));
+        assert_eq!(at(3331), (true, true, false, false));
+        assert_eq!(at(3332), (true, false, false, false));
+        assert!(disk_check("", decl).is_none());
+    }
 }

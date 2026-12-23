@@ -1,6 +1,6 @@
-use crate::disk_reserve::DiskAlert;
 use crate::types::*;
 use anyhow::Result;
+use reports_common::disk_reserve::DiskAlert;
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -375,7 +375,7 @@ echo "===END==="
     data.disk = section(&raw, "DISK", "DISK_PCT");
     if data.disk.is_empty() { data.disk = "N/A".into(); }
     data.disk_pct = section(&raw, "DISK_PCT", "MEM").parse().unwrap_or(0);
-    data.disk_alert = crate::disk_reserve::vm_alert(&section(&raw, "DISK_MIB", "MEM"), &vm.name);
+    data.disk_alert = reports_common::disk_reserve::vm_alert(&section(&raw, "DISK_MIB", "MEM"), &vm.name);
     data.mem = section(&raw, "MEM", "MEM_PCT");
     if data.mem.is_empty() { data.mem = "N/A".into(); }
     data.mem_pct = section(&raw, "MEM_PCT", "CONTAINER_COUNTS").parse().unwrap_or(0);

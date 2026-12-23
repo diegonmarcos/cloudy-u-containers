@@ -10,6 +10,8 @@
 //! stable band row (ok / warn / down / ...), so the diff reports band changes and presence changes, never jitter.
 
 use crate::parse::{Container, VmFacts};
+use crate::parse::Disk;
+use reports_common::disk_reserve::{mount_alert, DiskAlert, Mount};
 use health_core::diff::{self, Row as DiffRow};
 use health_core::graph::{self, Layer, Light};
 use health_core::json::{obj, s, Json};
@@ -29,8 +31,6 @@ pub fn service_family(name: &str) -> String { format!("cloud_xray_service_{}", n
 // thresholds (one place; the tests pin each edge)
 pub const MEM_WARN_PCT: u64 = 10;
 pub const MEM_DOWN_PCT: u64 = 3;
-pub const DISK_WARN_PCT: u64 = 85;
-pub const DISK_DOWN_PCT: u64 = 95;
 pub const LOAD_WARN_PER_CPU: f64 = 1.5;
 pub const LOAD_DOWN_PER_CPU: f64 = 3.0;
 pub const JOURNAL_WARN_1H: u64 = 100;
@@ -85,6 +85,8 @@ pub struct Fleet {
     pub services: Vec<SvcObs>,
     /// full runs only: one reading per declared public hostname (empty on vm and service runs: the layer then has no checks)
     pub certs: Vec<CertObs>,
+    /// disk-budget.json text (reports_common::disk_reserve::declaration)
+    pub disk_declaration: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -175,8 +177,17 @@ pub fn light_id(l: Light) -> &'static str {
 pub fn mem_status(avail_pct: u64) -> Status {
     if avail_pct < MEM_DOWN_PCT { Status::Down } else if avail_pct < MEM_WARN_PCT { Status::Warn } else { Status::Ok }
 }
-pub fn disk_status(pct: u64) -> Status {
-    if pct >= DISK_DOWN_PCT { Status::Down } else if pct >= DISK_WARN_PCT { Status::Warn } else { Status::Ok }
+/// One df row on the shared disk rule (reports_common::disk_reserve). NotServed = a pseudo or remote filesystem: listed, never judged.
+pub fn disk_status(alias: &str, d: &Disk, declaration: &str) -> (Status, String) {
+    let usage = format!("{}% used ({} of {} MB)", d.pct, d.used_mb, d.size_mb);
+    let m = Mount { source: &d.source, fs_type: &d.fs_type, mount: &d.mount, free_mib: d.free_mb, total_mib: d.size_mb };
+    match mount_alert(alias, &m, declaration) {
+        Ok((alert, note)) => {
+            let status = match alert { DiskAlert::Crit => Status::Down, DiskAlert::Warn => Status::Warn, DiskAlert::Ok => Status::Ok };
+            (status, format!("{}; {}", usage, note))
+        }
+        Err(why) => (Status::NotServed, format!("not served: {}; {}", why, usage)),
+    }
 }
 pub fn load_status(load5: f64, cpus: u32) -> Status {
     let per = if cpus == 0 { load5 } else { load5 / cpus as f64 };
@@ -344,8 +355,11 @@ pub fn build(f: &Fleet, at: &str) -> Built {
         match fx {
             Some(x) if !x.disks.is_empty() => {
                 for d in &x.disks {
+                    let reading = disk_status(&v.alias, d, &f.disk_declaration);
+                    // not judged = no check (it would grey the layer light); X3 still lists it
+                    if reading.0 == Status::NotServed { continue; }
                     b.push(format!("res.disk:{}:{}", v.id, disk_key(&d.mount)), "resources", "vm", &v.id, format!("{} disk {}", v.id, d.mount), vec![ssh_id.clone()], &v.id,
-                        (disk_status(d.pct), format!("{}% used ({} of {} MB)", d.pct, d.used_mb, d.size_mb)), None);
+                        reading, None);
                 }
             }
             Some(_) => b.push(format!("res.disk:{}", v.id), "resources", "vm", &v.id, format!("{} disks", v.id), vec![ssh_id.clone()], &v.id, ns("`df` gave no filesystem"), None),
@@ -508,7 +522,9 @@ pub fn vm_sections(v: &VmObs, f: &Fleet, b: &Built, prefix: &str) -> Vec<Section
     if let Some(x) = fx {
         for d in &x.disks {
             x3.push(row(&d.mount, &band_of(b, &format!("res.disk:{}:{}", v.id, disk_key(&d.mount)))));
-            x3.push(vrow(&format!("{} usage", d.mount), &format!("{}% ({} of {} MB)", d.pct, d.used_mb, d.size_mb)));
+            let (status, why) = disk_status(&v.alias, d, &f.disk_declaration);
+            let usage = if status == Status::NotServed { why } else { format!("{}% ({} of {} MB)", d.pct, d.used_mb, d.size_mb) };
+            x3.push(vrow(&format!("{} usage", d.mount), &usage));
         }
     }
     if x3.is_empty() { x3.push(row("disks", &band_of(b, &format!("res.disk:{}", v.id)))); }

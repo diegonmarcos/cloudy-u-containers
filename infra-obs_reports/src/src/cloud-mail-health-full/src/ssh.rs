@@ -396,7 +396,7 @@ pub async fn ssh_batch_mail() -> Result<RemoteData, String> {
     let script = r#"
 T=3
 echo "===disk==="
-df / --output=pcent 2>/dev/null | tail -1 | tr -d ' %'
+df -Pm / 2>/dev/null | awk 'NR==2{print $4, $2}'
 echo "===memory==="
 free -m 2>/dev/null | awk '/Mem:/{printf "%d/%dMB (%.0f%%)", $3, $2, $3/$2*100}'
 echo ""
