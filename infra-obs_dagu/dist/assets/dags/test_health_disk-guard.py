@@ -31,7 +31,7 @@ def run(vals, extra=None, command=None, state=None):
     ssh = '#!/bin/sh\nh=""\nfor a in "$@"; do case "$a" in *@10.*) h="$a";; esac; done\ncase "$*" in *"docker system df"*) echo "TYPE TOTAL"; exit 0;; esac\ncase "$h" in\n' + "".join('  *@%s) [ -n "%s" ] && echo "%s" || exit 255;;\n' % (ip, v, v) for ip, v in zip(("10.0.0.6", "10.0.0.3", "10.0.0.4", "10.0.0.1"), vals)) + "esac\n"
     open(os.path.join(d, "ssh"), "w").write(ssh); os.chmod(os.path.join(d, "ssh"), 0o755)
     open(os.path.join(d, "curl"), "w").write('#!/bin/sh\nfor a in "$@"; do echo "$a"; done > "%s/curl.args"\nfor a in "$@"; do case "$a" in Title:*) echo "$a" >> "%s/curl.titles";; esac; done\nexit 0\n' % (d, d)); os.chmod(os.path.join(d, "curl"), 0o755)
-    e = {"PATH": d + ":/usr/bin:/bin", "SSH": "ssh", "NTFY_URL": "http://x", "VM_LIST": env["VM_LIST"], "WARN_PCT": env["WARN_PCT"], "CRIT_PCT": env["CRIT_PCT"], "MIN_FREE_GB": env["MIN_FREE_GB"], "ALERT_LIB": LIB, "ALERT_STATE_DIR": state or os.path.join(d, "state")}
+    e = {"PATH": d + ":/usr/bin:/bin", "SSH": "ssh", "NTFY_URL": "http://x", "VM_LIST": env["VM_LIST"], "WARN_PCT": env["WARN_PCT"], "CRIT_PCT": env["CRIT_PCT"], "MIN_FREE_GB": env["MIN_FREE_GB"], "ALERT_LIB": LIB, "RETRY_SLEEP": "0", "ALERT_STATE_DIR": state or os.path.join(d, "state")}
     e.update(extra or {})
     r = subprocess.run(["bash", "-c", command or cmd], env=e, capture_output=True, text=True, timeout=60)
     args = open(os.path.join(d, "curl.args")).read() if os.path.exists(os.path.join(d, "curl.args")) else ""
@@ -48,6 +48,15 @@ r, a = run(["70 10", "40 90", "30 100", "50 70"])
 check("G5d low-free VM below 85% still alerts on free GB", r.returncode == 1 and "oci-apps: 70% used, 10 GB free" in r.stdout)
 r, a = run(["60 80", "", "30 100", "50 70"])
 check("G5e unreachable VM is an alert, never silent", r.returncode == 1 and "oci-mail: UNREACHABLE" in r.stdout)
+# G7: one dropped connection is not "unreachable"; three in a row are.
+def dropped(times, command=None):
+    d = tempfile.mkdtemp()
+    flaky = 'ssh() { case "$*" in *"docker system df"*) return 0;; *@10.0.0.6*) echo x >> %s/n; [ "$(wc -l < %s/n)" -le %d ] && return 255;; esac; echo "60 80"; }\n' % (d, d, times)
+    return run(["60 80"] * 4, {"SSH": "ssh"}, flaky + (command or cmd))[0]
+r = dropped(2)
+check("G7a two dropped connections are retried, no alert", r.returncode == 0 and "UNREACHABLE" not in r.stdout)
+check("G7b three in a row are UNREACHABLE", "oci-apps: UNREACHABLE" in dropped(3).stdout)
+check("M retry removed is proven red (one drop reads as unreachable)", "UNREACHABLE" in dropped(1, cmd.replace("for try in 1 2 3; do", "for try in 3; do")).stdout)
 # Mutations: each declared threshold/guard, removed, must turn the matching behaviour red.
 def reds(name, mutated_cmd=None, extra=None, vals=None, expect_alert=True):
     r, a = run(vals or ["90 20", "40 90", "30 100", "50 70"], extra, mutated_cmd)
