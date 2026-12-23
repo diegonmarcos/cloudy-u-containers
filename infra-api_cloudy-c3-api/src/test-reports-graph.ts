@@ -172,10 +172,12 @@ t("wiring: the routes use the helpers, read the same private body, answer 422 fo
   assert.match(r, /from "\.\.\/\.\.\/shared\/libs\/reports-graph\.js"/);
   for (const route of ['"/reports/graph/:family"', '"/reports/graph/:family/check/:id"', '"/reports/graph/:family/layers"']) assert.ok(r.includes(route), route);
   assert.match(r, /if \(!graphFamilyOk\(family\)\) \{\s*reply\.code\(400\)/);
-  assert.match(r, /contents\/\$\{dataPath\(DATA_PATH, family\)\}\?ref=main/);
-  assert.match(r, /reply\.code\(404\)\.send\(\{ error: `NOT_FOUND: \$\{family\} is not published yet` \}\)/);
+  assert.match(r, /readReportBody\(DATA_REPO, dataPath\(DATA_PATH, family\), viaProxy, viaGitHub\(process\.env\.GITHUB_TOKEN\)\)/);   // #1978 git-proxy-api first, GitHub with the token as the fallback
+  assert.match(r, /reply\.code\(got\.status\)\.send\(\{ error: got\.status === 404 \? `NOT_FOUND: \$\{family\} is not published yet` : got\.error \}\)/);
   assert.match(r, /reply\.code\(422\)\.send\(\{ error: parsed\.error \}\)/);
-  assert.match(r, /reply\.code\(501\)\.send\(\{ error: "GITHUB_TOKEN not configured on c3-infra-api: cloud-data is private" \}\)/);
+  // #1978 a missing GITHUB_TOKEN no longer refuses the route (git-proxy-api serves the body); the refusal that is left names the allow-list and lives in the reader
+  assert.ok(!/GITHUB_TOKEN not configured on c3-infra-api: cloud-data is private/.test(r));
+  assert.match(src("./code/shared/libs/report-readers.ts"), /status: proxyStatus === 403 \? 501 : 502/);
   assert.match(r, /graphOf\(req\.params\.family, r, \{ layer: req\.query\.layer, failingOnly: req\.query\.failing === "1" \}\)/);
   assert.match(r, /checkView\(req\.params\.family, r, req\.params\.id\)/);
   assert.match(r, /layersView\(req\.params\.family, r\)/);

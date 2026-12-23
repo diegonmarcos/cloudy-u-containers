@@ -51,7 +51,7 @@ t("wiring: the routes use the helpers, the data route is proxied with the token,
   assert.match(r, /from "\.\.\/\.\.\/shared\/libs\/reports-data\.js"/);
   assert.match(r, /"\/reports\/data\/:family"/);
   assert.match(r, /if \(!dataFamilyOk\(family\)\)\s*return reply\.code\(400\)/);
-  assert.match(r, /contents\/\$\{dataPath\(DATA_PATH, family\)\}\?ref=main/);
+  assert.match(r, /readReportBody\(DATA_REPO, dataPath\(DATA_PATH, family\), viaProxy, viaGitHub\(process\.env\.GITHUB_TOKEN\)\)/);   // #1978 git-proxy-api first, GitHub with the token as the fallback
   assert.match(r, /application\/vnd\.github\.raw\+json/);
   assert.match(r, /NOT_FOUND: \$\{family\} is not published yet/);
   assert.match(r, /const planned = reportInput\(REPORT_KINDS, report, req\.body\?\.subject\)/);
