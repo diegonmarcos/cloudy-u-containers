@@ -131,7 +131,8 @@ func TestDifferentErrorClassesAreAMismatch(t *testing.T) {
 func TestUnknownErrorsAndOneSidedFailuresAreAMismatch(t *testing.T) {
 	mustDiffer(t, "unrecognised on both", tsFail(""), goFail("Bad Request"))
 	mustDiffer(t, "untagged TS error", tsFail(""), goFail(goErr[classRefused]))
-	mustDiffer(t, "only the candidate fails", `{"server":"b","tools":[]}`, goFail(goErr[classRefused]))
+	// without a no-bearer leg: with one, the older SHADOW-NO-BEARER rule of sampler.go takes the sample first
+	mustDiffer(t, "only the candidate fails", `{"server":"b","tools":[]}`, "b: list_tools failed: "+meshB+": "+goErr[classRefused])
 	mustDiffer(t, "only the reference fails", tsFail(tsTags[classRefused]), `{"server":"b","tools":[]}`)
 	mustDiffer(t, "another backend url", tsFail(tsTags[classRefused]), strings.ReplaceAll(goFail(goErr[classRefused]), meshB, "http://other.mesh:1/mcp"))
 	mustDiffer(t, "candidate dialled nothing", tsFail(tsTags[classRefused]), "b: list_tools failed: "+meshB+": "+noBearer+" | "+publicB+": "+noBearer)
