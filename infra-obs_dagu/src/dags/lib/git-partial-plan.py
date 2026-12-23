@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """git-partial-plan.py VOLUME DIR GITEA_BASE REPO_MAP PRIVATE_SKIP   (#2239 D2-alt, run on oci-apps as root)
+git-partial-plan.py --new DIR NAME GITEA_BASE PRIVATE_SKIP          (ops_git-sync: may a NEW clone be blobless)
 
 Decides, fail-closed, whether ONE clone may be converted and how. Prints shell assignments
 (UID GID URL PROMISOR IDLE_MIN) on success, or "REFUSE <reason>" and exits 3.
@@ -52,6 +53,16 @@ def history_excludes(scan_src=SCAN_SRC, reg_src=REG_SRC):
     return current
 
 
+def new_clone(argv):
+    """--new DIR NAME GITEA_BASE PRIVATE_SKIP: may a NEW octocode clone be blobless? Prints URL=, else REFUSE (= full clone)."""
+    d, name, base, private = argv
+    if d in private.split() or name in private.split():
+        refuse("%s is private: full clone until a gitea read credential is declared" % name)
+    if {d, name} & history_excludes():
+        refuse("%s is walked by security_data_scan (repo_scan scan_history): full clone" % name)
+    print("URL=%s/%s.git" % (base.rstrip("/"), name))
+
+
 def main(argv):
     vol, d, base, repo_map, private = argv[1:6]
     if vol not in ("octocode_repos", "cloud-git-tree"):
@@ -92,6 +103,9 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 6 and sys.argv[1] == "--new":
+        new_clone(sys.argv[2:6])
+        sys.exit(0)
     if len(sys.argv) != 6:
         refuse("usage: VOLUME DIR GITEA_BASE REPO_MAP PRIVATE_SKIP")
     main(sys.argv)

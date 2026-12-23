@@ -181,6 +181,10 @@
       "cmd": "python3 src/dags/test_git-partial-plan.py",
       "_doc": "#2239 the one-shot conversion plan refuses fail-closed (private repos, security_data_scan history walkers derived from repo_scan + registry renames, unreadable sources, origin off Gitea) and names the gitea promisor; each rule proven red."
     },
+    "git-partial-sync": {
+      "cmd": "python3 src/dags/test_git-partial-sync.py",
+      "_doc": "#2239 ops_git-sync: new clones are blobless with the gitea promisor (full clone for private repos, history walkers, gitea down), and the weekly resolve check backfills or alerts; real git fixtures, each guard proven red by a mutant."
+    },
     "git-partial-convert": {
       "cmd": "python3 src/dags/test_git-partial-convert.py",
       "_doc": "#2239 D2-alt in-place blob:none conversion with the gitea promisor: real git fixtures (clean, unpushed commit, stash, dirty tree, gitea stopped, rewrite + prune, dry run, keep-set hole, post-repack faults restored), each guard proven red by a mutant."

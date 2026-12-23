@@ -14,6 +14,12 @@ env:
   - NTFY_URL: http://10.0.0.6:8090
   - GIT_IMAGE: alpine/git:latest
   - REPOS_VOLUME: octocode_repos
+  # #2239: a NEW clone is blobless with the Gitea mirror as promisor (origin stays GitHub); lib/git-partial-plan.py
+  # keeps a full clone for private repos and security_data_scan history walkers. Same values as ops_git-partial-convert.
+  - GITEA_BASE: http://10.0.0.6:3002/diego
+  - PRIVATE_SKIP: cloud-me-pvt-data cloud-me-pvt-my-ai
+  - LIB: /var/lib/dagu/dags/lib
+  - AGENT_VOLUME: cloud-git-tree
   # local_dir:github_repo pairs — local dir is what consumers mount, github_repo is the clone source.
   # Matches cloud-cgc-pub-mcp build.json .runtime.octocode.repo_map (only 'front' differs: GitHub Pages repo).
   # Source of truth: a_solutions/user-ai_cloud-cgc-pub-mcp/build.json .runtime.octocode.repo_map
@@ -32,20 +38,18 @@ steps:
         DIR=$(echo "$entry" | cut -d: -f1)
         REMOTE=$(echo "$entry" | cut -d: -f2)
         echo "=== Syncing $DIR (from $REMOTE) ==="
-        $SSH "$OCI_APPS" "docker run --rm \
+        GITEA_URL=-
+        if ! $SSH "$OCI_APPS" "sudo test -d /var/lib/docker/volumes/$REPOS_VOLUME/_data/$DIR/.git"; then
+          PLAN=$($SSH "$OCI_APPS" "sudo python3 - --new '$DIR' '$REMOTE' '$GITEA_BASE' '$PRIVATE_SKIP'" < "$LIB/git-partial-plan.py")
+          echo "plan: $PLAN"
+          case "$PLAN" in URL=*) GITEA_URL=${PLAN#URL=} ;; esac
+        fi
+        $SSH "$OCI_APPS" "docker run --rm -i --network host \
           -v $REPOS_VOLUME:/repos \
           -v /opt/ssh-keys/dagu:/home/dagu/.ssh:ro \
-          --entrypoint sh \
-          $GIT_IMAGE -c '
-            export GIT_SSH_COMMAND=\"ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null\"
-            if [ ! -d /repos/$DIR/.git ]; then
-              git clone git@github.com:diegonmarcos/$REMOTE.git /repos/$DIR
-            else
-              cd /repos/$DIR && rm -f .git/index.lock 2>/dev/null
-              git remote set-url origin git@github.com:diegonmarcos/$REMOTE.git
-              git fetch origin main && git reset --hard origin/main
-            fi
-          '" || echo "WARN: Failed to sync $DIR"
+          -e 'GIT_SSH_COMMAND=ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+          --entrypoint sh $GIT_IMAGE -s -- sync /repos/$DIR git@github.com:diegonmarcos/$REMOTE.git $GITEA_URL" \
+          < "$LIB/git-partial-sync.sh" || echo "WARN: Failed to sync $DIR"
       done
       echo "All repos synced into $REPOS_VOLUME"
 
@@ -89,9 +93,35 @@ steps:
         '" || echo "WARN: Failed to prune $REPOS_VOLUME"
       echo "Prune pass complete for $REPOS_VOLUME"
 
-  - name: notify
+  - name: resolve-partial
     depends:
       - prune-repos
+    command: |
+      # #2239 weekly: every object a blobless clone lacks must still be obtainable. What the promisor no longer
+      # advertises is backfilled now; anything unobtainable fails this step and alerts. Stamped before the run,
+      # so a failure alerts once a week, not every 15 minutes.
+      STAMP=/var/lib/docker/volumes/$REPOS_VOLUME/_data/.partial-resolve.stamp
+      if [ -n "$($SSH "$OCI_APPS" "sudo find $STAMP -mtime -7 2>/dev/null")" ]; then echo "resolve check ran in the last 7 days"; exit 0; fi
+      $SSH "$OCI_APPS" "sudo touch $STAMP"
+      OUT=$(mktemp); rc=0
+      $SSH "$OCI_APPS" "docker run --rm -i --network host -v $REPOS_VOLUME:/repos \
+        -v /opt/ssh-keys/dagu:/home/dagu/.ssh:ro \
+        -e 'GIT_SSH_COMMAND=ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+        --entrypoint sh $GIT_IMAGE -s -- resolve /repos" < "$LIB/git-partial-sync.sh" > "$OUT" 2>&1 || rc=1
+      # agent clones are owned by uid 10001 and fetch anonymously from Gitea
+      $SSH "$OCI_APPS" "docker run --rm -i --network host --user 10001:10001 -e HOME=/tmp -v $AGENT_VOLUME:/v \
+        --entrypoint sh $GIT_IMAGE -s -- resolve /v" < "$LIB/git-partial-sync.sh" >> "$OUT" 2>&1 || rc=1
+      cat "$OUT"
+      if [ $rc != 0 ]; then
+        curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Partial clones: objects not obtainable" -H "Priority: 4" -H "Tags: warning,git" \
+          -d "$(grep -E 'UNRESOLVABLE|FAIL|fatal' "$OUT" | head -20)" || true
+      fi
+      rm -f "$OUT"
+      exit $rc
+
+  - name: notify
+    depends:
+      - resolve-partial
     command: |
       curl -sf -d "Central git-sync + prune complete (octocode_repos)" \
         -H "Title: Git Sync" \
