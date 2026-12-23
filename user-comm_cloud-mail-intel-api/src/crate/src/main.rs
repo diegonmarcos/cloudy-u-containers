@@ -146,7 +146,8 @@ async fn main() -> Result<()> {
                             let _ = store.set("apply_ood", if st.cfg.tier1_ood.trim() == "off" { "off" } else { "sender_domain_seen" });
                             let _ = store.set("apply_label_cap", &st.cfg.tier1_label_cap);
                             let _ = store.set("apply_min_unfiled_n", &st.cfg.tier1_min_unfiled_n);
-                            let _ = store.set("apply_min_unfiled_spread", &st.cfg.tier1_min_unfiled_spread);
+                            let _ = store.set("apply_collapse_min_domains", &st.cfg.tier1_collapse_min_domains);
+                            let _ = store.set("apply_collapse_max_sd", &st.cfg.tier1_collapse_max_sd);
                             match mail_intel::tier1::score_queue_mode(&jmap, &gateway, store, &groups, mail_intel::tier1::SCORE_BATCH, now, &mode).await {
                                 Ok(r) => {
                                     if r.scored > 0 || r.error.is_some() {

@@ -53,11 +53,14 @@ pub const DEFAULT_MIN_HOLDOUT: usize = 20;
 pub const DEFAULT_DAILY_CAP: usize = 200;
 /// #2214 the declared per-label daily cap on tier 1 keyword writes (build.json tier1.label_daily_write_cap).
 pub const DEFAULT_LABEL_DAILY_CAP: usize = 20;
-/// #2214 unfiled mail tier 1 must have scored for a label before its spread can be judged (tier1.min_unfiled_n).
+/// #2214 unfiled mail tier 1 must have scored for a label before the label may be written (tier1.min_unfiled_n).
 pub const DEFAULT_MIN_UNFILED_N: usize = 10;
-/// #2214 the minimum standard deviation of a label's confidence on unfiled mail (tier1.min_unfiled_spread): a label
-/// scored ~1.0 on every unfiled mail is the model's prior talking, not evidence.
-pub const DEFAULT_MIN_UNFILED_SPREAD: f64 = 0.05;
+/// #2214 the collapse gate (tier1.collapse_min_domains, tier1.collapse_max_sd): a label whose unfiled predictions come
+/// from at least this many distinct sender domains ...
+pub const DEFAULT_COLLAPSE_MIN_DOMAINS: usize = 5;
+/// ... while the standard deviation of their per-domain mean confidence is under this, is many different senders
+/// funnelled into one label at near-certain confidence, and is refused (label_collapse). One correct sender is not.
+pub const DEFAULT_COLLAPSE_MAX_SD: f64 = 0.05;
 
 /// #2214 the sender domains each label was trained on (the export's rows), stored with the promoted model: the
 /// out-of-distribution abstention writes a label only for a sender domain the label has seen.
@@ -361,7 +364,10 @@ impl Gateway {
 pub fn train_due(store: &ModuleStore, now: i64) -> bool {
     let last = store.get("last_train").ok().flatten().and_then(|v| v.parse::<i64>().ok());
     let has_model = store.get("model_version").ok().flatten().is_some();
-    !has_model || last.map_or(true, |t| now - t >= TRAIN_EVERY_S)
+    // #2214 a served model with no record of its training domains abstains on every mail (OOD): retrain within the hour
+    // so the promoted model records them (at most hourly, so a kept candidate does not retrain on every pass)
+    let no_domains = has_model && store.get("model_label_domains").ok().flatten().is_none();
+    !has_model || last.map_or(true, |t| now - t >= TRAIN_EVERY_S || (no_domains && now - t >= 3_600))
 }
 
 /// One training cycle: export, train a candidate, promote it only by [`should_promote`].
@@ -455,10 +461,11 @@ pub struct ApplyGate {
     pub ood: bool,
     /// the sender domains each label of the served model trained on (None: the served model has no record, abstain)
     pub label_domains: Option<BTreeMap<String, std::collections::BTreeSet<String>>>,
-    /// unfiled mail scored per label: (n, standard deviation of the confidence)
-    pub unfiled: BTreeMap<String, (usize, f64)>,
+    /// unfiled predictions per label: (n, per sender domain (domain, n, mean confidence))
+    pub unfiled: BTreeMap<String, (usize, Vec<(String, usize, f64)>)>,
     pub min_unfiled_n: usize,
-    pub min_unfiled_spread: f64,
+    pub collapse_min_domains: usize,
+    pub collapse_max_sd: f64,
 }
 
 impl ApplyGate {
@@ -481,12 +488,13 @@ impl ApplyGate {
         let kv = |k: &str| store.get(k).ok().flatten();
         let ood = kv("apply_ood").map(|v| v.trim() != "off").unwrap_or(true);
         let label_domains = j("model_label_domains").and_then(|v| serde_json::from_value(v).ok());
-        let unfiled = store.unfiled_spread().unwrap_or_default();
+        let unfiled = store.unfiled_by_domain().unwrap_or_default();
         let min_unfiled_n = kv("apply_min_unfiled_n").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MIN_UNFILED_N);
-        let min_unfiled_spread = kv("apply_min_unfiled_spread").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MIN_UNFILED_SPREAD);
+        let collapse_min_domains = kv("apply_collapse_min_domains").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_COLLAPSE_MIN_DOMAINS);
+        let collapse_max_sd = kv("apply_collapse_max_sd").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_COLLAPSE_MAX_SD);
         Self {
             target_key: target_key.to_string(), target: target_key.parse().unwrap_or(0.95), threshold, precision, trained, holdout, min_holdout,
-            ood, label_domains, unfiled, min_unfiled_n, min_unfiled_spread,
+            ood, label_domains, unfiled, min_unfiled_n, collapse_min_domains, collapse_max_sd,
         }
     }
 
@@ -514,8 +522,8 @@ impl ApplyGate {
 
 impl ApplyGate {
     /// #2214 the evidence that a label applies to THIS unfiled mail, checked after [`ApplyGate::check`]: the sender domain is
-    /// one the label trained on (out-of-distribution abstention), and the label's confidence on unfiled mail has been
-    /// measured on enough mails and has spread (a label scored the same on everything is refused).
+    /// one the label trained on (out-of-distribution abstention), the label has been scored on enough unfiled mail, and
+    /// its unfiled predictions are not a collapse (many sender domains funnelled into it at the same confidence).
     pub fn check_unfiled(&self, label: &str, from_domain: Option<&str>) -> std::result::Result<(), &'static str> {
         if self.ood {
             let seen = match (&self.label_domains, from_domain) {
@@ -526,15 +534,27 @@ impl ApplyGate {
                 return Err("ood_sender_unseen");
             }
         }
-        let (n, sd) = self.unfiled.get(label).copied().unwrap_or((0, 0.0));
+        let (n, domains) = self.unfiled.get(label).map(|(n, d)| (*n, d.as_slice())).unwrap_or((0, &[]));
         if n < self.min_unfiled_n {
             return Err("label_unfiled_unmeasured");
         }
-        if sd + 1e-12 < self.min_unfiled_spread {
-            return Err("label_no_spread");
+        if collapsed(domains, self.collapse_min_domains, self.collapse_max_sd) {
+            return Err("label_collapse");
         }
         Ok(())
     }
+}
+
+/// #2214 a collapse: at least `min_domains` distinct sender domains whose per-domain mean confidence has a standard
+/// deviation under `max_sd` (unweighted: each sender counts once, however much mail it sends).
+pub fn collapsed(domains: &[(String, usize, f64)], min_domains: usize, max_sd: f64) -> bool {
+    if domains.len() < min_domains.max(1) {
+        return false;
+    }
+    let k = domains.len() as f64;
+    let mean = domains.iter().map(|d| d.2).sum::<f64>() / k;
+    let sd = (domains.iter().map(|d| (d.2 - mean).powi(2)).sum::<f64>() / k).sqrt();
+    sd < max_sd
 }
 
 /// The declared per-label daily cap on tier 1 keyword writes.
@@ -683,8 +703,9 @@ pub async fn score_queue_mode(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, gr
             decided_at: now,
         })?;
         rep.scored += 1;
+        let domain = fields_of(em)["from_domain"].as_str().filter(|d| !d.is_empty()).map(str::to_string);
+        store.set_decision_domain(id, domain.as_deref())?;
         if let Some(g) = &gate {
-            let domain = fields_of(em)["from_domain"].as_str().map(str::to_string);
             match g.check(&label, confidence, tier0.as_deref()).and_then(|()| g.check_unfiled(&label, domain.as_deref())) {
                 Err(reason) => skip(&mut rep, id, reason)?,
                 Ok(()) => {
@@ -956,44 +977,76 @@ mod tests {
         assert_ne!(fixed(0.99), g.check("1c1", 0.99, None).is_ok());
     }
 
+    fn unfiled(st: &ModuleStore, id: &str, label: &str, c: f64, domain: &str) {
+        st.record_decision(&Decision { email_id: id.into(), label: label.into(), confidence: c, margin: 0.5, version: 2, tier0: None, decided_at: 1 }).unwrap();
+        st.set_decision_domain(id, Some(domain)).unwrap();
+    }
+
     /// #2214 replay of the 24 unfiled mails of 2026-12-23 (shadow, model v2): all from github.com, all predicted 1c1 at
-    /// 0.99991..1.0. Out-of-distribution abstention, the unfiled-spread gate and the per-label cap decide them.
+    /// 0.99991..1.0. One sender is not a collapse; the label still abstains on OOD until a retrain records its domains.
     #[test]
-    fn todays_24_unfiled_mails_replayed_through_the_unfiled_gates() {
+    fn todays_24_unfiled_mails_replayed_pass_the_collapse_gate_and_abstain_on_ood() {
         let dir = tempfile::tempdir().unwrap();
         let st = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
         for i in 0..24 {
-            let c = 0.99991 + (i as f64) * 0.0000039;
-            st.record_decision(&Decision { email_id: format!("u{i}"), label: "1c1".into(), confidence: c, margin: 0.99, version: 2, tier0: None, decided_at: 1 }).unwrap();
+            unfiled(&st, &format!("u{i}"), "1c1", 0.99991 + (i as f64) * 0.0000039, "GitHub.com");
         }
-        // rule-filed mail does not count towards the unfiled spread
+        // rule-filed mail does not count
         st.record_decision(&Decision { email_id: "f1".into(), label: "1c1".into(), confidence: 0.2, margin: 0.1, version: 2, tier0: Some("1c1".into()), decided_at: 1 }).unwrap();
-        st.set("model_label_domains", r#"{"1c1": ["github.com", "gitlab.com"], "1a1": ["wise.com"]}"#).unwrap();
         let g = ApplyGate::from_store(&st, "0.95");
         assert!(g.ood, "abstention is on unless declared off");
-        let (n, sd) = g.unfiled["1c1"];
-        assert_eq!(n, 24);
-        assert!(sd < 0.001, "{sd}");
-        // a seen sender, but no spread: refused
-        assert_eq!(g.check_unfiled("1c1", Some("github.com")), Err("label_no_spread"));
-        // an unseen sender: abstain first
+        assert_eq!(g.unfiled["1c1"].0, 24);
+        assert_eq!(g.unfiled["1c1"].1.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(), vec!["github.com"], "one sender domain, stored lowercase");
+        assert!(!collapsed(&g.unfiled["1c1"].1, DEFAULT_COLLAPSE_MIN_DOMAINS, DEFAULT_COLLAPSE_MAX_SD), "one correct sender is not a collapse");
+        // the served model v2 has no record of its training domains: abstain
+        assert_eq!(g.check_unfiled("1c1", Some("github.com")), Err("ood_sender_unseen"));
+        // once a retrain records them, the replay passes the unfiled gates (the caps still apply)
+        st.set("model_label_domains", r#"{"1c1": ["github.com", "gitlab.com"], "1a1": ["wise.com"]}"#).unwrap();
+        let g = ApplyGate::from_store(&st, "0.95");
+        assert_eq!(g.check_unfiled("1c1", Some("github.com")), Ok(()));
         assert_eq!(g.check_unfiled("1c1", Some("unknown.example")), Err("ood_sender_unseen"));
         assert_eq!(g.check_unfiled("1c1", None), Err("ood_sender_unseen"));
-        // a label with too few unfiled mails is not judged yet
-        assert_eq!(g.check_unfiled("1a1", Some("wise.com")), Err("label_unfiled_unmeasured"));
-        // the same label with spread on its unfiled mail passes
-        for i in 0..10 {
-            st.record_decision(&Decision { email_id: format!("v{i}"), label: "1c1".into(), confidence: 0.6 + (i as f64) * 0.04, margin: 0.3, version: 2, tier0: None, decided_at: 2 }).unwrap();
+        assert_eq!(g.check_unfiled("1a1", Some("wise.com")), Err("label_unfiled_unmeasured"), "fewer than 10 unfiled mails");
+    }
+
+    #[test]
+    fn a_six_domain_collapse_is_refused_and_a_varied_six_domain_set_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+        let six = ["a.example", "b.example", "c.example", "d.example", "e.example", "f.example"];
+        for (i, d) in six.iter().enumerate() {
+            for k in 0..2 {
+                // collapse: six different senders all at ~0.999 in 1b3
+                unfiled(&st, &format!("c{i}{k}"), "1b3", 0.998 + (i as f64) * 0.0002, d);
+                // varied: six senders in 1b2 from 0.55 to 0.99
+                unfiled(&st, &format!("v{i}{k}"), "1b2", 0.55 + (i as f64) * 0.088, d);
+            }
         }
+        st.set("apply_ood", "off").unwrap();
         let g = ApplyGate::from_store(&st, "0.95");
-        assert!(g.unfiled["1c1"].1 >= DEFAULT_MIN_UNFILED_SPREAD, "{:?}", g.unfiled["1c1"]);
-        assert_eq!(g.check_unfiled("1c1", Some("GitHub.com")), Ok(()), "domains compare case-insensitively");
-        // a served model promoted before the domains were recorded abstains on every mail
-        let dir2 = tempfile::tempdir().unwrap();
-        let st2 = ModuleStore::open(dir2.path(), "folders_tier1").unwrap();
-        assert_eq!(ApplyGate::from_store(&st2, "0.95").check_unfiled("1c1", Some("github.com")), Err("ood_sender_unseen"));
-        st2.set("apply_ood", "off").unwrap();
-        assert_eq!(ApplyGate::from_store(&st2, "0.95").check_unfiled("1c1", Some("github.com")), Err("label_unfiled_unmeasured"));
+        assert_eq!((g.unfiled["1b3"].0, g.unfiled["1b3"].1.len()), (12, 6));
+        assert_eq!(g.check_unfiled("1b3", Some("a.example")), Err("label_collapse"));
+        assert_eq!(g.check_unfiled("1b2", Some("a.example")), Ok(()));
+        // the boundary: 4 collapsed domains are left to OOD and the caps, 5 are a collapse
+        let four: Vec<(String, usize, f64)> = six[..4].iter().map(|d| (d.to_string(), 2, 0.999)).collect();
+        assert!(!collapsed(&four, 5, 0.05));
+        let five: Vec<(String, usize, f64)> = six[..5].iter().map(|d| (d.to_string(), 2, 0.999)).collect();
+        assert!(collapsed(&five, 5, 0.05));
+        // a mutant that ignores the domain count would refuse the single correct sender
+        assert!(!collapsed(&[("github.com".into(), 24, 0.99999)], 5, 0.05));
+    }
+
+    #[test]
+    fn a_served_model_without_its_training_domains_is_retrained_within_the_hour() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+        st.set("model_version", "2").unwrap();
+        st.set("last_train", "1000").unwrap();
+        assert!(!train_due(&st, 1000 + 3_599));
+        assert!(train_due(&st, 1000 + 3_600), "no domain record: due after an hour");
+        st.set("model_label_domains", "{}").unwrap();
+        assert!(!train_due(&st, 1000 + 3_600), "with the record: the daily cycle again");
+        assert!(train_due(&st, 1000 + TRAIN_EVERY_S));
     }
 
     #[test]

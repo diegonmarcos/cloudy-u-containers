@@ -52,7 +52,8 @@ in
         TIER1_OOD           = mi.tier1.ood;
         TIER1_LABEL_DAILY_WRITE_CAP = toString mi.tier1.label_daily_write_cap;
         TIER1_MIN_UNFILED_N = toString mi.tier1.min_unfiled_n;
-        TIER1_MIN_UNFILED_SPREAD = toString mi.tier1.min_unfiled_spread;
+        TIER1_COLLAPSE_MIN_DOMAINS = toString mi.tier1.collapse_min_domains;
+        TIER1_COLLAPSE_MAX_SD = toString mi.tier1.collapse_max_sd;
         OWN_DOMAINS         = mi.own_domains;
         RUST_LOG            = "info";
       };

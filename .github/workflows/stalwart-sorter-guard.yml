@@ -63,12 +63,12 @@ jobs:
           n=$(grep -cE "^test (keywords::tests::[a-z0-9_]+|tier1::tests::(a_manual_label|the_apply_gate|the_gate_reads)[a-z_]*|store::tests::an_m4_decisions[a-z_]*|apply_writes_only_gated[a-z0-9_]*|the_client_refuses_any_patch[a-z0-9_]*) \.\.\. ok$" test.log || true)
           echo "M4b tests passed: $n"
           test "$n" -ge 14
-      - name: the stricter apply gate tests ran (#2214 hold-out minimum, daily and per-label caps, OOD abstention, unfiled spread)
+      - name: the stricter apply gate tests ran (#2214 hold-out minimum, daily and per-label caps, OOD abstention, collapse gate, retrain for domains)
         shell: bash
         run: |
-          n=$(grep -cE "^test (a_label_under_the_declared_holdout_minimum[a-z_]*|the_daily_write_cap_pauses[a-z_]*|an_unseen_sender_domain_abstains[a-z_]*|a_label_with_no_spread_on_unfiled[a-z_]*|the_per_label_daily_cap[a-z_]*|tier1::tests::todays_24_unfiled_mails_replayed[a-z_]*|tier1::tests::the_training_domains_are_recorded[a-z_]*) \.\.\. ok$" test.log || true)
+          n=$(grep -cE "^test (a_label_under_the_declared_holdout_minimum[a-z_]*|the_daily_write_cap_pauses[a-z_]*|an_unseen_sender_domain_abstains[a-z_]*|the_per_label_daily_cap[a-z_]*|tier1::tests::todays_24_unfiled_mails_replayed[a-z_]*|tier1::tests::the_training_domains_are_recorded[a-z_]*|tier1::tests::a_six_domain_collapse[a-z_]*|tier1::tests::a_served_model_without_its_training_domains[a-z_]*) \.\.\. ok$" test.log || true)
           echo "gate tests passed: $n"
-          test "$n" -ge 7
+          test "$n" -ge 8
       - name: the knowledge graph tests ran (#2214 M7)
         shell: bash
         run: |

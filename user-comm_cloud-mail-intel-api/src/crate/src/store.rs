@@ -38,6 +38,11 @@ impl ModuleStore {
         if !has_applied {
             conn.execute_batch("ALTER TABLE decisions ADD COLUMN applied TEXT;")?;
         }
+        // #2214 the sender domain of a decision, for the collapse gate; added in place (no rebuild).
+        let has_domain: bool = conn.prepare("SELECT 1 FROM pragma_table_info('decisions') WHERE name = 'from_domain'")?.exists([])?;
+        if !has_domain {
+            conn.execute_batch("ALTER TABLE decisions ADD COLUMN from_domain TEXT;")?;
+        }
         Ok(Self { module: module.to_string(), conn: Mutex::new(conn) })
     }
 
@@ -207,17 +212,30 @@ impl ModuleStore {
         Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
     }
 
-    /// #2214 per label, tier 1's confidence on unfiled mail (no tier 0 rule): (n, standard deviation).
-    pub fn unfiled_spread(&self) -> Result<BTreeMap<String, (usize, f64)>> {
+    /// #2214 the sender domain of a decision (the collapse gate groups unfiled predictions by it).
+    pub fn set_decision_domain(&self, email_id: &str, domain: Option<&str>) -> Result<()> {
+        self.lock().execute("UPDATE decisions SET from_domain = ?2 WHERE email_id = ?1", params![email_id, domain.map(str::to_lowercase)])?;
+        Ok(())
+    }
+
+    /// #2214 per label, tier 1's unfiled predictions (no tier 0 rule): their count, and per sender domain (n, mean
+    /// confidence). A decision recorded before domains were kept counts in n under no domain.
+    pub fn unfiled_by_domain(&self) -> Result<BTreeMap<String, (usize, Vec<(String, usize, f64)>)>> {
         let conn = self.lock();
         let mut stmt = conn.prepare(
-            "SELECT label, COUNT(*), AVG(confidence), AVG(confidence * confidence) FROM decisions WHERE tier0 IS NULL GROUP BY label",
+            "SELECT label, from_domain, COUNT(*), AVG(confidence) FROM decisions WHERE tier0 IS NULL GROUP BY label, from_domain ORDER BY label, from_domain",
         )?;
-        let rows = stmt.query_map([], |r| {
-            let (n, m, m2): (i64, f64, f64) = (r.get(1)?, r.get(2)?, r.get(3)?);
-            Ok((r.get::<_, String>(0)?, (n as usize, (m2 - m * m).max(0.0).sqrt())))
-        })?;
-        Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)? as usize, r.get::<_, f64>(3)?)))?;
+        let mut out: BTreeMap<String, (usize, Vec<(String, usize, f64)>)> = BTreeMap::new();
+        for row in rows {
+            let (label, dom, n, mean) = row?;
+            let e = out.entry(label).or_default();
+            e.0 += n;
+            if let Some(d) = dom {
+                e.1.push((d, n, mean));
+            }
+        }
+        Ok(out)
     }
 
     /// Tier 1 writes per keyword, and how many since `since`.

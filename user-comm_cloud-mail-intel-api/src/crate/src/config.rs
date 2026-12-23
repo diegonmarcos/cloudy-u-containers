@@ -40,11 +40,12 @@ pub struct Config {
     /// #2214 the daily cap on tier 1 keyword writes; at it apply pauses for the UTC day (build.json tier1.daily_write_cap).
     pub tier1_daily_cap: String,
     /// #2214 out-of-distribution abstention (tier1.ood: sender_domain_seen | off), the per-label daily cap and the
-    /// unfiled-spread gate (tier1.label_daily_write_cap, min_unfiled_n, min_unfiled_spread).
+    /// collapse gate (tier1.label_daily_write_cap, min_unfiled_n, collapse_min_domains, collapse_max_sd).
     pub tier1_ood: String,
     pub tier1_label_cap: String,
     pub tier1_min_unfiled_n: String,
-    pub tier1_min_unfiled_spread: String,
+    pub tier1_collapse_min_domains: String,
+    pub tier1_collapse_max_sd: String,
     /// #2214 M7 the owner's mail domains (build.json runtime.mail_intel.own_domains), comma-separated:
     /// a thread whose last message is from one of them is `awaiting_them`, else `awaiting_me`.
     pub own_domains: String,
@@ -76,7 +77,8 @@ impl Config {
             tier1_ood: env("TIER1_OOD").unwrap_or_else(|| "sender_domain_seen".into()),
             tier1_label_cap: env("TIER1_LABEL_DAILY_WRITE_CAP").unwrap_or_else(|| crate::tier1::DEFAULT_LABEL_DAILY_CAP.to_string()),
             tier1_min_unfiled_n: env("TIER1_MIN_UNFILED_N").unwrap_or_else(|| crate::tier1::DEFAULT_MIN_UNFILED_N.to_string()),
-            tier1_min_unfiled_spread: env("TIER1_MIN_UNFILED_SPREAD").unwrap_or_else(|| crate::tier1::DEFAULT_MIN_UNFILED_SPREAD.to_string()),
+            tier1_collapse_min_domains: env("TIER1_COLLAPSE_MIN_DOMAINS").unwrap_or_else(|| crate::tier1::DEFAULT_COLLAPSE_MIN_DOMAINS.to_string()),
+            tier1_collapse_max_sd: env("TIER1_COLLAPSE_MAX_SD").unwrap_or_else(|| crate::tier1::DEFAULT_COLLAPSE_MAX_SD.to_string()),
             own_domains: env("OWN_DOMAINS").unwrap_or_else(|| "diegonmarcos.com".into()),
         }
     }

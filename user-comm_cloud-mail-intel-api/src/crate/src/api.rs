@@ -199,8 +199,12 @@ pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
     let ood_json = { let gt = crate::tier1::ApplyGate::from_store(store, "0.95"); let abstain = if gt.ood { "sender_domain_seen" } else { "off" }; json!({
                 "abstain": abstain,
                 "label_domains_recorded": gt.label_domains.as_ref().map(|m| m.iter().map(|(l, d)| (l.clone(), d.len())).collect::<BTreeMap<_, _>>()),
-                "min_unfiled_n": gt.min_unfiled_n, "min_unfiled_spread": gt.min_unfiled_spread,
-                "unfiled_spread": gt.unfiled.iter().map(|(l, (n, sd))| (l.clone(), json!({ "n": n, "sd": sd }))).collect::<BTreeMap<_, _>>(),
+                "min_unfiled_n": gt.min_unfiled_n, "collapse_min_domains": gt.collapse_min_domains, "collapse_max_sd": gt.collapse_max_sd,
+                "unfiled_by_domain": gt.unfiled.iter().map(|(l, (n, doms))| (l.clone(), json!({
+                    "n": n, "domains": doms.len(),
+                    "collapsed": crate::tier1::collapsed(doms, gt.collapse_min_domains, gt.collapse_max_sd),
+                    "per_domain": doms.iter().map(|(d, k, m)| (d.clone(), json!({ "n": k, "mean_confidence": m }))).collect::<BTreeMap<_, _>>(),
+                }))).collect::<BTreeMap<_, _>>(),
             }) };
     let week_ago = crate::now_epoch() - 7 * 86_400;
     let writes: serde_json::Map<String, Value> = store
