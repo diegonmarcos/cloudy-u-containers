@@ -41,7 +41,7 @@ fn reserve_mib(total_mib: u64, os_reserve_gb: u64) -> u64 {
     let reserve = (base * 5 + 99) / 100;
     // planted mutant: the reserve rounded up to whole GiB
     if cfg!(feature = "mutant-disk-gib-rounding") {
-        return reserve.div_ceil(1024) * 1024;
+        return reserve.next_multiple_of(1024);
     }
     reserve
 }
