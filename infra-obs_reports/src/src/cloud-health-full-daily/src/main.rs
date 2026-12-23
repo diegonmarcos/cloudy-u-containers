@@ -853,6 +853,11 @@ async fn main() -> Result<()> {
         rs.container_drift = serde_json::to_value(&report.container_drift).ok();
         rs.storage_drift = serde_json::to_value(&report.drift).ok();
         rs.fleet_state = Some(fleet_state.clone());
+        // #2246: the outcomes of THIS run, stamped. build.sh's vacuity guard reads only the sections a run changed: a re-run that
+        // found the same fleet state changed none with a probe count and failed as "verified NOTHING".
+        rs.health_full_layers = full2_report.as_ref().ok().map(|r| {
+            serde_json::json!({"at": &rs.generated_at, "passed": r.results.summary.passed, "total_checks": r.results.summary.total_checks})
+        });
         rs.master_perf = serde_json::to_value(perf.finish()).ok();
         let path = std::path::PathBuf::from(RUN_STATE_FILENAME);
         if let Err(e) = rs.write_atomic(&path) {

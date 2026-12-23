@@ -55,11 +55,12 @@ in
       };
       cap_add = [ "DAC_OVERRIDE" ];
       # #1898: memswap_limit == memory limit = no swap for the auth portal (swap-in stalls the edge).
-      memswap_limit = "128M";
+      # #2245: 128M was OOM-killed 14 times on 2026-12-23 and every forward-auth route timed out with it.
+      memswap_limit = "256M";
       # #1898: critical path: restart after an OOM kill (fleet default is no).
       restart = "unless-stopped";
       deploy.resources = {
-        limits       = { memory = "128M"; cpus = "1.0"; };
+        limits       = { memory = "256M"; cpus = "1.0"; };
         reservations = { memory = "32M"; };
       };
     };
