@@ -44,6 +44,9 @@
     retireBlock    = lib.concatMapStringsSep "\n"
       (n: "retire_duplicate ${q n} ${q retireMap.${n}}") (builtins.attrNames retireMap);
     retireApply    = giteaConfig.mirror_policy.retire_apply or [];
+    # #2239 D1 R5: the clone volumes whose remotes count as references (none declared = ERR, kept).
+    cloneVolumes   = giteaConfig.mirror_policy.clone_reference_volumes or [];
+    cloneImage     = giteaConfig.mirror_policy.clone_probe_image or "";
 
     initMirrorsVars = {
       PORT_HTTP       = toString buildJson.ports.app;
@@ -56,6 +59,8 @@
       INTERVAL_BLOCK  = intervalBlock;
       RETIRE_BLOCK    = retireBlock;
       RETIRE_APPLY    = lib.concatStringsSep " " retireApply;
+      CLONE_VOLUMES   = lib.concatStringsSep " " cloneVolumes;
+      CLONE_IMAGE     = cloneImage;
     };
 
   in {

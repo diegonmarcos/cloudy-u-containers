@@ -275,17 +275,26 @@ converge_interval() {
 #   R1 both exist in Gitea and both are mirrors
 #   R2 GitHub resolves the old name to the SAME repository id as the twin's upstream
 #      (the rename redirect leads to the twin, not to an unrelated repo)
-#   R3 no Gitea-only data: issues, pulls, releases, webhooks, deploy keys all zero,
+#   R3 no Gitea-only data: issues, pulls, releases, webhooks, deploy keys all zero (pulls
+#      from the database, read-only, when the mirror has the pull-request unit off),
 #      no <old>.wiki.git on disk, and the LFS store holds no object at all
 #   R4 byte proof: every object reachable from ANY ref of the old repo exists in the
 #      twin (git object ids are content hashes, so id presence is byte equality)
+#   R5 no clone on this host names the old repo in any remote url (origin, the D2-alt
+#      `gitea` promisor, a submodule; GitHub URLs too, since the agents' insteadOf rewrites
+#      them to Gitea): deleting a promisor leaves that clone's dropped blobs unresolvable
+#      (Fable Dedupe item 1 amendment). The clone volumes (mirror_policy.clone_reference_volumes)
+#      are read through a read-only, network-less container; a volume that is missing or
+#      holds no clone config makes the probe ERR, which keeps the repo.
 # Real deletion needs the name in mirror_policy.retire_apply (canary, then one at a
 # time). Before the API DELETE both mirrors' sync is PAUSED (mirror_interval 0) and
-# R4 is re-run on the paused repos; the twin's interval is restored afterwards.
+# R4 and R5 are re-run on the paused repos; the twin's interval is restored afterwards.
 # The GitHub token goes on curl's stdin config, never on argv.
 RETIRE_APPLY=" @RETIRE_APPLY@ "
 GITEA_REPOS_DIR="${GITEA_REPOS_DIR:-/data/git/repositories/@ORG@}"
 GITEA_LFS_DIR="${GITEA_LFS_DIR:-/data/git/lfs}"
+CLONE_VOLUMES="@CLONE_VOLUMES@"
+CLONE_IMAGE="@CLONE_IMAGE@"
 in_gitea() { docker exec -u git "$CONTAINER" sh -c "$1" sh "${@:2}"; }
 gh_repo_id() {
   [ -n "${GITHUB_MIRROR_TOKEN:-}" ] || { echo ""; return 0; }
@@ -301,10 +310,47 @@ objects_missing() {
     rm -f "$t"; echo "$m $n"' "$GITEA_REPOS_DIR" "$1" "$2" 2>/dev/null || echo ERR
 }
 count_api() { api "$API/repos/@ORG@/$1/$2" 2>/dev/null | jq -r 'if type=="array" then length else "ERR" end' 2>/dev/null || echo ERR; }
+# A pull mirror has the pull-request unit OFF (has_pull_requests=false), and Gitea answers
+# /pulls with 404 then, so the API cannot prove "no PRs" (measured 2026-12-23: every retire
+# candidate kept as pulls=ERR). With the unit off, the count comes from Gitea's own database,
+# read-only, inside the container: PR issue rows of the repo plus pull_request rows that name
+# it as head or base. The answer must be an integer, anything else is ERR (kept).
+GITEA_DB="${GITEA_DB:-/data/gitea/gitea.db}"
+count_pulls() {
+  local meta="$1" name="$2" id c
+  if [ "$(printf '%s' "$meta" | jq -r '.has_pull_requests')" != false ]; then count_api "$name" "pulls?state=all&limit=1"; return 0; fi
+  id=$(printf '%s' "$meta" | jq -r '.id // empty' 2>/dev/null)
+  case "$id" in '' | *[!0-9]*) echo ERR; return 0 ;; esac
+  c=$(in_gitea '[ -r "$1" ] || exit 2; sqlite3 -readonly "$1" "SELECT (SELECT COUNT(*) FROM issue WHERE repo_id=$2 AND is_pull=1)+(SELECT COUNT(*) FROM pull_request WHERE head_repo_id=$2 OR base_repo_id=$2);"' "$GITEA_DB" "$id" 2>/dev/null) || { echo ERR; return 0; }
+  case "$c" in '' | *[!0-9]*) echo ERR ;; *) echo "$c" ;; esac
+}
+# prints "<referencing configs> <configs read>" for old name $1 across CLONE_VOLUMES, or "ERR".
+# Every volume must exist (docker run -v would CREATE a missing one) and hold a clone config.
+clone_refs() {
+  local o="$1" v args=""
+  [ -n "$CLONE_VOLUMES" ] && [ -n "$CLONE_IMAGE" ] || { echo ERR; return 0; }
+  for v in $CLONE_VOLUMES; do
+    docker volume inspect "$v" >/dev/null 2>&1 || { echo ERR; return 0; }
+    args="$args -v $v:/r/$v:ro"
+  done
+  # shellcheck disable=SC2086 # args is a list of -v mounts built above
+  docker run --rm --pull never --network none --entrypoint sh $args "$CLONE_IMAGE" -c '
+    o=$1; r=$2; shift 2; n=0; h=0
+    for v in "$@"; do
+      m=0
+      for f in "$r/$v"/*/.git/config "$r/$v"/*/.git/modules/*/config "$r/$v"/*/.git/modules/*/modules/*/config; do
+        [ -f "$f" ] || continue; m=$((m+1))
+        grep -Ei "^[[:space:]]*(push)?url[[:space:]]*=" "$f" | grep -Eiq "[/:]$o(\.git)?/?[[:space:]]*\$" && h=$((h+1))
+      done
+      [ "$m" -gt 0 ] || exit 2
+      n=$((n+m))
+    done
+    echo "$h $n"' sh "$o" /r $CLONE_VOLUMES 2>/dev/null || echo ERR
+}
 df_line() { df -Pk / 2>/dev/null | awk 'NR==2 {printf "%d KiB free (%.2f GiB, %.2f GB)", $4, $4/1048576, $4*1024/1e9}'; }
 retire_keep() { echo "  KEEP $1 -> $2: $3"; tally retire_kept "$1 -> $2: $3"; }
 retire_duplicate() {
-  local old="$1" twin="$2" om tm oid tid up c k mt prev
+  local old="$1" twin="$2" om tm oid tid up c k mt cr prev
   echo "RETIRE-CHECK @ORG@/$old (twin $twin)"
   om=$(api "$API/repos/@ORG@/$old" 2>/dev/null) || { echo "  ABSENT $old (already retired)"; tally retire_absent "$old"; return 0; }
   tm=$(api "$API/repos/@ORG@/$twin" 2>/dev/null) || { retire_keep "$old" "$twin" "R1 twin missing in Gitea"; return 0; }
@@ -315,7 +361,7 @@ retire_duplicate() {
   tid=$(gh_repo_id "$up")
   { [ -n "$oid" ] && [ "$oid" = "$tid" ]; } || { retire_keep "$old" "$twin" "R2 GitHub old name does not resolve to the twin's upstream ($up): id '${oid:-none}' vs '${tid:-none}'"; return 0; }
   for k in "issues?state=all&type=issues&limit=1" "pulls?state=all&limit=1" "releases?limit=1" hooks keys; do
-    c=$(count_api "$old" "$k")
+    case "$k" in pulls*) c=$(count_pulls "$om" "$old") ;; *) c=$(count_api "$old" "$k") ;; esac
     [ "$c" = 0 ] || { retire_keep "$old" "$twin" "R3 Gitea-only data: ${k%%\?*}=$c"; return 0; }
   done
   in_gitea 'test ! -e "$1/$2.wiki.git"' "$GITEA_REPOS_DIR" "$old" || { retire_keep "$old" "$twin" "R3 Gitea-only data: wiki repo present"; return 0; }
@@ -324,16 +370,20 @@ retire_duplicate() {
     || { retire_keep "$old" "$twin" "R3 the LFS store is not empty or not readable (LFS oids not compared)"; return 0; }
   mt=$(objects_missing "$old" "$twin")
   case "$mt" in "0 "[1-9]*) ;; *) retire_keep "$old" "$twin" "R4 objects missing in twin / total: $mt"; return 0 ;; esac
-  echo "  PROVEN $old -> $twin: github id $oid, 0 of ${mt#* } objects missing, no Gitea-only data"
+  cr=$(clone_refs "$old")
+  case "$cr" in "0 "[1-9]*) ;; *) retire_keep "$old" "$twin" "R5 clone remotes on this host naming $old / configs read: $cr"; return 0 ;; esac
+  echo "  PROVEN $old -> $twin: github id $oid, 0 of ${mt#* } objects missing, no Gitea-only data, 0 of ${cr#* } clone configs reference it"
   case "$RETIRE_APPLY" in *" $old "*) ;; *) echo "  DRY-RUN would delete $old (not in mirror_policy.retire_apply)"; tally retire_dryrun "$old"; return 0 ;; esac
   prev=$(printf '%s' "$tm" | jq -r '.mirror_interval // empty')
   for k in "$old" "$twin"; do
     api -X PATCH "$API/repos/@ORG@/$k" -d '{"mirror_interval":"0"}' >/dev/null 2>&1 \
       || { retire_keep "$old" "$twin" "could not pause mirror sync of $k"; [ -n "$prev" ] && api -X PATCH "$API/repos/@ORG@/$twin" -d "$(jq -n --arg i "$prev" '{mirror_interval:$i}')" >/dev/null 2>&1; return 0; }
   done
-  mt=$(objects_missing "$old" "$twin")
+  mt=$(objects_missing "$old" "$twin"); cr=$(clone_refs "$old")
   if case "$mt" in "0 "[1-9]*) false ;; *) true ;; esac; then
     retire_keep "$old" "$twin" "R4 re-check after pause failed: $mt"
+  elif case "$cr" in "0 "[1-9]*) false ;; *) true ;; esac; then
+    retire_keep "$old" "$twin" "R5 re-check after pause failed: $cr"
   else
     echo "  BEFORE delete: $(df_line)"
     if api -X DELETE "$API/repos/@ORG@/$old" >/dev/null 2>&1; then

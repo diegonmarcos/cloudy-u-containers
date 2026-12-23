@@ -66,6 +66,8 @@ function render(mirrors: Mirror[]): string {
     // #2239 D1, rendered as flake.nix renders it (retireMap attrNames, retireApply joined).
     RETIRE_BLOCK: Object.keys(retire).sort().map((n) => `retire_duplicate ${q(n)} ${q(retire[n])}`).join("\n"),
     RETIRE_APPLY: retireApply.join(" "),
+    CLONE_VOLUMES: (build.gitea.mirror_policy.clone_reference_volumes ?? []).join(" "),
+    CLONE_IMAGE: build.gitea.mirror_policy.clone_probe_image ?? "",
   };
   let out = tpl;
   for (const [k, v] of Object.entries(vars)) out = out.split(`@${k}@`).join(v);
@@ -114,6 +116,7 @@ case "$method $path" in
   "GET /repos/"*/*/*)
     p2="\${path#/repos/*/}"; name="\${p2%%/*}"; kind="\${p2#*/}"; kind="\${kind%%\\?*}"
     [ -f "$STATE/$name.json" ] || exit 22
+    [ -f "$STATE/$name.$kind.404.json" ] && exit 22
     f="$STATE/$name.$kind.json"; if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi ;;
   "GET /repos/"*)
     f="$STATE/\${path##*/}.json"; [ -f "$f" ] || exit 22; cat "$f" ;;
@@ -135,6 +138,19 @@ case "$method $path" in
 esac
 `;
 
+// Stub `sqlite3` (#2239 D1 R3 pulls): refuses anything but -readonly, logs the SQL, and answers
+// the PR count of the repo id named in the query from the fixture DB (lines "<id> <count>"); an
+// id the DB does not list counts 0, as the real query does. SQLITE_ANSWER overrides the answer.
+const SQLITE = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$STATE/../sqlite.log"
+[ "$1" = -readonly ] || { echo "stub: not read-only" >&2; exit 1; }
+[ -r "$2" ] || { echo "Error: unable to open database" >&2; exit 1; }
+[ -n "\${SQLITE_ANSWER:-}" ] && { printf '%s\\n' "$SQLITE_ANSWER"; exit 0; }
+id=$(printf '%s' "$3" | sed -nE 's/.*[^_]repo_id=([0-9]+) AND is_pull=1.*/\\1/p')
+[ -n "$id" ] || { echo "stub: no repo id" >&2; exit 1; }
+c=$(awk -v i="$id" '$1 == i { print $2 }' "$2"); echo "\${c:-0}"
+`;
+
 // Stub `docker exec`: gitea's CLI refuses root, so a call without `-u git`
 // fails as the real one does. `-e NAME` forwards NAME from the caller's env (as
 // docker does: the value is never on docker's argv). A command is either the
@@ -145,11 +161,20 @@ esac
 // the existing admin.
 const DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$STATE/../docker.log"
+# #2239 D1 R5: \`docker volume inspect V\` answers from CLONE_ROOT/V; \`docker run ... -c SCRIPT sh OLD /r VOL...\`
+# runs SCRIPT for real with /r mapped to CLONE_ROOT (the read-only mounts are asserted on the logged argv).
+if [ "$1 $2" = "volume inspect" ]; then [ -n "\${CLONE_ROOT:-}" ] && [ -d "$CLONE_ROOT/$3" ]; exit $?; fi
+if [ "$1" = run ]; then
+  [ "\${DOCKER_RUN_FAIL:-0}" = 1 ] && { echo "Unable to find image locally" >&2; exit 125; }
+  while [ $# -gt 0 ] && [ "$1" != -c ]; do shift; done
+  script=$2; a0=$3; o=$4; shift 5
+  exec sh -c "$script" "$a0" "$o" "$CLONE_ROOT" "$@"
+fi
 [ "$1 $2 $3" = "exec -u git" ] || { echo "Gitea is not supposed to be run as root" >&2; exit 1; }
 shift 3
 while [ "$1" = -e ]; do shift 2; done
 shift   # container name
-if [ "$1 $2" = "sh -c" ]; then if [ "\${DOCKER_SH_FAIL:-0}" = 1 ] && { [ "$5" = "$GITEA_REPOS_DIR" ] || [ "$5" = "$GITEA_LFS_DIR" ]; }; then echo "Error: container is not running" >&2; exit 1; fi; exec sh -c "$3" "\${@:4}"; fi
+if [ "$1 $2" = "sh -c" ]; then if [ "\${DOCKER_SH_FAIL:-0}" = 1 ] && { [ "$5" = "$GITEA_REPOS_DIR" ] || [ "$5" = "$GITEA_LFS_DIR" ] || [ "$5" = "\${GITEA_DB:-}" ]; }; then echo "Error: container is not running" >&2; exit 1; fi; exec sh -c "$3" "\${@:4}"; fi
 exec gitea "$@"
 `;
 const GITEA = `#!/usr/bin/env bash
@@ -166,7 +191,7 @@ case "$3" in
 esac
 `;
 const DECLARED_PW = "Decl4redPw-sentinel";
-type Run = { code: number; gitea: string[]; health: string[]; src: string; out: string; calls: string[]; docker: string[]; curlArgv: string[]; livePw: string };
+type Run = { code: number; gitea: string[]; health: string[]; src: string; out: string; calls: string[]; docker: string[]; curlArgv: string[]; livePw: string; sqlite: string[] };
 function run(mirrors: Mirror[], existing: Record<string, object>, env: Record<string, string>): Run {
   const dir = mkdtempSync(join(tmpdir(), "init-mirrors-"));
   const bin = join(dir, "bin"), state = join(dir, "state"), configs = join(dir, "configs");
@@ -175,6 +200,7 @@ function run(mirrors: Mirror[], existing: Record<string, object>, env: Record<st
   writeFileSync(join(bin, "curl"), CURL); chmodSync(join(bin, "curl"), 0o755);
   writeFileSync(join(bin, "docker"), DOCKER); chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(bin, "gitea"), GITEA); chmodSync(join(bin, "gitea"), 0o755);
+  if (env.NO_SQLITE !== "1") { writeFileSync(join(bin, "sqlite3"), SQLITE); chmodSync(join(bin, "sqlite3"), 0o755); }
   writeFileSync(join(dir, "declared-pw"), DECLARED_PW);
   writeFileSync(join(state, ".live-pw"), env.LIVE_PW ?? DECLARED_PW);
   for (const [n, meta] of Object.entries(existing)) writeFileSync(join(state, `${n}.json`), JSON.stringify(meta));
@@ -191,7 +217,7 @@ function run(mirrors: Mirror[], existing: Record<string, object>, env: Record<st
   return { gitea: lines(join(dir, "gitea.log")), health: lines(join(dir, "health-calls.log")), src: readFileSync(script, "utf8"),
            code: r.status ?? -1, out: r.stdout + r.stderr, calls: lines(calls),
            docker: lines(join(dir, "docker.log")), curlArgv: lines(join(dir, "curl-argv.log")),
-           livePw: readFileSync(join(state, ".live-pw"), "utf8") };
+           livePw: readFileSync(join(state, ".live-pw"), "utf8"), sqlite: lines(join(dir, "sqlite.log")) };
 }
 
 const up = (n: string) => `https://github.com/diegonmarcos/${n}.git`;
@@ -344,8 +370,14 @@ function fixture(opts: { extraInOld?: boolean } = {}) {
   const G = "git -c user.email=a@b -c user.name=n -c init.defaultBranch=main";
   sh(`${G} init -q --bare ${repos}/twin-x.git && ${G} init -q ${w} && cd ${w} && echo a > a && ${G} add a && ${G} commit -qm a && echo b > b && ${G} add b && ${G} commit -qm b && ${G} push -q ${repos}/twin-x.git HEAD:refs/heads/main && ${G} tag v1 && ${G} push -q ${repos}/twin-x.git v1`);
   sh(`${G} clone -q --mirror ${repos}/twin-x.git ${repos}/old-x.git`);
+  // #2239 D1 R5: the two declared clone volumes, each with one clone whose remotes name the TWIN only.
+  const vols = join(d, "vols");
+  for (const [v, c] of [["octocode_repos", "twin-x"], ["cloud-git-tree", "agent-dir"]]) {
+    mkdirSync(join(vols, v, c, ".git"), { recursive: true });
+    writeFileSync(join(vols, v, c, ".git", "config"), `[remote "origin"]\n\turl = http://10.0.0.6:3002/diego/twin-x.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
+  }
   if (opts.extraInOld) sh(`cd ${w} && echo only-old > c && ${G} add c && ${G} commit -qm only-old && ${G} push -q ${repos}/old-x.git HEAD:refs/heads/stale`);
-  return { d, repos, lfs, w, sh, G };
+  return { d, repos, lfs, w, sh, G, vols };
 }
 const OLDMETA = { empty: false, private: false, mirror: true, original_url: "https://github.com/diegonmarcos/old-x.git", mirror_interval: "1h0m0s" };
 const TWINMETA = { empty: false, private: false, mirror: true, original_url: "https://github.com/diegonmarcos/Twin-X.git", mirror_interval: "1h0m0s" };
@@ -356,7 +388,7 @@ function retireRun(fx: ReturnType<typeof fixture>, o: { apply?: boolean; ghOld?:
   const ghOld = o.ghOld === undefined ? 4242 : o.ghOld, ghTwin = o.ghTwin === undefined ? 4242 : o.ghTwin;
   if (ghOld !== null) existing["gh/diegonmarcos_old-x"] = { id: ghOld, full_name: "diegonmarcos/Twin-X" };
   if (ghTwin !== null) existing["gh/diegonmarcos_Twin-X"] = { id: ghTwin, full_name: "diegonmarcos/Twin-X" };
-  const r = run([pub("back-api")], existing, { ...(o.noToken ? {} : TOKEN), GITEA_REPOS_DIR: fx.repos, GITEA_LFS_DIR: fx.lfs, ...(o.env ?? {}) });
+  const r = run([pub("back-api")], existing, { ...(o.noToken ? {} : TOKEN), GITEA_REPOS_DIR: fx.repos, GITEA_LFS_DIR: fx.lfs, CLONE_ROOT: fx.vols, ...(o.env ?? {}) });
   retire = {}; retireApply = [];
   return r;
 }
@@ -424,6 +456,81 @@ const del = (r: Run) => r.calls.filter((c) => c.startsWith("DELETE old-x"));
 {
   const fx = fixture(); const r = retireRun(fx);
   t("G26 GITHUB_MIRROR_TOKEN is not on any curl argv", !r.curlArgv.some((a) => a.includes(TOKEN.GITHUB_MIRROR_TOKEN)) && r.curlArgv.some((a) => a.includes("api.github.com")), r.curlArgv.filter((a) => a.includes("github")).join("|"));
+}
+// G31 a pull mirror has the pull-request unit OFF and Gitea answers /pulls with 404 (live
+// 2026-12-23: all eight candidates kept as pulls=ERR). With the unit off, the PR count comes from
+// Gitea's database, read-only, for the old repo's id; every failure of that probe keeps the repo.
+{
+  const OFFMETA = { ...OLDMETA, id: 77, has_pull_requests: false };
+  const pulls404 = { "old-x": OFFMETA, "old-x.pulls.404": {} };
+  const dbRun = (db: string | null, o: { env?: Record<string, string>; meta?: object; apply?: boolean } = {}) => {
+    const fx = fixture(); const dbf = join(fx.d, "gitea.db"); if (db !== null) writeFileSync(dbf, db);
+    return retireRun(fx, { apply: o.apply, extra: o.meta ? { "old-x": o.meta } : pulls404, env: { GITEA_DB: dbf, ...(o.env ?? {}) } });
+  };
+  const a = dbRun("78 5\n");
+  t("G31 unit off, no PR row for the old repo's id: PROVEN (dry run), no DELETE", /PROVEN old-x -> twin-x/.test(a.out) && /DRY-RUN would delete old-x/.test(a.out) && del(a).length === 0, a.out.slice(-300));
+  t("G31 ... the count is read with sqlite3 -readonly, for repo id 77, PR issues plus pull_request head/base",
+    a.sqlite.length === 1 && a.sqlite[0].startsWith("-readonly ") && /repo_id=77 AND is_pull=1/.test(a.sqlite[0]) && /head_repo_id=77 OR base_repo_id=77/.test(a.sqlite[0]), a.sqlite.join("|"));
+  const ap = dbRun("78 5\n", { apply: true });
+  t("G31 ... and in retire_apply the proven repo is deleted", del(ap).length === 1, ap.calls.join("|"));
+  const b = dbRun("77 2\n", { apply: true });
+  t("G31 unit off, the DB holds PRs of the old repo: KEPT (R3 pulls=2)", del(b).length === 0 && /R3 Gitea-only data: pulls=2/.test(b.out), b.out.slice(-300));
+  const c = dbRun(null, { apply: true });
+  t("G31 unit off, the DB is missing or unreadable: KEPT (pulls=ERR)", del(c).length === 0 && /R3 Gitea-only data: pulls=ERR/.test(c.out), c.out.slice(-300));
+  const d = dbRun("", { apply: true, env: { SQLITE_ANSWER: "Error: database is locked" } });
+  t("G31 unit off, a non-integer answer: KEPT (pulls=ERR)", del(d).length === 0 && /R3 Gitea-only data: pulls=ERR/.test(d.out), d.out.slice(-300));
+  const e = dbRun("", { apply: true, env: { NO_SQLITE: "1" } });
+  t("G31 unit off, no sqlite3 in the image: KEPT (pulls=ERR)", del(e).length === 0 && /R3 Gitea-only data: pulls=ERR/.test(e.out), e.out.slice(-300));
+  const f = dbRun("", { apply: true, env: { DOCKER_SH_FAIL: "1" } });
+  t("G31 unit off, gitea stopped: KEPT, no DELETE", del(f).length === 0 && /KEEP old-x/.test(f.out), f.out.slice(-300));
+  const g = dbRun("", { apply: true, meta: { ...OLDMETA, has_pull_requests: false } });
+  t("G31 unit off but no repo id in the metadata: KEPT (pulls=ERR), the DB is not asked", del(g).length === 0 && /pulls=ERR/.test(g.out) && g.sqlite.length === 0, g.out.slice(-300));
+  const fx = fixture(); const h = retireRun(fx, { apply: true, extra: { "old-x": { ...OLDMETA, id: 77, has_pull_requests: true }, "old-x.pulls.404": {} } });
+  t("G31 unit ON and /pulls answers 404: KEPT (pulls=ERR), the DB is never a substitute", del(h).length === 0 && /R3 Gitea-only data: pulls=ERR/.test(h.out) && h.sqlite.length === 0, h.out.slice(-300));
+}
+// G32 R5: a clone on the host whose remote names the old repo (origin, the D2-alt `gitea` promisor,
+// a submodule, GitHub as well since the agents rewrite GitHub to Gitea) keeps it; an unreadable probe keeps it.
+{
+  const cfg = (fx: ReturnType<typeof fixture>, rel: string, body: string) => {
+    mkdirSync(join(fx.vols, rel, ".."), { recursive: true }); writeFileSync(join(fx.vols, rel), body);
+  };
+  const ok = (() => { const fx = fixture(); return retireRun(fx); })();
+  t("G32 no clone names the old repo: PROVEN, and the 2 configs read are reported", /PROVEN old-x -> twin-x: .*0 of 2 clone configs reference it/.test(ok.out), ok.out.slice(-300));
+  const runs = ok.docker.filter((l) => l.startsWith("run "));
+  t("G32 ... the probe is a read-only, network-less, never-pulling container over both declared volumes",
+    runs.length === 1 && / --pull never /.test(runs[0]) && / --network none /.test(runs[0]) && / --rm /.test(runs[0])
+    && /-v octocode_repos:\/r\/octocode_repos:ro/.test(runs[0]) && /-v cloud-git-tree:\/r\/cloud-git-tree:ro/.test(runs[0])
+    && !/-v [^ ]*:[^ ]*(?<!:ro)( |$)/.test(runs[0].replace(/-v \S+:ro/g, "")), runs.join("|"));
+  const cases: [string, string, string][] = [
+    ["agent origin on the old Gitea mirror", "cloud-git-tree/agent-dir/.git/config", `[remote "origin"]\n\turl = http://10.0.0.6:3002/diego/old-x.git\n`],
+    ["octocode `gitea` promisor, upper case, no .git", "octocode_repos/twin-x/.git/config", `[remote "origin"]\n\turl = git@github.com:diegonmarcos/Twin-X.git\n[remote "gitea"]\n\turl = http://10.0.0.6:3002/diego/OLD-X\n\tpromisor = true\n\tpartialclonefilter = blob:none\n`],
+    ["a GitHub ssh URL with the old name", "octocode_repos/other/.git/config", `[remote "origin"]\n\turl = git@github.com:diegonmarcos/old-x.git\n`],
+    ["a pushurl only", "octocode_repos/other/.git/config", `[remote "up"]\n\tpushurl = https://github.com/diegonmarcos/old-x.git/\n`],
+    ["a submodule", "cloud-git-tree/agent-dir/.git/modules/sub/config", `[remote "origin"]\n\turl = https://github.com/diegonmarcos/old-x\n`],
+    ["a nested submodule", "cloud-git-tree/agent-dir/.git/modules/sub/modules/deep/config", `[remote "origin"]\n\turl = http://10.0.0.6:3002/diego/old-x.git\n`],
+  ];
+  for (const [what, rel, body] of cases) {
+    const fx = fixture(); cfg(fx, rel, body); const r = retireRun(fx, { apply: true });
+    t(`G32 ${what}: KEPT (R5), no DELETE, no PATCH`, del(r).length === 0 && !r.calls.some((c) => c.startsWith("PATCH")) && /R5 clone remotes on this host naming old-x \/ configs read: [1-9]/.test(r.out), r.out.slice(-300));
+  }
+  { const fx = fixture(); cfg(fx, "octocode_repos/other/.git/config", `[remote "origin"]\n\turl = http://10.0.0.6:3002/diego/old-x-extra.git\n\turl = http://10.0.0.6:3002/diego/x-old-x.git\n`);
+    const r = retireRun(fx, { apply: true });
+    t("G32 a different repo whose name merely contains the old name is not a reference: deleted", del(r).length === 1, r.out.slice(-300)); }
+  { const fx = fixture(); fx.sh(`rm -rf ${fx.vols}/cloud-git-tree`); const r = retireRun(fx, { apply: true });
+    t("G32 a declared clone volume missing on the host: KEPT (R5 ERR), and no container is run to create it", del(r).length === 0 && /R5 .*: ERR/.test(r.out) && !r.docker.some((l) => l.startsWith("run ")), r.out.slice(-300)); }
+  { const fx = fixture(); fx.sh(`rm -rf ${fx.vols}/octocode_repos/twin-x/.git`); const r = retireRun(fx, { apply: true });
+    t("G32 a declared volume with no clone config: KEPT (R5 ERR)", del(r).length === 0 && /R5 .*: ERR/.test(r.out), r.out.slice(-300)); }
+  { const fx = fixture(); const r = retireRun(fx, { apply: true, env: { DOCKER_RUN_FAIL: "1" } });
+    t("G32 the probe container cannot run (image absent, --pull never): KEPT (R5 ERR)", del(r).length === 0 && /R5 .*: ERR/.test(r.out), r.out.slice(-300)); }
+  { const fx = fixture();
+    const r = retireRun(fx, { apply: true, env: { PATCH_HOOK: `mkdir -p ${fx.vols}/cloud-git-tree/new/.git && printf '[remote "gitea"]\\n\\turl = http://10.0.0.6:3002/diego/old-x.git\\n' > ${fx.vols}/cloud-git-tree/new/.git/config` } });
+    t("G32 a clone pointing at the old repo appears during the pause: re-check KEEPS it, no DELETE", del(r).length === 0 && /R5 re-check after pause failed: [1-9]/.test(r.out), `${r.calls.join("|")} ${r.out.slice(-300)}`);
+    t("G32 ... and the twin's interval is restored", r.calls[r.calls.length - 1] === "PATCH twin-x 1h0m0s", r.calls.join("|")); }
+  const mp = build.gitea.mirror_policy;
+  t("G32 the declaration lists both D2-alt clone volumes and a probe image",
+    ["octocode_repos", "cloud-git-tree"].every((v) => (mp.clone_reference_volumes ?? []).includes(v)) && typeof mp.clone_probe_image === "string" && mp.clone_probe_image.length > 0, JSON.stringify(mp.clone_reference_volumes));
+  const flake = readFileSync(join(here, "flake.nix"), "utf8");
+  t("G32 flake.nix renders CLONE_VOLUMES and CLONE_IMAGE from mirror_policy", /CLONE_VOLUMES\s*=\s*lib\.concatStringsSep " " cloneVolumes/.test(flake) && /clone_reference_volumes or \[\]/.test(flake) && /CLONE_IMAGE\s*=\s*cloneImage/.test(flake) && /clone_probe_image or ""/.test(flake));
 }
 // G27-G30 the declaration
 {
