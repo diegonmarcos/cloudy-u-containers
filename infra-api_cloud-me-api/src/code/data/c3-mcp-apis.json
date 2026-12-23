@@ -1,7 +1,7 @@
 {
   "_generated_from": "cloud-u-containers */build.json + _shared/public-route-allowlist.json (gen-c3-datasets.mjs); no secrets by construction",
   "dataset": "c3-mcp-apis",
-  "count": 38,
+  "count": 39,
   "services": [
     {
       "service": "infra-api_c3-public-api",
@@ -1457,6 +1457,30 @@
       "exposure": "wg-only (mesh)"
     },
     {
+      "service": "user-comm_cloud-mail-intel-api",
+      "name": "cloud-mail-intel-api",
+      "description": "Cloud Mail Intelligence (#2214): the Smart Folder System (tier 1 local classifier and tier 2 escalation through the C3 ML Routing gateway, written as JMAP keywords the Stalwart jmap-sorter files) and the Search System (semantic and hybrid search on a local embedder, a knowledge graph from the headers served as tools of cloud-mail-mcp). Four independently switchable modules, each with its own SQLite file and its own JMAP change feed (a module that was off catches up without a rescan). Holds no model key: every model call goes to the gateway. M3 is the skeleton: change feeds, switches, /v1/status, /v1/taxonomy. Mesh only.",
+      "category": "app",
+      "enabled": true,
+      "host": "oci-apps",
+      "dns": "cloud-mail-intel-api.mesh.diegonmarcos.com",
+      "ports": {
+        "app": 4193
+      },
+      "containers": [
+        {
+          "key": "app",
+          "container_name": "cloud-mail-intel-api",
+          "dns": "cloud-mail-intel-api.mesh.diegonmarcos.com",
+          "port": 4193,
+          "protocol": "http",
+          "mesh_route": false
+        }
+      ],
+      "routes": [],
+      "exposure": "wg-only (mesh)"
+    },
+    {
       "service": "user-data_cloudy-browser-scrapper-api",
       "name": "cloudy-browser-scrapper-api",
       "description": "Unified scrapers API (Instagram / Pinterest / LinkedIn / generic crawl) — retires crawlee-cloud. Lean single-container FastAPI, on-demand, flat-JSON output.",
@@ -1612,18 +1636,18 @@
     {
       "service": "user-news_capital-stack-news-gdelt-go-api",
       "name": "capital-stack-news-gdelt-go-api",
-      "description": "Go port of capital-stack-news-gdelt-api (GDELT news aggregator: fetch worker + SQLite cache + read API /news/articles /timeline /tone /topics), shadow stage: runs next to the Node container on its own port and its own cache, outside every request path (ticket #1882)",
+      "description": "GDELT news aggregator (Go): fetch worker, SQLite cache and read API /news/articles /timeline /tone /topics, live on the news-gdelt cache volume since the #1882 cutover",
       "category": "tools",
       "enabled": true,
       "host": "oci-apps",
       "ports": {
-        "app": 3142
+        "app": 3019
       },
       "containers": [
         {
           "key": "app",
           "container_name": "capital-stack-news-gdelt-go-api",
-          "port": 3142,
+          "port": 3019,
           "protocol": "http",
           "mesh_route": false
         }
