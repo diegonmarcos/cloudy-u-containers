@@ -10,8 +10,13 @@ name: render-dist (re-render one service's committed dist/ in CI and push it)
 # render commit, or at the source commit when dist/ is already fresh. The courier hands every push that
 # changes a service's render inputs to this workflow (courier_before/courier_after set) instead of
 # shipping it, so Ship only ever sees a commit whose dist matches src. If a chained run cannot finish
-# the render, the courier is still dispatched at the source commit (the pre-2026-11-18 behaviour), so
-# no change goes unannounced and Ship's drift guard keeps the verdict.
+# the render, the courier is still dispatched at the source commit with render_failed, so no change goes
+# unannounced; the courier then defers what was not rendered and keeps its watermark (#2217).
+# Batched (#2217): a _shared fan-out hands over 100+ services (engine.nix -> 114), more than one 45-minute job.
+# plan splits them into chunks (_shared/render-dist-chunks.sh, RENDER_CHUNK each), render is a matrix of one job
+# per chunk at the SAME source commit, each uploading its dist/ as a patch, and commit is the ONE job that writes:
+# it runs only when every chunk succeeded and stages through _shared/render-dist-collect.sh (every chunk's patch
+# or nothing). Any red chunk -> nothing is committed, the courier gets render_failed and keeps deferring.
 on:
   workflow_dispatch:
     inputs:
@@ -52,9 +57,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  render:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     env:
       SERVICES: ${{ inputs.service }}
       COURIER_BEFORE: ${{ inputs.courier_before }}
@@ -62,8 +67,14 @@ jobs:
       TARGET_REPO: ${{ inputs.repo }}
       KEEP_COMMITTED: ${{ inputs.keep_committed }}
       REINJECT: ${{ inputs.reinject_secret_mounts }}
-      GITLEAKS_VERSION: "8.30.1"
-      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      RENDER_CHUNK: "15"   # services per render job: a 114-service fan-out is 8 jobs of about 15 x 3-20 s
+    outputs:
+      valid: ${{ steps.validate.outcome == 'success' }}
+      chunks: ${{ steps.chunks.outputs.chunks }}
+      nchunks: ${{ steps.chunks.outputs.n }}
+      src_sha: ${{ steps.src.outputs.src_sha }}
+      src_full: ${{ steps.src.outputs.src_full }}
+      src_parent: ${{ steps.src.outputs.src_parent }}
     steps:
       - name: Validate inputs
         id: validate
@@ -84,6 +95,50 @@ jobs:
           [ "$TARGET_REPO" = "cloudy-u-containers" ] || { echo "::error::repo must be cloudy-u-containers (this workflow's own repository)"; exit 1; }
       - uses: actions/checkout@v4
         with:
+          path: infra/a_solutions
+          ref: main   # main's tip when the run starts (runs are serialised), not when it was queued; every chunk renders this commit
+          fetch-depth: 2
+      - name: Service directory must exist
+        id: src
+        working-directory: infra/a_solutions
+        run: |
+          set -eu
+          echo "src_sha=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "src_full=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "src_parent=$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          for SERVICE in $SERVICES; do
+            [ -d "$SERVICE" ] && [ -f "$SERVICE/build.json" ] && [ -e "$SERVICE/build.sh" ] || { echo "::error::$SERVICE is not a service directory (needs build.json and build.sh)"; exit 1; }
+          done
+      - name: Batching tester (chunks, all-or-nothing collect, job wiring)
+        working-directory: infra/a_solutions
+        run: bash _shared/test/render-dist-batch.test.sh
+      - name: Split the services into render chunks
+        id: chunks
+        working-directory: infra/a_solutions
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          c=$(bash _shared/render-dist-chunks.sh "$RENDER_CHUNK" $SERVICES)
+          echo "chunks=$c" >> "$GITHUB_OUTPUT"
+          echo "n=$(printf '%s' "$c" | jq length)" >> "$GITHUB_OUTPUT"
+          echo "### render-dist: $(printf '%s' "$c" | jq length) chunk(s) of up to $RENDER_CHUNK" >> "$GITHUB_STEP_SUMMARY"
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false   # a red chunk must not hide the others' verdicts; the commit job still commits nothing
+      matrix:
+        chunk: ${{ fromJSON(needs.plan.outputs.chunks) }}
+    env:
+      SERVICES: ${{ matrix.chunk }}
+      COURIER_BEFORE: ${{ inputs.courier_before }}
+      KEEP_COMMITTED: ${{ inputs.keep_committed }}
+      REINJECT: ${{ inputs.reinject_secret_mounts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
           repository: diegonmarcos/cloudy-t-infra
           path: infra
           sparse-checkout: |
@@ -93,30 +148,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: infra/a_solutions
-          ref: main   # main's tip when the run starts (runs are serialised), not when it was queued
+          ref: ${{ needs.plan.outputs.src_full }}
           fetch-depth: 2
-      - name: Service directory must exist
-        working-directory: infra/a_solutions
-        run: |
-          set -eu
-          for SERVICE in $SERVICES; do
-            [ -d "$SERVICE" ] && [ -f "$SERVICE/build.json" ] && [ -e "$SERVICE/build.sh" ] || { echo "::error::$SERVICE is not a service directory (needs build.json and build.sh)"; exit 1; }
-          done
-          echo "SRC_SHA=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
-          echo "SRC_FULL=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          echo "SRC_PARENT=$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: cachix/install-nix-action@v27
-      - name: Install gitleaks (pinned, checksum-verified)
-        run: |
-          set -eu
-          tgz="$RUNNER_TEMP/gitleaks.tgz"
-          curl -sSfL -o "$tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  $tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bin" && tar -xzf "$tgz" -C "$RUNNER_TEMP/bin" gitleaks
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: build.sh build for the one service
+      - name: build.sh build for the chunk's services
         working-directory: infra/a_solutions
         run: |
           set -eu
@@ -139,7 +176,7 @@ jobs:
         working-directory: infra/a_solutions
         run: |
           set -eu
-          SERVICE=$SERVICES   # keep_committed takes exactly one service (validated)
+          SERVICE=$SERVICES   # keep_committed takes exactly one service (validated), so it is one chunk
           for p in $KEEP_COMMITTED; do
             case "$p" in *..*|/*) echo "::error::bad keep_committed path $p"; exit 1;; esac
             git checkout -- "$SERVICE/dist/$p"
@@ -165,13 +202,73 @@ jobs:
         run: |
           bash _shared/test/render-dist-secret-mounts-guard.test.sh
           for SERVICE in $SERVICES; do bash _shared/test/render-dist-secret-mounts-guard.sh . "$SERVICE"; done
+      # The chunk's result for the commit job: its dist/ as a binary patch and, LAST, the ok marker naming its services.
+      - name: Hand the chunk's dist to the commit job
+        working-directory: infra/a_solutions
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/render-chunk"; mkdir -p "$out"
+          for SERVICE in $SERVICES; do git add -A -- "$SERVICE/dist"; done
+          git diff --cached --binary --no-renames > "$out/dist.patch"
+          printf '%s' "$SERVICES" > "$out/ok"
+          echo "chunk: $(git diff --cached --name-only | wc -l) dist path(s) changed for $SERVICES"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: render-chunk-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/render-chunk/
+          retention-days: 3
+          if-no-files-found: error
+
+  # The ONE job that writes: every chunk green, or nothing.
+  commit:
+    needs: [plan, render]
+    if: needs.render.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SERVICES: ${{ inputs.service }}
+      SRC_SHA: ${{ needs.plan.outputs.src_sha }}
+      SRC_FULL: ${{ needs.plan.outputs.src_full }}
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: infra/a_solutions
+          ref: ${{ needs.plan.outputs.src_full }}
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: render-chunk-*
+          path: ${{ runner.temp }}/render-chunks
+      - name: Install gitleaks (pinned, checksum-verified)
+        run: |
+          set -eu
+          tgz="$RUNNER_TEMP/gitleaks.tgz"
+          curl -sSfL -o "$tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin" && tar -xzf "$tgz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Stage every chunk's dist, or nothing (render-dist-collect.sh)
+        id: diff
+        working-directory: infra/a_solutions
+        env:
+          NCHUNKS: ${{ needs.plan.outputs.nchunks }}
+        run: |
+          set -eu
+          # shellcheck disable=SC2086
+          bash _shared/render-dist-collect.sh . "$RUNNER_TEMP/render-chunks" "$NCHUNKS" $SERVICES
+          if [ -z "$(git diff --cached --name-only)" ]; then echo "dist is fresh, nothing to commit"; echo "dirty=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git diff --cached --name-only | head -40
+          echo "dirty=true" >> "$GITHUB_OUTPUT"
       - name: Commit, leak-scan the diff, push
         id: push
         if: steps.diff.outputs.dirty == 'true'
         working-directory: infra/a_solutions
         run: |
           set -eu
-          for SERVICE in $SERVICES; do git add -A -- "$SERVICE/dist"; done
           label=$(for SERVICE in $SERVICES; do printf '%s/dist ' "$SERVICE"; done | sed 's/ $//')
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "ci(render-dist): re-render $label from $SRC_SHA [skip ci]"
@@ -198,18 +295,27 @@ jobs:
               || gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/courier/rendered/${SERVICE}" -f sha="$SRC_FULL" >/dev/null
           done
 
-      # The courier only ships commits whose dist matches src: this render commit, or the source commit
-      # when the render was already fresh. On a chained run (the courier handed this push over) that
-      # could not finish the render, hand back the source commit anyway, exactly what the courier would
-      # have shipped before 2026-11-18: the change is announced and Ship's drift guard decides.
+  # The courier only ships commits whose dist matches src: this render commit, or the source commit
+  # when the render was already fresh. On a chained run (the courier handed this push over) that
+  # could not finish the render (any chunk red, so nothing was committed), hand back the source commit with
+  # render_failed: the courier defers what was not rendered and keeps its watermark, so it is rendered again.
+  courier:
+    needs: [plan, render, commit]
+    # courier=false (manual runs only) stops here: the render is committed, nothing ships (#1886).
+    if: ${{ !cancelled() && needs.plan.outputs.valid == 'true' && (inputs.courier != 'false' || inputs.courier_before != '') && ((needs.render.result == 'success' && needs.commit.result == 'success') || inputs.courier_before != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
       - name: Dispatch the courier (dispatch-cloud-infra) at the commit whose dist matches src
-        # courier=false (manual runs only) stops here: the render is committed, nothing ships (#1886).
-        if: ${{ !cancelled() && steps.validate.outcome == 'success' && (inputs.courier != 'false' || env.COURIER_BEFORE != '') && (success() || env.COURIER_BEFORE != '') }}
-        working-directory: infra/a_solutions
         env:
           GH_TOKEN: ${{ github.token }}
-          JOB_OK: ${{ job.status == 'success' }}
-          PUSHED: ${{ steps.push.outputs.sha }}
+          JOB_OK: ${{ needs.render.result == 'success' && needs.commit.result == 'success' }}
+          PUSHED: ${{ needs.commit.outputs.sha }}
+          SERVICES: ${{ inputs.service }}
+          COURIER_BEFORE: ${{ inputs.courier_before }}
+          COURIER_AFTER: ${{ inputs.courier_after }}
+          SRC_FULL: ${{ needs.plan.outputs.src_full }}
+          SRC_PARENT: ${{ needs.plan.outputs.src_parent }}
         run: |
           set -euo pipefail
           before=${COURIER_BEFORE:-${SRC_PARENT:-}}
@@ -219,7 +325,7 @@ jobs:
             failed=false
           else
             after=${COURIER_AFTER:-${SRC_FULL:-}}
-            why="render did not finish; source commit, Ship's drift guard decides"
+            why="render did not finish (nothing committed); source commit, the courier defers the unrendered"
             failed=true
             echo "::warning::render-dist failed; handing the source commit back to the courier so the change is not left unannounced"
           fi

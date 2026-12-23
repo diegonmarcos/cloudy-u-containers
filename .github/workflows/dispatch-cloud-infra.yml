@@ -112,6 +112,9 @@ jobs:
       - name: Courier decision tester
         run: bash _shared/test/courier-decide.test.sh
 
+      - name: render-dist batching tester (#2217)
+        run: bash _shared/test/render-dist-batch.test.sh
+
       - name: Fleet-derived Caddy dist is volatile (#2201)
         run: bash _shared/test/fleet-derived-dist-volatile.test.sh
 
