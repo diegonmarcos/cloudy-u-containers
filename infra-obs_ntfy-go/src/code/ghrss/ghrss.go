@@ -246,7 +246,12 @@ func ParseAtom(xmlContent string) []Entry {
 		if title != nil {
 			shown = titleText
 		}
-		entries = append(entries, Entry{ID: md5hex12(titleText), Title: shown, Link: href, Updated: upd, Content: contentText})
+		// #2243 the event's own atom id: every push to a repo has the same title, so a title hash dropped all but the first
+		key := titleText
+		if id := e.child("id"); id != nil && id.text != "" {
+			key = id.text
+		}
+		entries = append(entries, Entry{ID: md5hex12(key), Title: shown, Link: href, Updated: upd, Content: contentText})
 	}
 	if len(entries) > 10 {
 		entries = entries[:10]

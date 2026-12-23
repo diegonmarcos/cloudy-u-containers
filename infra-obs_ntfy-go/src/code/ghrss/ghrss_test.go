@@ -39,6 +39,17 @@ func TestParseAtom(t *testing.T) {
 	}
 }
 
+// #2243 two pushes to one repo have one title and two atom ids: both are events (a title hash posted only the first of the week).
+func TestParseAtomKeysAnEventByItsOwnID(t *testing.T) {
+	push := func(id string) string {
+		return `<entry><id>` + id + `</id><title>u pushed r</title><link href="https://github.com/u/r"/></entry>`
+	}
+	es := ParseAtom(`<feed xmlns="http://www.w3.org/2005/Atom">` + push("tag:github.com,2008:PushEvent/1") + push("tag:github.com,2008:PushEvent/2") + `</feed>`)
+	if len(es) != 2 || es[0].ID == es[1].ID {
+		t.Fatalf("%+v", es)
+	}
+}
+
 func TestClassify(t *testing.T) {
 	for title, want := range map[string][2]string{
 		"x Pushed to main": {TopicCommits, "push"}, "created branch b": {TopicCommits, "branch"},
