@@ -7,6 +7,9 @@ env:
   - GITEA_API: http://10.0.0.6:3002/api/v1   # gitea-gate
   - GITHUB_API: https://api.github.com
   - MAX_LAG_HOURS: "24"
+  # #2227 orphaned mirrors: the GitHub repository is gone, the Gitea copy is KEPT and not checked.
+  # cloud-mykonsole-dtk: GitHub answers 404 (no rename redirect) and the mirror never synced (empty), checked 2026-12-23.
+  - ORPHANED_MIRRORS: diego/cloud-mykonsole-dtk
 mail_on:
   failure: true
   success: false
@@ -32,6 +35,7 @@ steps:
       : > "$W/bad"
       NOW=$(date +%s)
       while read -r name branch origin empty; do
+        case " $ORPHANED_MIRRORS " in *" $name "*) echo "$name: orphaned mirror (declared), kept, not checked"; continue ;; esac
         slug=$(printf '%s' "$origin" | sed -n 's|^https://github.com/\(.*\)$|\1|p' | sed 's|\.git$||')
         [ -n "$slug" ] || continue
         GH=$(github "repos/$slug/commits/$branch" </dev/null) || { echo "$name: cannot read the GitHub head of $slug" >> "$W/bad"; continue; }
