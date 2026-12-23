@@ -499,6 +499,8 @@ pub fn layer_containers(ctx: &Context, vm_batch: &HashMap<String, VmBatchData>) 
     // Collect valid VM aliases for filtering
     let valid_vm_aliases: HashSet<String> = ctx.vms.iter().map(|vm| vm.alias.clone()).collect();
 
+    let held = crate::held::Held::load();
+
     for svc in &ctx.services {
         if !svc.enabled { continue; }
         // Skip non-remote targets: "local", "all", or non-existent VM aliases
@@ -571,14 +573,15 @@ pub fn layer_containers(ctx: &Context, vm_batch: &HashMap<String, VmBatchData>) 
                 }
                 None => {
                     let vm_reachable = vm_data.map(|vd| vd.reachable).unwrap_or(false);
-                    if vm_reachable && ct.on_demand {
+                    if vm_reachable && (ct.on_demand || held.containers.contains(&ct.container_name)) {
                         // #2133: absent from docker ps is also "stopped (on-demand)" for a declared on-demand container.
                         checks.push(Check {
                             name: format!("Container {}/{}", svc.name, ct.container_name),
                             passed: true,
                             details: format!(
-                                "{} on {}: not running [stopped (on-demand)]",
-                                ct.container_name, svc.vm_alias
+                                "{} on {}: not running [{}]",
+                                ct.container_name, svc.vm_alias,
+                                if ct.on_demand { "stopped (on-demand)" } else { "held, not shipped" }
                             ),
                             duration_ms: 0,
                             error: None,
@@ -1214,6 +1217,8 @@ pub fn layer_drift(
         }
     }
 
+    let held = crate::held::Held::load();
+
     // Missing containers: declared in topology but not in docker
     for (vm_alias, declared) in &declared_by_vm {
         let running = running_by_vm.get(vm_alias);
@@ -1233,6 +1238,15 @@ pub fn layer_drift(
                     name: format!("Drift missing: {}/{}", vm_alias, name),
                     passed: true,
                     details: format!("{} on {}: not running [stopped (on-demand)]", name, vm_alias),
+                    duration_ms: 0,
+                    error: None,
+                    severity: Severity::Info,
+                });
+            } else if !found && held.containers.contains(name) {
+                checks.push(Check {
+                    name: format!("Drift missing: {}/{}", vm_alias, name),
+                    passed: true,
+                    details: format!("{} on {}: not running [held, not shipped]", name, vm_alias),
                     duration_ms: 0,
                     error: None,
                     severity: Severity::Info,

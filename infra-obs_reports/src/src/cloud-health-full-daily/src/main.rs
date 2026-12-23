@@ -11,6 +11,7 @@ mod diagrams;
 mod evidence;
 mod html;
 mod health_full2;
+mod held;
 mod mail;
 mod mail_full;
 mod md;
@@ -478,6 +479,7 @@ async fn main() -> Result<()> {
         // a gateway/upstream error (502/503/504): Caddy could not reach the
         // upstream at all. Plain 5xx from the app (500/501/...) is treated as a
         // warning, not a hard down, since the app is still answering.
+        let held = held::Held::load();
         for ep in &endpoints {
             let after_scheme = ep.url.split("://").nth(1).unwrap_or(&ep.url);
             let host: String = after_scheme
@@ -492,6 +494,18 @@ async fn main() -> Result<()> {
                 }
                 ev
             };
+            if held.host(&host) && matches!(ep.status_code, 0 | 502 | 503 | 504) {
+                warnings += 1;
+                issues.push(Issue {
+                    severity: "WARN".into(),
+                    message: format!("{}: held, not shipped (HTTP {})", ep.service, ep.status_code),
+                    kind: "endpoint".into(),
+                    entity: ep.service.clone(),
+                    vm: String::new(),
+                    evidence_paths: evidence(),
+                });
+                continue;
+            }
             // Wormhole false-green: a 200 whose body is Caddy's global wildcard
             // fallback page. The host/path is NOT routed to a live upstream, so
             // this is a genuine down/misroute despite the 200 status.
