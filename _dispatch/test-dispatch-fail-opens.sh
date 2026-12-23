@@ -467,5 +467,15 @@ for f in prep.sh reap.sh live.sh; do cp "$HERE/$f" "$T/nofloor/cloud-u-container
 ck "(#742) no min_free_mb declared: prep refuses, rc 69" \
    "$(DISPATCH_ROOT=$RT sh "$T/nofloor/cloud-u-containers/_dispatch/prep.sh" claude z6 demo "$T/nofloor/m" >/dev/null 2>&1; echo $?)/$(grep -c 'no min_free_mb declared' "$T/nofloor/m")" "69/1"
 
+# #2239 step (a): a checkout kept under its pre-rename dir has origin on the CURRENT-name mirror;
+# its directory name's mirror is retired (D1), so the declared push/fetch remote follows origin.
+git -C "$T/demo" remote set-url origin http://gitea.mesh.test/diego/cloudy-demo.git 2>/dev/null \
+  || git -C "$T/demo" remote add origin http://gitea.mesh.test/diego/cloudy-demo.git
+ck "(#2239) prep follows an origin already on the Gitea base (in-place rename)" \
+   "$(prep r1 > /dev/null; git -C "$T/demo" remote get-url github)" "http://gitea.mesh.test/diego/cloudy-demo.git"
+git -C "$T/demo" remote set-url origin https://github.com/diegonmarcos/demo.git
+ck "(#2239) ...but an origin OFF the Gitea base never becomes the remote (dir-name mirror instead)" \
+   "$(prep r2 > /dev/null; git -C "$T/demo" remote get-url github)" "http://gitea.mesh.test/diego/demo.git"
+
 echo "--- $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

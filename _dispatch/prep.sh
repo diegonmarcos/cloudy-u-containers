@@ -243,6 +243,11 @@ if [ -z "$BASE" ]; then
   exit 2
 fi
 URL=${BASE%/}/$REPO.git
+# #2239 step (a): a checkout kept under its pre-rename directory (claude-api build.json runtime.repos
+# dir != repo) has its origin on the CURRENT-name Gitea mirror; the directory name is the old one,
+# whose mirror is retired (D1). Follow origin when it is already on the Gitea base.
+ORIGIN=$(git -C "$SRC" remote get-url origin 2>/dev/null || true)
+case "$ORIGIN" in "${BASE%/}"/*.git) URL=$ORIGIN ;; esac
 if [ "$(git -C "$SRC" remote get-url github 2>/dev/null)" != "$URL" ]; then
   git -C "$SRC" remote add github "$URL" 2>/dev/null || git -C "$SRC" remote set-url github "$URL"
 fi

@@ -41,6 +41,12 @@ check("D2 every entry names a repo",
   JSON.stringify(repos));
 
 const names = new Set(repos.map((r) => r.repo));
+// #2239 step (a): an upstream rename kept in place is declared repo=<current>, dir=<old>,
+// renamed_from=[<old>]. A pinned old name is satisfied ONLY by that exact shape (dir AND
+// renamed_from both name it), never by a dir alone.
+const byName = (n) => repos.find((r) => r.repo === n)
+  || repos.find((r) => r.dir === n && (r.renamed_from || []).includes(n));
+const declared = (n) => !!byName(n);
 const dirs = repos.map((r) => r.dir || r.repo);
 check("D3 no duplicate checkout directories", new Set(dirs).size === dirs.length,
   JSON.stringify(dirs));
@@ -58,7 +64,7 @@ const FRONT = [
   "front-unity",
 ];
 for (const f of FRONT) {
-  check(`F:${f} is declared`, names.has(f), `runtime.repos has no "${f}"`);
+  check(`F:${f} is declared`, declared(f), `runtime.repos has no "${f}"`);
 }
 
 // front members are checked out as front-<thing>; the site repo is the one whose
@@ -105,7 +111,7 @@ for (const r of ["cloud-infra", "cloud-u-containers", "cloud-u-android", "cloud-
                  "cloud-me-pvt-data", "cloud-me-pvt-my-ai"]) {
   // #2172: a repo renamed on GitHub is declared under its new name (renamed_from keeps the old one): accept both.
   const alias = r === "cloud-me-pvt-data" ? "cloud-me_data" : r;
-  check(`C:${r} is declared`, names.has(r) || names.has(alias), `runtime.repos has no "${r}" (nor "${alias}")`);
+  check(`C:${r} is declared`, declared(r) || names.has(alias), `runtime.repos has no "${r}" (nor "${alias}")`);
 }
 // #2134: the vault is NOT bootstrapped into the shared tree. The key audit (#2122) recommended
 // that the claude-api container stop cloning the plaintext-heavy vault, and the Gitea mirror
@@ -114,7 +120,7 @@ for (const r of ["cloud-infra", "cloud-u-containers", "cloud-u-android", "cloud-
 check("C-vault the vault is not in runtime.repos (no Gitea mirror exists, key audit #2122)",
   !repos.some((r) => /vault/.test(r.repo) || /vault/.test(r.dir || "")), JSON.stringify(repos.filter((r) => /vault/.test(r.repo))));
 check("C8 cloud-infra clones with submodules (a_solutions is empty without it)",
-  repos.find((r) => r.repo === "cloud-infra")?.submodules === true);
+  byName("cloud-infra")?.submodules === true);
 
 // ── W: the wiring, so the declaration is not decorative ──────────────────────
 check("W1 compose.nix emits the declaration as BRIDGE_BOOTSTRAP_REPOS",
@@ -135,6 +141,51 @@ check("W4 start.sh has NO hardcoded repo loop", !literalLoop,
 check("W5 an empty/unreadable declaration is reported as an ERROR",
   /NO repos bootstrapped/.test(start),
   "start.sh can end up with zero repos without saying so");
+
+// ── N: #2239 no declared clone points at a retired or superseded name ───────
+// Step (a) of the dedupe: the agent clones' origin moves to the CURRENT GitHub name before
+// D1 retires the old-name Gitea mirrors. An in-place rename keeps its dir, so the old name
+// must appear only as dir/renamed_from, never as the repo the origin is built from.
+const RENAMED = { "cloud-infra": "cloudy-t-infra", "cloud-u-containers": "cloudy-u-containers",
+  "cloud-u-android": "cloudy-u-android", "cloud-u-linux": "cloudy-u-linux",
+  "front-assets-cdn": "cloudy_db_assets-cdn", "front-data": "z-archived_front-data" };
+for (const [old, cur] of Object.entries(RENAMED)) {
+  const e = byName(old);
+  check(`N1:${old} is declared as ${cur}, kept in dir ${old}`,
+    e?.repo === cur && (e?.dir || e?.repo) === old && (e?.renamed_from || []).includes(old), JSON.stringify(e));
+}
+{
+  let retired = {};
+  try {
+    retired = JSON.parse(readFileSync(join(here, "../../../infra-dat_gitea/build.json"), "utf8"))
+      ?.gitea?.mirror_policy?.retire_duplicates || {};
+  } catch { retired = null; }
+  check("N2a the gitea retire_duplicates declaration is readable", retired !== null);
+  const hit = repos.filter((r) => retired && Object.prototype.hasOwnProperty.call(retired, r.repo.toLowerCase()));
+  check("N2 no runtime.repos entry clones or fetches a name retired by gitea mirror_policy.retire_duplicates",
+    hit.length === 0, JSON.stringify(hit));
+}
+// R4 behaviour: an in-place rename (dir == renamed_from) is NOT moved, NOT re-cloned, and its
+// origin is repointed to the current-name mirror. A marker file proves the checkout is the same one.
+{
+  const fn = start.match(/^bootstrap_repos\(\) \{[\s\S]*?^\}$/m)?.[0];
+  const home = mkdtempSync(join(tmpdir(), "boot2239-"));
+  const sh = `set -e; mkdir -p "$HOME/mirror" "$HOME/git"; git init -q --bare "$HOME/mirror/cloudy-x.git";
+    cd "$HOME/git"; git init -q cloud-x; git -C cloud-x remote add origin https://github.com/diegonmarcos/cloud-x.git;
+    echo keep > cloud-x/UNPUSHED-WORK; ino=$(stat -c %i cloud-x); cd /;
+    ${fn}
+    bootstrap_repos; echo "$ino"; stat -c %i "$HOME/git/cloud-x"; git -C "$HOME/git/cloud-x" remote get-url origin; cat "$HOME/git/cloud-x/UNPUSHED-WORK"; ls "$HOME/git" | tr '\\n' ' '`;
+  const r = spawnSync("bash", ["-c", sh], { encoding: "utf8",
+    env: { ...process.env, HOME: home, GIT_ALLOW_PROTOCOL: "file", AGENT_GIT_FETCH_BASE: "file://" + home + "/mirror",
+      BRIDGE_BOOTSTRAP_REPOS: JSON.stringify([{ repo: "cloudy-x", dir: "cloud-x", renamed_from: ["cloud-x"] }]) } });
+  const o = (r.stdout || "").trim().split("\n");
+  check("R4a an in-place rename keeps the SAME checkout (same inode, local work intact, no second clone)",
+    r.status === 0 && o[0] && o[0] === o[1] && o[3] === "keep" && !/cloudy-x /.test(o[4] || ""), `status=${r.status} ${JSON.stringify(o)} ${(r.stderr || "").slice(-300)}`);
+  check("R4b ...and its origin is repointed to the CURRENT-name Gitea mirror",
+    (o[2] || "") === "file://" + home + "/mirror/cloudy-x.git", JSON.stringify(o));
+  check("R4c ...without the 'both exist' warning firing on itself",
+    !/both cloud-x and cloud-x exist/.test(r.stderr || ""), (r.stderr || "").slice(-300));
+}
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 if (fail > 0) { console.error("NOT GREEN"); process.exit(1); }
