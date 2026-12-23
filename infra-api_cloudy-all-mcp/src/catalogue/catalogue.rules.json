@@ -18,6 +18,14 @@
   ],
   "servers": {
     "_doc": "Backends behind the router. urls: mesh first, then the public c3-pvt path (bearer). Rendered into code/mcp/catalogue.json; catalog.ts reads it (ROUTER_SERVERS still overrides). Every name and alias must have a c3-pvt path (fleet-addressing tiers.pvt routes or mcp_aliases), checked by the guard.",
+    "cloudy-all-mcp": {
+      "local": true,
+      "aliases": [],
+      "description": "The router's own tools (served by cloudy-all-mcp itself, no backend)",
+      "identity": "the router itself, with the fleet bearer from its own environment (ROUTER_BEARER); mesh only",
+      "params_mode": "local",
+      "urls": []
+    },
     "cloudy-c3-mcp": {
       "aliases": [
         "cloud-infra-mcp",
@@ -1119,6 +1127,31 @@
       }
     }
   },
+  "local": [
+    {
+      "name": "mail.intel.switches",
+      "server": "cloudy-all-mcp",
+      "access": "write",
+      "description": "Read or change the runtime module switches of cloud-mail-intel-api (mail intelligence). No arguments = read. {module, on} = switch: OFF is always allowed, ON only for 0 USD modules (folders_tier1, search_graph, search_semantic on local embeddings); folders_tier2, paid embeddings and the tier1 mode are refused. Mesh only; mirror every change into the service build.json the same day",
+      "keywords": "mail intel intelligence smart folders tier1 tier2 semantic search graph switch toggle module enable disable on off cloud-mail-intel-api",
+      "params": {
+        "module": {
+          "type": "string",
+          "enum": [
+            "folders_tier1",
+            "folders_tier2",
+            "search_semantic",
+            "search_graph"
+          ],
+          "description": "module to switch (omit to read)"
+        },
+        "on": {
+          "type": "boolean",
+          "description": "true = ON, false = OFF (omit to read)"
+        }
+      }
+    }
+  ],
   "wrappers": [
     {
       "name": "gcp.iam.grant_role",

@@ -18,6 +18,9 @@ func DefaultCatalog() []ServerEntry {
 	out := make([]ServerEntry, 0, len(c.ServerOrder))
 	for _, n := range c.ServerOrder {
 		s := c.Servers[n]
+		if s.Local { // the router's own tools, not a backend to route to
+			continue
+		}
 		out = append(out, ServerEntry{Name: n, Aliases: s.Aliases, Description: s.Description, URLs: s.URLs})
 	}
 	return out

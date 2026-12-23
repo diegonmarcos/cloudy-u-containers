@@ -295,6 +295,8 @@ func BuildCall(t *CatTool, args map[string]any) (*BackendCall, *Failure) {
 			out["method"] = m
 		}
 		return &BackendCall{b.Server, b.Tool, out}, nil
+	case "local":
+		return nil, fail("%s: served only by the TypeScript router itself (mesh address), not by the Go shadow", t.Name)
 	}
 	return nil, fail("%s: unknown params_mode %s", t.Name, b.ParamsMode)
 }

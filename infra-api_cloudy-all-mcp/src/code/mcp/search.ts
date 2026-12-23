@@ -19,7 +19,7 @@ export interface CatTool {
   legacy: string[];
 }
 
-export interface CatServer { aliases: string[]; description: string; identity: string; urls: string[]; params_mode: string }
+export interface CatServer { aliases: string[]; description: string; identity: string; urls: string[]; params_mode: string; local?: boolean }
 
 export interface Catalogue {
   servers: Record<string, CatServer>;

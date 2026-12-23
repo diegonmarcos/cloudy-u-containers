@@ -7,7 +7,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Router } from "./router.ts";
 import { SELF, loadCatalog, loadCatalogue } from "./catalog.ts";
-import { Facade } from "./facade.ts";
+import { Facade, type CallContext } from "./facade.ts";
+import { meshDirect } from "./gate.ts";
 import { probeAll, verdict } from "./probe.ts";
 import { clientBackend } from "./client-backend.ts";
 import { registerLegacySurface, registerRouterTools } from "./tools/router-tools.ts";
@@ -18,14 +19,14 @@ export const facade = new Facade(loadCatalogue(), router);
 
 // #2110: low-level Server so tools/list is exactly the fixed search surface (surface.ts).
 // ROUTER_SURFACE=legacy serves the old list_servers/list_tools/call surface unchanged (Go shadow parity test only).
-export function createMcpServer(): Server | McpServer {
+export function createMcpServer(ctx?: CallContext): Server | McpServer {
   if (process.env.ROUTER_SURFACE === "legacy") {
     const legacy = new McpServer({ name: SELF, version: "1.0.0" });
     registerLegacySurface(legacy, router);
     return legacy;
   }
   const server = new Server({ name: SELF, version: "2.0.0" }, { capabilities: { tools: {} } });
-  registerRouterTools(server, router, facade);
+  registerRouterTools(server, router, facade, ctx);
   return server;
 }
 
@@ -46,7 +47,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (url.pathname !== "/mcp") { res.writeHead(404); res.end(JSON.stringify({ error: "Not Found" })); return; }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-  const server = createMcpServer();
+  const server = createMcpServer({ meshDirect: meshDirect({ remoteAddress: req.socket.remoteAddress, headers: req.headers }) });
   res.on("close", () => { transport.close().catch(() => {}); server.close().catch(() => {}); });
   await server.connect(transport);
   await transport.handleRequest(req, res);

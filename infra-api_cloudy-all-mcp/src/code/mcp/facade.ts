@@ -8,6 +8,10 @@
 // and every server alias (cloud-infra-mcp, cloud-mail-mcp, ...). The old list_tools/call stay on Router.
 import { Router, fail, type RouterError } from "./router.ts";
 import { SearchIndex, type CatTool, type Catalogue } from "./search.ts";
+import { mailSwitches } from "./mail-switches.ts";
+
+/** What the transport knows about one request (never taken from the arguments). */
+export interface CallContext { meshDirect: boolean }
 
 export class Facade {
   readonly index: SearchIndex;
@@ -78,12 +82,17 @@ export class Facade {
     }
   }
 
-  async call(name: unknown, args: unknown): Promise<unknown> {
+  async call(name: unknown, args: unknown, ctx: CallContext = { meshDirect: false }): Promise<unknown> {
     if (args !== undefined && (args === null || typeof args !== "object" || Array.isArray(args))) return fail("args must be an object");
     const a = (args ?? {}) as Record<string, unknown>;
     const t = this.resolve(name);
     if ("isError" in t) return t;
     if ("raw" in t) return this.router.call(t.raw.server, t.raw.tool, a);
+    // Tools the router serves itself (params_mode local): no backend call.
+    if (t.backend.params_mode === "local") {
+      if (t.name === "mail.intel.switches") return mailSwitches(a, { meshDirect: ctx.meshDirect, bearer: process.env.ROUTER_BEARER || process.env.FLEET_BEARER });
+      return fail(`${t.name}: the router has no handler for this local tool`);
+    }
     const c = this.backendCall(t, a);
     if ("isError" in c) return c;
     return this.router.call(c.server, c.tool, c.args);

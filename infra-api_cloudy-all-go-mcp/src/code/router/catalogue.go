@@ -45,6 +45,7 @@ type CatServer struct {
 	Identity    string   `json:"identity"`
 	URLs        []string `json:"urls"`
 	ParamsMode  string   `json:"params_mode"`
+	Local       bool     `json:"local,omitempty"` // the Node router's own tools: no url
 }
 
 // CatGroup is one group's counts.

@@ -6,21 +6,21 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { Router } from "../router.ts";
-import type { Facade } from "../facade.ts";
+import type { CallContext, Facade } from "../facade.ts";
 import { SURFACE } from "../surface.ts";
 
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v, null, 2) }] });
 // A child's own CallToolResult (has content[]) is passed through untouched.
 const passthrough = (v: any) => (v && Array.isArray(v.content) ? v : text(v));
 
-export function registerRouterTools(server: Server, router: Router, facade: Facade): void {
+export function registerRouterTools(server: Server, router: Router, facade: Facade, ctx?: CallContext): void {
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: SURFACE as any }));
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const a = (req.params.arguments ?? {}) as Record<string, any>;
     switch (req.params.name) {
       case "search_tools": return passthrough(facade.search(a.query, a.limit));
       case "describe_tool": return passthrough(facade.describe(a.name));
-      case "call_tool": return passthrough(await facade.call(a.name, a.args));
+      case "call_tool": return passthrough(await facade.call(a.name, a.args, ctx));
       case "list_servers": return text(facade.listServers());
       // Hidden legacy surface (pre-#2110 clients, fetch-backends.mjs): not in tools/list.
       case "list_tools": return passthrough(await router.listTools(a.server));

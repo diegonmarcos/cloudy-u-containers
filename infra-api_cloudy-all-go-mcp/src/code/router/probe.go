@@ -142,6 +142,10 @@ func ProbeAll(ctx context.Context, hc *http.Client, c *Catalogue, snapshot map[s
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, name := range c.ServerOrder {
+		// a local server is the TypeScript router's own tools: there is no backend url to probe
+		if c.Servers[name].Local {
+			continue
+		}
 		wg.Add(1)
 		go func(name string) {
 			defer wg.Done()

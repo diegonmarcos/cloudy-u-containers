@@ -18,7 +18,8 @@ export function loadCatalogue(): Catalogue {
   return JSON.parse(readFileSync(new URL("./catalogue.json", import.meta.url), "utf8"));
 }
 
-export const DEFAULT_CATALOG: ServerEntry[] = Object.entries(loadCatalogue().servers).map(([name, s]) => ({
+// A local server (the router's own tools) is not a backend to route to.
+export const DEFAULT_CATALOG: ServerEntry[] = Object.entries(loadCatalogue().servers).filter(([, s]) => !s.local).map(([name, s]) => ({
   name, aliases: s.aliases, description: s.description, urls: s.urls,
 }));
 

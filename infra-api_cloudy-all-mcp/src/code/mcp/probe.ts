@@ -54,7 +54,8 @@ export async function probeUrl(f: Fetch, url: string, bearer?: string): Promise<
 /** Probe every declared server url in parallel; `snapshot` = tool names per server the catalogue was built from. */
 export async function probeAll(cat: Catalogue, snapshot: Record<string, string[]>, f: Fetch = fetch, bearer = process.env.ROUTER_BEARER || process.env.FLEET_BEARER): Promise<ProbeReport> {
   const servers: ProbeReport["servers"] = {};
-  await Promise.all(Object.entries(cat.servers).map(async ([name, s]) => {
+  // a local server is the router's own tools: there is no backend url to probe
+  await Promise.all(Object.entries(cat.servers).filter(([, s]) => !s.local).map(async ([name, s]) => {
     servers[name] = { urls: await Promise.all(s.urls.map((u) => probeUrl(f, u, bearer))) };
   }));
   const snapshot_missing: Record<string, string[]> = {};
