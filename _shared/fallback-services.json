@@ -1048,7 +1048,7 @@
     {
       "slug": "capital-stack-news-gdelt-go-api",
       "dir": "user-news_capital-stack-news-gdelt-go-api",
-      "description": "GDELT news aggregator (Go): fetch worker, SQLite cache and read API /news/articles /timeline /tone /topics, live on the news-gdelt cache volume since the #1882 cutover",
+      "description": "Go port of capital-stack-news-gdelt-api (GDELT news aggregator: fetch worker + SQLite cache + read API /news/articles /timeline /tone /topics), shadow stage: runs next to the Node container on its own port and its own cache, outside every r",
       "mesh": null,
       "hosts": [],
       "signin": false,
