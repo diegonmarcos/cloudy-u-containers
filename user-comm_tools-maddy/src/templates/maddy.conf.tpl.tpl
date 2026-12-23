@@ -159,8 +159,10 @@ smtp @LISTEN_25@ {
 # oci-mail (HM workflow currently blocked). Once /etc/hosts hijack is gone,
 # the loopback duplicates are no longer needed and can be dropped. Tracker:
 # pair-removal with etc-hosts-clean activation (see commits 8048d87da/ffce1b537).
-# 587/STARTTLS retired 2026-05-08 — implicit-TLS only.
-submission @LISTEN_465@ tls://127.0.0.1:465 {
+# 587 (2026-12-23): STARTTLS submission for clients that cannot speak implicit TLS (Dagu 2.5.0 hung 30 s on 465 and no
+# failure mail left). Bound to the mesh address only (build.json extra_ports[port=587].bind); same auth and pipeline as
+# 465. Maddy offers no AUTH before STARTTLS (insecure_auth stays off). Guard: src/test-submission-587.py.
+submission @LISTEN_465@ tls://127.0.0.1:465 @LISTEN_587@ {
     limits {
         all rate 50 1s
     }
