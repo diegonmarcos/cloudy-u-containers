@@ -16,6 +16,11 @@ in
       image = binariesImage;
       container_name = app.container_name;
       network_mode = "host";
+      # #1882: the files on news_gdelt_cache are root-owned (the image's appuser could read but never write them, and could
+      # not open the database at all once no -wal file was left behind: SQLITE_READONLY_DIRECTORY). Owner uid, no capability.
+      user = "0:0";
+      cap_drop = [ "ALL" ];
+      security_opt = [ "no-new-privileges:true" ];
       environment = {
         NODE_ENV = "production";
         CACHE_DIR = "/app/cache";
