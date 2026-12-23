@@ -851,7 +851,7 @@ mod tests {
                 TagCopy::Merge(to) => {
                     let Some((tg, tl)) = label_of.get(to.as_str()) else { return Err(format!("{id} -> {to}: not a tag copy")) };
                     let home_gid = homes.get(*label).map(|h| gids()[*h].clone());
-                    if tl != label || home_gid.as_deref() != Some(*tg) || to.as_str() == **id {
+                    if tl != label || home_gid.as_deref() != Some(*tg) || to.as_str() == *id {
                         return Err(format!("{id} ({label}, {} mails) -> {to}", total[*id]));
                     }
                 }
