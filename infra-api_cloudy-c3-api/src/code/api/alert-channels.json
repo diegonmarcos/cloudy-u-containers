@@ -35,13 +35,13 @@
   },
   "counts": {
     "apps": 61,
-    "websites": 97,
+    "websites": 98,
     "infra": 30,
     "c3": 35,
-    "total": 223,
+    "total": 224,
     "by_kind": {
       "app": 61,
-      "web-service": 67,
+      "web-service": 68,
       "website": 25,
       "pages": 5,
       "infra": 30,
@@ -1595,7 +1595,7 @@
       "name": "cloudy-ai-api",
       "label": "cloudy-ai-api",
       "group": "Infra Apps",
-      "desc": "AI gateway: /ai/{tokens,embeddings,agents,claude,memory} -> separate backend containers (cloudy-ai-*-api); legacy /<old-name>/ paths kept for one release.",
+      "desc": "AI gateway: /ai/{tokens,embeddings,agents,claude,memory,ml} -> separate backend containers (cloudy-ai-*-api); legacy /<old-name>/ paths kept for one release.",
       "source": "cloudy-u-containers infra-ai_cloudy-ai-api/build.json containers.app",
       "topic_key": "svc:cloudy-ai-api",
       "containers": [
@@ -1647,8 +1647,9 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://jev-sidecar.mesh.diegonmarcos.com:3110/health",
+          "url": "http://jev-sidecar.mesh.diegonmarcos.com:3147/health",
           "via": "mesh-health",
+          "held": true,
           "owned": false,
           "vm": "oci-apps"
         }
@@ -1661,7 +1662,7 @@
       "name": "jev-sidecar-go",
       "label": "jev-sidecar-go",
       "group": "Infra Apps",
-      "desc": "Go port of jev-gate (the Jev pre-flight gate: agent hooks, decide/outcome/precision and the sidecar `serve` with POST /decide/<use>, POST /outcome/<use>, GET /health, GET /precision), shadow stage: runs next to the Python jev-sidecar on its",
+      "desc": "Go jev-gate sidecar, live since the #1879 cutover: POST /decide/<use>, POST /outcome/<use>, GET /health, GET /precision on the WireGuard mesh :3110, on the jev-sidecar-data volume (journal, answer cache, budget ledger). The Python jev-sidec",
       "source": "cloudy-u-containers infra-ai_jev-sidecar-go/build.json containers.app",
       "topic_key": "svc:jev-sidecar-go",
       "containers": [
@@ -1670,7 +1671,7 @@
       "probes": [
         {
           "kind": "http",
-          "url": "http://jev-sidecar-go.mesh.diegonmarcos.com:3143/health",
+          "url": "http://jev-sidecar-go.mesh.diegonmarcos.com:3110/health",
           "via": "derived-mesh-name",
           "owned": false,
           "vm": "oci-apps"
@@ -3154,6 +3155,27 @@
           "via": "derived-mesh-name",
           "owned": false,
           "vm": "oci-apps"
+        }
+      ]
+    },
+    {
+      "id": "svc:cloud-mail-intel-api",
+      "section": "websites",
+      "kind": "web-service",
+      "name": "cloud-mail-intel-api",
+      "label": "cloud-mail-intel-api",
+      "group": "Cloud Apps",
+      "desc": "Cloud Mail Intelligence (#2214): the Smart Folder System (tier 1 local classifier and tier 2 escalation through the C3 ML Routing gateway, written as JMAP keywords the Stalwart jmap-sorter files) and the Search System (semantic and hybrid s",
+      "source": "cloudy-u-containers user-comm_cloud-mail-intel-api/build.json containers.app",
+      "topic_key": "svc:cloud-mail-intel-api",
+      "containers": [
+        "cloud-mail-intel-api"
+      ],
+      "probes": [
+        {
+          "kind": "http",
+          "url": "http://cloud-mail-intel-api.mesh.diegonmarcos.com:4193/health",
+          "via": "mesh-health"
         }
       ]
     },
@@ -4835,6 +4857,11 @@
     }
   ],
   "skipped": [
+    {
+      "id": "svc:c3-ml-routing-api",
+      "source": "cloudy-u-containers infra-ai_c3-ml-routing-api/build.json",
+      "why": "no public domain and no HTTP port (not a website or web service)"
+    },
     {
       "id": "svc:cloudy-mail-http-to-smtp-api",
       "source": "cloudy-u-containers infra-api_cloudy-mail-http-to-smtp-api/build.json",
