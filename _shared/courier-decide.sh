@@ -39,6 +39,8 @@
 #                                  path) refers to X. A _shared change used to ship at once while the consumers' dist
 #                                  still held the old render (agents-api copies _shared/jev-gate: Ship 51251686427).
 #                                  A _shared path nothing consumes ships as before.
+#   hand-back with render_failed (a red render, nothing committed) -> ship with every owed service DEFERRED and the
+#                                  watermark kept, so the next run renders the skipped change again (#2217)
 #   push, range not diffable   -> ship                    (new branch / purged before: old behaviour)
 set -euo pipefail
 
@@ -154,7 +156,16 @@ if [ "$event" = "push" ]; then
   exit 0
 fi
 
-# A courier dispatched by hand, or a render that failed: ship <after> as told (Ship's drift guard decides).
+# A render that failed (any chunk, so nothing was committed): ship the rest of the range, DEFER every service whose
+# render is still owed, and keep the watermark at the last fully rendered commit, so the next courier run widens its
+# range back to it and renders the skipped change again (#2217: 78e645c7's failed render moved the watermark past it and
+# the #2214 change stayed unrendered until a hand dispatch). Nothing owed -> ship and move on as before.
+if [ "${RENDER_FAILED:-}" = "true" ] && [ -n "${RENDERED:-}" ]; then
+  need=$(render_inputs "$before" "$after")
+  if [ -z "$need" ]; then emit ship "" "" "$after"; else emit ship "" "$need" ""; fi
+  exit 0
+fi
+# A courier dispatched by hand: ship <after> as told (Ship's drift guard decides).
 if [ "${RENDER_FAILED:-}" = "true" ] || [ -z "${RENDERED_FROM:-}" ] || ! commit "${RENDERED_FROM:-}"; then emit ship "" "" "$after"; exit 0; fi
 
 need=$(render_inputs "$before" "$after")

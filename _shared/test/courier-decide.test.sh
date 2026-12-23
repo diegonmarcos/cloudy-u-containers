@@ -97,7 +97,30 @@ want "docs push during a render: keeps the watermark" "$out" mark ""
 # a dropped courier run: the next push's range starts at the watermark
 g checkout -q "$rb"; echo r2 > "$t/svc-a/src/app.conf"; g commit -qam "svc-a again"; re=$(g rev-parse HEAD)
 want "dropped run is recovered from the watermark" "$(WATERMARK=$r0 bash "$decide" push "$rb" "$re" "$t")" services "svc-a svc-b"
-want "a failed render ships as before" "$(RENDER_FAILED=true RENDERED=svc-a RENDERED_FROM=$ra bash "$decide" workflow_dispatch "$r0" "$rc" "$t")" action ship
+out=$(RENDER_FAILED=true RENDERED=svc-a RENDERED_FROM=$ra bash "$decide" workflow_dispatch "$r0" "$rc" "$t")
+want "a failed render ships as before" "$out" action ship
+want "a failed render defers what it owed" "$out" defer "svc-a svc-b"
+want "a failed render keeps the watermark" "$out" mark ""
+# #2217: a red render followed by a green one still renders the skipped commit (78e645c7 was skipped once)
+g checkout -q "$re"; echo f1 > "$t/svc-a/src/app.conf"; g commit -qam "svc-a: change whose render goes red"; fx=$(g rev-parse HEAD)
+out=$(WATERMARK=$re RENDER_FAILED=true RENDERED=svc-a RENDERED_FROM=$fx bash "$decide" workflow_dispatch "$re" "$fx" "$t")
+want "red render: the skipped service is deferred" "$out" defer svc-a
+want "red render: the watermark stays at the last rendered commit" "$out" mark ""
+echo f2 > "$t/svc-b/src/c"; g commit -qam "svc-b: next push"; fy=$(g rev-parse HEAD)
+out=$(WATERMARK=$re bash "$decide" push "$fx" "$fy" "$t")
+want "next push after a red render renders the skipped service again" "$out" services "svc-a svc-b"
+echo f1 > "$t/svc-a/dist/app.conf"; echo f2 > "$t/svc-b/dist/c"; g commit -qam "ci(render-dist): svc-a svc-b"; fz=$(g rev-parse HEAD)
+out=$(WATERMARK=$re RENDERED="svc-a svc-b" RENDERED_FROM=$fy bash "$decide" workflow_dispatch "$fx" "$fz" "$t")
+want "the green render ships the skipped commit" "$out" action ship
+want "and moves the watermark past it" "$out" mark "$fz"
+want "nothing is deferred any more" "$out" defer ""
+# a hand-dispatched courier with render_failed but no render source still ships as told
+want "a hand courier with render_failed ships as told" "$(RENDER_FAILED=true bash "$decide" workflow_dispatch "$re" "$fx" "$t")" mark "$fx"
+# mutant: the old failed-render branch (ship and move the watermark) is caught
+mut=$(mktemp); sed 's/^if \[ "${RENDER_FAILED:-}" = "true" \] && \[ -n "${RENDERED:-}" \]; then$/if false; then/' "$decide" > "$mut"
+grep -q '^if false; then$' "$mut" || { echo "FAIL the failed-render mutant is not a mutant"; fail=1; }
+want "the mutant that moves the watermark on a red render is caught" "$(WATERMARK=$re RENDER_FAILED=true RENDERED=svc-a RENDERED_FROM=$fx bash "$mut" workflow_dispatch "$re" "$fx" "$t")" mark "$fx"
+rm -f "$mut"
 
 # #2217: a _shared/ change is a render input of every service that consumes it (Ship 51251686427: agents-api's flake copies
 # _shared/jev-gate; the _shared push shipped first and the dist drift guard refused agents-api).
