@@ -19,9 +19,9 @@ export const ROUTING = {
   split_topics: ["health_resources", "logs_journal", "health_mesh", "health_containers"],
   also_base_topics: ["health_mesh"],
   host_aliases: { "web-server": "oci-mail", "services-server": "oci-analytics", "arm-server-1": "oci-apps" } as Record<string, string>,
-  page_channel: "c3_obsv_health",
+  page_channel: "c3-obsv-alerts-critical",
   page_title: ["CIRCUIT OPEN"],
-  host_prefix: "c3_infra_",
+  host_prefix: "c3-infra-host-",
   // #2211 P4b: a host channel carries only host-level issues (OS, home-manager / nix switch, container deploy, drift, tier1, peer reachability)
   host_level: {
     "always_topics": [

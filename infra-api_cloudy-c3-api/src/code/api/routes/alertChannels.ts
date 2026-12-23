@@ -13,7 +13,7 @@ import { openAlerts, channelRows, channelMessages, channelById, forceDown, runAl
 //                                             down forces its probe to fail (expires after 30 min) and runs the state
 //                                             machine down_after times, so the real down post goes out; clear lifts it and
 //                                             runs the real probe once, so the real recovered post goes out
-//   GET  /alerts/open[?channel=<c3 channel name>&since=168h]   #2201 the OPEN alerts per Cloud C3 channel (c3_infra_<peer>, c3_network_*, c3_stores_*, c3_obsv_*):
+//   GET  /alerts/open[?channel=<c3 channel name>&since=168h]   #2201 #2215 the OPEN alerts per Cloud C3 channel (c3-infra-host-<peer>, c3-network-*, c3-stores-*, c3-obsv-*):
 //                                             {generated_at, window, read_error, counts{channels,open,clean,unread,open_items}, channels:[{channel, id, group, label,
 //                                             status: "open"|"clean"|"unread", reason, open_count, since, last_event, severity: critical|error|warning|null,
 //                                             items:[{key, title, host, severity, since, last_event, count, topic}]}]}; times are unix seconds. The same errors-only rules

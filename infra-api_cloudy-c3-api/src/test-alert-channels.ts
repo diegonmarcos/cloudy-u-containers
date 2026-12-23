@@ -64,23 +64,77 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.match(a.desc, /gone \(unresolved: not in ac_cloud-account fleet_endpoints\)/, "an unresolved backend is kept and says why");
     assert.deepEqual(cat.channels.find((x) => x.id === "app:cloud-camera")!.probes.map((p) => p.kind), ["crash_rate"]);
   });
-  c("C8 every c3 layout channel and every declared peer is in the catalogue, in its page-hierarchy group, with its legacy topics as aliases (#2201)", () => {
+  c("C8 every c3 layout channel and every declared peer is in the catalogue, in its page-hierarchy group, with its legacy topics as aliases and its former ids (#2201 #2215)", () => {
     const layout = { channels: {
-      "c3_infra_<peer>": { description: "One channel per declared mesh peer.", legacy_topics: [] },
-      "c3_infra_backups": { legacy_topics: ["ops_backups"] }, "c3_network_mesh": { legacy_topics: ["health_mesh"] }, "c3_stores_gha": { legacy_topics: ["ci_gha"] },
-      "c3_obsv_health": { legacy_topics: ["health_targets"] }, "c3_obsv_sec_tls": { legacy_topics: ["sec_tls"] }, "c3_obsv_engines_digest": { legacy_topics: [] },
-      "app-<name>": { legacy_topics: ["cloud-sa-notifications"] }, "all": { legacy_topics: ["all"] } } };
+      "c3-infra-host-<peer>": { description: "One channel per declared mesh peer.", legacy_names: ["c3_infra_<peer>", "host-<peer>"], legacy_topics: [] },
+      "c3-obsv-engines-backups": { legacy_names: ["c3_infra_backups"], legacy_topics: ["ops_backups"] }, "c3-network-mesh": { legacy_names: ["c3_network_mesh"], legacy_topics: ["health_mesh"] },
+      "c3-stores-2-build-gha": { legacy_names: ["c3_stores_gha"], legacy_topics: ["ci_gha"] },
+      "c3-obsv-alerts-critical": { legacy_names: ["c3_obsv_health"], legacy_topics: ["health_targets"] }, "c3-obsv-sec-tls": { legacy_names: ["c3_obsv_sec_tls"], legacy_topics: ["sec_tls"] }, "c3-obsv-engines-digest": { legacy_topics: [] },
+      "c3-svc-app-<name>": { legacy_names: ["app-<name>"], legacy_topics: ["cloud-sa-notifications"] }, "c3-svc-web-<name>": { legacy_names: ["web-<name>"], legacy_topics: [] }, "all": { legacy_topics: ["all"] } } };
     const peers = [{ id: "oci-mail", class: "vm", status: "active" }, { id: "termux", class: "device", status: "active" }, { id: "old", class: "device", status: "retired" }];
     const k = m.buildCatalogue({ ...(FIX as any), layout, peers });
     const c3 = k.channels.filter((x) => x.section === "c3");
-    assert.deepEqual(c3.map((x) => x.name).sort(), ["c3_infra_backups", "c3_infra_oci-mail", "c3_infra_termux", "c3_network_mesh", "c3_obsv_engines_digest", "c3_obsv_health", "c3_obsv_sec_tls", "c3_stores_gha"], "every c3 channel and every non-retired peer, nothing else");
+    assert.deepEqual(c3.map((x) => x.name).sort(), ["c3-infra-host-oci-mail", "c3-infra-host-termux", "c3-network-mesh", "c3-obsv-alerts-critical", "c3-obsv-engines-backups", "c3-obsv-engines-digest", "c3-obsv-sec-tls", "c3-stores-2-build-gha"], "every c3 channel and every non-retired peer, nothing else (the c3-svc-* templates are the app and web rows)");
     const g = (n: string) => c3.find((x) => x.name === n)!;
-    assert.equal(g("c3_infra_oci-mail").group, "Infra"); assert.equal(g("c3_network_mesh").group, "Network"); assert.equal(g("c3_stores_gha").group, "Stores");
-    assert.equal(g("c3_obsv_health").group, "Obsv-Health"); assert.equal(g("c3_obsv_sec_tls").group, "Obsv-Sec"); assert.equal(g("c3_obsv_engines_digest").group, "Obsv-Engines");
-    assert.deepEqual(g("c3_stores_gha").aliases, ["ci_gha"]); assert.equal(g("c3_infra_termux").aliases, undefined);
+    assert.equal(g("c3-infra-host-oci-mail").group, "Infra"); assert.equal(g("c3-network-mesh").group, "Network"); assert.equal(g("c3-stores-2-build-gha").group, "Stores");
+    assert.equal(g("c3-obsv-alerts-critical").group, "Obsv-Health"); assert.equal(g("c3-obsv-sec-tls").group, "Obsv-Sec"); assert.equal(g("c3-obsv-engines-digest").group, "Obsv-Engines"); assert.equal(g("c3-obsv-engines-backups").group, "Obsv-Engines");
+    assert.deepEqual(g("c3-stores-2-build-gha").aliases, ["ci_gha"]); assert.equal(g("c3-infra-host-termux").aliases, undefined);
+    assert.deepEqual(g("c3-obsv-alerts-critical").legacy_ids, ["c3:c3_obsv_health"], "#2215 the former catalogue id follows the rename");
+    assert.deepEqual(g("c3-infra-host-oci-mail").legacy_ids, ["c3:c3_infra_oci-mail"], "a host channel's former id, per peer (host-<peer> was never a catalogue id)");
+    assert.deepEqual(g("c3-obsv-engines-digest").legacy_ids, [], "#2243 legacy_ids is on every row, empty when never renamed");
     assert.ok(c3.every((x) => x.id === `c3:${x.name}` && x.topic_key === `c3:${x.name}` && x.kind === "c3-channel" && x.probes.length === 0), "id, topic_key, kind, no probe");
     assert.equal(k.counts.c3, 8);
     assert.equal(m.buildCatalogue(FIX as any).counts.c3, 0, "without the layout there is no c3 channel");
+  });
+  c("C9 #2215 every row carries its Cloud Chat channel and its folder path in the declared chat_tree; the tree is served with the rows", () => {
+    const tree = { separator: " / ", unfiled: { id: "unfiled", label: "UNFILED" }, nodes: [
+      { id: "c3", label: "C3", children: [
+        { id: "svc", label: "C3-SERVICES", children: [
+          { id: "apps", label: "SVC-APPS", members: [{ prefix: "c3-svc-app-", source: "catalogue:apps" }] },
+          { id: "web", label: "SVC-WEBSITES", members: [{ prefix: "c3-svc-web-", source: "catalogue:websites" }] }] },
+        { id: "net", label: "C3-NETWORK", members: [{ prefix: "c3-network-" }] },
+        { id: "obsv", label: "C3-OBSV", children: [{ id: "chk", label: "CHECKS", members: [{ prefix: "c3-obsv-check-" }] }, { id: "al", label: "ALERTS", members: [{ prefix: "c3-obsv-alerts-" }] }] }] }] };
+    const layout = { channels: { "c3-network-mesh": { legacy_topics: ["health_mesh"] }, "c3-obsv-alerts-critical": { legacy_topics: [] }, "c3-svc-app-<name>": { legacy_topics: ["cloud-sa-notifications"] } } };
+    const k = m.buildCatalogue({ ...(FIX as any), layout, peers: [], tree });
+    assert.deepEqual(k.tree, tree, "the tree is served with the catalogue");
+    const app = k.channels.find((x) => x.id === "app:cloud-c3")!;
+    assert.equal(app.channel, "c3-svc-app-cloud-c3"); assert.deepEqual(app.path, ["C3", "C3-SERVICES", "SVC-APPS"]);
+    const site = k.channels.find((x) => x.id === "site:grist")!;
+    assert.equal(site.channel, "c3-svc-web-sheets-diegonmarcos-com", "#2243 a website is named by its address (no sheets.mesh alias: the public domain)"); assert.deepEqual(site.path, ["C3", "C3-SERVICES", "SVC-WEBSITES"]);
+    assert.deepEqual(k.channels.find((x) => x.name === "c3-network-mesh")!.path, ["C3", "C3-NETWORK"]);
+    assert.deepEqual(k.channels.find((x) => x.name === "c3-obsv-alerts-critical")!.path, ["C3", "C3-OBSV", "ALERTS"], "the longest prefix wins");
+    assert.ok(k.channels.every((x) => Array.isArray(x.path) && x.path.length > 0 && typeof x.channel === "string"), "every row has a path, none is dropped");
+    assert.deepEqual(m.treePath("zz_unknown", tree as any), ["UNFILED"], "a channel no rule places is UNFILED, never hidden");
+    assert.equal(m.treePlace("c3-obsv-misc", tree as any), null);
+    const seven = { nodes: [{ id: "1", label: "L1", children: [{ id: "2", label: "L2", children: [{ id: "3", label: "L3", children: [{ id: "4", label: "L4", children: [{ id: "5", label: "L5", children: [{ id: "6", label: "L6", children: [{ id: "7", label: "L7", members: [{ prefix: "d-" }] }] }] }] }] }] }] }] };
+    assert.deepEqual(m.treePath("d-x", seven as any), ["L1", "L2", "L3", "L4", "L5", "L6", "L7"], "seven levels: no depth constant");
+    assert.equal(m.channelSlug("C3-Svc-App-My_App.x"), "c3-svc-app-my-app-x", "the provisioner's sanitize, no underscore");
+    assert.equal(m.buildCatalogue(FIX as any).tree, undefined); assert.equal(m.buildCatalogue(FIX as any).channels[0].path, undefined, "no tree declared: no path");
+  });
+  c("C10 #2243 every row has a project and a group (chat_tree.assignment), a website is named by its address (mesh alias first), legacy_ids on every row", () => {
+    const tree = { separator: " / ", unfiled: { id: "unfiled", label: "UNFILED" }, outside: ["all"],
+      assignment: { project_of: "top_level_node", group_of: "filing_node", outside_project: "general", outside_group: "GENERAL" }, nodes: [
+      { id: "c3", label: "C3", project: "c3", children: [
+        { id: "svc", label: "C3-SERVICES", children: [
+          { id: "apps", label: "SVC-APPS", members: [{ prefix: "c3-svc-app-", source: "catalogue:apps" }] },
+          { id: "web", label: "SVC-WEBSITES", members: [{ prefix: "c3-svc-web-", source: "catalogue:websites" }] }] },
+        { id: "net", label: "C3-NETWORK", members: [{ prefix: "c3-network-" }] },
+        { id: "inf", label: "C3-INFRA", children: [{ id: "vps", label: "VPS", members: [{ prefix: "c3-infra-vps-" }] }] },
+        { id: "obsv", label: "C3-OBSV", children: [{ id: "al", label: "ALERTS", members: [{ prefix: "c3-obsv-alerts-" }] }] }] }] };
+    const layout = { channels: { "c3-network-mesh": { legacy_topics: ["health_mesh"] }, "c3-obsv-alerts-critical": { legacy_topics: [], legacy_names: ["c3_obsv_health"] }, "c3-infra-vps-oci": { legacy_topics: [], legacy_names: [], created: "2243" } } };
+    const k = m.buildCatalogue({ ...(FIX as any), layout, peers: [], tree });
+    assert.ok(k.channels.length > 5 && k.channels.every((x) => Array.isArray(x.legacy_ids)), "legacy_ids on every row");
+    const filed = k.channels.filter((x) => x.path![0] !== "UNFILED");
+    assert.ok(filed.length >= 5 && filed.every((x) => x.chat_project === "c3" && typeof x.chat_group === "string" && x.chat_group === x.path![x.path!.length - 1]), "every filed row: project c3, group = the filing node");
+    assert.ok(k.channels.filter((x) => x.path![0] === "UNFILED").every((x) => x.chat_project === undefined && x.chat_group === undefined), "an UNFILED row has neither (the layout test fails on it)");
+    assert.equal(k.channels.find((x) => x.name === "c3-infra-vps-oci")!.chat_group, "VPS", "a created channel is filed at creation");
+    assert.deepEqual(m.treeAssignment("all", tree as any), { project: "general", group: "GENERAL" }, "an outside channel takes the declared pair");
+    assert.equal(m.treeAssignment("zz-unknown", tree as any), null, "an unfiled channel has no group or project (the guards fail on it)");
+    assert.equal(m.treeAssignment("c3-network-x", { ...tree, nodes: [{ ...tree.nodes[0], project: undefined }] } as any), null, "a top-level node without its project assigns nothing");
+    assert.equal(m.siteAddress({ dns: "mattermost.mesh.diegonmarcos.com", dns_aliases: ["chat-mattermost.mesh.diegonmarcos.com", "chat.mesh.diegonmarcos.com"] }, ["chat.diegonmarcos.com"]), "chat.mesh.diegonmarcos.com", "mesh alias of the public first label first");
+    assert.equal(m.siteAddress({ dns: "maddy.mesh.diegonmarcos.com" }, ["mail.diegonmarcos.com"]), "mail.diegonmarcos.com", "else the public domain");
+    assert.equal(m.rowChannel({ id: "site:chat-mattermost", kind: "website", address: "chat.mesh.diegonmarcos.com" } as any, tree as any, {}), "c3-svc-web-chat-mesh-diegonmarcos-com");
+    assert.equal(m.rowChannel({ id: "svc:x-api", kind: "web-service" } as any, tree as any, {}), "c3-svc-web-x-api", "a web service without a domain keeps its name");
   });
   c("C2 one channel per website (public domain: HTTP + TLS + mesh health) and per Pages site", () => {
     const g = cat.channels.find((x) => x.id === "site:grist")!;
@@ -387,6 +441,13 @@ async function mutant(lib: string, from: string | RegExp, to: string, tag: strin
 copyFileSync(new URL(CAT_LIB, import.meta.url), join(dir, "alert-catalogue.ts"));
 const MUT: Array<[string, string | RegExp, string, "cat" | "core"]> = [
   [CAT_LIB, "for (const a of [...inp.apks]", "for (const a of [...inp.apks].slice(1)", "cat"],
+  [CAT_LIB, "      c.path = treePath(c.channel, tree);", "      c.path = [];", "cat"],
+  [CAT_LIB, "if (a) { c.chat_project = a.project; c.chat_group = a.group; }", "", "cat"],
+  [CAT_LIB, "return label && mesh.includes(alias) ? alias : first;", "return first;", "cat"],
+  [CAT_LIB, "c.address ? c.address.replace(/\\./g, \"-\") : rest", "rest", "cat"],
+  [CAT_LIB, "topic_key: `app:${a.label}`, legacy_ids: [], probes,", "topic_key: `app:${a.label}`, probes,", "cat"],
+  [CAT_LIB, "if (k > key) { best", "if (k >= key && false) { best", "cat"],
+  [CAT_LIB, '.filter((n) => n.startsWith("c3_")).map((n) => `c3:${sub(n)}`)', '.filter((n) => false).map((n) => `c3:${sub(n)}`)', "cat"],
   [CAT_LIB, "for (const p of pagesSites) {", "for (const p of pagesSites.slice(0, 1)) {", "cat"],
   [CAT_LIB, "if (!port || NON_HTTP_PORTS.has(port)) return null;", "if (!port) return null;", "cat"],
   [CAT_LIB, '} else if (mesh) {', '} else if (mesh && false) {', "cat"],

@@ -59,13 +59,55 @@ type Topic struct {
 	Icon           *string `json:"icon"`
 	Purpose        string  `json:"purpose"`
 	TelegramThread *int64  `json:"telegram_thread"`
+	// #2215 the declared channel of a topic (c3-bot-<n>-<topic>), its former names (renamed in place) and its display name.
+	Display        string   `json:"display"`
+	LegacyChannels []string `json:"legacy_channels"`
 }
 
 func (g ChatGroup) topicName(t Topic) string {
-	if g.CatchAll {
+	if g.CatchAll || t.Channel != "" {
 		return t.Channel
 	}
 	return g.Slug + "--" + t.Slug
+}
+
+// TopicName is the channel name of topic t of group g (the declared channel, else <group>--<topic>).
+func TopicName(g ChatGroup, t Topic) string { return g.topicName(t) }
+
+func (t Topic) display() string {
+	if t.Display != "" {
+		return t.Display
+	}
+	return t.Label
+}
+
+// renameLegacyTopic renames a topic channel still under a former name (t.LegacyChannels) in place to its declared name: same
+// channel id, posts, members and filing (#2215). Only when the declared name does not exist yet. Returns the channel or nil.
+func (b *Bridge) renameLegacyTopic(h Headers, existing map[string]obj, name string, t Topic) (obj, error) {
+	for _, old := range t.LegacyChannels {
+		ch := existing[old]
+		if ch == nil {
+			continue
+		}
+		r, err := b.mm("PUT", "/channels/"+s(ch["id"])+"/patch", h, obj{"name": name, "display_name": t.display()})
+		if err != nil {
+			return nil, err
+		}
+		if r.OK() {
+			cv, err := r.JSON()
+			if err != nil {
+				return nil, err
+			}
+			delete(existing, old)
+			existing[name] = o(cv)
+			b.logf("Renamed group channel %s -> %s (in place, history kept; channel id %s -> %s, msgs %v -> %v)", old, name,
+				s(ch["id"]), s(o(cv)["id"]), ch["total_msg_count"], o(cv)["total_msg_count"])
+			return o(cv), nil
+		}
+		b.logf("Failed to rename group channel %s -> %s: %s", old, name, trunc(r.Text(), 100))
+		return nil, nil
+	}
+	return nil, nil
 }
 
 // GroupMarker is the marker line for one topic; the key order is part of the contract (Python emits the same).
@@ -236,12 +278,29 @@ func (b *Bridge) EnsureGroups(h Headers, userID, teamID string) error {
 			name := g.topicName(t)
 			marker := GroupMarker(g, t)
 			ch := existing[name]
+			if ch == nil && !g.CatchAll {
+				rc, err := b.renameLegacyTopic(h, existing, name, t)
+				if err != nil {
+					return err
+				}
+				ch = rc
+			} else if ch != nil && !g.CatchAll {
+				var left []string
+				for _, old := range t.LegacyChannels {
+					if existing[old] != nil {
+						left = append(left, old)
+					}
+				}
+				if len(left) > 0 {
+					b.logf("Group %s: %s exists, its former channel %s is left alone (never overwritten)", g.Slug, name, strings.Join(left, ", "))
+				}
+			}
 			if ch == nil && g.CatchAll {
 				b.logf("Group %s: channel %s does not exist — not created (catch_all only marks)", g.Slug, name)
 				continue
 			}
 			if ch == nil {
-				r, err := b.mm("POST", "/channels", h, obj{"team_id": teamID, "name": name, "display_name": t.Label, "purpose": PurposeWithMarker("", marker, t.Purpose), "type": "O"})
+				r, err := b.mm("POST", "/channels", h, obj{"team_id": teamID, "name": name, "display_name": t.display(), "purpose": PurposeWithMarker("", marker, t.Purpose), "type": "O"})
 				if err != nil {
 					return err
 				}
@@ -256,6 +315,23 @@ func (b *Bridge) EnsureGroups(h Headers, userID, teamID string) error {
 				ch = o(cv)
 				b.logf("Created group channel: %s", name)
 			} else {
+				if t.Display != "" && !g.CatchAll && s(ch["display_name"]) != t.Display {
+					r, err := b.mm("PUT", "/channels/"+s(ch["id"])+"/patch", h, obj{"display_name": t.Display})
+					if err != nil {
+						return err
+					}
+					if r.OK() {
+						nc := obj{}
+						for k, v := range ch {
+							nc[k] = v
+						}
+						nc["display_name"] = t.Display
+						ch = nc
+						b.logf("Group channel %s display -> %s", name, t.Display)
+					} else {
+						b.logf("Failed to set the display name of %s: %s", name, trunc(r.Text(), 100))
+					}
+				}
 				cur := s(ch["purpose"])
 				want := PurposeWithMarker(cur, marker, t.Purpose)
 				if utf8.RuneCountInString(want) > PurposeMaxRunes {

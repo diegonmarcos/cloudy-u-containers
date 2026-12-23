@@ -340,7 +340,7 @@ func TestParityEnsureGroups(t *testing.T) {
 	py(t, "groups", req)
 	pyRun1 := norm(t, fake.Transcript).([]any)
 	pyChan := map[string]any{}
-	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "c3-bot--approvals", "town-square", "off-topic"} {
+	for _, n := range []string{"c3-bot-3-summary", "c3-bot-4-running", "c3-bot-1-approvals", "c3-bot--summary", "town-square", "off-topic"} {
 		pyChan[n] = fake.Channel(n)
 	}
 	n1 := len(fake.Transcript)
@@ -354,7 +354,7 @@ func TestParityEnsureGroups(t *testing.T) {
 	}
 	goRun1 := norm(t, fake.Transcript).([]any)
 	goChan := map[string]any{}
-	for _, n := range []string{"c3-bot--summary", "c3-bot--running", "c3-bot--approvals", "town-square", "off-topic"} {
+	for _, n := range []string{"c3-bot-3-summary", "c3-bot-4-running", "c3-bot-1-approvals", "c3-bot--summary", "town-square", "off-topic"} {
 		goChan[n] = fake.Channel(n)
 	}
 	m1 := len(fake.Transcript)
@@ -388,13 +388,23 @@ func TestParityEnsureGroups(t *testing.T) {
 	}
 	// #2163 the General group is gone from chat_groups (town-square and off-topic are hidden by mm-provision.py): the bridge marks neither of them; the hand written marker of a topic is replaced
 	want := map[string]string{
-		"c3-bot--summary":   "hand written\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"summary","l":"Summary","o":1,"i":"#","pin":true,"gen":true,"ca":false}`,
-		"c3-bot--approvals": "Safeguard approvals the owner must give\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"approvals","l":"Approvals","o":3,"i":"🛡","pin":false,"gen":false,"ca":false}`,
+		"c3-bot-3-summary":   "hand written\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3-BOT","t":"summary","l":"Summary","o":3,"i":"#","pin":false,"gen":true,"ca":false}`,
+		"c3-bot-1-approvals": "Safeguard approvals the owner must give\ncloud-chat-group:" + `{"v":1,"g":"c3-bot","gn":"C3-BOT","t":"approvals","l":"Approvals","o":1,"i":"🛡","pin":false,"gen":false,"ca":false}`,
 	}
 	for n, p := range want {
 		if got := goChan[n].(map[string]any)["purpose"]; got != p {
 			t.Errorf("%s purpose = %q, want %q", n, got, p)
 		}
+	}
+	// #2215 the former c3-bot--summary is renamed IN PLACE: same channel id, the declared display name, the old name gone
+	if sum := goChan["c3-bot-3-summary"].(map[string]any); sum["id"] != "ch-sum" || sum["display_name"] != "C3-Bot: 3-Summary" {
+		t.Errorf("c3-bot--summary was not renamed in place: %s", js(sum))
+	}
+	if goChan["c3-bot--summary"] != nil && len(goChan["c3-bot--summary"].(map[string]any)) > 0 {
+		t.Errorf("the former name c3-bot--summary still exists: %s", js(goChan["c3-bot--summary"]))
+	}
+	if appr := goChan["c3-bot-1-approvals"].(map[string]any); appr["display_name"] != "C3-Bot: 1-Approvals" {
+		t.Errorf("a new topic channel carries its declared display name: %s", js(appr))
 	}
 	for _, e := range goRun1 {
 		m := e.(map[string]any)
@@ -413,12 +423,7 @@ func TestParityGroupMarkerAndPurpose(t *testing.T) {
 	cfg := goConfig("http://mm.invalid")
 	for _, g := range cfg.ChatGroups.Groups {
 		for _, tp := range g.Topics {
-			got = append(got, []any{func() string {
-				if g.CatchAll {
-					return tp.Channel
-				}
-				return g.Slug + "--" + tp.Slug
-			}(), bridge.GroupMarker(g, tp)})
+			got = append(got, []any{bridge.TopicName(g, tp), bridge.GroupMarker(g, tp)})
 		}
 	}
 	var gp []any

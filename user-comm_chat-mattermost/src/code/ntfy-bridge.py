@@ -176,6 +176,15 @@ def layout_channels():
         return {}
 
 
+def layout_renames():
+    """#2215 {new channel: (display, [former names])} of the declared in-place renames (alert_routing.moves[].renamed_from)."""
+    try:
+        moves = json.loads(os.environ.get("MM_ALERT_ROUTING") or "{}").get("moves") or []
+    except ValueError:
+        return {}
+    return {m["to"]: (m.get("display") or m["to"], list(m.get("renamed_from") or [])) for m in moves if m.get("renamed_from")}
+
+
 def topic_channel(topic):
     """The channel of a topic: its layout channel when the layout renamed or merged it, else its own name. sync_channels must use
     this, or the next restart would archive the renamed channel and recreate the legacy one."""
@@ -210,6 +219,12 @@ def sync_channels(headers, team_id):
         if ch["name"] == "town-square":
             default_channel_id = ch["id"]
 
+    # #2215 a layout channel still under a former name is renamed IN PLACE (same id, history kept) instead of a new one being created:
+    # the bridge starts before mm-provision, so creating the target here would split the history. A former name is never archived below.
+    renames = layout_renames()
+    every = {ch["name"]: ch for ch in more_channel_pages(headers, team_id, r.json())} if renames else {}
+    protected = {old for _, olds in renames.values() for old in olds}
+
     # Create missing (several topics may merge into one layout channel: once)
     made = set()
     for topic in TOPICS.split(","):
@@ -217,6 +232,21 @@ def sync_channels(headers, team_id):
         if name in made:
             continue
         made.add(name)
+        if name not in existing and name not in every and name in renames:
+            display, olds = renames[name]
+            src = next((every[o] for o in olds if o in every), None)
+            if src is not None:
+                rr = mm_api("PUT", f"/channels/{src['id']}/patch", headers, json={"name": name, "display_name": display[:64]})
+                if rr.ok:
+                    log.info("Renamed channel %s -> %s (in place, history kept; channel id %s -> %s, msgs %s -> %s)", src["name"], name, src.get("id"),
+                             (rr.json() or {}).get("id"), src.get("total_msg_count"), (rr.json() or {}).get("total_msg_count"))
+                    every[name] = rr.json()
+                    existing.pop(src["name"], None)
+                    ntfy_channel_ids.append(src["id"])
+                    continue
+                log.warning("Failed to rename %s -> %s: %s", src["name"], name, rr.text[:100])
+        if name not in existing and name in every and name in renames:
+            continue                                     # the renamed channel (no ntfy marker since the layout rename): never created twice
         if name not in existing:
             r = mm_api("POST", "/channels", headers, json={
                 "team_id": team_id,
@@ -237,7 +267,7 @@ def sync_channels(headers, team_id):
 
     # Delete removed
     for name, ch_id in existing.items():
-        if name not in wanted:
+        if name not in wanted and name not in protected:
             r = mm_api("DELETE", f"/channels/{ch_id}", headers)
             if r.ok:
                 log.info("Deleted channel: %s", name)
@@ -1365,8 +1395,31 @@ _group_channel_ids = {}    # channel name -> id, filled by ensure_groups
 
 
 def topic_channel_name(group, topic):
-    """A topic is a public channel named <group>--<topic>; a catch_all group lists existing channels by name."""
-    return topic["channel"] if group.get("catch_all") else f"{group['slug']}--{topic['slug']}"
+    """A topic is a public channel: its declared channel (#2215: c3-bot-<n>-<topic>, the C3-BOT folder of the chat_tree), else
+    <group>--<topic>; a catch_all group lists existing channels by name."""
+    return topic["channel"] if group.get("catch_all") or topic.get("channel") else f"{group['slug']}--{topic['slug']}"
+
+
+def rename_legacy_topic(headers, existing, name, topic):
+    """#2215 a topic channel still under a former name (topic.legacy_channels) is renamed IN PLACE to its declared name: same channel id,
+    posts, members, pins and filing kept. Only when the declared name does not exist yet (an existing target is never overwritten; the
+    former channel is then left alone and reported). Returns the channel or None."""
+    for old in topic.get("legacy_channels") or []:
+        ch = existing.get(old)
+        if ch is None:
+            continue
+        r = mm_api("PUT", f"/channels/{ch['id']}/patch", headers, json={"name": name, "display_name": topic.get("display") or topic["label"]})
+        if r.ok:
+            before = ch
+            ch = r.json()
+            existing.pop(old, None)
+            existing[name] = ch
+            log.info("Renamed group channel %s -> %s (in place, history kept; channel id %s -> %s, msgs %s -> %s)", old, name,
+                     before.get("id"), ch.get("id"), before.get("total_msg_count"), ch.get("total_msg_count"))
+            return ch
+        log.warning("Failed to rename group channel %s -> %s: %s", old, name, r.text[:100])
+        return None
+    return None
 
 
 def group_marker(group, topic):
@@ -1450,12 +1503,17 @@ def ensure_groups(headers, user_id, team_id):
             name = topic_channel_name(group, topic)
             marker = group_marker(group, topic)
             ch = existing.get(name)
+            if ch is None and not catch_all:
+                ch = rename_legacy_topic(headers, existing, name, topic)
+            elif ch is not None and not catch_all and any(o in existing for o in topic.get("legacy_channels") or []):
+                log.warning("Group %s: %s exists, its former channel %s is left alone (never overwritten)", group["slug"], name,
+                            ", ".join(o for o in topic.get("legacy_channels") or [] if o in existing))
             if ch is None and catch_all:
                 log.warning("Group %s: channel %s does not exist — not created (catch_all only marks)", group["slug"], name)
                 continue
             if ch is None:
                 r = mm_api("POST", "/channels", headers, json={
-                    "team_id": team_id, "name": name, "display_name": topic["label"], "purpose": purpose_with_marker("", marker, topic.get("purpose", "")), "type": "O",
+                    "team_id": team_id, "name": name, "display_name": topic.get("display") or topic["label"], "purpose": purpose_with_marker("", marker, topic.get("purpose", "")), "type": "O",
                 })
                 if not r.ok:
                     log.warning("Failed to create group channel %s: %s", name, r.text[:100])
@@ -1463,6 +1521,13 @@ def ensure_groups(headers, user_id, team_id):
                 ch = r.json()
                 log.info("Created group channel: %s", name)
             else:
+                if topic.get("display") and not catch_all and ch.get("display_name") != topic["display"]:
+                    r = mm_api("PUT", f"/channels/{ch['id']}/patch", headers, json={"display_name": topic["display"]})
+                    if r.ok:
+                        ch = dict(ch, display_name=topic["display"])
+                        log.info("Group channel %s display -> %s", name, topic["display"])
+                    else:
+                        log.warning("Failed to set the display name of %s: %s", name, r.text[:100])
                 want = purpose_with_marker(ch.get("purpose"), marker, topic.get("purpose", ""))
                 if len(want) > PURPOSE_MAX_RUNES:
                     log.warning("Group channel %s: purpose + marker is %d runes (> %d) — left unmarked", name, len(want), PURPOSE_MAX_RUNES)

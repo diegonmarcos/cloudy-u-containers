@@ -24,7 +24,7 @@ export function validate(cfg) {
   const bad = (m) => errs.push(m);
   if (!cfg || cfg.version !== 1) bad("version must be 1");
   if (!Array.isArray(cfg?.groups) || cfg.groups.length === 0) { bad("groups must be a non-empty array"); return errs; }
-  const gslugs = new Set(), chats = new Set();
+  const gslugs = new Set(), chats = new Set(), names = new Set();
   for (const g of cfg.groups) {
     const w = `group ${g.slug}`;
     if (typeof g.slug !== "string" || !SLUG.test(g.slug) || g.slug.includes("--")) bad(`${w}: slug must be kebab-case without '--'`);
@@ -41,8 +41,15 @@ export function validate(cfg) {
         if (typeof t.channel !== "string" || t.slug !== undefined) bad(`${tw}: a catch_all group lists existing channels (channel, no slug)`);
       } else {
         if (typeof t.slug !== "string" || !SLUG.test(t.slug) || t.slug.includes("--")) bad(`${tw}: slug must be kebab-case without '--'`);
-        const name = `${g.slug}--${t.slug}`;
+        // #2215 an explicit channel (the C3-BOT folder of the chat_tree: c3-bot-<order>-<slug>) wins over <group>--<topic>
+        const name = t.channel ?? `${g.slug}--${t.slug}`;
         if (!MM_NAME_RE.test(name) || name.length > MM_NAME_MAX) bad(`${tw}: channel name ${name} is not a valid Mattermost name`);
+        if (t.channel !== undefined && !SLUG.test(t.channel)) bad(`${tw}: channel ${t.channel} must be a hyphen slug (no underscore, no '--')`);
+        if (names.has(name)) bad(`${tw}: channel ${name} used twice`);
+        names.add(name);
+        if (t.legacy_channels !== undefined && (!Array.isArray(t.legacy_channels) || t.legacy_channels.some((o) => typeof o !== "string" || !MM_NAME_RE.test(o) || o === name))) bad(`${tw}: legacy_channels must be former channel names`);
+        for (const o of t.legacy_channels ?? []) { if (names.has(o)) bad(`${tw}: legacy channel ${o} used twice`); names.add(o); }
+        if (t.display !== undefined && (typeof t.display !== "string" || !t.display || t.display.length > 64)) bad(`${tw}: display must be a channel display name (1..64)`);
       }
       if (keys.has(k)) bad(`${tw}: duplicate`);
       keys.add(k);
@@ -100,13 +107,15 @@ const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} $
 const real = validate(cfg);
 check("build.json#chat_groups is valid", real.length === 0, real.join("; "));
 const c3 = cfg.groups.find((g) => g.slug === "c3-bot");
-check("c3-bot topics are summary,questions,approvals,running,waiting,done", c3 && c3.topics.map((t) => t.slug).join() === "summary,questions,approvals,running,waiting,done");
-check("c3-bot forum threads are null,5,27,6,2,7", c3 && JSON.stringify(c3.topics.map((t) => t.telegram_thread)) === "[null,5,27,6,2,7]");
+check("#2215 c3-bot topics are approvals,questions,summary,running,waiting,done (1-Approvals .. 6-Done)", c3 && c3.topics.map((t) => t.slug).join() === "approvals,questions,summary,running,waiting,done");
+check("c3-bot forum threads are unchanged per topic: approvals 27, questions 5, summary null, running 6, waiting 2, done 7", c3 && JSON.stringify(c3.topics.map((t) => t.telegram_thread)) === "[27,5,null,6,2,7]");
+check("#2215 each topic channel is c3-bot-<order>-<slug>, renamed in place from c3-bot--<slug>, titled 'C3-Bot: <order>-<Label>'", c3 && c3.topics.every((t) => t.channel === `c3-bot-${t.order}-${t.slug}` && JSON.stringify(t.legacy_channels) === JSON.stringify([`c3-bot--${t.slug}`]) && t.display === `C3-Bot: ${t.order}-${t.label}`));
+check("#2215 the group is the C3-BOT folder; Summary stays the General topic but is no longer pinned first", c3.name === "C3-BOT" && c3.topics.find((t) => t.general).slug === "summary" && !c3.topics.some((t) => t.pinned));
 check("the owner DM (private chat 6431508617) maps the c3-bot to $MM_ADMIN_USERNAME", JSON.stringify(cfg.dms) === JSON.stringify([{ telegram_chat_id: "6431508617", bot: "c3-bot", user: "$MM_ADMIN_USERNAME" }]));
 check("the General group is gone: town-square and off-topic are hidden by build.json#hidden_channels (#2163), not grouped", !cfg.groups.some((g) => g.slug === "general" || g.catch_all) && JSON.stringify(JSON.parse(readFileSync(join(here, "..", "..", "build.json"), "utf8")).hidden_channels) === JSON.stringify([{ name: "town-square", how: "hide" }, { name: "off-topic", how: "archive" }]));
-check("approvals is order 3, thread 27, icon shield", c3.topics[2].slug === "approvals" && c3.topics[2].order === 3 && c3.topics[2].telegram_thread === 27 && c3.topics[2].icon === "🛡");
-check("orders are 1-based in the owner order (summary 1 .. done 6)", c3.topics.map((t) => t.order).join() === "1,2,3,4,5,6");
-check("marker format is stable", markerFor(c3, c3.topics[3]) === 'cloud-chat-group:{"v":1,"g":"c3-bot","gn":"C3 Bot","t":"running","l":"Running","o":4,"i":"⚡","pin":false,"gen":false,"ca":false}');
+check("approvals is order 1, thread 27, icon shield", c3.topics[0].slug === "approvals" && c3.topics[0].order === 1 && c3.topics[0].telegram_thread === 27 && c3.topics[0].icon === "🛡");
+check("orders are 1-based in the owner order (approvals 1 .. done 6)", c3.topics.map((t) => t.order).join() === "1,2,3,4,5,6");
+check("marker format is stable", markerFor(c3, c3.topics[3]) === 'cloud-chat-group:{"v":1,"g":"c3-bot","gn":"C3-BOT","t":"running","l":"Running","o":4,"i":"⚡","pin":false,"gen":false,"ca":false}');
 
 // planted defects: each must be reported (a guard that cannot go red proves nothing)
 const mut = (f) => { const c = structuredClone(cfg); f(c); return validate(c); };
@@ -119,7 +128,11 @@ const planted = {
   "bad chat id": (c) => { c.groups[0].telegram.chat_id = "123"; },
   "slug with --": (c) => { c.groups[0].topics[1].slug = "a--b"; },
   "marker over purpose limit": (c) => { c.groups[0].topics[1].label = "x".repeat(200); },
-  "missing general thread null": (c) => { c.groups[0].topics[0].telegram_thread = 9; },
+  "missing general thread null": (c) => { c.groups[0].topics.find((t) => t.general).telegram_thread = 9; },
+  "a topic channel with an underscore": (c) => { c.groups[0].topics[1].channel = "c3_bot_2_questions"; },
+  "two topics on one channel": (c) => { c.groups[0].topics[1].channel = c.groups[0].topics[0].channel; },
+  "a legacy channel that is the channel itself": (c) => { c.groups[0].topics[1].legacy_channels = [c.groups[0].topics[1].channel]; },
+  "a legacy channel claimed by two topics": (c) => { c.groups[0].topics[1].legacy_channels = c.groups[0].topics[0].legacy_channels; },
   "wrong version": (c) => { c.version = 2; },
   "dm chat id clashes with the forum": (c) => { c.dms[0].telegram_chat_id = c.groups[0].telegram.chat_id; },
   "dm owner hardcoded": (c) => { c.dms[0].user = "diego"; },

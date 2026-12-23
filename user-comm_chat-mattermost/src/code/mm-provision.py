@@ -47,6 +47,157 @@ def sanitize_channel(text):
     return re.sub(r"-+", "-", name).strip("-")[:64] or "ntfy-general"
 
 
+# ── #2215 the channel tree (cloudy-t-infra notify-policy.json#chat_tree, container.chat_tree -> MM_CHAT_TREE) ─────────────────────────
+# Mattermost categories are flat (11.7 has no nesting), so the tree is a declaration: membership by slug (the longest matching prefix,
+# plus suffix, wins), nesting by the tree. Mattermost holds a flat projection (one category per node with members, named by its label
+# path below the top-level folder, in tree order); Cloud Chat renders the real tree from the cloud_chat/channel_tree preference.
+PREF_CATEGORY = "cloud_chat"
+PREF_TREE = "channel_tree"
+PREF_VALUE_MAX_RUNES = 2000            # Mattermost model.PreferenceValueMaxRunes: a longer value is split over channel_tree.1..n
+
+
+def tree_paths(nodes, path=()):
+    """Every node of the tree as its path of nodes (depth first, declared order). Pure."""
+    for n in nodes or []:
+        p = path + (n,)
+        yield p
+        yield from tree_paths(n.get("children"), p)
+
+
+def tree_place(slug, tree):
+    """(node path, member rule) of a channel slug: the rule with the longest matching prefix (+ suffix) wins; None when no rule matches or
+    two rules tie (the channel is UNFILED, both clients show it there and the coverage test fails). Pure."""
+    best, key, tie = None, -1, False
+    for p in tree_paths((tree or {}).get("nodes")):
+        for r in p[-1].get("members") or []:
+            pre, suf = r.get("prefix"), r.get("suffix") or ""
+            if pre is None or not slug.startswith(pre) or not slug.endswith(suf) or len(slug) <= len(pre) + len(suf):
+                continue
+            k = len(pre) + len(suf)
+            if k > key:
+                best, key, tie = (p, r), k, False
+            elif k == key:
+                tie = True
+    return None if tie else best
+
+
+def tree_assignment(slug, tree):
+    """#2243 the default rule (chat_tree.assignment): (project, group) of a channel slug: the top-level node's project and the label of the
+    node that files it; an outside channel takes the declared outside pair; None when the tree files it nowhere. Pure."""
+    a = (tree or {}).get("assignment") or {}
+    if slug in ((tree or {}).get("outside") or []):
+        return (a["outside_project"], a["outside_group"]) if a.get("outside_project") and a.get("outside_group") else None
+    hit = tree_place(slug, tree)
+    if not hit or not hit[0][0].get("project"):
+        return None
+    return (hit[0][0]["project"], hit[0][-1]["label"])
+
+
+def guard_assignment(channels, tree):
+    """#2243 the live guard: every open or private team channel must belong to a group and a project. Returns the sorted names that do not
+    (a channel still under a former name is reported until its in-place rename ran). Direct and group messages are placed by user. Pure."""
+    if not (tree or {}).get("nodes"):
+        return []
+    bad = [n for n, c in (channels or {}).items() if (c or {}).get("type", "O") in ("O", "P") and not (c or {}).get("delete_at") and tree_assignment(n, tree) is None]
+    return sorted(bad)
+
+
+def tree_categories(tree):
+    """{node id: Mattermost category name} for every node with members, in tree order (depth first): the label path without the top-level
+    folder (the folder itself when it is top-level), joined by the separator. A name over the declared length drops leading segments;
+    a clash gets a numeric suffix (the clients never read the tree from category names). Pure."""
+    tree = tree or {}
+    sep = tree.get("separator") or " / "
+    mx = int((tree.get("projection") or {}).get("category_max_len") or 64)
+    out, used = OrderedDict(), set()
+    for p in tree_paths(tree.get("nodes")):
+        if not p[-1].get("members"):
+            continue
+        labels = [n["label"] for n in p]
+        labels = labels[1:] if len(labels) > 1 else labels
+        while len(sep.join(labels)) > mx and len(labels) > 1:
+            labels = labels[1:]
+        name, n = sep.join(labels)[:mx], 2
+        while name.lower() in used:
+            name = f"{sep.join(labels)[:mx - 4]} ~{n}"
+            n += 1
+        used.add(name.lower())
+        out[p[-1]["id"]] = name
+    return out
+
+
+def tree_category(slug, tree):
+    """The projection category of a channel slug, or the UNFILED label when no rule places it. Pure."""
+    hit = tree_place(slug, tree)
+    if hit is None:
+        return ((tree or {}).get("unfiled") or {}).get("label") or "UNFILED"
+    return tree_categories(tree)[hit[0][-1]["id"]]
+
+
+def _first_word_capital(rest, upper=()):
+    parts = rest.split("-")
+    for i, w in enumerate(parts):
+        if w.isdigit():
+            continue
+        parts[i] = w.upper() if w in (upper or ()) else w[:1].upper() + w[1:]
+        break
+    return "-".join(parts)
+
+
+def tree_display(slug, tree, label=None):
+    """The declared display name of a channel slug ({rest} after the prefix, {Rest} with its first word capitalised, {label} the catalogue
+    label; words in `upper` in capitals), or None when the tree does not place it. Pure."""
+    hit = tree_place(slug, tree)
+    if hit is None:
+        return None
+    r = hit[1]
+    rest = slug[len(r["prefix"]):len(slug) - len(r.get("suffix") or "")]
+    tpl = r.get("display") or "{rest}"
+    return tpl.replace("{Rest}", _first_word_capital(rest, r.get("upper"))).replace("{rest}", rest).replace("{label}", label or rest)[:64]
+
+
+def plan_category_order(order, categories, tree_names):
+    """The user's category order with the tree categories (tree_names, in tree order) together, in tree order, where the first of them
+    stands; every other category keeps its relative place. None when nothing changes. Pure."""
+    name_of = {c["id"]: c.get("display_name") for c in categories}
+    rank = {n: i for i, n in enumerate(tree_names)}
+    mine = [cid for cid in order if name_of.get(cid) in rank]
+    if not mine:
+        return None
+    first = order.index(mine[0])
+    others = [cid for cid in order if cid not in set(mine)]
+    at = sum(1 for cid in order[:first] if cid not in set(mine))
+    new = others[:at] + sorted(mine, key=lambda cid: rank[name_of[cid]]) + others[at:]
+    return None if new == list(order) else new
+
+
+def tree_preference_values(tree, limit=PREF_VALUE_MAX_RUNES):
+    """{preference name: value} of cloud_chat/channel_tree: the compact tree when it fits one value, else a head {"v":1,"parts":n,"sha256":h}
+    and the parts channel_tree.1..n (each at most `limit` runes; joined in order they are the compact tree). Pure."""
+    text = json.dumps(tree, ensure_ascii=False, separators=(",", ":"))
+    if len(text) <= limit:
+        return {PREF_TREE: text}
+    parts = [text[i:i + limit] for i in range(0, len(text), limit)]
+    out = {PREF_TREE: json.dumps({"v": 1, "parts": len(parts), "sha256": hashlib.sha256(text.encode()).hexdigest()}, separators=(",", ":"))}
+    for i, p in enumerate(parts, 1):
+        out[f"{PREF_TREE}.{i}"] = p
+    return out
+
+
+def legacy_names(name, routing):
+    """#2215 the former names of a channel (moves[].renamed_from, moves[].from, and the host channel's legacy prefixes): where a message
+    still goes while the in-place rename has not run yet. Pure."""
+    out = []
+    for mv in (routing or {}).get("moves") or []:
+        if mv.get("to") == name:
+            out += list(mv.get("renamed_from") or []) + list(mv.get("from") or [])
+    hosts = (routing or {}).get("hosts") or {}
+    pre = hosts.get("prefix")
+    if pre and name.startswith(pre):
+        out += [sanitize_channel(f"{lp}{name[len(pre):]}") for lp in hosts.get("legacy_prefixes") or []]
+    return [o for o in OrderedDict.fromkeys(out) if o != name]
+
+
 def category_of(section, groups_cfg):
     """The sidebar category of a catalogue section. A section the declaration does not name is never dropped: it gets its own
     category named after the section (the guard test fails the build instead)."""
@@ -54,7 +205,10 @@ def category_of(section, groups_cfg):
 
 
 def layout_category(name, routing):
-    """The sidebar category of a layout channel from its name prefix (c3_infra_ -> C3 Infra ...); the layout default otherwise. Pure."""
+    """The sidebar category of a layout channel: its chat_tree folder (#2215, the flat projection) when a tree is declared, else from its
+    name prefix (category_by_prefix, c3_infra_ -> C3 Infra ...); the layout default otherwise. Pure."""
+    if ((routing or {}).get("chat_tree") or {}).get("nodes"):
+        return tree_category(name, routing["chat_tree"])
     for prefix, cat in ((routing or {}).get("category_by_prefix") or {}).items():
         if name.startswith(prefix):
             return cat
@@ -68,14 +222,23 @@ def row_channel_name(rid, routing=None, legacy=False):
     kind, _, rest = str(rid).partition(":")
     fam = (routing or {}).get("name_family") or {}
     if not legacy and kind in fam and rest:
-        return sanitize_channel(f"{fam[kind]}-{rest}")
+        return re.sub(r"-+", "-", sanitize_channel(f"{fam[kind]}-{rest}").replace("_", "-")).strip("-")     # #2215 slugs have no underscore
     return sanitize_channel(str(rid).replace(":", "-"))
 
 
+def row_legacy_names(rid, routing):
+    """#2215 the former channel names of a catalogue row, newest family first: legacy_families (web-<name>), then the raw row name
+    (site-/svc-/pages-/app-<name>). Pure."""
+    kind, _, rest = str(rid).partition(":")
+    out = [sanitize_channel(f"{f}-{rest}") for f in ((routing or {}).get("legacy_families") or {}).get(kind) or []]
+    out.append(row_channel_name(rid, routing, legacy=True))
+    return [o for o in OrderedDict.fromkeys(out) if o != row_channel_name(rid, routing)]
+
+
 def rename_families(prov, rows, routing):
-    """Existing channels still under their pre-family name (site-x, svc-x, pages-x) are renamed in place to web-x: history, members and
-    sidebar filing kept (a rename keeps the channel id). A target that already exists is never overwritten: the old one stays for the
-    operator and is logged. Returns the number of write calls."""
+    """Existing channels still under a former family name (web-x, site-x, svc-x, pages-x, app-x; newest family first) are renamed in place to
+    their family (c3-svc-web-x, c3-svc-app-x, #2215): history, members and sidebar filing kept (a rename keeps the channel id). A target that
+    already exists is never overwritten: the old one stays for the operator and is logged. Returns the number of write calls."""
     fam = (routing or {}).get("name_family") or {}
     if not fam:
         return 0
@@ -84,9 +247,10 @@ def rename_families(prov, rows, routing):
         rid = str(r.get("id") or "")
         if rid.partition(":")[0] not in fam or r.get("kind") == "c3-channel":
             continue
-        old, new = row_channel_name(rid, routing, legacy=True), row_channel_name(rid, routing)
-        src = prov.channels_by_name.get(old)
-        if old == new or src is None:
+        new = r.get("channel") or row_channel_name(rid, routing)          # #2243 the catalogue's channel (a website by its address)
+        old = next((o for o in row_legacy_names(rid, routing) if o in prov.channels_by_name and o != new), None)
+        src = prov.channels_by_name.get(old) if old else None
+        if old is None or src is None:
             continue
         if new in prov.channels_by_name:
             log.warning("Family rename: %s -> %s skipped, the target exists", old, new)
@@ -96,7 +260,8 @@ def rename_families(prov, rows, routing):
             writes += 1
             prov.channels_by_name[new] = rr.json() if hasattr(rr, "json") else src
             prov.channels_by_name.pop(old, None)
-            log.info("Family rename: %s -> %s (history kept)", old, new)
+            getattr(prov, "state", {}).setdefault("renames", {})[new] = {"from": old, "id": src["id"], "msgs_before": src.get("total_msg_count")}
+            log.info("Family rename: %s -> %s (channel id %s, history kept, msgs=%s)", old, new, src["id"], src.get("total_msg_count"))
         else:
             log.warning("Family rename %s -> %s failed: %s", old, new, rr.text[:100])
     return writes
@@ -125,8 +290,8 @@ def plan_channels(rows, groups_cfg, routing=None):
             display = host_display(r["peer"], routing or {})
             purpose = f"Alert channel (host): {r['peer']}. Errors only: resources, journal, containers, tier1, disk, peer up/down."
         else:
-            name = row_channel_name(rid, routing)
-            display = (r.get("label") or r.get("name") or rid)[:64]
+            name = r.get("channel") or row_channel_name(rid, routing)      # #2243 the catalogue's channel (a website by its address) is the one name
+            display = (r.get("address") or r.get("label") or r.get("name") or rid)[:64]
             purpose = f"{ALERT_MARKER} ({r.get('kind') or section}): {r.get('name') or rid}. Posts only when its state changes."
         if name in taken:
             name = (name[:55] + "-" + hashlib.sha1(rid.encode()).hexdigest()[:8]).strip("-")
@@ -154,6 +319,13 @@ def plan_channels(rows, groups_cfg, routing=None):
             out.append({"id": f"layout:{ex['name']}", "section": "infra", "category": layout_category(ex["name"], routing), "kind": "layout",
                         "name": ex["name"], "display": ex.get("display") or ex["name"], "purpose": (ex.get("purpose") or "")[:PURPOSE_MAX_RUNES],
                         "topic": "", "topics": []})
+    tree = (routing or {}).get("chat_tree") or {}
+    if tree.get("nodes"):                             # #2215 the folder and the display name of every channel come from the tree
+        for e in out:
+            e["category"] = tree_category(e["name"], tree)
+            d = tree_display(e["name"], tree, e["display"] if e["section"] == "websites" else None)
+            if d:
+                e["display"] = d
     return out
 
 
@@ -425,18 +597,26 @@ class Provisioner:
             for uid in accounts:
                 self.mm.api("POST", f"/channels/{cid}/members", json={"user_id": uid})
 
-    def sync_categories(self, user_id, want, anchor, state, reset=None):
+    def sync_categories(self, user_id, want, anchor, state, reset=None, tree_order=None):
         """File the declared channels `want` {channel id: category name} for one user under the filing rule (plan_filing). The target
         categories are created when missing; empty duplicates and empty legacy categories are removed. reset: None | "preview"
-        (log the moves, write nothing) | "apply". Returns the number of write calls."""
+        (log the moves, write nothing) | "apply". tree_order (#2215): the tree's category names in tree order; the user's tree categories
+        are then kept together in that order (plan_category_order) and only the channels the user is a member of are filed.
+        Returns the number of write calls."""
         base = f"/users/{user_id}/teams/{self.team_id}/channels/categories"
         r = self.mm.api("GET", base)
         if not r.ok:
             log.warning("categories of %s: %s", user_id, r.status_code)
             return 0
         cats = [dict(c) for c in r.json().get("categories", [])]
+        order = list(r.json().get("order") or [c["id"] for c in cats])
+        if tree_order is not None:
+            lr0 = self.mm.api("GET", f"/users/{user_id}/teams/{self.team_id}/channels")
+            if lr0.ok and isinstance(lr0.json(), list):
+                mine = {c.get("id") for c in lr0.json()}
+                want = OrderedDict((cid, cat) for cid, cat in want.items() if cid in mine)
         names = list(OrderedDict.fromkeys(want.values()))
-        legacy = self.cfg.get("alert_groups", {}).get("legacy_categories") or []
+        legacy = self.legacy_categories(tree_order is not None)
         if not getattr(self, "_cats_logged", None) == user_id:        # the sidebar of the owner, once per start: name (channels), so a stale category is visible in the log
             self._cats_logged = user_id
             log.info("Sidebar categories of %s: %s", user_id, ", ".join(f"{c.get('display_name')}({len(c.get('channel_ids') or [])})" for c in cats if c.get("type") == "custom"))
@@ -493,13 +673,51 @@ class Provisioner:
                 else:
                     log.info("Filed %d channels for %s", len(moves), user_id)
         state["last"][user_id] = new_last
+        if tree_order:
+            cur = self.mm.api("GET", base)
+            if cur.ok:
+                body = cur.json()
+                new_order = plan_category_order(list(body.get("order") or []), body.get("categories") or [], tree_order)
+                if new_order is not None:
+                    rr = self.mm.api("PUT", f"{base}/order", json=new_order)
+                    writes += 1
+                    log.info("Tree category order for %s: %s", user_id, "ok" if rr.ok else rr.text[:100])
         return writes
 
-    def purge_stale_categories(self, skip):
+    def humans(self, skip=()):
+        """The ids of every active human user (no bot) not in skip: the tree projection is per user, so it is applied to each (#2215)."""
+        return [u["id"] for u in self.mm.pages("/users?active=true") if u.get("id") and not u.get("is_bot") and u["id"] not in set(skip)]
+
+    def sync_tree_preference(self, user_id, tree):
+        """#2215 the live tree for Cloud Chat: the cloud_chat/channel_tree preference of the user (split over channel_tree.1..n when it
+        exceeds the value limit, stale parts deleted). Preferences reach the app at login and over the websocket, so a tree change needs no
+        release. Idempotent: a write only for a value that differs. Returns the number of write calls."""
+        want = tree_preference_values(tree)
+        r = self.mm.api("GET", f"/users/{user_id}/preferences/{PREF_CATEGORY}")
+        have = {p.get("name"): p.get("value") for p in (r.json() if r.ok and isinstance(r.json(), list) else [])}
+        put = [{"user_id": user_id, "category": PREF_CATEGORY, "name": n, "value": v} for n, v in want.items() if have.get(n) != v]
+        stale = [{"user_id": user_id, "category": PREF_CATEGORY, "name": n, "value": v} for n, v in have.items()
+                 if n not in want and (n == PREF_TREE or str(n).startswith(PREF_TREE + "."))]
+        writes = 0
+        if put:
+            rr = self.mm.api("PUT", f"/users/{user_id}/preferences", json=put)
+            writes += 1
+            log.info("Tree preference for %s: %d value(s) %s", user_id, len(put), "written" if rr.ok else "NOT written: " + rr.text[:80])
+        if stale:
+            self.mm.api("POST", f"/users/{user_id}/preferences/delete", json=stale)
+            writes += 1
+        return writes
+
+    def legacy_categories(self, tree=False):
+        """The declared legacy categories; with the tree projection active also the flat ones it replaces (tree_legacy_categories)."""
+        ag = self.cfg.get("alert_groups", {})
+        return list(ag.get("legacy_categories") or []) + (list(ag.get("tree_legacy_categories") or []) if tree else [])
+
+    def purge_stale_categories(self, skip, tree=False):
         """#2211 P3: sidebar categories are per user, so the stale legacy ones (Hosts, Alerts, Infra, NTFY) are removed for EVERY active human
         user, not only the accounts this process files channels for: only a category none of whose ids is a live channel of that user is
         deleted (never one that holds a channel). Returns the number of write calls."""
-        legacy = self.cfg.get("alert_groups", {}).get("legacy_categories") or []
+        legacy = self.legacy_categories(tree)
         writes = 0
         for u in self.mm.pages("/users?active=true"):
             uid = u.get("id")
@@ -946,12 +1164,17 @@ class Router:
     def __init__(self, routing, api, webhook, team_id_fn, peers_fn, declared_fn=None):
         self.routing, self.api, self.webhook, self.team_id_fn, self.peers_fn = routing, api, webhook, team_id_fn, peers_fn
         self.declared_fn = declared_fn          # () -> {"hosts": {peer: [container]}, "all": [container]} or None (unread: fail open)
-        self._chan, self._warned = {}, set()
+        self._chan, self._warned, self._miss = {}, set(), {}
 
     def channel_id(self, name):
-        if name not in self._chan:
-            r = self.api("GET", f"/teams/{self.team_id_fn()}/channels/name/{name}")
-            self._chan[name] = r.json().get("id") if r.ok else ""
+        """The id of a channel name. A miss is re-read after 60 s (#2215: a channel renamed in place appears under its new name while the
+        router runs; a cached miss would keep the new name dead and the old one, which no longer exists, in use)."""
+        if name in self._chan and (self._chan[name] or time.time() - self._miss.get(name, 0) < 60):
+            return self._chan[name]
+        r = self.api("GET", f"/teams/{self.team_id_fn()}/channels/name/{name}")
+        self._chan[name] = (r.json() or {}).get("id", "") if r.ok else ""
+        if not self._chan[name]:
+            self._miss[name] = time.time()
         return self._chan[name]
 
     def exists(self, name):
@@ -1044,8 +1267,9 @@ class Router:
         names = [channel] if channel else route_channels(topic, msg, self.routing, self.peers_fn())
         for name in names:
             if not self.exists(name):
-                legacy = sanitize_channel(topic)
-                if name == legacy or not self.exists(legacy):
+                # #2215 not renamed yet: the channel's former name (renamed_from / from / host legacy prefix), then the topic's own channel
+                legacy = next((o for o in legacy_names(name, self.routing) + [sanitize_channel(topic)] if o != name and self.exists(o)), None)
+                if legacy is None:
                     continue
                 name = legacy
             if action == "post":
@@ -1067,8 +1291,10 @@ class Router:
 
 
 def layout_moves(layout, peers):
-    """The declared moves plus one move per declared peer from its legacy host channel names (host-<peer>). Pure."""
+    """The declared moves plus one move per declared peer from its legacy host channel names (host-<peer> merged, c3_infra_<peer> renamed
+    in place: hosts.rename_only_prefixes, #2215). Pure."""
     hosts = layout.get("hosts") or {}
+    only = set(hosts.get("rename_only_prefixes") or [])
     mv = list(layout.get("moves") or [])
     # the channels the layout itself creates (extra_channels) carry a declared display name too: an existing one is patched, never recreated
     mv += [{"to": ex["name"], "display": ex.get("display") or ex["name"], "purpose": ex.get("purpose", ""), "from": []} for ex in layout.get("extra_channels") or []]
@@ -1076,8 +1302,36 @@ def layout_moves(layout, peers):
         pid = str(pr.get("id") or "")
         if pid:
             mv.append({"to": host_channel(pid, layout), "display": host_display(pid, layout),
-                       "from": [sanitize_channel(f"{pre}{pid}") for pre in hosts.get("legacy_prefixes") or []]})
+                       "renamed_from": [sanitize_channel(f"{pre}{pid}") for pre in hosts.get("legacy_prefixes") or [] if pre in only],
+                       "from": [sanitize_channel(f"{pre}{pid}") for pre in hosts.get("legacy_prefixes") or [] if pre not in only]})
     return mv
+
+
+def apply_renames(prov, mv):
+    """#2215 the in-place renames of one move (renamed_from): the first former channel that still exists is renamed to the target (PUT
+    /channels/{id}/patch name + display_name, the purpose only when declared): same id, posts, members, pins, filing and unread state.
+    When the target exists the former channel is left alone and reported, never archived or overwritten. Returns the writes."""
+    to, display = mv["to"], (mv.get("display") or mv["to"])[:64]
+    for old in mv.get("renamed_from") or []:
+        src = prov.channels_by_name.get(old)
+        if src is None or old == to:
+            continue
+        if to in prov.channels_by_name:
+            log.warning("Layout: %s -> %s NOT renamed: the target exists; the former channel is left alone (id %s)", old, to, src["id"])
+            continue
+        body = {"name": to, "display_name": display}
+        if mv.get("purpose"):
+            body["purpose"] = mv["purpose"][:PURPOSE_MAX_RUNES]
+        r = prov.mm.api("PUT", f"/channels/{src['id']}/patch", json=body)
+        if r.ok:
+            prov.channels_by_name[to] = r.json() if isinstance(r.json(), dict) and r.json().get("id") else dict(src, name=to, display_name=display)
+            prov.channels_by_name.pop(old, None)
+            # the live proof (#2215): the id and the post count before the rename, re-checked by verify_renames on every start
+            getattr(prov, "state", {}).setdefault("renames", {})[to] = {"from": old, "id": src["id"], "msgs_before": src.get("total_msg_count")}
+            log.info("Layout: renamed %s -> %s in place (channel id %s, history kept, msgs=%s)", old, to, src["id"], src.get("total_msg_count"))
+            return 1
+        log.warning("Layout: rename %s -> %s failed: %s", old, to, r.text[:100])
+    return 0
 
 
 def apply_layout(prov, layout, peers=None):
@@ -1087,6 +1341,7 @@ def apply_layout(prov, layout, peers=None):
     prov.refresh_channels()
     for mv in layout_moves(layout, peers):
         to, display = mv["to"], mv.get("display") or mv["to"]
+        writes += apply_renames(prov, mv)
         for old in mv.get("from") or []:
             src = prov.channels_by_name.get(old)
             if src is None or old == to:
@@ -1113,7 +1368,39 @@ def apply_layout(prov, layout, peers=None):
     if not getattr(apply_layout, "audited", False):          # the proof is logged once per process start, not on every pass
         apply_layout.audited = True
         audit_layout(prov, layout, peers)
+        verify_renames(prov)
     return writes
+
+
+def verify_renames(prov):
+    """#2215 the post-deploy proof of the in-place renames, read only: for every rename in the ledger the channel under its new name has the
+    SAME id and at least as many posts as before the rename (nothing lost). Logged once per process start; returns (ok, failed) names."""
+    ok, bad = [], []
+    for new, rec in sorted(((getattr(prov, "state", {}) or {}).get("renames") or {}).items()):
+        r = prov.mm.api("GET", f"/teams/{prov.team_id}/channels/name/{new}")
+        ch = r.json() if r.ok else {}
+        same = ch.get("id") == rec.get("id")
+        kept = rec.get("msgs_before") is None or int(ch.get("total_msg_count") or 0) >= int(rec.get("msgs_before") or 0)
+        (ok if same and kept else bad).append(new)
+        log.info("Rename check %s -> %s: id %s (%s), msgs %s -> %s (%s)", rec.get("from"), new, ch.get("id"), "kept" if same else "CHANGED",
+                 rec.get("msgs_before"), ch.get("total_msg_count"), "none lost" if kept else "LOWER")
+    log.info("Rename check: %d renamed channels, %d with the same id and no post lost, %d FAILED%s", len(ok) + len(bad), len(ok), len(bad),
+             (": " + ", ".join(bad)) if bad else "")
+    return ok, bad
+
+
+def enforce_plan_display(prov, plan):
+    """#2215 every planned channel that exists carries its tree display name (Svc-App: x, Svc-Web: <domain>, C3-Infra: Host-x ...): an
+    existing channel created under its old title is patched once. Returns the number of writes."""
+    n = 0
+    for p in plan:
+        ch = prov.channels_by_name.get(p["name"])
+        if ch and ch.get("id") and ch.get("display_name") != p["display"]:
+            r = prov.mm.api("PUT", f"/channels/{ch['id']}/patch", json={"display_name": p["display"]})
+            if r.ok:
+                n += 1
+                ch["display_name"] = p["display"]
+    return n
 
 
 def enforce_display(prov, layout, peers=None):
@@ -1145,6 +1432,9 @@ def audit_layout(prov, layout, peers=None):
     try:
         for mv in layout_moves(layout, peers):
             tgt = prov.channels_by_name.get(mv["to"]) or {}
+            for old in mv.get("renamed_from") or []:
+                state = "ACTIVE, left alone (the target exists)" if old in prov.channels_by_name else "renamed in place into the target"
+                log.info("Layout audit (#2215 rename): %s -> %s: %s; target id=%s msgs=%s", old, mv["to"], state, tgt.get("id"), tgt.get("total_msg_count"))
             for old in mv.get("from") or []:
                 r = prov.mm.api("GET", f"/teams/{prov.team_id}/channels/name/{old}?include_deleted=true")
                 if not r.ok:
@@ -1278,7 +1568,7 @@ def load_cfg(env=os.environ):
             "agent_bots": j("MM_AGENT_BOTS"), "chat_groups": j("MM_CHAT_GROUPS"), "sidebar": j("MM_SIDEBAR_CATEGORIES"),
             "sidebar_reset": j("MM_SIDEBAR_RESET"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t],
             "routing": j("MM_ALERT_ROUTING"), "peers": json.loads(env.get("MM_MESH_PEERS") or "[]"),
-            "declared_url": env.get("MM_DECLARED_CONTAINERS_URL", "")}
+            "declared_url": env.get("MM_DECLARED_CONTAINERS_URL", ""), "chat_tree": j("MM_CHAT_TREE")}
 
 
 def load_state(path):
@@ -1324,6 +1614,9 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
     anchor = cfg["sidebar"].get("agents", "AGENTS")
     want = OrderedDict()                       # channel id -> declared category name
     routing = cfg.get("routing") or {}
+    tree = cfg.get("chat_tree") or {}
+    if tree.get("nodes"):                      # #2215 every planner reads the tree through the routing (folder, display name)
+        routing = dict(routing, chat_tree=tree)
     if routing.get("apply_layout"):
         writes += apply_layout(prov, routing, cfg.get("peers"))
         prov.refresh_channels()
@@ -1342,25 +1635,48 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
         for p in plan:
             if p["name"] in ids:
                 want[ids[p["name"]]] = p["category"]
+        if tree.get("nodes"):
+            writes += enforce_plan_display(prov, plan)
         bridge = set(cfg["bridge_topics"])
         with prov.lock:
             mine = {t: p["name"] for p in plan for t in p["topics"] if t and t not in bridge and p["name"] in ids}
             if mine != prov.topic_to_channel:
                 prov.topic_to_channel = mine
                 prov.topic_version += 1
+    if tree.get("nodes"):                      # #2243 the guard: a live channel without a group and a project is reported FAILED on every pass
+        unassigned = guard_assignment(prov.channels_by_name, tree)
+        state["assignment_guard"] = {"failed": unassigned}
+        if unassigned:
+            log.error("Assignment guard FAILED: %d channel(s) without a group and a project: %s", len(unassigned), ", ".join(unassigned[:40]))
+        else:
+            log.info("Assignment guard: every channel has a group and a project")
     prov.retire_bots(None)       # a retired bot's DM is hidden by the direct_channel_show preference: the server always lists a DM in the DM category
     writes += prov.drop_from_categories(prov.owner_id, prov.gone_ids)
     agent_ids = agents.setup() if agents else []
     mode = reset_mode(cfg.get("sidebar_reset"), state)
-    for uid in prov.accounts():
+    accounts = prov.accounts()
+    tree_order = None
+    if tree.get("nodes"):
+        # #2215 every channel the tree places (C3-BOT topics, agent groups, any later folder) is filed in its folder too, not only the catalogue's
+        prov.refresh_channels()
+        for name, ch in prov.channels_by_name.items():
+            if ch.get("id") and ch["id"] not in want and name not in (tree.get("outside") or []) and tree_place(name, tree) is not None:
+                want[ch["id"]] = tree_category(name, tree)
+        tree_order = list(tree_categories(tree).values())
+        if anchor not in tree_order:
+            tree_order.insert(0, anchor)
+    users = list(accounts) + (prov.humans(accounts) if tree_order else [])
+    for uid in users:
         mine = OrderedDict(want)
         if uid == prov.owner_id:
             for i in agent_ids:
                 mine[i] = anchor
         if not mine:
             continue
-        writes += prov.sync_categories(uid, mine, anchor, state, reset=mode if uid == prov.owner_id else None)
-    writes += prov.purge_stale_categories(set(prov.accounts()))
+        writes += prov.sync_categories(uid, mine, anchor, state, reset=mode if (uid == prov.owner_id or tree_order) else None, tree_order=tree_order)
+        if tree_order:
+            writes += prov.sync_tree_preference(uid, tree)
+    writes += prov.purge_stale_categories(set(users), tree=bool(tree_order))
     if mode:
         led = state.setdefault("reset", {})
         led["previewed" if mode == "preview" else "applied"] = cfg["sidebar_reset"]["id"]
