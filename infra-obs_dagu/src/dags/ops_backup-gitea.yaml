@@ -1,0 +1,34 @@
+# ops_backup-gitea (#2242): daily off-host restic snapshot of gitea's sole-copy data (database, config, keys, LFS, uploads,
+# repositories that are not pull mirrors) into cloud-backups-db, then a restore test of that snapshot into a scratch directory.
+# ops_backup-gitea-check alerts when the snapshot is missing, stale or empty. Test: test_ops_backup-gitea.py.
+schedule: "30 5 * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+  - BACKUP_LIB: /var/lib/dagu/dags/lib
+  - RUSTIC_REPO: "s3:https://axpmn3qtq4ig.compat.objectstorage.eu-marseille-1.oraclecloud.com/cloud-backups-db"
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: backup-and-restore-test
+    command: |
+      . "$ALERT_LIB"
+      . "$BACKUP_LIB/gitea-backup-remote.sh"
+      rc=0
+      OUT=$(gitea_remote backup 2>&1) || rc=$?
+      echo "$OUT"
+      if [ "$rc" = 0 ]; then
+        R=$(gitea_remote restore 2>&1) || rc=$?
+        echo "$R"
+        OUT="$OUT
+      $R"
+      fi
+      if [ "$rc" = 0 ]; then
+        alert_clear gitea-backup ops_backups "Gitea backup works again" "Snapshot taken and restore-tested."
+      else
+        alert_fire gitea-backup ops_backups 4 "Gitea backup FAILED" "$(printf '%s' "$OUT" | tail -8)
+
+      Dagu: ops_backup-gitea" "rotating_light,floppy_disk"
+        exit 1
+      fi

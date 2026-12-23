@@ -128,6 +128,7 @@
     "health_ntfy-mattermost-sync": {"cmd": "python3 src/dags/test_health_ntfy-mattermost-sync.py"},
     "sync_gitea-mirrors": {"cmd": "python3 src/dags/test_sync_gitea-mirrors.py"},
     "git-remote-creds": {"cmd": "python3 src/dags/test_git-remote-creds.py"},
+    "ops_backup-gitea": {"cmd": "python3 src/dags/test_ops_backup-gitea.py"},
     "health_mail-ingest": {
       "cmd": "python3 src/dags/test_health_mail-ingest.py"
     },
