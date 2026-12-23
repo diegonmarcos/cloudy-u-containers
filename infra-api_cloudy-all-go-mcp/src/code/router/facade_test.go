@@ -179,12 +179,34 @@ func TestVerdictFailsOnDeadServerFifthToolBudgetAndDrift(t *testing.T) {
 func TestDefaultCatalogIsTheCatalogueServersInOrder(t *testing.T) {
 	c, _ := LoadCatalogue()
 	d := DefaultCatalog()
-	if len(d) != len(c.Servers) || len(d) != len(c.ServerOrder) {
-		t.Fatalf("%d %d %d", len(d), len(c.Servers), len(c.ServerOrder))
+	if len(c.Servers) != len(c.ServerOrder) {
+		t.Fatalf("%d %d", len(c.Servers), len(c.ServerOrder))
 	}
-	for i, n := range c.ServerOrder {
+	// Every catalogue server is a routed backend, in order, except the router's own local tools: that entry
+	// is Self and only Self, and it declares no url.
+	var backends, local []string
+	for _, n := range c.ServerOrder {
+		if s := c.Servers[n]; s.Local {
+			if len(s.URLs) != 0 {
+				t.Fatalf("local server %s declares urls %v", n, s.URLs)
+			}
+			local = append(local, n)
+		} else {
+			backends = append(backends, n)
+		}
+	}
+	if len(local) != 1 || local[0] != Self {
+		t.Fatalf("local servers %v, want only %s", local, Self)
+	}
+	if len(d) != len(backends) {
+		t.Fatalf("%d %d", len(d), len(backends))
+	}
+	for i, n := range backends {
 		if d[i].Name != n {
 			t.Fatalf("order differs at %d: %s vs %s", i, d[i].Name, n)
+		}
+		if len(d[i].URLs) == 0 {
+			t.Fatalf("backend %s has no url", n)
 		}
 	}
 }
