@@ -53,6 +53,7 @@ def sanitize_channel(text):
 # path below the top-level folder, in tree order); Cloud Chat renders the real tree from the cloud_chat/channel_tree preference.
 PREF_CATEGORY = "cloud_chat"
 PREF_TREE = "channel_tree"
+PREF_FEEDS = "channel_feeds"       # #2243 {"v":1,"feeds":{channel name: [RSS URL 1, RSS URL 2]}} for Channel Info and the channel long-press
 PREF_VALUE_MAX_RUNES = 2000            # Mattermost model.PreferenceValueMaxRunes: a longer value is split over channel_tree.1..n
 
 
@@ -171,16 +172,32 @@ def plan_category_order(order, categories, tree_names):
     return None if new == list(order) else new
 
 
-def tree_preference_values(tree, limit=PREF_VALUE_MAX_RUNES):
+def channel_feeds(rows, plan, sources=None):
+    """{channel name: [RSS URL 1, RSS URL 2]}: the declared original source of the channel first (sources), then the feeds of the
+    notify topics that post into it (a catalogue row's rss). A channel with no feed has no key. Pure."""
+    by_topic = {r["topic"]: r["rss"] for r in rows or [] if r.get("topic") and r.get("rss")}
+    by_id = {str(r.get("id")): r["rss"] for r in rows or [] if r.get("rss")}
+    out = {}
+    for p in plan or []:
+        urls = [(sources or {}).get(p["name"])] + [by_topic.get(t) for t in p.get("topics") or []] + [by_id.get(p.get("id"))]
+        urls = list(OrderedDict.fromkeys(u for u in urls if u))[:2]
+        if urls:
+            out[p["name"]] = urls
+    for name, url in (sources or {}).items():
+        out.setdefault(name, [url])
+    return out
+
+
+def tree_preference_values(tree, limit=PREF_VALUE_MAX_RUNES, name=PREF_TREE):
     """{preference name: value} of cloud_chat/channel_tree: the compact tree when it fits one value, else a head {"v":1,"parts":n,"sha256":h}
     and the parts channel_tree.1..n (each at most `limit` runes; joined in order they are the compact tree). Pure."""
     text = json.dumps(tree, ensure_ascii=False, separators=(",", ":"))
     if len(text) <= limit:
-        return {PREF_TREE: text}
+        return {name: text}
     parts = [text[i:i + limit] for i in range(0, len(text), limit)]
-    out = {PREF_TREE: json.dumps({"v": 1, "parts": len(parts), "sha256": hashlib.sha256(text.encode()).hexdigest()}, separators=(",", ":"))}
+    out = {name: json.dumps({"v": 1, "parts": len(parts), "sha256": hashlib.sha256(text.encode()).hexdigest()}, separators=(",", ":"))}
     for i, p in enumerate(parts, 1):
-        out[f"{PREF_TREE}.{i}"] = p
+        out[f"{name}.{i}"] = p
     return out
 
 
@@ -694,17 +711,20 @@ class Provisioner:
         """#2215 the live tree for Cloud Chat: the cloud_chat/channel_tree preference of the user (split over channel_tree.1..n when it
         exceeds the value limit, stale parts deleted). Preferences reach the app at login and over the websocket, so a tree change needs no
         release. Idempotent: a write only for a value that differs. Returns the number of write calls."""
-        want = tree_preference_values(tree)
+        return self.sync_preference(user_id, PREF_TREE, tree_preference_values(tree))
+
+    def sync_preference(self, user_id, pref, want):
+        """One cloud_chat preference (and its parts) of one user; the other names of the category are left alone."""
         r = self.mm.api("GET", f"/users/{user_id}/preferences/{PREF_CATEGORY}")
         have = {p.get("name"): p.get("value") for p in (r.json() if r.ok and isinstance(r.json(), list) else [])}
         put = [{"user_id": user_id, "category": PREF_CATEGORY, "name": n, "value": v} for n, v in want.items() if have.get(n) != v]
         stale = [{"user_id": user_id, "category": PREF_CATEGORY, "name": n, "value": v} for n, v in have.items()
-                 if n not in want and (n == PREF_TREE or str(n).startswith(PREF_TREE + "."))]
+                 if n not in want and (n == pref or str(n).startswith(pref + "."))]
         writes = 0
         if put:
             rr = self.mm.api("PUT", f"/users/{user_id}/preferences", json=put)
             writes += 1
-            log.info("Tree preference for %s: %d value(s) %s", user_id, len(put), "written" if rr.ok else "NOT written: " + rr.text[:80])
+            log.info("Preference %s for %s: %d value(s) %s", pref, user_id, len(put), "written" if rr.ok else "NOT written: " + rr.text[:80])
         if stale:
             self.mm.api("POST", f"/users/{user_id}/preferences/delete", json=stale)
             writes += 1
@@ -1570,7 +1590,7 @@ def load_cfg(env=os.environ):
             "agent_bots": j("MM_AGENT_BOTS"), "chat_groups": j("MM_CHAT_GROUPS"), "sidebar": j("MM_SIDEBAR_CATEGORIES"),
             "sidebar_reset": j("MM_SIDEBAR_RESET"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t],
             "routing": j("MM_ALERT_ROUTING"), "peers": json.loads(env.get("MM_MESH_PEERS") or "[]"),
-            "declared_url": env.get("MM_DECLARED_CONTAINERS_URL", ""), "chat_tree": j("MM_CHAT_TREE")}
+            "declared_url": env.get("MM_DECLARED_CONTAINERS_URL", ""), "chat_tree": j("MM_CHAT_TREE"), "channel_sources": j("MM_CHANNEL_SOURCES")}
 
 
 def load_state(path):
@@ -1668,6 +1688,7 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
         if anchor not in tree_order:
             tree_order.insert(0, anchor)
     users = list(accounts) + (prov.humans(accounts) if tree_order else [])
+    feeds = tree_preference_values({"v": 1, "feeds": channel_feeds(rows, plan, cfg.get("channel_sources"))}, name=PREF_FEEDS) if rows else {}
     for uid in users:
         mine = OrderedDict(want)
         if uid == prov.owner_id:
@@ -1678,6 +1699,8 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
         writes += prov.sync_categories(uid, mine, anchor, state, reset=mode if (uid == prov.owner_id or tree_order) else None, tree_order=tree_order)
         if tree_order:
             writes += prov.sync_tree_preference(uid, tree)
+        if rows:                                  # an unreadable catalogue keeps the feeds already written
+            writes += prov.sync_preference(uid, PREF_FEEDS, feeds)
     writes += prov.purge_stale_categories(set(users), tree=bool(tree_order))
     if mode:
         led = state.setdefault("reset", {})
