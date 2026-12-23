@@ -145,11 +145,11 @@ try {
   check('S8 an interrupted pass keeps the finished batches', threw && Object.keys(JSON.parse(fs.readFileSync(path.join(T, 'data/resume.json'), 'utf8'))).length === 2);
   await sem('data/resume.json', 1).refresh();
   check('S9 and the next start embeds only the rest', embedInputs - inputs0 === total, `${embedInputs - inputs0} of ${total}`);
+  const inputs1 = embedInputs; const twice = sem('data/twice.json', 1); await Promise.all([twice.refresh(), twice.refresh()]);
   check('S10 concurrent refreshes do not embed twice', embedInputs - inputs1 === total, `${embedInputs - inputs1} of ${total}`);
   for (const slug of ['wide-1', 'wide-2', 'wide-3', 'wide-4', 'wide-5']) await call('POST', '/entry', { tok: fleet, body: { scope: 'S1', repo: 'cloud-x', type: 'project', slug, description: `filler ${slug}`, body: slug } });
   widest = 0; await sem('data/wide.json').refresh();
   check('S11 a request carries at most 4 entries, so it answers inside the fetch header timeout', widest > 0 && widest <= 4, `${widest}`);
-  const inputs1 = embedInputs; const twice = sem('data/twice.json', 1); await Promise.all([twice.refresh(), twice.refresh()]);
 
   // ── health report ──
   r = await call('GET', '/health-report', { tok: fleet }); check('HR1 health report has caps and counts', r.s === 200 && r.j.sizes['home-diego'].cap === 6000 && r.j.counts.active >= 3 && r.j.service.writes >= 4, JSON.stringify(r.j?.service));
