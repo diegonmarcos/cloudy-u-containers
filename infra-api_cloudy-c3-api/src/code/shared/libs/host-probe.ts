@@ -116,10 +116,14 @@ export interface PathSource {
 
 const SAFE_IP = /^[0-9a-fA-F.:]+$/;
 
-/** One VM's probe of every target (3 pings each), the public edge, mesh DNS and the v6 mesh listeners; a target that is not an address is skipped. */
+/**
+ * One VM's probe of every target, the public edge, mesh DNS and the v6 mesh listeners; a target that is not an address is skipped.
+ * A path is timed by three TCP connects to the discard port: the refusal (or the connect) is the round trip. No ping: an unprivileged SSH
+ * user has no ICMP socket on these hosts, and nothing listening is touched, so no service logs the probe.
+ */
 export function pathCmd(targets: PathTarget[], publicUrl: string, dnsServer: string, dnsName: string, v6Prefix: string): string {
   const ips = targets.map((t) => t.ip).filter((ip) => SAFE_IP.test(ip)).join(" ");
-  return `for t in ${ips}; do r=$(ping -n -q -c 3 -i 0.3 -W 1 $t 2>&1); echo "P $t $(echo "$r" | sed -n 's/.* \\([0-9.]*\\)% packet loss.*/\\1/p') $(echo "$r" | awk -F'[/=]' '/^(rtt|round-trip)/{print $6}')"; done; ` +
+  return `for t in ${ips}; do u=$t; case $t in *:*) u="[$t]";; esac; s=""; for i in 1 2 3; do r=$(curl -g -sv -o /dev/null -m 2 -w 'T %{time_total} E' http://$u:9/ 2>&1); case "$r" in *"Connection refused"*|*"Connected to"*) s="$s $(echo "$r" | sed -n 's/.*T \\([0-9.]*\\) E.*/\\1/p')";; *) s="$s x";; esac; done; echo "$s" | awk -v t="$t" '{n=0;a=0;for(i=1;i<=NF;i++) if($i!="x"){n++;a+=$i}; if(n) printf "P %s %d %.2f\\n",t,(NF-n)*100/NF,a*1000/n; else printf "P %s 100\\n",t}'; done; ` +
     `echo "PUB $(curl -s -o /dev/null -m 5 -w '%{time_total} %{http_code}' '${publicUrl}' 2>/dev/null)"; ` +
     `echo "DNS $(dig +time=2 +tries=1 @${dnsServer} ${dnsName} 2>/dev/null | awk '/Query time/{print $4}')"; ` +
     `echo "SHIM $(command -v ss >/dev/null && ss -H -ltn 2>/dev/null | grep -c '\\[${v6Prefix}')"; true`;
