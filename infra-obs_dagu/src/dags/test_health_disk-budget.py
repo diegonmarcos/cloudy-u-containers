@@ -53,7 +53,12 @@ def run(mod=db, decl=DECL, **kw):
 
 
 keys, stops = run()
-check("B1 within caps: nothing stopped, only the undeclared containers are reported", stops == [] and set(keys) == {"undeclared-stray"})
+check("B1 within caps: nothing stopped, nothing alerted (an empty uncapped container is not a breach)", stops == [] and keys == [])
+quiet = []
+db.evaluate(DECL, measured(), quiet)
+check("B1b the empty uncapped container is still listed", quiet == ["stray"])
+keys, stops = run(rw={"stray": int(0.6 * G)})
+check("B1c an uncapped container holding real data is alerted", "undeclared-stray" in keys and stops == [])
 keys, stops = run(sizes={"va": 6 * G})
 check("B2 volume over its cap stops its writer only (not b, not the observer)", stops == ["a"] and "volume-va" in keys)
 keys, stops = run(rw={"b": 2 * G})
@@ -75,6 +80,10 @@ check("B10 pending: usage above the baseline alerts", "baseline" in run(decl=pen
 check("B11 a volume with no cap is reported, never silent", "undeclared-va" in run(decl=dict(DECL, volumes={"vb": 5}))[0])
 check("B12 images above the declared sum alert", "images" in run(images=4 * G)[0] and "images" not in run(images=2 * G)[0])
 
+small = measured()
+small["sizes"]["va"] = int(0.01 * G)
+check("B11b an almost empty uncapped volume is not alerted", "undeclared-va" not in [k for k, _, _ in db.evaluate(dict(DECL, volumes={"vb": 5}), small)[0]])
+
 m = measured()
 m["containers"]["a"]["mounts"] += [mt("tmp_vol"), mt("/opt/containers/p/assets/dags")]
 m["sizes"].update({"tmp_vol": G, "/opt/containers/p/assets/dags": G})
@@ -95,6 +104,8 @@ def mutant(name, old, new, probe):
 
 
 mutant("never_stop ignored", "if name in never:", "if False:", lambda m: run(m, rw={"dagu": 2 * G})[1] == [])
+mutant("size threshold ignored", 'meaningful = decl.get("undeclared_min_gb", 0.5) * GIB', "meaningful = -1", lambda m: run(m)[0] == [])
+mutant("uncapped never alerted", 'meaningful = decl.get("undeclared_min_gb", 0.5) * GIB', "meaningful = 10 ** 18", lambda m: "undeclared-va" in run(m, decl=dict(DECL, volumes={"vb": 5}))[0])
 mutant("volume cap ignored", "if used <= caps[vid] * GIB:", "if True:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
 mutant("rw cap ignored", 'if c["running"] and used > cap * GIB:', "if False:", lambda m: run(m, rw={"b": 2 * G})[1] == ["b"])
 mutant("observers stopped too", "elif name not in ignore:", "else:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
@@ -135,6 +146,22 @@ r, _, titles = dag("ALERT|volume-va|5|over\nINFO|ok\n", state=state)
 check("D4 an ALERT line is posted and the run is red", r.returncode == 1 and len(titles) == len(live))
 r, _, titles = dag("INFO|ok\n", state=state)
 check("D5 a cleared alert posts one OK", r.returncode == 0 and len(titles) == len(live) and all("OK" in t for t in titles))
+state = tempfile.mkdtemp()
+dag("ALERT|floor|5|low\nINFO|ok\n", state=state)
+dag("INFO|ok\n", state=state)
+r, _, titles = dag("ALERT|floor|5|low\nINFO|ok\n", state=state)
+check("D7 a breach that cleared and came back within a day is not posted again", r.returncode == 1 and titles == [])
+bad = cmd.replace('echo "$AT $AP" > "$DAY"', ":")
+state = tempfile.mkdtemp()
+dag("ALERT|floor|5|low\nINFO|ok\n", bad, state=state)
+dag("INFO|ok\n", bad, state=state)
+r, _, titles = dag("ALERT|floor|5|low\nINFO|ok\n", bad, state=state)
+check("M day marker dropped is proven red", len(titles) == len(live))
+state = tempfile.mkdtemp()
+dag("ALERT|undeclared-x|4|no cap\nINFO|ok\n", state=state)
+r, _, titles = dag("INFO|ok\n", state=state)
+check("D8 a missing-cap key goes away without a post", r.returncode == 0 and titles == [])
+
 r, _, titles = dag("Traceback\n")
 check("D6 a check that did not finish is red and posted", r.returncode == 1 and len(titles) == len(live))
 r, _, _ = dag("ALERT|volume-va|5|over\nINFO|ok\n", cmd.replace('[ "$KIND" = ALERT ] || continue', "continue"))
