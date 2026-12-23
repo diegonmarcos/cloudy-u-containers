@@ -44,6 +44,10 @@ in
         "DAGU_HOST=${svc.dagu.ip}"
         "DAGU_DAGS_DIR=/var/lib/dagu/dags"
         "DAGU_BASE_CONFIG=/var/lib/dagu/base.yaml"
+        # #2197 #2201: run history and step logs on the dagu_data volume. The default (~/.local/share/dagu) is inside the
+        # container, so every redeploy dropped them. Guard: dags/test_dag-persistence.py.
+        "DAGU_DAG_RUNS_DIR=/var/lib/dagu/data/dag-runs"
+        "DAGU_LOG_DIR=/var/lib/dagu/data/logs"
         "DAGU_ENV_PASSTHROUGH=${builtins.concatStringsSep "," stepEnv}"
         # SSO (#1147): dagu has no "oidc" auth mode; OIDC is part of mode "builtin" (docs.dagu.sh,
         # server-admin/authentication/oidc). Mode stays "none" until the sso-oidc-issue bundle delivers
