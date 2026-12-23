@@ -93,6 +93,13 @@ jobs:
             [ -z "$v" ] || printf '%s' "$v" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::courier_before/courier_after must be full shas"; exit 1; }
           done
           [ "$TARGET_REPO" = "cloudy-u-containers" ] || { echo "::error::repo must be cloudy-u-containers (this workflow's own repository)"; exit 1; }
+      # the same layout as the render jobs: <svc>/build.sh is a symlink into ../../1_cicd, so the service check needs it
+      - uses: actions/checkout@v4
+        with:
+          repository: diegonmarcos/cloudy-t-infra
+          path: infra
+          sparse-checkout: |
+            1_cicd
       - uses: actions/checkout@v4
         with:
           path: infra/a_solutions

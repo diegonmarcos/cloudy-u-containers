@@ -95,6 +95,7 @@ for j in plan render courier; do
   jobhas "$j" 'git (push|commit)|git/refs' E && { echo "FAIL the $j job writes to the repository"; fail=1; } || echo "PASS the $j job never commits, pushes or records refs"
 done
 jobhas courier "needs.render.result == 'success' && needs.commit.result == 'success'" && echo "PASS the courier reports a red chunk as a failed render" || { echo "FAIL courier JOB_OK"; fail=1; }
+jobhas plan 'repository: diegonmarcos/cloudy-t-infra' && echo "PASS plan checks out 1_cicd, so the build.sh symlink check resolves (51271031156)" || { echo "FAIL plan lacks the 1_cicd checkout"; fail=1; }
 jobhas render 'timeout-minutes: 45' && echo "PASS each chunk keeps the 45-minute cap" || { echo "FAIL chunk timeout"; fail=1; }
 
 [ "$fail" = 0 ] && echo "render-dist batch: all cases pass" || { echo "render-dist batch: FAILED"; exit 1; }
