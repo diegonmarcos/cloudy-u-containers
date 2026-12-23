@@ -110,6 +110,8 @@ in
         STALWART_ADMIN_URL  = stalwartJmap;
         PROXIED_MCPS        = proxiedMcpsJson;
         MAIL_INTEL_URL      = intelUrl;
+        MAIL_INTEL_FORWARD  = builtins.toJSON ((buildJson.mail_intel or {}).forward or []);
+        MAIL_INTEL_VERIFY_URL = (buildJson.mail_intel or {}).verify_url or "http://10.0.0.6:4192/auth";
         DELIVERY_LEDGER_PATH    = dapi.ledger_path or "/data/delivery-ledger.jsonl";
         DELIVERY_RETENTION_DAYS = toString (dapi.retention_days or 90);
         DELIVERY_RELAY_HOSTS    = csv (dapi.relay_hosts or []);

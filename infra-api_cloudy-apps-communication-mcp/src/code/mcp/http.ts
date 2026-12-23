@@ -5,6 +5,10 @@ import { registerMetaTool } from "./tools/meta.js";
 import { registerMattermostTool } from "./mattermost/meta.js";
 import { registerProxiedMcpTools, startProxyRetryLoop } from "./shared/proxy-mcp.js";
 import { deliveryDeps, handleDeliveryRest } from "./delivery/index.ts";
+import { handleIntelForward, loadRules } from "./intel/forward.js";
+import { intelBase } from "./intel/client.js";
+// #2214 build.json mail_intel.forward (compose.nix MAIL_INTEL_FORWARD), validated at start: no wildcard, never reindex or switches.
+const INTEL_FORWARD = { rules: loadRules(), base: intelBase(), verifyUrl: process.env.MAIL_INTEL_VERIFY_URL ?? "http://10.0.0.6:4192/auth" };
 
 const log = (msg: string) => process.stderr.write(`[cloudy-apps-communication-mcp-http] ${msg}\n`);
 const SESSION_ID = "cloudy-apps-communication-mcp-session";
@@ -83,6 +87,8 @@ export function startMcpHttpServer(port: number = 3103): Promise<void> {
     const httpServer = createServer(async (req, res) => {
       try {
         // #1802/#1803 REST routes (/v1/...) answer first; everything else is MCP.
+        // #2214 the Mail Intelligence forward (/v1/intel/*): declared allowlist only, bearer on the public path
+        if (await handleIntelForward(req, res, INTEL_FORWARD)) return;
         if (await handleDeliveryRest(req, res)) return;
         await handleMcpRequest(req, res);
       }
