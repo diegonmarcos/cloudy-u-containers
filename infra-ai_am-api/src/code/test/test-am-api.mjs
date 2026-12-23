@@ -55,8 +55,8 @@ try {
 
   // ── stub embeddings: bag-of-words hashed into 64 dims ──
   const vecOf = (t) => { const v = new Array(64).fill(0); for (const w of String(t).toLowerCase().split(/\W+/).filter(Boolean)) v[crypto.createHash('md5').update(w).digest()[0] % 64] += 1; return v; };
-  let embedCalls = 0, embedInputs = 0, failAt = 0;
-  const embPort = await listen((q, r) => { let s = ''; q.on('data', (d) => (s += d)).on('end', () => { embedCalls++; const b = JSON.parse(s); if (embedCalls === failAt) { r.writeHead(500); r.end('{}'); return; } embedInputs += b.input.length; r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: b.input.map((t, i) => ({ index: i, embedding: vecOf(t) })) })); }); });
+  let embedCalls = 0, embedInputs = 0, failAt = 0, widest = 0;
+  const embPort = await listen((q, r) => { let s = ''; q.on('data', (d) => (s += d)).on('end', () => { embedCalls++; const b = JSON.parse(s); if (embedCalls === failAt) { r.writeHead(500); r.end('{}'); return; } embedInputs += b.input.length; widest = Math.max(widest, b.input.length); r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: b.input.map((t, i) => ({ index: i, embedding: vecOf(t) })) })); }); });
 
   const PROPOSE = 'propose-' + crypto.randomBytes(16).toString('hex'), LIFE = 'life-' + crypto.randomBytes(16).toString('hex');
   const semantic = makeSemantic({ schema, repo: R, url: `http://127.0.0.1:${embPort}/embeddings`, model: 'm', cacheFile: path.join(T, 'data/vectors.json') });
@@ -145,8 +145,11 @@ try {
   check('S8 an interrupted pass keeps the finished batches', threw && Object.keys(JSON.parse(fs.readFileSync(path.join(T, 'data/resume.json'), 'utf8'))).length === 2);
   await sem('data/resume.json', 1).refresh();
   check('S9 and the next start embeds only the rest', embedInputs - inputs0 === total, `${embedInputs - inputs0} of ${total}`);
-  const inputs1 = embedInputs; const twice = sem('data/twice.json', 1); await Promise.all([twice.refresh(), twice.refresh()]);
   check('S10 concurrent refreshes do not embed twice', embedInputs - inputs1 === total, `${embedInputs - inputs1} of ${total}`);
+  for (const slug of ['wide-1', 'wide-2', 'wide-3', 'wide-4', 'wide-5']) await call('POST', '/entry', { tok: fleet, body: { scope: 'S1', repo: 'cloud-x', type: 'project', slug, description: `filler ${slug}`, body: slug } });
+  widest = 0; await sem('data/wide.json').refresh();
+  check('S11 a request carries at most 4 entries, so it answers inside the fetch header timeout', widest > 0 && widest <= 4, `${widest}`);
+  const inputs1 = embedInputs; const twice = sem('data/twice.json', 1); await Promise.all([twice.refresh(), twice.refresh()]);
 
   // ── health report ──
   r = await call('GET', '/health-report', { tok: fleet }); check('HR1 health report has caps and counts', r.s === 200 && r.j.sizes['home-diego'].cap === 6000 && r.j.counts.active >= 3 && r.j.service.writes >= 4, JSON.stringify(r.j?.service));

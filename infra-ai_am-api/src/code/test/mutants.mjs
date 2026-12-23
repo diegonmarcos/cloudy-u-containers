@@ -24,6 +24,7 @@ const M = [
   ['app.mjs', "if (!allowed(who, ep.auth, schema)) {", "if (false) {", 'endpoint auth class ignored'],
   ['app.mjs', "x.commit = x.files.length ? commit(x.files, `memory: lifecycle sweep", "x.commit = null && commit(x.files, `memory: lifecycle sweep", 'sweep not pushed'],
   ['semantic.mjs', "const todo = [...want.entries()].filter(([id, w]) => !vec[id] || vec[id].sha !== w.sha);", "const todo = [...want.entries()];", 're-embeds unchanged entries'],
+  ['semantic.mjs', "batch = 4 })", "batch = 16 })", 'batches too large to answer in time'],
   ['semantic.mjs', "        save();\n      }\n", "      }\n", 'finished batches not saved'],
   ['semantic.mjs', "try { vec = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { vec = {}; }", "vec = {};", 'stored vectors ignored on start'],
   ['semantic.mjs', "if (running) { again = true; return running; }", "", 'concurrent passes embed twice'],

@@ -4,11 +4,13 @@
 // re-embedded. Sealed entries are never embedded (am.semanticText returns null for them).
 // The embeddings service is on demand and slow on CPU (a batch takes minutes), so every finished batch is saved at
 // once: a restart resumes where it stopped, and an unchanged corpus makes no embedding call at all.
+// A batch must answer within fetch's own 300 s header timeout, whatever timeoutMs says; 16 long entries did not on
+// CPU ("fetch failed"), and the pass then stopped at the same batch on every start. Hence batches of 4.
 import fs from 'node:fs';
 import path from 'node:path';
 import { sha256, semanticText, semanticRank, scan, buildLookup } from './am.mjs';
 
-export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 20000, batch = 16 }) {
+export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 20000, batch = 4 }) {
   let vec = {};
   try { vec = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { vec = {}; }
   let last = { at: null, embedded: 0, total: 0, error: null };
