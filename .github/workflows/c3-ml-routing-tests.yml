@@ -133,8 +133,21 @@ jobs:
         env:
           C3ML_TEST_MODELS: ${{ runner.temp }}/c3ml-test-models
         run: |
-          cargo test --release --locked -p c3-ml-routing-api --test bench -- --ignored --nocapture --test-threads=1 2>&1 | tee bench.log
+          cargo test --release --locked -p c3-ml-routing-api --test bench -- --ignored --exact bench_hf_and_compact_unigram_on_the_host_batch --nocapture --test-threads=1 2>&1 | tee bench.log
           test "${PIPESTATUS[0]}" = 0
+      # #2217 risk 11 heap hypothesis: ONE session per process (so RSS is that cell's alone), pinned to 2 CPUs like
+      # the host's cpus 2.0 limit, every cell twice.
+      - name: session matrix (CPU arena on/off x malloc_trim after load on/off)
+        shell: bash
+        env:
+          C3ML_TEST_MODELS: ${{ runner.temp }}/c3ml-test-models
+        run: |
+          set -o pipefail
+          for round in 1 2; do
+            for c in arena=off,trim=on arena=off,trim=off arena=on,trim=on arena=on,trim=off; do
+              C3ML_BENCH_CELL=$c taskset -c 0,1 cargo test --release --locked -p c3-ml-routing-api --test bench -- --ignored --exact bench_session_cell --nocapture 2>&1 | tee -a cells.log
+            done
+          done
       - name: the table (job summary)
         shell: bash
         run: |
@@ -142,3 +155,12 @@ jobs:
           grep -q '^| tokenize, 32 inputs (host) |' bench.log
           grep -q '^| embed end to end, 32 inputs (host) |' bench.log
           sed -n '/^### #2217 risk 11 tokenizer bench/,/^$/p;/^compact model heap/p;/^|/p' bench.log | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(grep -c '^| arena=' cells.log)" = 8
+          {
+            echo
+            echo "### #2217 risk 11 session matrix (release, 2 CPUs, one process per row; RSS in MiB, times in ms)"
+            echo
+            echo "| cell | RSS start | RSS after load | RSS after runs | 1 input p50 | 1 input p95 | 32 inputs p50 | 32 inputs p95 |"
+            echo "|---|---:|---:|---:|---:|---:|---:|---:|"
+            grep '^| arena=' cells.log
+          } | tee -a "$GITHUB_STEP_SUMMARY"

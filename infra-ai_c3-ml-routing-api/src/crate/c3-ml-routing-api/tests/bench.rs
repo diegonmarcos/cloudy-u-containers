@@ -11,6 +11,13 @@
 //! and the ids are checked equal first so the two sides always time the same work. The end-to-end rows run the real
 //! e5-small session (build.json memory options, intra_threads 2): HF ids through run_ids against E5::embed (the
 //! compact tokenizer inside), so the share of the tokenizer in the host's 32-input p50 is visible.
+//!
+//! bench_session_cell (risk 11 heap hypothesis): ONE session per process, the cell named by C3ML_BENCH_CELL
+//! ("arena=on|off,trim=on|off"): ONNX Runtime's CPU arena on or off x malloc_trim after the load (MemoryOptions
+//! trim_on_unload, which also trims after the startup self-check and after every load) on or off; memory pattern
+//! and prepacking off as build.json declares, intra_threads 2. The job runs every cell in its own process pinned to
+//! 2 CPUs (the host's cpus 2.0 limit), twice, and prints one row per run: VmRSS after the load and after the runs,
+//! and the p50/p95 of E5::embed on the host batch (1 input x 60, 32 inputs x 20).
 
 use c3_ml_core::registry::Registry;
 use c3_ml_routing_api::models::{MemoryOptions, Models};
@@ -57,7 +64,7 @@ fn ab(warm: usize, reps: usize, mut a: impl FnMut(), mut b: impl FnMut()) -> (Ve
         b();
     }
     let (mut ta, mut tb) = (Vec::with_capacity(reps), Vec::with_capacity(reps));
-    let mut time = |f: &mut dyn FnMut(), into: &mut Vec<f64>| {
+    let time = |f: &mut dyn FnMut(), into: &mut Vec<f64>| {
         let t = Instant::now();
         f();
         into.push(t.elapsed().as_secs_f64() * 1e6);
@@ -163,4 +170,44 @@ async fn bench_hf_and_compact_unigram_on_the_host_batch() {
         );
     }
     println!();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "timing only: the tokenizer-bench CI job runs one cell per process with --release --ignored"]
+async fn bench_session_cell() {
+    let cell = std::env::var("C3ML_BENCH_CELL").expect("C3ML_BENCH_CELL=arena=on|off,trim=on|off");
+    let on = |k: &str| match cell.split(',').find_map(|kv| kv.strip_prefix(&format!("{k}="))) {
+        Some("on") => true,
+        Some("off") => false,
+        other => panic!("C3ML_BENCH_CELL {cell:?}: {k} is {other:?}"),
+    };
+    let mem = MemoryOptions { cpu_arena: on("arena"), memory_pattern: false, trim_on_unload: on("trim"), prepacking: false };
+    let dir = real_models_dir().await;
+    let e = Registry::declared().by_id("e5-small").unwrap().clone();
+    let m = Arc::new(Models::new(dir, 0, 0, 2, 512).with_memory(mem));
+    let mib = |kb: Option<u64>| kb.map(|k| k as f64 / 1024.0).unwrap_or(f64::NAN);
+    let rss_start = mib(c3_ml_routing_api::models::rss_kb());
+    // As the gateway starts: the tokenizer self-check (and its trim), then the first load (and its trim).
+    assert_eq!(m.check_tokenizer(&e).map(|r| r.is_ok()), Some(true));
+    let e5 = m.e5(&e).unwrap();
+    let rss_load = mib(c3_ml_routing_api::models::rss_kb());
+    let mut times = Vec::new();
+    for (texts, warm, reps) in [(host_batch(1), 5, 60), (host_batch(32), 3, 20)] {
+        for _ in 0..warm {
+            std::hint::black_box(e5.embed(&texts).unwrap());
+        }
+        let mut xs: Vec<f64> = (0..reps)
+            .map(|_| {
+                let t = Instant::now();
+                std::hint::black_box(e5.embed(&texts).unwrap());
+                t.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        times.push((pct(&mut xs, 0.5), pct(&mut xs, 0.95)));
+    }
+    let rss_after = mib(c3_ml_routing_api::models::rss_kb());
+    println!(
+        "| {cell} | {rss_start:.1} | {rss_load:.1} | {rss_after:.1} | {:.1} | {:.1} | {:.1} | {:.1} |",
+        times[0].0, times[0].1, times[1].0, times[1].1
+    );
 }
