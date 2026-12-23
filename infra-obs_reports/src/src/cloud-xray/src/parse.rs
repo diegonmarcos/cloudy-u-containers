@@ -13,7 +13,7 @@ echo @@uptime; cat /proc/uptime 2>/dev/null
 echo @@loadavg; cat /proc/loadavg 2>/dev/null
 echo @@nproc; nproc 2>/dev/null
 echo @@mem; free -m 2>/dev/null
-echo @@disk; df -P -T -m -x overlay 2>/dev/null
+echo @@disk; df -P -T -m 2>/dev/null
 echo @@containers; docker ps -a --format '{{.Names}}|{{.State}}|{{.Status}}|{{.Image}}' 2>/dev/null
 echo @@inspect; docker ps -aq 2>/dev/null | xargs -r docker inspect --format '{{.Name}}|{{.RestartCount}}|{{.State.OOMKilled}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' 2>/dev/null
 echo @@failed; systemctl --failed --no-legend --plain 2>/dev/null
@@ -318,5 +318,7 @@ mod tests {
         for k in ["now", "uptime", "loadavg", "nproc", "mem", "disk", "containers", "inspect", "failed", "journal", "wg", "end"] {
             assert!(SCRIPT.contains(&format!("echo @@{}", k)), "block {} missing from the script", k);
         }
+        // oci-apps answers with BusyBox df: -x is an error there and left the VM with no disk row at all
+        assert!(SCRIPT.contains("df -P -T -m 2>"), "df must use only flags BusyBox has");
     }
 }
