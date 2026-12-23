@@ -228,7 +228,7 @@ FALLBACK_FOLDER="$(jq -rn --slurpfile r "$TMP/stalwart-rules.json" '
   | fullpath($rules.folder_parents; $rules.routing_default)
 ')"
 assert "sieve has fallback fileinto to routing_default ($FALLBACK_FOLDER)" \
-  grep -qF "fileinto :copy :create \"$FALLBACK_FOLDER\"" "$TMP/stalwart.sieve"
+  grep -qF "fileinto :copy \"$FALLBACK_FOLDER\";" "$TMP/stalwart.sieve"
 
 # Spec (#2214 declared tree): each routed leaf folder = its declared code (2A1___, 2A2, 2AZ, 2C2: digit, then
 # one or two code characters, a header code ending in ___) + ONE space + non-space. 92 Archive is the one
@@ -284,8 +284,10 @@ fi
 # ── Folder tree / Sieve path agreement ────────────────────────────
 # In IMAP a mailbox's hierarchy IS its name, so the moment a folder is nested
 # every Sieve `fileinto` naming it by the old flat path goes stale. It still
-# COMPILES -- and because the routes carry `:create`, delivery then makes a
-# second, top-level folder of that name and files the mail there instead.
+# COMPILES -- and when the routes carried `:create`, delivery then made a
+# second, top-level folder of that name and filed the mail there instead
+# (#2214: they no longer do; a missing target now falls back to INBOX, which
+# is still mail filed somewhere he will not look for it).
 # These assertions are the only thing standing between "folder nested" and
 # "mail silently filed somewhere he will not look".
 
@@ -308,7 +310,7 @@ STALE_PATHS="$(jq -rn --slurpfile r "$RULES_JSON" --rawfile sieve "$TMP/stalwart
   def fullpath($p; $n): if $p[$n] then fullpath($p; $p[$n]) + "/" + $n else $n end;
   $r[0].folder_parents as $p
   | [ $sieve
-      | [scan("fileinto :copy :create \"([^\"]*)\"")]
+      | [scan("fileinto :copy \"([^\"]*)\"")]
       | flatten | unique | .[]
       | . as $target
       | ($target | split("/") | last) as $leaf
@@ -319,8 +321,9 @@ STALE_PATHS="$(jq -rn --slurpfile r "$RULES_JSON" --rawfile sieve "$TMP/stalwart
 assert "every sieve fileinto path matches the folder tree (stale: ${STALE_PATHS:-none})" \
   test -z "$STALE_PATHS"
 
-# A parent that is not itself a declared mailbox would be created implicitly by
-# Sieve's :create and then reaped by cleanup_stale as an undeclared folder.
+# A parent that is not itself a declared mailbox is never created (the
+# mailbox tree below is the declared set) -- and, when the routes carried
+# :create, was created implicitly by Sieve and reaped as undeclared.
 UNDECLARED_PARENTS="$(jq -r '
   ( (.folders_ui // []) + ((.filters.section_headers) // []) + (.root_folders // [])
     + ((.sender_tags.groups // []) | map(.name)) + ((.sender_tags.fallback // {}) | [.name // empty])
@@ -335,6 +338,59 @@ UNDECLARED_PARENTS="$(jq -r '
 ' "$RULES_JSON")"
 assert "every folder_parents parent is itself a declared mailbox (undeclared: ${UNDECLARED_PARENTS:-none})" \
   test -z "$UNDECLARED_PARENTS"
+
+# ── #2214 the declared tree exists before the Sieve that files into it ──
+# Stalwart v0.16.5 answers `fileinto :create` with mailbox_create_path
+# (email/src/sieve/ingest.rs -> mailbox/manage.rs): every path component from
+# the first missing one is created anew. On the M1b deploy the new script went
+# live before the sorter had renamed the old folders, a CI mail built a second
+# `2A3F-2 Build` chain, and the old cleanup emptied the renamed copy into Inbox.
+# So: the script carries NO :create (a missing target falls back to INBOX), and
+# activate.sh creates mailbox-tree.json -- exactly the sorter's declared set --
+# before it uploads the script (apply-mailbox-tree.py, test-apply-mailbox-tree.py).
+TREE_JSON="$TMP/mailbox-tree.json"
+assert "#2214 the emitted sieve carries no :create anywhere (count $(grep -c ':create' "$TMP/stalwart.sieve"))" \
+  test "$(grep -c ':create' "$TMP/stalwart.sieve")" = 0
+# Every fileinto has the one form the scans above and below read, so no target escapes them.
+SIEVE_FILEINTO="$(grep -v -e '^ *#' -e '^require ' "$TMP/stalwart.sieve" | grep -c 'fileinto')"
+assert "#2214 every sieve fileinto is 'fileinto :copy \"<path>\";' ($SIEVE_FILEINTO fileinto statements)" \
+  test "$SIEVE_FILEINTO" = "$(grep -cE '^ *fileinto :copy "[^"]+";$' "$TMP/stalwart.sieve")" \
+    -a "$(grep -cE '^ *fileinto :copy "[^"]+";$' "$TMP/stalwart.sieve")" -gt 0
+TREE_CHECK="$(python3 - "$RULES_JSON" "$TREE_JSON" "$TMP/stalwart.sieve" <<'PYT'
+import json, re, sys
+rules, tree = (json.load(open(p)) for p in sys.argv[1:3]); sieve = open(sys.argv[3]).read()
+par = rules["folder_parents"]
+st = rules.get("sender_tags") or {}
+declared = (list((rules.get("folders") or {}).values())
+    + [x for g in rules.get("folder_groups") or [] for x in [g["name"], *g["children"].values()]]
+    + list(rules.get("folders_ui") or []) + list(rules.get("root_folders") or [])
+    + list((rules.get("filters") or {}).get("section_headers") or [])
+    + [v["folder"] for v in (rules.get("filters") or {}).get("views") or [] if not v.get("internal")]
+    + [g["name"] for g in (st.get("groups") or []) + ([st["fallback"]] if st.get("fallback") else [])]
+    + list(par) + list(par.values()))
+names = [e["name"] for e in tree["tree"]]
+pos = {n: i for i, n in enumerate(names)}
+out = []
+def check(ok, msg): out.append(("OK|" if ok else "FAIL|") + msg)
+check(len(names) == len(set(names)), f"mailbox-tree names are unique ({len(names)} entries)")
+check(set(names) == set(declared), f"mailbox-tree is exactly the sorter's declared set ({len(set(names))} vs {len(set(declared))}; missing {sorted(set(declared)-set(names))[:3]}, extra {sorted(set(names)-set(declared))[:3]})")
+bad = [e["name"] for e in tree["tree"] if e["parent"] != par.get(e["name"])]
+check(not bad, f"every mailbox-tree parent is its folder_parents parent (wrong: {bad[:3]})")
+late = [e["name"] for e in tree["tree"] if e["parent"] and pos.get(e["parent"], len(names)) > pos[e["name"]]]
+check(not late, f"every parent comes before its children (late: {late[:3]})")
+targets = sorted(set(re.findall(r'fileinto :copy "([^"]*)"', sieve)))
+check(sorted(tree["sieve_targets"]) == targets and len(targets) > 0, f"sieve_targets are the {len(targets)} sieve fileinto paths")
+missing = sorted({c for t in targets for c in t.split("/")} - set(names))
+check(not missing, f"every component of every sieve target is a declared mailbox (missing: {missing[:3]})")
+check(tree["account"] == rules["account"], "the full tree goes to the sorter's account")
+check(tree["renames"] == (rules.get("folder_renames") or {}).get("map", {}), f"renames are folder_renames.map ({len(tree['renames'])})")
+print("\n".join(out))
+PYT
+)" || TREE_CHECK="FAIL|mailbox-tree checker crashed"
+while IFS='|' read -r verdict msg; do
+  [[ -z "$verdict" ]] && continue
+  if [[ "$verdict" == OK ]]; then echo "ok: #2214 $msg"; else echo "FAIL: #2214 $msg" >&2; FAIL=1; fi
+done <<< "$TREE_CHECK"
 
 # The owner's rule, asserted against the data rather than a hardcoded list:
 # a folder whose prefix class has a declared header must be nested under
@@ -726,7 +782,7 @@ if [[ "$M2214" != none ]]; then
   NEXT_STALE="$(jq -rn --slurpfile r "$NEXT_JSON" --rawfile sieve "$NEXT_SIEVE" '
     def fullpath($p; $n): if $p[$n] then fullpath($p; $p[$n]) + "/" + $n else $n end;
     $r[0].folder_parents as $p
-    | [ $sieve | [scan("fileinto :copy :create \"([^\"]*)\"")] | flatten | unique | .[]
+    | [ $sieve | [scan("fileinto :copy \"([^\"]*)\"")] | flatten | unique | .[]
         | . as $t | ($t | split("/") | last) as $leaf
         | select(fullpath($p; $leaf) != $t) | "\($t) (should be: \(fullpath($p; $leaf)))" ] | join("; ")')"
   assert "#2214 $M2214: every sieve fileinto path matches the declared tree (stale: ${NEXT_STALE:-none})" \

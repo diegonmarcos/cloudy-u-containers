@@ -490,7 +490,11 @@ function sieveRouteBlock(
   const cond = sieveTest(account, resolvePredicate(predicates, rule.when));
   const body = [
     ...effectiveFlags(rule).map((f) => `addflag "${f}";`),
-    `fileinto :copy :create "${folder}";`,
+    // #2214 no `:create`: Stalwart v0.16.5 answers `:create` with mailbox_create_path, which makes every
+    // missing path component anew, so a delivery that beats the sorter's rename made a second copy of a
+    // declared folder (M1b, 2A3F-2 Build). activate.sh (apply-mailbox-tree.py) creates the whole declared
+    // tree before this script is uploaded; a target that is still missing falls back to INBOX (no loss).
+    `fileinto :copy "${folder}";`,
     ...(inboxSeen ? [`addflag "\\\\Seen";`] : []),
     'stop;',
   ];
@@ -515,12 +519,12 @@ export function toSieve(merged: Merged): string {
   const defFolder = folders[merged.routing_default] ?? merged.routing_default;
 
   // No routing folders => no fallback. Without this guard the generator
-  // emitted `fileinto :copy :create "others"` even with an empty `folders`
+  // emitted `fileinto :copy :create "others"` (as it then was) even with an empty `folders`
   // map, so the folder the config had just removed got recreated by Sieve on
   // the next delivery. Implicit keep already puts unmatched mail in INBOX.
   const hasRouting = Object.keys(folders).length > 0 && routeLines.length > 0;
   const fallbackBody = [
-    `fileinto :copy :create "${defFolder}";`,
+    `fileinto :copy "${defFolder}";`,
     ...(inboxSeen ? [`addflag "\\\\Seen";`] : []),
   ];
   const fallbackBlock = !hasRouting
@@ -534,7 +538,8 @@ export function toSieve(merged: Merged): string {
 # Source: mail-rules-general.json + profile overlay
 # Semantic:
 #   TAGS accumulate flags (visible to every fileinto + implicit keep).
-#   ROUTES fileinto :copy :create then addflag \\Seen → only implicit
+#   ROUTES fileinto :copy (never creates a mailbox: activate.sh made the
+#   declared tree first; a missing target falls back to INBOX) then addflag \\Seen → only implicit
 #   keep (INBOX) picks up \\Seen; category copies stay unread.
 #   Fallback catches unmatched; implicit keep → INBOX as read.
 # ════════════════════════════════════════════════════════════════
@@ -897,6 +902,77 @@ interface Artifact {
 export const NEXT_GENERAL = path.join(STALWART, 'src', 'mail-rules-general.next.json');
 /** #2214 M1b: the live rules the declared tree replaced (rollback-2214.sh restores them). Read by the tests only. */
 export const PREVIOUS_GENERAL = path.join(STALWART, 'src', 'mail-rules-general.pre2214.json');
+/**
+ * #2214 the mailbox tree activate.sh creates BEFORE it uploads the Sieve script (apply-mailbox-tree.py).
+ *
+ * Why: Sieve `:create` in Stalwart v0.16.5 (email/src/sieve/ingest.rs -> mailbox/manage.rs
+ * mailbox_create_path) walks the target path case-insensitively and creates every component from the first
+ * missing one on. On the M1b deploy the new script went live before the sorter's first pass had renamed the
+ * old folders, so a CI mail made a fresh `20___ .../2A3F-2 Build` chain beside the renamed GH Workflows;
+ * the sorter then saw two mailboxes of one declared name. Now the script carries no `:create` and this tree
+ * exists before it does; a target that is somehow still missing falls back to INBOX (ingest.rs: default to
+ * Inbox), which loses nothing.
+ *
+ * The tree is EXACTLY the set jmap-sorter's ensure_mailboxes declares, in its planning order and with its
+ * sortOrder (folders, folder_groups, folders_ui, root_folders, section headers, non-internal views, sender
+ * groups, folder_parents; first declaration wins; then a stable sort by depth), so a mailbox activate.sh makes
+ * is the one the sorter would have made: the sorter finds it at its declared parent and changes nothing.
+ * Rust iterates its BTreeMaps in byte order, hence `byteOrder` here, not the default UTF-16 sort.
+ */
+export function toMailboxTree(legacy: Json, sieve: string): Json {
+  const byteOrder = (a: string, b: string) => Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+  const sortedEntries = (o: Record<string, string> | undefined) =>
+    Object.entries(o ?? {}).sort(([a], [b]) => byteOrder(a, b));
+  const parents: Record<string, string> = legacy.folder_parents ?? {};
+  const declared: [string, number][] = [];
+  const folders = sortedEntries(legacy.folders);
+  folders.forEach(([, name], i) => declared.push([name, i + 1]));
+  ((legacy.folder_groups ?? []) as Json[]).forEach((g: Json, gi: number) => {
+    declared.push([g.name, folders.length + 1 + gi]);
+    sortedEntries(g.children).forEach(([, child], ci) => declared.push([child, ci]));
+  });
+  ((legacy.folders_ui ?? []) as string[]).forEach((n, j) => declared.push([n, 100 + j]));
+  ((legacy.root_folders ?? []) as string[]).forEach((n, j) => declared.push([n, 150 + j]));
+  ((legacy.filters?.section_headers ?? []) as string[]).forEach((n, k) => declared.push([n, 200 + k]));
+  ((legacy.filters?.views ?? []) as Json[]).forEach((v: Json, vi: number) => {
+    if (!v.internal) declared.push([v.folder, 300 + vi]);
+  });
+  const groups = [...(legacy.sender_tags?.groups ?? []), ...(legacy.sender_tags?.fallback ? [legacy.sender_tags.fallback] : [])] as Json[];
+  groups.forEach((g: Json, gi: number) => declared.push([g.name, 600 + gi]));
+  sortedEntries(parents).forEach(([child, parent], j) => {
+    declared.push([child, 700 + j]);
+    declared.push([parent, 700 + j]);
+  });
+  const seen = new Set<string>();
+  const planned = declared.filter(([n]) => (seen.has(n) ? false : (seen.add(n), true)));
+  // parent_depth with the sorter's cycle guard: a cycle stops the walk where it closes.
+  const depth = (name: string): number => {
+    const visited = new Set<string>();
+    let cur = name;
+    let d = 0;
+    while (parents[cur] !== undefined) {
+      if (visited.has(cur)) return d;
+      visited.add(cur);
+      cur = parents[cur];
+      d += 1;
+    }
+    return d;
+  };
+  const ordered = planned.map((e, i) => ({ e, i, d: depth(e[0]) })).sort((a, b) => a.d - b.d || a.i - b.i);
+  const opts = legacy.folder_options ?? {};
+  const subscribed = (n: string): boolean => opts.overrides?.[n]?.subscribed ?? opts.default?.subscribed ?? true;
+  const targets = unique([...sieve.matchAll(/fileinto :copy "([^"]*)"/g)].map((m) => m[1]));
+  return {
+    _generated_by: '_shared/lib/derive-mail-rules.ts (toMailboxTree) -- do not hand-edit',
+    account: legacy.account,
+    tree: ordered.map(({ e: [name, sortOrder] }) => ({
+      name, parent: parents[name] ?? null, sortOrder, subscribed: subscribed(name),
+    })),
+    renames: Object.fromEntries(sortedEntries(legacy.folder_renames?.map)),
+    sieve_targets: targets,
+  };
+}
+
 function loadNext(): Merged | null {
   if (!fs.existsSync(NEXT_GENERAL)) return null;
   return loadAndMerge(NEXT_GENERAL, path.join(STALWART, 'src', 'mail-rules-profile-diego.json'));
@@ -928,6 +1004,8 @@ function artifacts(): Artifact[] {
     // dist/configs/default.sieve, byte-identical to what the inline
     // `text = sieveScript` produced.
     { file: path.join(STALWART, 'src', 'templates', 'default.sieve.tpl'), content: toSieve(merged) },
+    // #2214 the declared tree activate.sh creates before it uploads that script (apply-mailbox-tree.py).
+    { file: path.join(STALWART, 'src', 'templates', 'mailbox-tree.json.tpl'), content: prettyStringify(toMailboxTree(toLegacyJson(merged), toSieve(merged))) + '\n' },
   ];
 }
 
@@ -953,6 +1031,8 @@ function emitForTests(dir: string) {
   // Sieve path being regenerated. That combination compiles perfectly and
   // misfiles every message it touches.
   fs.writeFileSync(path.join(dir, 'stalwart-rules.json'), prettyStringify(toLegacyJson(merged)) + '\n');
+  // #2214 the tree activate.sh creates first, for the suite's tree-before-Sieve assertions.
+  fs.writeFileSync(path.join(dir, 'mailbox-tree.json'), prettyStringify(toMailboxTree(toLegacyJson(merged), toSieve(merged))) + '\n');
   // #2214 the staged candidate tree, for the suite's next-tree assertions (absent = nothing staged).
   const next = loadNext();
   if (next) {

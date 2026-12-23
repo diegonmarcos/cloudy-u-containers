@@ -415,6 +415,7 @@
     "security": { "cmd": "python3 test-apply-security.py", "cwd": "src" },
     "email-limit": { "cmd": "python3 test-apply-email.py", "cwd": "src" },
     "proxy-listeners": { "cmd": "python3 test-apply-listeners.py", "cwd": "src" },
-    "session-tracer": { "cmd": "python3 test-apply-tracers.py", "cwd": "src" }
+    "session-tracer": { "cmd": "python3 test-apply-tracers.py", "cwd": "src" },
+    "mailbox-tree": { "cmd": "python3 test-apply-mailbox-tree.py", "cwd": "src" }
   }
 }

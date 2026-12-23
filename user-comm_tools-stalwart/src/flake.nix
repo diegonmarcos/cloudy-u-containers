@@ -70,24 +70,13 @@
         bind  = jmap.bind or "127.0.0.1";
       in if builtins.isList bind then builtins.head bind else bind;
 
-    # ── Folder bootstrap — pulled from mail-rules-general.json ───────
-    # folders_ui = parent containers, folders = leaf-name map (short → pretty).
-    # Emit as `name|parent\n…` for the shell template. Parents first.
-    mailRulesGeneral = builtins.fromJSON (builtins.readFile ./mail-rules-general.json);
-    parentFolders    = mailRulesGeneral.folders_ui or [];
-    leafFolders      = mailRulesGeneral.folders or {};
-
-    # Each leaf's parent is the parent_ui whose first 2 chars match the leaf's
-    # first 2 chars (e.g. "11    🛡️ Admin & Finance" → "10 _ ADMIN").
-    findParent = leafName:
-      let
-        leafPrefix = builtins.substring 0 1 leafName;
-        match = lib.findFirst (p: builtins.substring 0 1 p == leafPrefix) "" parentFolders;
-      in match;
-
-    leafLines = lib.mapAttrsToList (k: v: "${v}|${findParent v}") leafFolders;
-    parentLines = map (p: "${p}|") parentFolders;
-    foldersLines = lib.concatStringsSep "\n" (parentLines ++ leafLines);
+    # ── Folder bootstrap (#2214) ─────────────────────────────────────
+    # The declared mailbox tree is COMPILED by derive-mail-rules.ts into
+    # templates/mailbox-tree.json.tpl (the sorter's own declared set, parents
+    # first) and created by apply-mailbox-tree.py in activate.sh Step B, before
+    # the sieve is uploaded. The former `name|parent` table built here from
+    # folders_ui by a one-character prefix rule created five legacy names at
+    # ROOT and could not express the declared tree.
 
     # User mailbox local-parts paired with their secret-env var name.
     # Format: "me=ME_PASSWORD no-reply=NOREPLY_PASSWORD" — the activate
@@ -133,7 +122,6 @@
       USER_CREATION_BLOCK  = userBlock;  # unused by new template, kept for back-compat
       USERS_LIST           = usersList;
       USERS_ACCOUNTS       = usersAccounts;
-      FOLDERS_LINES        = foldersLines;
       ADMIN_EMAIL          = adminEmail;
       ADMIN_PASS_ENV       = adminPassEnv;
       ALLOWED_IPS          = allowedIps;
@@ -211,6 +199,10 @@
           # #2027: declared session tracer (x:Tracer) + its JMAP helper.
           { name = "tracers.json"; text = tracersJson; }
           { name = "apply-tracers.py"; vars = {}; }
+          # #2214: the declared mailbox tree (compiled by derive-mail-rules.ts) + its JMAP helper,
+          # run by activate.sh Step B before the sieve upload (the sieve carries no :create).
+          { name = "mailbox-tree.json"; vars = {}; }
+          { name = "apply-mailbox-tree.py"; vars = {}; }
         ];
         # mail-rules.json bind-mounted from dist/assets/. The sorter itself is
         # compiled into its own image (build.json::docker.native_build).
