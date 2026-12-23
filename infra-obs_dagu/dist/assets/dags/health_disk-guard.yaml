@@ -32,6 +32,17 @@ env:
 mail_on:
   failure: false
   success: false
+# The base config posts "[Dagu FAIL]" after EVERY failed run, and this run stays failed for as long as a disk is over its
+# line (every 15 minutes). Same message, once a day while it keeps failing, and one OK when a run passes again.
+handler_on:
+  failure:
+    command: |
+      . "$ALERT_LIB"
+      alert_fire "disk-guard-dag" ci_dagu 4 "[Dagu FAIL] health_disk-guard" "DAG: health_disk-guard Run: ${DAG_RUN_ID:-unknown} Status: failed. The disk alerts in health_resources say what is over." "x,dagu"
+  success:
+    command: |
+      . "$ALERT_LIB"
+      alert_clear "disk-guard-dag" ci_dagu "[Dagu OK] health_disk-guard" "health_disk-guard passed again."
 steps:
   - name: check-disk
     # the cap enforcement below runs even when a VM is over the warn line, which is exactly when it matters
@@ -113,9 +124,16 @@ steps:
         SEEN=""
         while IFS='|' read -r KIND KEY PRIO TEXT; do
           [ "$KIND" = ALERT ] || continue
-          FAILED=1
           K=$(_alert_key "disk-budget-$NAME-$KEY")
           SEEN="$SEEN $K"
+          # the usage baseline sits within noise of the line: it counts only after 3 runs in a row (45 minutes)
+          if [ "$KEY" = baseline ]; then
+            mkdir -p "$ALERT_STATE_DIR"
+            N=$(($(cat "$ALERT_STATE_DIR/streak-$K" 2>/dev/null || echo 0) + 1))
+            echo "$N" > "$ALERT_STATE_DIR/streak-$K"
+            [ "$N" -ge 3 ] || { echo "alert $K: over in $N of 3 runs in a row, not posted yet"; continue; }
+          fi
+          FAILED=1
           # one post per key and day, also when it cleared and came back in between (a value hovering at a limit)
           DAY="$ALERT_STATE_DIR/day-$K"
           if ! alert_open "$K" && [ -f "$DAY" ] && read -r AT AP < "$DAY" && [ $(($(date +%s) - AT)) -lt 86400 ] && [ "$PRIO" -le "$AP" ]; then
@@ -130,6 +148,7 @@ steps:
         done <<EOF
       $OUT
       EOF
+        case " $SEEN " in *" disk-budget-$NAME-baseline "*) ;; *) rm -f "$ALERT_STATE_DIR/streak-disk-budget-$NAME-baseline" ;; esac
         # a key that stopped firing is resolved, except "stopped-*": that stays until someone starts the container again
         for F in "$ALERT_STATE_DIR"/disk-budget-"$NAME"-*; do
           [ -f "$F" ] || continue

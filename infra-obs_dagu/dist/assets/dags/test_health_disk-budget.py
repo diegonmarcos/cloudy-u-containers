@@ -84,6 +84,17 @@ small = measured()
 small["sizes"]["va"] = int(0.01 * G)
 check("B11b an almost empty uncapped volume is not alerted", "undeclared-va" not in [k for k, _, _ in db.evaluate(dict(DECL, volumes={"vb": 5}), small)[0]])
 
+def job(rw, mounts=(), sizes=None):
+    m = measured()
+    m["containers"]["epic_pike"] = {"rw": rw, "running": True, "mounts": [mt(i) for i in mounts], "transient": True}
+    m["sizes"].update(sizes or {})
+    return [k for k, _, _ in db.evaluate(dict(DECL, ship_burst={"per_runner_gb": 4}), m)[0]]
+
+
+tr = "/tmp/runner/oci-apps-ship-infra-2/work/_temp/traces"
+check("B14 a --rm job container and its runner scratch are no undeclared service", job(int(0.6 * G), [tr], {tr: int(0.6 * G)}) == [])
+check("B15 a job over the ship burst is still alerted", "oversize-epic_pike" in job(5 * G) and "scratch-" + tr in job(0, [tr], {tr: 5 * G}))
+
 m = measured()
 m["containers"]["a"]["mounts"] += [mt("tmp_vol"), mt("/opt/containers/p/assets/dags")]
 m["sizes"].update({"tmp_vol": G, "/opt/containers/p/assets/dags": G})
@@ -161,6 +172,17 @@ state = tempfile.mkdtemp()
 dag("ALERT|undeclared-x|4|no cap\nINFO|ok\n", state=state)
 r, _, titles = dag("INFO|ok\n", state=state)
 check("D8 a missing-cap key goes away without a post", r.returncode == 0 and titles == [])
+
+state = tempfile.mkdtemp()
+B = "ALERT|baseline|5|above\nINFO|ok\n"
+seen = [dag(B, state=state) for _ in range(3)]
+check("D9 the baseline is posted only in the third run in a row", [len(x[2]) for x in seen] == [0, 0, len(live)] and [x[0].returncode for x in seen] == [0, 0, 1])
+state = tempfile.mkdtemp()
+dag(B, state=state); dag(B, state=state); dag("INFO|ok\n", state=state)
+check("D10 a quiet run resets the count", dag(B, state=state)[2] == [])
+h = doc.get("handler_on", {})
+check("D11 the DAG-failed post is once a day and cleared on success", 'alert_fire "disk-guard-dag" ci_dagu' in h.get("failure", {}).get("command", "")
+      and 'alert_clear "disk-guard-dag"' in h.get("success", {}).get("command", ""))
 
 r, _, titles = dag("Traceback\n")
 check("D6 a check that did not finish is red and posted", r.returncode == 1 and len(titles) == len(live))
