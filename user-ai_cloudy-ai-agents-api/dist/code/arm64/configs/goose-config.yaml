@@ -65,7 +65,7 @@ extensions:
   cloud-superapp-mcp:
     name: cloud-superapp-mcp
     type: streamable_http
-    uri: http://10.0.0.6:3110/mcp
+    uri: http://10.0.0.6:3113/mcp
     enabled: true
     timeout: 300
   cloud-vault-mcp:

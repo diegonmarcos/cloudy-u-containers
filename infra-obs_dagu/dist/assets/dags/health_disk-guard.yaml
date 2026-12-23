@@ -47,7 +47,12 @@ steps:
           alert_fire "disk-guard-held-$NAME" health_resources 2 "Disk guard: $NAME is held" "$NAME is declared HELD (stopped on purpose): the disk guard skips it until HELD_VMS no longer lists it." "pause_button"
           continue ;;
         esac
-        LINE=$($SSH "$USER@$IP" "df -Pk / | awk 'NR==2{gsub(\"%\",\"\",\$5); printf \"%d %d\", \$5, \$4/1048576}'" 2>/dev/null || true)
+        # three tries: at the top of the hour many DAGs dial sshd at once and MaxStartups drops some of them (#2229)
+        for try in 1 2 3; do
+          LINE=$($SSH "$USER@$IP" "df -Pk / | awk 'NR==2{gsub(\"%\",\"\",\$5); printf \"%d %d\", \$5, \$4/1048576}'" 2>/dev/null || true)
+          [ -n "$LINE" ] && break
+          [ "$try" = 3 ] || sleep "${RETRY_SLEEP:-20}"
+        done
         PCT=$(echo "$LINE" | cut -d' ' -f1)
         FREE=$(echo "$LINE" | cut -d' ' -f2)
         case "$PCT$FREE" in

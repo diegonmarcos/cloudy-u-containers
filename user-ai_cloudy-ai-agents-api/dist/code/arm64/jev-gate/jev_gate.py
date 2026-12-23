@@ -32,6 +32,8 @@ import shlex
 import sys
 import threading
 import time
+import http.client
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,26 +96,82 @@ def _key(cfg):
     return next((os.environ[k] for k in cfg["key_env"] if os.environ.get(k)), None)
 
 
+# #2217 G5: the C3 ML Routing gateway (c3-ml-routing-api, mesh only) is asked FIRST, keyless, as the declared
+# service gateway.service: it holds the provider key, redacts, enforces its per-service budget and keeps the one
+# cost ledger. The direct call with this host's own key follows a transport failure or one of the gateway's typed
+# errors in gateway.fall_through (every gateway cap starts at 0 USD, so until the owner sets one the gateway answers
+# over_budget and the call goes direct, exactly as before). Any other gateway answer is the answer (blocked_pii is
+# never retried elsewhere). An empty gateway.url is the switch back: the gateway is not asked at all and nothing
+# changes in the journal. JEV_GATE_GATEWAY_URL, when set (even empty), overrides gateway.url for this host.
+GATEWAY_FALL_THROUGH = ["switched_off", "over_budget", "lane_busy", "no_key", "auth_unavailable"]
+
+
+def _gateway(cfg):
+    """The gateway block with its effective url, or None when switched back (empty url)."""
+    g = cfg.get("gateway") or {}
+    url = os.environ.get("JEV_GATE_GATEWAY_URL")
+    if url is None:
+        url = g.get("url") or ""
+    return dict(g, url=url) if url else None
+
+
+def _via_gateway(g, body, use, timeout, meta):
+    """POST one Decisions body to the gateway. Returns the open response when its answer is the answer, or None when
+    the direct call must be made (meta gateway_fall_through: "network" or the gateway's typed error). A gateway HTTP
+    error of any other type is raised: it is the answer, exactly like the direct call's."""
+    meta["via"] = "gateway"
+    req = urllib.request.Request(g["url"], data=body, method="POST", headers={
+        "Content-Type": "application/json", "X-C3-Service": g.get("service") or "",
+        "X-C3-Purpose": "jev-gate:" + (use or "call")})
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        try:
+            kind = (json.loads(e.read()).get("error") or {}).get("type")
+        except Exception:  # noqa: BLE001 — an unreadable error body is not a declared type
+            kind = None
+        if not isinstance(kind, str) or kind not in (g.get("fall_through") or GATEWAY_FALL_THROUGH):
+            raise
+        why = kind
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
+        why = "network"
+    meta["via"] = "direct"
+    meta["gateway_fall_through"] = why
+    return None
+
+
 def decide(state, questions, cfg, budget=None, use=None):
     """POST one Decisions request. Returns (answers, meta) or (None, meta) on any failure.
-    budget: seconds left of a caller's deadline; the call never waits longer than that.
+    budget: seconds left of a caller's deadline; the call never waits longer than that, gateway and direct together.
     use: the declared use this call belongs to; its max_calls_per_hour and the host's daily_cost_cap
-    (#881) are charged here, and an exhausted budget answers exactly like no_key."""
+    (#881) are charged here, and an exhausted budget answers exactly like no_key.
+    #2217 G5: the gateway first (see GATEWAY_FALL_THROUGH); the key is needed only when the call goes direct."""
+    gw = _gateway(cfg)
     key = _key(cfg)
-    if not key:
+    if not key and not gw:
         return None, {"error": "no_key"}
     over = budget_admit(cfg, use)
     if over:
         return None, {"error": over}
     body = json.dumps({"model": cfg["model"], "state": state, "questions": questions}).encode()
-    req = urllib.request.Request(cfg["endpoint"], data=body, method="POST", headers={
-        "Authorization": "Bearer " + key, "Content-Type": "application/json"})
     t0 = time.monotonic()
     meta = {"state_sha": hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()[:12]}
     try:
         if budget is not None and budget <= 0:
             raise TimeoutError("budget spent")
-        with urllib.request.urlopen(req, timeout=min(cfg["timeout_s"], budget or cfg["timeout_s"])) as res:
+        limit = min(cfg["timeout_s"], budget or cfg["timeout_s"])
+        res = _via_gateway(gw, body, use, limit, meta) if gw else None
+        if res is None:
+            if not key:
+                meta["error"] = "no_key"
+                return None, meta
+            rest = limit - (time.monotonic() - t0)
+            if rest <= 0:
+                raise TimeoutError("budget spent")
+            req = urllib.request.Request(cfg["endpoint"], data=body, method="POST", headers={
+                "Authorization": "Bearer " + key, "Content-Type": "application/json"})
+            res = urllib.request.urlopen(req, timeout=rest)
+        with res:
             meta["status"] = res.status
             data = json.loads(res.read())
         meta.update(id=data.get("id"), cost=(data.get("usage") or {}).get("cost"))

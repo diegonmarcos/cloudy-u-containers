@@ -197,7 +197,7 @@ mcp_servers:
     url: http://10.0.0.6:3101/mcp
   cloud-superapp-mcp:
     type: http
-    url: http://10.0.0.6:3110/mcp
+    url: http://10.0.0.6:3113/mcp
   cloud-vault-mcp:
     type: http
     url: http://10.0.0.6:3111/mcp
