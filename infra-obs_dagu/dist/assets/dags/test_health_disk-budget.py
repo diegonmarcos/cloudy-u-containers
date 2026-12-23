@@ -74,7 +74,7 @@ m["containers"]["a"]["mounts"] = [mt("x" * 64, anon=True)]
 m["sizes"]["x" * 64] = 2 * G
 check("B7 an anonymous volume counts against its container", sorted(db.evaluate(DECL, m)[1]) == ["a"])
 check("B8 total over (fs-os)x95% alerts", "budget" in run(total_used=77 * G)[0] and "budget" not in run(total_used=75 * G)[0])
-check("B9 free below the floor alerts", "floor" in run(free=11 * G)[0])
+check("B9 free below floor_free_gb posts nothing: the floor plans the caps, check-disk pages on free space", run(free=11 * G)[0] == [])
 pend = dict(DECL, pending={"ticket": 2249, "baseline_gb": 30, "measured_gb": 30})
 check("B10 pending: usage above the baseline alerts", "baseline" in run(decl=pend, total_used=31 * G)[0] and "baseline" not in run(decl=pend, total_used=29 * G)[0])
 check("B11 a volume with no cap is reported, never silent", "undeclared-va" in run(decl=dict(DECL, volumes={"vb": 5}))[0])
@@ -120,7 +120,7 @@ mutant("uncapped never alerted", 'meaningful = decl.get("undeclared_min_gb", 0.5
 mutant("volume cap ignored", "if used <= caps[vid] * GIB:", "if True:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
 mutant("rw cap ignored", 'if c["running"] and used > cap * GIB:', "if False:", lambda m: run(m, rw={"b": 2 * G})[1] == ["b"])
 mutant("observers stopped too", "elif name not in ignore:", "else:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
-mutant("floor ignored", 'if m["free"] < decl["floor_free_gb"] * GIB:', "if False:", lambda m: "floor" in run(m, free=11 * G)[0])
+mutant("floor alert back", '    images_cap = sum(', '    if m["free"] < decl["floor_free_gb"] * GIB:\n        alerts.append(("floor", 5, "low"))\n    images_cap = sum(', lambda m: run(m, free=11 * G)[0] == [])
 mutant("baseline ignored", 'if pend and m["total_used"]', 'if False and m["total_used"]', lambda m: "baseline" in run(m, decl=pend, total_used=31 * G)[0])
 
 # the DAG: every non-held VM of the real declaration is checked, alerts are posted, a failed check is never silent

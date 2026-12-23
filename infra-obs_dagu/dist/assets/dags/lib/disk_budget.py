@@ -109,8 +109,6 @@ def evaluate(decl, m, quiet=None):
     if pend and m["total_used"] > min(pend["baseline_gb"], decl["fs_gb"] - decl["os_reserve_gb"] - decl["floor_free_gb"]) * GIB:
         alerts.append(("baseline", 5, "%s: containers+images use %.1f GiB, above the %.1f GiB baseline of pending ticket #%d" % (
             decl["name"], m["total_used"] / GIB, pend["baseline_gb"], pend["ticket"])))
-    if m["free"] < decl["floor_free_gb"] * GIB:
-        alerts.append(("floor", 5, "%s: %.1f GiB free < floor %d GiB" % (decl["name"], m["free"] / GIB, decl["floor_free_gb"])))
     images_cap = sum(s.get("image_gb", 0) for s in decl.get("services", {}).values()) + decl.get("unmanaged_gb", 0)
     if m["images"] > images_cap * GIB:
         alerts.append(("images", 4, "%s: images use %.1f GiB > declared %.1f GiB" % (decl["name"], m["images"] / GIB, images_cap)))
