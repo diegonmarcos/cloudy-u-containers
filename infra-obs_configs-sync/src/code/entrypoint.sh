@@ -7,9 +7,13 @@ W=/work
 APP=/app
 log() { printf '[%s] configs-sync: %s\n' "$(date '+%F %T')" "$*"; }
 
+# #2241 the token reaches git through a credential helper that reads the environment: never a URL, argv or .git/config
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.https://github.com.helper
+export GIT_CONFIG_VALUE_0='!f() { test "$1" = get && printf "username=x-access-token\npassword=%s\n" "${GH_TOKEN:-}"; }; f'
+
 clone() { # repo dir
-  local url="https://x-access-token:${GH_TOKEN:-}@github.com/$1.git"
-  if [ -d "$2/.git" ]; then git -C "$2" fetch -q --depth 1 origin main && git -C "$2" reset -q --hard origin/main
+  local url="https://github.com/$1.git"
+  if [ -d "$2/.git" ]; then git -C "$2" remote set-url origin "$url" && git -C "$2" fetch -q --depth 1 origin main && git -C "$2" reset -q --hard origin/main
   else git clone -q --depth 1 "$url" "$2"; fi
 }
 
