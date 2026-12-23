@@ -29,6 +29,9 @@ let
   # #1821: Stalwart runs on oci-apps (this VM) since the move off oci-mail; its address comes from
   # cloud-data (deploy.host's wg0 IP), 10.0.0.6 until the derive engine has emitted the entry.
   stalwartIp   = (svc.stalwart or {}).ip or "10.0.0.6";
+  # #2214 M7 the Mail Intelligence service (search, knowledge graph) on its wg0 address, like the proxied children
+  intelSvc     = svc.${(buildJson.mail_intel or {}).service or "cloud-mail-intel-api"} or {};
+  intelUrl     = "http://${intelSvc.ip or "10.0.0.6"}:${toString ((intelSvc.ports or {}).app or 4193)}";
 
   # Child MCPs resolved from cloud-data services{} (same as cloud-mail-mcp). Host network -> WG IPs.
   proxyCfg = buildJson.proxied_mcps or { children = []; retry = {
@@ -106,6 +109,7 @@ in
         STALWART_JMAP_URL   = stalwartJmap;
         STALWART_ADMIN_URL  = stalwartJmap;
         PROXIED_MCPS        = proxiedMcpsJson;
+        MAIL_INTEL_URL      = intelUrl;
         DELIVERY_LEDGER_PATH    = dapi.ledger_path or "/data/delivery-ledger.jsonl";
         DELIVERY_RETENTION_DAYS = toString (dapi.retention_days or 90);
         DELIVERY_RELAY_HOSTS    = csv (dapi.relay_hosts or []);

@@ -16,6 +16,7 @@ pub mod auth;
 pub mod config;
 pub mod feed;
 pub mod feedback;
+pub mod graph;
 pub mod jmap;
 pub mod keywords;
 pub mod store;

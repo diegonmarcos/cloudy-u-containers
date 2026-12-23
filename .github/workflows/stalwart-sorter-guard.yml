@@ -60,6 +60,12 @@ jobs:
       - name: the tier 1 apply tests ran (#2214 M4b)
         shell: bash
         run: |
-          n=$(grep -cE "^test (keywords::tests::[a-z0-9_]+|tier1::tests::(a_manual_label|the_apply_gate|the_gate_reads)[a-z_]*|store::tests::an_m4_decisions[a-z_]*|apply_writes_only_gated[a-z_]*|the_client_refuses_any_patch[a-z_]*) \.\.\. ok$" test.log || true)
+          n=$(grep -cE "^test (keywords::tests::[a-z0-9_]+|tier1::tests::(a_manual_label|the_apply_gate|the_gate_reads)[a-z_]*|store::tests::an_m4_decisions[a-z_]*|apply_writes_only_gated[a-z0-9_]*|the_client_refuses_any_patch[a-z0-9_]*) \.\.\. ok$" test.log || true)
           echo "M4b tests passed: $n"
           test "$n" -ge 14
+      - name: the knowledge graph tests ran (#2214 M7)
+        shell: bash
+        run: |
+          n=$(grep -cE "^test (graph::tests::[a-z0-9_]+|the_backfill_builds_the_graph[a-z0-9_]*|replied_to_resolves_in_either_order[a-z0-9_]*|graph_routes_say_switched_off[a-z0-9_]*) \.\.\. ok$" test.log || true)
+          echo "M7 tests passed: $n"
+          test "$n" -ge 6

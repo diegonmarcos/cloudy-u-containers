@@ -68,6 +68,18 @@ import {
   stalwartAdminDomainsSchema,
   stalwartAdminSettingsSchema,
 } from "./stalwart.js";
+import {
+  handle_mail_semantic_search,
+  handle_mail_graph_neighbors,
+  handle_mail_graph_path,
+  handle_mail_graph_threads,
+  handle_mail_thread,
+  mailSemanticSearchSchema,
+  mailGraphNeighborsSchema,
+  mailGraphPathSchema,
+  mailGraphThreadsSchema,
+  mailThreadSchema,
+} from "./intel.js";
 
 const DISPATCH: Record<string, (params: any) => Promise<any>> = {
   mail_list_folders: handle_mail_list_folders,
@@ -98,6 +110,12 @@ const DISPATCH: Record<string, (params: any) => Promise<any>> = {
   stalwart_admin_accounts: handle_stalwart_admin_accounts,
   stalwart_admin_domains: handle_stalwart_admin_domains,
   stalwart_admin_settings: handle_stalwart_admin_settings,
+  // #2214 M7 Mail Intelligence (cloud-mail-intel-api): search and the knowledge graph
+  mail_semantic_search: handle_mail_semantic_search,
+  mail_graph_neighbors: handle_mail_graph_neighbors,
+  mail_graph_path: handle_mail_graph_path,
+  mail_graph_threads: handle_mail_graph_threads,
+  mail_thread: handle_mail_thread,
 };
 
 // Same shape objects passed to each individual `server.tool()` registration
@@ -134,6 +152,11 @@ const SCHEMAS: Record<string, z.ZodObject<any>> = {
   stalwart_admin_accounts: z.object(stalwartAdminAccountsSchema),
   stalwart_admin_domains: z.object(stalwartAdminDomainsSchema),
   stalwart_admin_settings: z.object(stalwartAdminSettingsSchema),
+  mail_semantic_search: z.object(mailSemanticSearchSchema),
+  mail_graph_neighbors: z.object(mailGraphNeighborsSchema),
+  mail_graph_path: z.object(mailGraphPathSchema),
+  mail_graph_threads: z.object(mailGraphThreadsSchema),
+  mail_thread: z.object(mailThreadSchema),
 };
 
 // Parse `params` through `method`'s own zod schema so the grouped dispatcher
@@ -156,7 +179,7 @@ export function parseMethodParams(method: string, params: unknown): any {
 export function registerMetaTool(server: McpServer): void {
   server.tool(
     "mail",
-    "Unified mail tool — set method to one of: debug_inbound, debug_outbound, debug_trace, mail_admin_domains, mail_admin_users, mail_create_folder, mail_delete, mail_delete_folder, mail_download_attachment, mail_flag, mail_forward, mail_list_folders, mail_list_messages, mail_move, mail_read, mail_reply, mail_search, mail_send, resend_api_keys, resend_domain_dns, resend_domains, resend_domain_verify, resend_get, resend_list, resend_send, stalwart_admin_accounts, stalwart_admin_domains, stalwart_admin_settings",
+    "Unified mail tool — set method to one of: debug_inbound, debug_outbound, debug_trace, mail_admin_domains, mail_admin_users, mail_create_folder, mail_delete, mail_delete_folder, mail_download_attachment, mail_flag, mail_forward, mail_list_folders, mail_list_messages, mail_move, mail_read, mail_reply, mail_search, mail_send, resend_api_keys, resend_domain_dns, resend_domains, resend_domain_verify, resend_get, resend_list, resend_send, stalwart_admin_accounts, stalwart_admin_domains, stalwart_admin_settings, mail_semantic_search, mail_graph_neighbors, mail_graph_path, mail_graph_threads, mail_thread (Mail Intelligence: search by meaning and the knowledge graph of who mails whom; returns ids and headers, read a body with mail_read)",
     {
       method: z.enum([
         "debug_inbound",
@@ -187,6 +210,11 @@ export function registerMetaTool(server: McpServer): void {
         "stalwart_admin_accounts",
         "stalwart_admin_domains",
         "stalwart_admin_settings",
+        "mail_semantic_search",
+        "mail_graph_neighbors",
+        "mail_graph_path",
+        "mail_graph_threads",
+        "mail_thread",
       ]),
       params: z.record(z.unknown()).optional(),
     },

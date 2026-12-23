@@ -259,6 +259,27 @@ impl Jmap {
     }
 }
 
+impl Jmap {
+    /// #2214 M7 one `Email/query` page at `position`, by `receivedAt` (oldest first when
+    /// `ascending`): the graph backfill's cursor. Read only.
+    pub async fn email_query_page(&self, filter: Value, position: usize, limit: usize, ascending: bool) -> Result<Vec<String>> {
+        let args = json!({
+            "filter": filter,
+            "sort": [{ "property": "receivedAt", "isAscending": ascending }],
+            "position": position,
+            "limit": limit.min(QUERY_PAGE),
+        });
+        let v = match self.call("Email/query", args).await? {
+            Ok(v) => v,
+            Err(e) => bail!("Email/query failed: {e}"),
+        };
+        Ok(v.get("ids")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default())
+    }
+}
+
 /// `Email/query` page size (a server may cap it lower; paging carries on).
 pub const QUERY_PAGE: usize = 500;
 

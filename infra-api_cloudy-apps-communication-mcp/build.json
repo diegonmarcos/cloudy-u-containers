@@ -111,6 +111,10 @@
       "restart_policy": "unless-stopped"
     }
   },
+  "mail_intel": {
+    "service": "cloud-mail-intel-api",
+    "_doc": "#2214 M7 the mail tool's search and knowledge-graph methods (mail_semantic_search, mail_graph_neighbors, mail_graph_path, mail_graph_threads, mail_thread) call this service on its wg0 address (compose.nix MAIL_INTEL_URL from cloud-data). It answers ids, headers and snippets; bodies stay with mail_read."
+  },
   "mcp": {
     "transport": "streamable-http",
     "endpoint_path": "/mcp",
@@ -200,6 +204,11 @@
     "delivery-api": {
       "cmd": "node --test delivery.test.ts recipients.test.ts rest.test.ts",
       "cwd": "src/code/mcp/delivery"
+    },
+    "mail-intel": {
+      "cmd": "node --test client.test.ts",
+      "cwd": "src/code/mcp/intel",
+      "_doc": "#2214 M7 the Mail Intelligence methods of the mail tool against a fake cloud-mail-intel-api"
     },
     "imap-guard": {
       "cmd": "node --test imap-guard.test.ts fetch-connect-retry.test.ts",

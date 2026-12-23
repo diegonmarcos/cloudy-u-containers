@@ -78,6 +78,24 @@ async fn main() -> Result<()> {
                     }
                     *st.jmap_error.write().await = if failed.is_empty() { None } else { Some(failed.join("; ")) };
                     *st.last_pass.write().await = Some((now, reports));
+                    // #2214 M7 the knowledge graph: its queue, then the one-off history backfill, bounded per pass.
+                    if sw.is_on("search_graph") {
+                        if let Some(store) = st.stores.get("search_graph") {
+                            let own = mail_intel::graph::own_domains(&st.cfg.own_domains);
+                            let budget = Duration::from_secs(mail_intel::graph::PASS_BUDGET_S);
+                            match mail_intel::graph::build_pass(&jmap, store, &st.taxonomy, &own, budget).await {
+                                Ok(r) => {
+                                    if r.ingested > 0 || r.backfilled > 0 || r.error.is_some() {
+                                        tracing::info!(
+                                            "graph: {} ingested={} backfilled={} gone={} backfill_done={} {}ms {}",
+                                            r.outcome, r.ingested, r.backfilled, r.gone, r.backfill_done, r.ms, r.error.clone().unwrap_or_default()
+                                        );
+                                    }
+                                }
+                                Err(e) => tracing::warn!("graph build failed: {e:#}"),
+                            }
+                        }
+                    }
                     // #2214 M6 semantic index: queued mail, a bounded time per pass.
                     if sw.is_on("search_semantic") {
                         if let Some(store) = st.stores.get("search_semantic") {

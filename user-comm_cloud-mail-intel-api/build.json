@@ -71,13 +71,15 @@
         "search_semantic": false,
         "search_graph": true
       },
-      "_doc_switches": "#2214 M3: search_graph is the first module ON, to run the live JMAP change feed: it reads headers only (Email/get of no ids, Email/changes), writes nothing to the mailbox and calls no model, so it costs 0 USD; its queue (bounded by queue_max) waits for the M7 graph builder. The other three stay OFF until their slice ships. M4: folders_tier1 ON in SHADOW: it trains the gateway's local linear classifier (mail-sender) on the sender groups tier 0 already filed, scores new mail and records the decisions in its own DB only; it writes nothing to the mailbox (the client has no Email/set; keywords are M4b) and calls no paid model, so it costs 0 USD. folders_tier2 and search_semantic stay OFF.",
+      "_doc_switches": "#2214 M3: search_graph is the first module ON, to run the live JMAP change feed: it reads headers only (Email/get of no ids, Email/changes), writes nothing to the mailbox and calls no model, so it costs 0 USD. M7: the graph builder drains that queue and reads the history once by its own backfill cursor (oldest first, headers only: From, To, Cc, Message-ID, In-Reply-To, threadId, mailboxes), into two SQLite tables in search_graph.db; served as GET /v1/graph/{stats,neighbors,path,threads,thread/:id} and as the mail_graph_* / mail_thread methods of the mail MCP tool. The other three stay OFF until their slice ships. M4: folders_tier1 ON in SHADOW: it trains the gateway's local linear classifier (mail-sender) on the sender groups tier 0 already filed, scores new mail and records the decisions in its own DB only; it writes nothing to the mailbox (the client has no Email/set; keywords are M4b) and calls no paid model, so it costs 0 USD. folders_tier2 and search_semantic stay OFF.",
       "poll_interval_s": 300,
       "queue_max": 20000,
       "jmap_url": "https://10.0.0.6:2443",
       "_doc_jmap_url": "Stalwart's JMAP listener on the oci-apps wg0 address (build.json extra_ports jmap_tls 2443, self-signed): the same server and account the jmap-sorter uses.",
       "verify_url": "http://10.0.0.6:4192/auth",
       "gateway_url": "http://10.0.0.6:4190",
+      "own_domains": "diegonmarcos.com",
+      "_doc_own_domains": "#2214 M7 the owner's mail domains (subdomains included): the graph marks a thread whose last message is from one of them awaiting_them, otherwise awaiting_me (mail_graph_threads state).",
       "tier1": {
         "mode": "shadow",
         "target_precision": "0.95",

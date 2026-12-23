@@ -35,6 +35,9 @@ pub struct Config {
     /// #2214 M4b the held-out precision tier 1 must reach to auto-apply: a key of the trainer's
     /// `threshold_for_precision` (`0.95`).
     pub tier1_target_precision: String,
+    /// #2214 M7 the owner's mail domains (build.json runtime.mail_intel.own_domains), comma-separated:
+    /// a thread whose last message is from one of them is `awaiting_them`, else `awaiting_me`.
+    pub own_domains: String,
 }
 
 fn env(key: &str) -> Option<String> {
@@ -58,6 +61,7 @@ impl Config {
             gateway_url: env("GATEWAY_URL").unwrap_or_else(|| "http://10.0.0.6:4190".into()),
             tier1_mode: env("TIER1_MODE").unwrap_or_else(|| "shadow".into()),
             tier1_target_precision: env("TIER1_TARGET_PRECISION").unwrap_or_else(|| "0.95".into()),
+            own_domains: env("OWN_DOMAINS").unwrap_or_else(|| "diegonmarcos.com".into()),
         }
     }
 

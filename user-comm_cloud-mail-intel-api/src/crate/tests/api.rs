@@ -79,9 +79,35 @@ async fn switch_writes_fail_closed_and_reads_and_taxonomy_are_served() {
     let (code, e) = send(app.clone(), Request::get("/v1/search?q=x").body(Body::empty()).unwrap()).await;
     assert_eq!(code, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(e["error"]["type"], "switched_off");
+    // #2214 M7: the graph answers (empty here), a node is required, the depth is capped
+    let (code, g) = send(app.clone(), Request::get("/v1/graph/stats").body(Body::empty()).unwrap()).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(g["nodes"], 0);
+    let (code, _) = send(app.clone(), Request::get("/v1/graph/neighbors").body(Body::empty()).unwrap()).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+    let (code, e) = send(app.clone(), Request::get("/v1/graph/neighbors?node=a@b.c&depth=4").body(Body::empty()).unwrap()).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+    assert!(e["error"]["message"].as_str().unwrap().contains("at most 3"));
+    let (code, _) = send(app.clone(), Request::get("/v1/graph/neighbors?node=a@b.c").body(Body::empty()).unwrap()).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+    let (code, _) = send(app.clone(), Request::get("/v1/graph/thread/T1").body(Body::empty()).unwrap()).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
     // a later slice's endpoint still answers a typed not_implemented naming its slice
     let (code, e) = send(app.clone(), Request::get("/v1/costs").body(Body::empty()).unwrap()).await;
     assert_eq!(code, StatusCode::NOT_IMPLEMENTED);
     assert_eq!(e["error"]["type"], "not_implemented");
     assert!(e["error"]["message"].as_str().unwrap().contains("M11"));
+}
+
+#[tokio::test]
+async fn graph_routes_say_switched_off_when_the_module_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = state(dir.path(), "http://127.0.0.1:9/auth");
+    st.switches.write().await.on.insert("search_graph".into(), false);
+    let app = router(st);
+    for uri in ["/v1/graph/stats", "/v1/graph/neighbors?node=x", "/v1/graph/path?a=x&b=y", "/v1/graph/threads?node=x", "/v1/graph/thread/T1"] {
+        let (code, e) = send(app.clone(), Request::get(uri).body(Body::empty()).unwrap()).await;
+        assert_eq!(code, StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+        assert_eq!(e["error"]["type"], "switched_off", "{uri}");
+    }
 }

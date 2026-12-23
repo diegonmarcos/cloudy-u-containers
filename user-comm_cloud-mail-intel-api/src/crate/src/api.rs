@@ -41,7 +41,11 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/tier1/rollback", post(tier1_rollback))
         .route("/v1/tier1/resume", post(tier1_resume))
         .route("/v1/search", get(search))
-        .route("/v1/graph/*rest", get(|| later("M7")))
+        .route("/v1/graph/stats", get(graph_stats))
+        .route("/v1/graph/neighbors", get(graph_neighbors))
+        .route("/v1/graph/path", get(graph_path))
+        .route("/v1/graph/threads", get(graph_threads))
+        .route("/v1/graph/thread/:id", get(graph_thread))
         .route("/v1/reindex", post(reindex))
         .route("/v1/costs", get(|| later("M11")))
         .with_state(state)
@@ -95,6 +99,12 @@ pub async fn status_json(st: &AppState) -> Value {
         if *m == "search_semantic" {
             if let Some(Value::Object(o)) = modules.get_mut(*m) {
                 o.insert("index".into(), crate::search::index_json(store, &st.cfg.data_dir, crate::search::query_p95()));
+            }
+        }
+        if *m == "search_graph" {
+            if let Some(Value::Object(o)) = modules.get_mut(*m) {
+                let stats = crate::graph::stats(&store.sql()).unwrap_or_else(|e| json!({ "error": format!("{e:#}") }));
+                o.insert("graph".into(), json!({ "stats": stats, "backfill": store.get("graph_backfill").ok().flatten() }));
             }
         }
         if *m == "folders_tier1" {
@@ -292,6 +302,136 @@ async fn reindex(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Json
     est["started"] = json!(true);
     est["queued"] = json!(queued);
     Json(est).into_response()
+}
+
+/// #2214 M7 the graph store, or the typed reason it cannot answer (`switched_off` when the module is
+/// off: the MCP tools say so instead of answering from a stale graph).
+async fn graph_store(st: &AppState) -> Result<&crate::store::ModuleStore, Response> {
+    if !st.switches.read().await.is_on("search_graph") {
+        return Err(err(StatusCode::SERVICE_UNAVAILABLE, "switched_off", "search_graph is off"));
+    }
+    st.stores.get("search_graph").ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no graph store"))
+}
+
+fn graph_node(conn: &rusqlite::Connection, raw: Option<&String>, name: &str) -> Result<crate::graph::Node, Response> {
+    let Some(raw) = raw.filter(|s| !s.trim().is_empty()) else {
+        return Err(err(StatusCode::BAD_REQUEST, "bad_request", &format!("{name} is required (kind:key, an address, a domain, a person, a thread id)")));
+    };
+    match crate::graph::resolve(conn, raw) {
+        Ok(Some(n)) => Ok(n),
+        Ok(None) => Err(err(StatusCode::NOT_FOUND, "not_found", &format!("no graph node for {raw}"))),
+        Err(e) => Err(err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}"))),
+    }
+}
+
+fn internal(e: anyhow::Error) -> Response {
+    err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}"))
+}
+
+/// GET /v1/graph/stats
+async fn graph_stats(State(st): State<Arc<AppState>>) -> Response {
+    let store = match graph_store(&st).await {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let stats = crate::graph::stats(&store.sql());
+    match stats {
+        Ok(mut v) => {
+            v["backfill"] = json!(store.get("graph_backfill").ok().flatten());
+            Json(v).into_response()
+        }
+        Err(e) => internal(e),
+    }
+}
+
+/// GET /v1/graph/neighbors?node=&edge=&depth=(1..3)&limit=
+async fn graph_neighbors(State(st): State<Arc<AppState>>, Query(p): Query<BTreeMap<String, String>>) -> Response {
+    let store = match graph_store(&st).await {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let edge = p.get("edge").map(String::as_str).filter(|e| !e.is_empty());
+    if let Some(e) = edge {
+        if !crate::graph::EDGE_KINDS.contains(&e) {
+            return err(StatusCode::BAD_REQUEST, "bad_request", &format!("edge must be one of {}", crate::graph::EDGE_KINDS.join(", ")));
+        }
+    }
+    let depth = p.get("depth").and_then(|v| v.parse().ok()).unwrap_or(1usize);
+    if depth > crate::graph::MAX_DEPTH {
+        return err(StatusCode::BAD_REQUEST, "bad_request", &format!("depth is at most {}", crate::graph::MAX_DEPTH));
+    }
+    let limit = p.get("limit").and_then(|v| v.parse().ok()).unwrap_or(50usize).min(500);
+    let conn = store.sql();
+    let n = match graph_node(&conn, p.get("node"), "node") {
+        Ok(n) => n,
+        Err(r) => return r,
+    };
+    match crate::graph::neighbors(&conn, n.id, edge, depth, limit) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+/// GET /v1/graph/path?a=&b=&max_depth=(1..6)
+async fn graph_path(State(st): State<Arc<AppState>>, Query(p): Query<BTreeMap<String, String>>) -> Response {
+    let store = match graph_store(&st).await {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let max_depth = p.get("max_depth").and_then(|v| v.parse().ok()).unwrap_or(crate::graph::MAX_PATH_DEPTH);
+    let conn = store.sql();
+    let a = match graph_node(&conn, p.get("a"), "a") {
+        Ok(n) => n,
+        Err(r) => return r,
+    };
+    let b = match graph_node(&conn, p.get("b"), "b") {
+        Ok(n) => n,
+        Err(r) => return r,
+    };
+    match crate::graph::path(&conn, a.id, b.id, max_depth) {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "no_path", &format!("no path within {} hops", max_depth.min(crate::graph::MAX_PATH_DEPTH))),
+        Err(e) => internal(e),
+    }
+}
+
+/// GET /v1/graph/threads?node=(person|address|domain)&state=(awaiting_me|awaiting_them)&limit=
+async fn graph_threads(State(st): State<Arc<AppState>>, Query(p): Query<BTreeMap<String, String>>) -> Response {
+    let store = match graph_store(&st).await {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let state = p.get("state").map(String::as_str).filter(|s| !s.is_empty());
+    if state.is_some_and(|s| s != "awaiting_me" && s != "awaiting_them") {
+        return err(StatusCode::BAD_REQUEST, "bad_request", "state must be awaiting_me or awaiting_them");
+    }
+    let limit = p.get("limit").and_then(|v| v.parse().ok()).unwrap_or(20usize).min(200);
+    let conn = store.sql();
+    let n = match graph_node(&conn, p.get("node"), "node") {
+        Ok(n) => n,
+        Err(r) => return r,
+    };
+    if !matches!(n.kind.as_str(), "person" | "address" | "domain") {
+        return err(StatusCode::BAD_REQUEST, "bad_request", "node must be a person, an address or a domain");
+    }
+    match crate::graph::threads(&conn, &n, state, limit) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+/// GET /v1/graph/thread/{id}
+async fn graph_thread(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    let store = match graph_store(&st).await {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let conn = store.sql();
+    match crate::graph::thread(&conn, &id) {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "not_found", "no such thread in the graph"),
+        Err(e) => internal(e),
+    }
 }
 
 fn jmap_of(cfg: &Config) -> Result<crate::jmap::Jmap, Response> {
