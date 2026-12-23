@@ -67,4 +67,36 @@ check "src-only change does not render the fleet-derived service" render svc-a "
 echo '{"q":1}' > "$t/svc-docker/build.json"; g commit -qam "svc-docker: build.json"; fl3=$(g rev-parse HEAD)
 check "build.json of a docker-only service still renders the fleet-derived one" render infra-sec_caddy-t "$fl3" "$(bash "$decide" push "$fl2" "$fl3" "$t")"
 
+# #2236: the render commit can sit on top of a newer push that nothing has rendered yet.
+kv() { printf '%s\n' "$2" | sed -n "s/^$1=//p"; }
+want() { # name output key value
+  local got; got=$(kv "$3" "$2"); if [ "$got" = "$4" ]; then echo "PASS $1"; else echo "FAIL $1: $3=$got, want $4"; fail=1; fi; }
+mkdir -p "$t/svc-b/src" "$t/svc-b/dist"; echo '{}' > "$t/svc-b/build.json"; echo '#!/bin/sh' > "$t/svc-b/build.sh"
+echo v1 > "$t/svc-b/src/c"; echo v1 > "$t/svc-b/dist/c"; g add -A; g commit -qm "svc-b: new"; r0=$(g rev-parse HEAD)
+echo r1 > "$t/svc-a/src/app.conf"; g commit -qam "svc-a: src"; ra=$(g rev-parse HEAD)          # push A, handed to render
+echo r1 > "$t/svc-b/src/c"; g commit -qam "svc-b: src"; rb=$(g rev-parse HEAD)                 # push B lands meanwhile
+echo r1 > "$t/svc-a/dist/app.conf"; g commit -qam "ci(render-dist): svc-a"; rc=$(g rev-parse HEAD)  # A's render, rebased on B
+out=$(RENDERED=svc-a RENDERED_FROM=$ra bash "$decide" workflow_dispatch "$r0" "$rc" "$t")
+want "stale render commit: ships the rendered part" "$out" action ship+render
+want "stale render commit: the unrendered service is left out of Ship" "$out" defer svc-b
+want "stale render commit: and is rendered" "$out" services "svc-a svc-b"
+want "stale render commit: watermark stops at what was rendered" "$out" mark "$ra"
+echo r1 > "$t/svc-b/dist/c"; g commit -qam "ci(render-dist): svc-a svc-b"; rd=$(g rev-parse HEAD)
+out=$(WATERMARK=$ra RENDERED="svc-a svc-b" RENDERED_FROM=$rc bash "$decide" workflow_dispatch "$ra" "$rd" "$t")
+want "next hand-back ships it, nothing deferred" "$out" action ship
+want "next hand-back moves the watermark" "$out" mark "$rd"
+# the only service of the range is the unrendered one -> render, no empty Ship
+out=$(RENDERED=svc-a RENDERED_FROM=$r0 bash "$decide" workflow_dispatch "$ra" "$rb" "$t")
+want "nothing consistent to ship -> render only" "$out" action render
+want "render only keeps the watermark" "$out" mark ""
+# a docs push while A's render is in flight must not ship A half-built
+echo doc > "$t/_shared/lib.nix"; git -C "$t" checkout -q "$ra"; echo doc > "$t/_shared/lib.nix"; g commit -qam docs; dc=$(g rev-parse HEAD)
+out=$(WATERMARK=$r0 bash "$decide" push "$ra" "$dc" "$t")
+want "docs push during a render: ship with the unrendered deferred" "$out" defer svc-a
+want "docs push during a render: keeps the watermark" "$out" mark ""
+# a dropped courier run: the next push's range starts at the watermark
+g checkout -q "$rb"; echo r2 > "$t/svc-a/src/app.conf"; g commit -qam "svc-a again"; re=$(g rev-parse HEAD)
+want "dropped run is recovered from the watermark" "$(WATERMARK=$r0 bash "$decide" push "$rb" "$re" "$t")" services "svc-a svc-b"
+want "a failed render ships as before" "$(RENDER_FAILED=true RENDERED=svc-a RENDERED_FROM=$ra bash "$decide" workflow_dispatch "$r0" "$rc" "$t")" action ship
+
 [ "$fail" = 0 ] && echo "courier-decide: all cases pass" || { echo "courier-decide: FAILED"; exit 1; }

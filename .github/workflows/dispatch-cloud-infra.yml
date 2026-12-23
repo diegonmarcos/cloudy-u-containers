@@ -56,11 +56,24 @@ on:
       after:
         description: "Commit to ship: one whose committed dist/ matches src/ (render-dist passes it)"
         required: true
+      rendered:
+        description: "render-dist: the services it rendered"
+        required: false
+        default: ""
+      rendered_from:
+        description: "render-dist: the commit it rendered them from"
+        required: false
+        default: ""
+      render_failed:
+        description: "render-dist: true when the render did not finish"
+        required: false
+        default: "false"
 
 # actions:write lets GITHUB_TOKEN dispatch render-dist (the hand-off); the Ship dispatch itself uses
 # CLOUD_INFRA_DISPATCH_TOKEN as before.
+# contents:write moves refs/courier/announced (the watermark, #2236); a ref update by GITHUB_TOKEN triggers nothing.
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 # Serialised, never cancelled. Two pushes in quick succession would otherwise
@@ -111,12 +124,17 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ inputs.before || github.event.before }}
           AFTER: ${{ inputs.after || github.sha }}
+          RENDERED: ${{ inputs.rendered }}
+          RENDERED_FROM: ${{ inputs.rendered_from }}
+          RENDER_FAILED: ${{ inputs.render_failed }}
         run: |
           set -euo pipefail
+          git fetch -q origin +refs/courier/announced:refs/courier/announced 2>/dev/null || echo "no watermark yet"
+          export WATERMARK="$(git rev-parse -q --verify refs/courier/announced || true)"
           bash _shared/courier-decide.sh "$EVENT" "$BEFORE" "$AFTER" . | tee -a "$GITHUB_OUTPUT"
 
       - name: Hand off to render-dist (no Ship dispatch from this push)
-        if: steps.decide.outputs.action == 'render'
+        if: contains(steps.decide.outputs.action, 'render')
         env:
           GH_TOKEN: ${{ github.token }}
           SERVICES: ${{ steps.decide.outputs.services }}
@@ -129,14 +147,14 @@ jobs:
           | gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/render-dist.yml/dispatches" --input -
           echo "handed to render-dist: ${SERVICES}  (${BEFORE}..${AFTER})"
           {
-            echo "### Handed to render-dist — Ship NOT dispatched from this push"
+            echo "### Handed to render-dist"
             echo "This push changed render inputs of: \`${SERVICES}\`. render-dist re-renders their dist/ and"
             echo "re-dispatches this courier at the commit whose dist matches src; that run dispatches Ship."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Notify cloud-infra of the pushed range
         id: notify
-        if: steps.decide.outputs.action == 'ship'
+        if: contains(steps.decide.outputs.action, 'ship')
         env:
           # A cross-repository dispatch needs contents:write on the TARGET
           # repo. This repository's GITHUB_TOKEN is scoped to this repository
@@ -145,6 +163,7 @@ jobs:
           BEFORE: ${{ steps.decide.outputs.before }}
           AFTER: ${{ steps.decide.outputs.after }}
           REF: ${{ github.ref }}
+          DEFER: ${{ steps.decide.outputs.defer }}
         run: |
           set -euo pipefail
 
@@ -164,15 +183,29 @@ jobs:
             --arg before "$BEFORE" \
             --arg after  "$AFTER" \
             --arg ref    "$REF" \
+            --arg defer  "$DEFER" \
             '{
                event_type: "containers-push",
-               client_payload: { before: $before, after: $after, ref: $ref }
+               client_payload: { before: $before, after: $after, ref: $ref, defer: $defer }
              }' \
           | gh api -X POST repos/diegonmarcos/cloudy-t-infra/dispatches --input -
 
           echo "dispatched containers-push  ${BEFORE}..${AFTER}  (${REF})"
           echo "### containers-push dispatched" >> "$GITHUB_STEP_SUMMARY"
           echo "range: \`${BEFORE}..${AFTER}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Move the announced watermark
+        if: steps.decide.outputs.mark != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARK: ${{ steps.decide.outputs.mark }}
+        run: |
+          set -euo pipefail
+          cur=$(git rev-parse -q --verify refs/courier/announced || true)
+          if [ -n "$cur" ] && git merge-base --is-ancestor "$MARK" "$cur"; then echo "watermark already at or past ${MARK}"; exit 0; fi
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/courier/announced" -f sha="$MARK" -F force=true >/dev/null 2>&1 \
+            || gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref=refs/courier/announced -f sha="$MARK" >/dev/null
+          echo "watermark -> ${MARK}"
 
       # #401: a green courier is not a green build. This step finds the
       # downstream cloud-infra runs this dispatch just created and prints their
@@ -181,7 +214,7 @@ jobs:
       # it keeps polling for a short window, then hands the reader the
       # cloud-infra Actions page rather than inventing an answer.
       - name: Point at the downstream cloud-infra runs (this is a courier, not the verdict)
-        if: steps.decide.outputs.action == 'ship'
+        if: contains(steps.decide.outputs.action, 'ship')
         env:
           GH_TOKEN: ${{ secrets.CLOUD_INFRA_DISPATCH_TOKEN }}
         run: |

@@ -203,13 +203,17 @@ jobs:
           if [ "$JOB_OK" = "true" ]; then
             after=${PUSHED:-$SRC_FULL}
             why=$([ -n "$PUSHED" ] && echo "render commit" || echo "dist already fresh")
+            failed=false
           else
             after=${COURIER_AFTER:-${SRC_FULL:-}}
             why="render did not finish; source commit, Ship's drift guard decides"
+            failed=true
             echo "::warning::render-dist failed; handing the source commit back to the courier so the change is not left unannounced"
           fi
           [ -n "$before" ] && [ -n "$after" ] || { echo "::error::no range to hand to the courier"; exit 1; }
-          jq -n --arg b "$before" --arg a "$after" '{ref: "main", inputs: {before: $b, after: $a}}' \
+          # rendered / rendered_from let the courier see pushes that landed under the render commit (#2236)
+          jq -n --arg b "$before" --arg a "$after" --arg r "$SERVICES" --arg f "${SRC_FULL:-}" --arg x "$failed" \
+            '{ref: "main", inputs: {before: $b, after: $a, rendered: $r, rendered_from: $f, render_failed: $x}}' \
           | gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/dispatch-cloud-infra.yml/dispatches" --input -
           echo "courier dispatched: ${before}..${after} (${why})"
           echo "### courier dispatched: \`${before}..${after}\` (${why})" >> "$GITHUB_STEP_SUMMARY"
