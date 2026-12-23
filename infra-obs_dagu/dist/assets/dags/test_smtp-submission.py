@@ -1,15 +1,34 @@
 #!/usr/bin/env python3
 """#2258: Dagu sends mail through maddy's mesh-only STARTTLS submission port, with the certificate verified.
-base.yaml.tpl's smtp block must name maddy's declared mesh dns and its :587 port and carry no option that weakens TLS."""
+base.yaml.tpl's smtp block must name maddy's declared mesh dns and its :587 port and carry no option that weakens TLS.
+It logs in as maddy's no-reply account with maddy's own password: imported from maddy's secrets (secrets_from), never a
+second copy in Dagu's file, which drifted and ended every mail with 535 Invalid credentials."""
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 maddy = json.loads((ROOT / "user-comm_tools-maddy/build.json").read_text())
+dagu = json.loads((ROOT / "infra-obs_dagu/build.json").read_text())
 tpl = (ROOT / "infra-obs_dagu/src/templates/base.yaml.tpl").read_text()
+compose = (ROOT / "infra-obs_dagu/src/compose.nix").read_text()
+NOREPLY = maddy["users"]["noreply"]
 INSECURE = re.compile(r"skip_?verify|insecure|no_?tls|starttls:\s*(no|false)", re.I)
 
 
-def check(text):
+def imported_as(build):
+    """The name Dagu imports maddy's no-reply password under, or None."""
+    for imp in build.get("secrets_from", []):
+        if imp.get("service") == "user-comm_tools-maddy" and NOREPLY["pass_env"] in imp.get("keys", {}):
+            return imp["keys"][NOREPLY["pass_env"]]
+    return None
+
+
+def passed_through(nix, name):
+    """A scheduled run sees only the container variables in compose.nix stepEnv (DAGU_ENV_PASSTHROUGH)."""
+    env = re.search(r"stepEnv = \[(.*?)\];", nix, re.S)
+    return bool(env) and f'"{name}"' in re.sub(r"#.*", "", env.group(1))
+
+
+def check(text, build, nix=compose):
     block = re.search(r"^smtp:\n((?:[ \t]+.*\n)+)", text, re.M)
     if not block:
         return "no smtp block"
@@ -21,12 +40,21 @@ def check(text):
         return f"port is {keys.get('port')!r}, not 587"
     if INSECURE.search(conf):
         return "the smtp block weakens TLS"
+    if keys.get("username", "").split("@")[0] != NOREPLY["name"]:
+        return f"username is {keys.get('username')!r}, not maddy's {NOREPLY['name']!r} account"
+    name = imported_as(build)
+    if not name:
+        return f"Dagu does not import maddy's {NOREPLY['pass_env']} (secrets_from user-comm_tools-maddy)"
+    if keys.get("password") != "$" + name:
+        return f"password is {keys.get('password')!r}, not the imported ${name}"
+    if not passed_through(nix, name):
+        return f"{name} is not in compose.nix stepEnv: a scheduled run would expand it to nothing"
     return None
 
 
 if not any(p["port"] == 587 for p in maddy["containers"]["app"]["extra_ports"]):
     sys.exit("FAIL: maddy declares no :587 listener")
-err = check(tpl)
+err = check(tpl, dagu)
 if err:
     sys.exit(f"FAIL: {err}")
 for name, old, new in (("ip host", f"host: {maddy['dns']}", "host: 10.0.0.3"),
@@ -35,6 +63,17 @@ for name, old, new in (("ip host", f"host: {maddy['dns']}", "host: 10.0.0.3"),
     mutant = tpl.replace(old, new)
     if mutant == tpl:
         sys.exit(f"FAIL: mutant did not apply: {name}")
-    if check(mutant) is None:
+    if check(mutant, dagu) is None:
         sys.exit(f"FAIL: mutant survived: {name}")
-print(f"ok   dagu smtp: {maddy['dns']}:587, no TLS-weakening option; 3 mutants red")
+as_name = imported_as(dagu)
+own_copy = re.sub(r'password: "\$\w+"', 'password: "$NOREPLY_PASSWORD"', tpl)
+if own_copy == tpl or check(own_copy, dagu) is None:
+    sys.exit("FAIL: mutant survived: Dagu's own password copy")
+no_import = {**dagu, "secrets_from": [i for i in dagu.get("secrets_from", []) if i.get("service") != "user-comm_tools-maddy"]}
+if check(tpl, no_import) is None:
+    sys.exit("FAIL: mutant survived: import dropped")
+dropped = compose.replace(f'"{as_name}"', '"DROPPED_FROM_STEPENV"')
+if dropped == compose or check(tpl, dagu, dropped) is None:
+    sys.exit("FAIL: mutant survived: passthrough dropped")
+print(f"ok   dagu smtp: {maddy['dns']}:587 as {NOREPLY['name']} with maddy's password (${as_name}), "
+      "passed through, no TLS-weakening option; 6 mutants red")
