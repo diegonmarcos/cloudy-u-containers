@@ -65,6 +65,10 @@ let
   # engine to every service that sets none (_shared/oom-priority.nix). Only the
   # two MCP servers may carry it; the batch jobs below set their own.
   jobOomAdj = buildJson.runtime.job_oom_score_adj;
+  # #2239 D2-alt: every reader of the partial clones in octocode_repos carries the transport block
+  # declared once in build.json runtime.octocode.git_reader_env (see its comment): a dropped history
+  # blob must fail the read, never be fetched from the promisor. Merged LAST, so nothing overrides it.
+  gitReaderEnv = assert (oct.git_reader_env.GIT_ALLOW_PROTOCOL or "") == "none"; oct.git_reader_env;
 
   # Extension -> EXISTING octocode grammar map, rendered as "kt=java kts=java"
   # for reindex.sh's set_file_associations(). octocode 0.22.0 drops a file at the
@@ -169,7 +173,7 @@ let
       KG_STORE_USER       = oct.kg_store_pvt.user;
       KG_DELTA            = oct.kg_store_pvt.delta;
       KG_GRAPHS_DIR       = "/app/graphs";
-    } // kgRotatedPass;
+    } // kgRotatedPass // gitReaderEnv;
     env_file = [ ".secrets" ];
     volumes = [
       "${oct.repos_volume}:${oct.repos_path}"
@@ -227,7 +231,7 @@ let
       # public surface, which refuses CGC_PRIVATE_REPOS (+ a hard floor).
       CGC_SURFACE       = surface;
       CGC_PRIVATE_REPOS = toString denyRepos;
-    } // kgRotatedPass;
+    } // kgRotatedPass // gitReaderEnv;
     env_file = [ ".secrets" ];
     # Dockerfile.native sets `ENTRYPOINT [] / CMD ["npx","tsx","index.ts"]` — no
     # shell in the default command, so a "read this env var under that name"
