@@ -17,6 +17,7 @@ pub mod feed;
 pub mod jmap;
 pub mod store;
 pub mod switches;
+pub mod search;
 pub mod tier1;
 
 /// The four modules, in display order. Each is one tokio task, one SQLite file,

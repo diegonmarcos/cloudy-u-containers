@@ -5,7 +5,7 @@
 //! answer a typed `not_implemented` naming their slice, so a caller can tell
 //! "not built yet" from "broken".
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -38,9 +38,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/taxonomy", get(taxonomy))
         .route("/v1/messages/:id/classification", get(classification))
         .route("/v1/feedback", post(|| later("M4b")))
-        .route("/v1/search", get(|| later("M6")))
+        .route("/v1/search", get(search))
         .route("/v1/graph/*rest", get(|| later("M7")))
-        .route("/v1/reindex", post(|| later("M6")))
+        .route("/v1/reindex", post(reindex))
         .route("/v1/costs", get(|| later("M11")))
         .with_state(state)
 }
@@ -90,6 +90,11 @@ pub async fn status_json(st: &AppState) -> Value {
                 "counters": store.counters().unwrap_or_default(),
             }),
         );
+        if *m == "search_semantic" {
+            if let Some(Value::Object(o)) = modules.get_mut(*m) {
+                o.insert("index".into(), crate::search::index_json(store, &st.cfg.data_dir, crate::search::query_p95()));
+            }
+        }
         if *m == "folders_tier1" {
             if let Some(Value::Object(o)) = modules.get_mut(*m) {
                 o.insert("tier1".into(), tier1_json(store));
@@ -183,6 +188,91 @@ pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
         "export_too_small": j("export_too_small"),
         "agreement_with_tier0": agreement,
     })
+}
+
+/// #2214 M6 GET /v1/search?q=&mode=keyword|semantic|hybrid&folder=&from=&after=&limit=
+async fn search(State(st): State<Arc<AppState>>, Query(p): Query<BTreeMap<String, String>>) -> Response {
+    if !st.switches.read().await.is_on("search_semantic") {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "switched_off", "search_semantic is off: use keyword search");
+    }
+    let Some(store) = st.stores.get("search_semantic") else {
+        return err(StatusCode::NOT_FOUND, "not_found", "no search store");
+    };
+    let q = crate::search::Query {
+        q: p.get("q").cloned().unwrap_or_default(),
+        mode: p.get("mode").cloned().unwrap_or_default(),
+        folder: p.get("folder").cloned().filter(|s| !s.is_empty()),
+        from: p.get("from").cloned().filter(|s| !s.is_empty()),
+        after: p.get("after").cloned().filter(|s| !s.is_empty()),
+        limit: p.get("limit").and_then(|v| v.parse().ok()).unwrap_or(20),
+    };
+    if q.q.trim().is_empty() {
+        return err(StatusCode::BAD_REQUEST, "bad_request", "q is required");
+    }
+    let emb = match crate::search::Embedder::new(&st.cfg.gateway_url) {
+        Ok(e) => e,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}")),
+    };
+    let t0 = std::time::Instant::now();
+    match crate::search::search(&emb, store, &q).await {
+        Ok(v) => {
+            crate::search::record_query_ms(t0.elapsed().as_millis() as u64);
+            Json(v).into_response()
+        }
+        Err(e) => err(StatusCode::BAD_GATEWAY, "search_failed", &format!("{e:#}")),
+    }
+}
+
+/// #2214 M6 POST /v1/reindex {model?, dry_run?}: the estimate first (dry_run, the default); a start
+/// re-queues the account's history into a namespace of `model` built beside the active one. Paid
+/// embedding models are refused while the spend is 0 USD. A fleet bearer is required.
+async fn reindex(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Json<Value>) -> Response {
+    let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
+    if !crate::auth::verify(&st.http, &st.cfg.verify_url, auth).await {
+        return err(StatusCode::UNAUTHORIZED, "unauthorized", "a fleet bearer is required to reindex");
+    }
+    let Some(store) = st.stores.get("search_semantic") else {
+        return err(StatusCode::NOT_FOUND, "not_found", "no search store");
+    };
+    let (active, building) = crate::search::namespaces(store);
+    let model = body.get("model").and_then(Value::as_str).unwrap_or(active.as_str()).to_string();
+    let dry_run = body.get("dry_run").and_then(Value::as_bool).unwrap_or(true);
+    let (Some(user), Some(pw)) = (st.cfg.jmap_user.clone(), st.cfg.jmap_password.clone()) else {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "no_credential", "no JMAP credential");
+    };
+    let jmap = match crate::jmap::Jmap::new(&st.cfg.jmap_url, &user, &pw) {
+        Ok(j) => j,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}")),
+    };
+    let ids = match jmap.email_query(json!({}), 500_000).await {
+        Ok(i) => i,
+        Err(e) => return err(StatusCode::BAD_GATEWAY, "jmap_failed", &format!("{e:#}")),
+    };
+    let c = store.counters().unwrap_or_default();
+    let (indexed, chunks, ms) = (*c.get("indexed").unwrap_or(&0), *c.get("chunks").unwrap_or(&0), *c.get("index_ms").unwrap_or(&0));
+    let per_mail = if indexed > 0 { chunks as f64 / indexed as f64 } else { 1.5 };
+    let per_chunk = if chunks > 0 { ms as f64 / chunks as f64 } else { 15.0 };
+    let mut est = crate::search::reindex_estimate(ids.len(), per_mail, per_chunk, &model);
+    est["active_model"] = json!(active);
+    est["building_model"] = json!(building);
+    if est["paid"] == json!(true) {
+        est["refused"] = json!("paid embedding models are off: the spend is 0 USD");
+        return (StatusCode::BAD_REQUEST, Json(est)).into_response();
+    }
+    if dry_run {
+        est["started"] = json!(false);
+        return Json(est).into_response();
+    }
+    if model != active {
+        if let Err(e) = store.set("building_ns", &model) {
+            return err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}"));
+        }
+    }
+    let now = crate::now_epoch();
+    let queued = store.enqueue(&ids, now).unwrap_or(0);
+    est["started"] = json!(true);
+    est["queued"] = json!(queued);
+    Json(est).into_response()
 }
 
 async fn taxonomy(State(st): State<Arc<AppState>>) -> Json<Value> {

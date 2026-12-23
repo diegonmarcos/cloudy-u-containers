@@ -36,6 +36,21 @@ impl ModuleStore {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The module's own connection, for the tables of its slice (the search index of M6, the graph of
+    /// M7). Same file, same failure boundary.
+    pub fn sql(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.lock()
+    }
+
+    /// Size of the module's SQLite file (and its WAL), bytes.
+    pub fn file_bytes(&self, dir: &Path) -> u64 {
+        ["db", "db-wal"]
+            .iter()
+            .filter_map(|ext| std::fs::metadata(dir.join(format!("{}.{ext}", self.module))).ok())
+            .map(|m| m.len())
+            .sum()
+    }
+
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .lock()

@@ -59,6 +59,7 @@ async fn main() -> Result<()> {
         (Some(user), Some(password)) => {
             let jmap = Jmap::new(&cfg.jmap_url, &user, &password)?;
             let gateway = mail_intel::tier1::Gateway::new(&cfg.gateway_url)?;
+            let embedder = mail_intel::search::Embedder::new(&cfg.gateway_url)?;
             let groups = mail_intel::tier1::sender_groups(&state.taxonomy);
             let st = state.clone();
             tokio::spawn(async move {
@@ -77,6 +78,31 @@ async fn main() -> Result<()> {
                     }
                     *st.jmap_error.write().await = if failed.is_empty() { None } else { Some(failed.join("; ")) };
                     *st.last_pass.write().await = Some((now, reports));
+                    // #2214 M6 semantic index: queued mail, a bounded time per pass.
+                    if sw.is_on("search_semantic") {
+                        if let Some(store) = st.stores.get("search_semantic") {
+                            let t0 = std::time::Instant::now();
+                            loop {
+                                match mail_intel::search::index_queue(&jmap, &embedder, store, &st.taxonomy, mail_intel::search::INDEX_BATCH).await {
+                                    Ok(r) => {
+                                        if r.indexed > 0 || r.error.is_some() || r.outcome.starts_with("switched") {
+                                            tracing::info!(
+                                                "search index: {} indexed={} chunks={} gone={} {}ms {}",
+                                                r.outcome, r.indexed, r.chunks, r.gone, r.ms, r.error.clone().unwrap_or_default()
+                                            );
+                                        }
+                                        if r.indexed == 0 || r.error.is_some() || t0.elapsed() > Duration::from_secs(120) {
+                                            break;
+                                        }
+                                    }
+                                    Err(e) => {
+                                        tracing::warn!("search index failed: {e:#}");
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // #2214 M4 tier 1 in SHADOW: train when due, score the queue, record in the DB only.
                     if sw.is_on("folders_tier1") {
                         if let Some(store) = st.stores.get("folders_tier1") {

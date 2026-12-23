@@ -200,6 +200,26 @@ impl Jmap {
     }
 }
 
+impl Jmap {
+    /// #2214 M6 the text body of `ids` (subject, from, date, mailboxes and the decoded text parts),
+    /// bounded per part. READ ONLY.
+    pub async fn email_get_text(&self, ids: &[String], max_bytes: usize) -> Result<Vec<Value>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let args = json!({
+            "ids": ids,
+            "properties": ["subject", "from", "receivedAt", "mailboxIds", "textBody", "bodyValues"],
+            "fetchTextBodyValues": true,
+            "maxBodyValueBytes": max_bytes,
+        });
+        match self.call("Email/get", args).await? {
+            Ok(v) => Ok(v.get("list").and_then(Value::as_array).cloned().unwrap_or_default()),
+            Err(e) => bail!("Email/get failed: {e}"),
+        }
+    }
+}
+
 /// `Email/query` page size (a server may cap it lower; paging carries on).
 pub const QUERY_PAGE: usize = 500;
 
