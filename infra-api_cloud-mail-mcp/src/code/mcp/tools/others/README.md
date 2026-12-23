@@ -24,7 +24,7 @@ Copy ONLY the messages missing from Stalwart out of a Google Workspace mailbox.
 Dedups by Message-ID across every Stalwart folder → zero duplicates.
 
 - READ: Gmail **REST API** (`gmail.readonly`) impersonating the user via the
-  domain-wide-delegation service account (diego-cli@diegonmarcos-infra-prod).
+  domain-wide-delegation service account (workspace-mcp@workspace-517902, #2138).
   The SA is delegated the API scope but NOT the IMAP scope
   `https://mail.google.com/` (that mints `unauthorized_client`), so the API is
   the only no-consent read path. No app password, no user consent.

@@ -12,7 +12,7 @@ the historical Workspace mail that predates the dual-write into Stalwart.
 It is NOT part of the steady-state flow; run it by hand for a one-time sync.
 
 READ path — Gmail API (NOT IMAP):
-  The Workspace domain's service account (diego-cli@diegonmarcos-infra-prod)
+  The Workspace domain's service account (workspace-mcp@workspace-517902, #2138)
   has domain-wide delegation for Gmail *API* scopes (gmail.readonly) but NOT
   the IMAP scope https://mail.google.com/ (that returns `unauthorized_client`).
   So we read via the Gmail REST API, impersonating the target user, and never
