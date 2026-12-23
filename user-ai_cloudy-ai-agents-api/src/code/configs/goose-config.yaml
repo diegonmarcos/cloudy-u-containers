@@ -50,12 +50,6 @@ extensions:
     uri: http://10.0.0.6:3103/mcp
     enabled: true
     timeout: 300
-  cloud-mattermost-mcp:
-    name: cloud-mattermost-mcp
-    type: streamable_http
-    uri: http://10.0.0.6:3102/mcp
-    enabled: true
-    timeout: 300
   cloud-services-mcp:
     name: cloud-services-mcp
     type: streamable_http
