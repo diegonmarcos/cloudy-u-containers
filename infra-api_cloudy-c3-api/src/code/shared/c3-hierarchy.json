@@ -6,7 +6,6 @@
   "network",
   "projects",
   "home",
-  "topology",
   "stores",
   "ops"
  ],
@@ -156,18 +155,6 @@
        "mcp": []
       }
      ]
-    },
-    {
-     "id": "projects_row",
-     "label": "Projects",
-     "children": [
-      {
-       "id": "projects",
-       "label": "Projects",
-       "api": [],
-       "mcp": []
-      }
-     ]
     }
    ]
   },
@@ -176,12 +163,12 @@
    "label": "Network",
    "children": [
     {
-     "id": "vpn",
-     "label": "VPN",
+     "id": "home",
+     "label": "Home",
      "children": [
       {
-       "id": "vpn_health",
-       "label": "Health",
+       "id": "net_readme",
+       "label": "ReadMe",
        "api": [],
        "mcp": []
       },
@@ -190,14 +177,32 @@
        "label": "Topo",
        "children": [
         {
+         "id": "repos",
+         "label": "Repos",
+         "api": [],
+         "mcp": []
+        },
+        {
+         "id": "containers",
+         "label": "Containers",
+         "api": [],
+         "mcp": []
+        },
+        {
          "id": "hub",
          "label": "Hub",
          "api": [],
          "mcp": []
         },
         {
+         "id": "vpn_tiers",
+         "label": "VPN Tiers",
+         "api": [],
+         "mcp": []
+        },
+        {
          "id": "wgmesh",
-         "label": "Mesh WG WS CF1",
+         "label": "Mesh",
          "api": [
           "/security/wireguard",
           "/cloud-data/wireguard-peers"
@@ -233,8 +238,62 @@
        ]
       },
       {
-       "id": "vpn_tiers",
-       "label": "Tiers",
+       "id": "net_health",
+       "label": "Health",
+       "children": [
+        {
+         "id": "vpn_health",
+         "label": "VPN",
+         "api": [],
+         "mcp": []
+        },
+        {
+         "id": "containers",
+         "label": "Containers",
+         "api": [],
+         "mcp": []
+        },
+        {
+         "id": "public",
+         "label": "Public Routes",
+         "api": [],
+         "mcp": []
+        },
+        {
+         "id": "private",
+         "label": "Private Routes",
+         "api": [],
+         "mcp": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "vpn",
+     "label": "VPN",
+     "children": [
+      {
+       "id": "vpn_t0",
+       "label": "T0 Underlay",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "vpn_t1",
+       "label": "T1 Direct UDP",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "vpn_t2",
+       "label": "T2 wstunnel",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "vpn_t3",
+       "label": "T3 CF Zero Trust",
        "api": [],
        "mcp": []
       },
@@ -254,26 +313,24 @@
     },
     {
      "id": "routing",
-     "label": "Routing",
+     "label": "Reverse Proxy",
      "children": [
       {
        "id": "rt_public",
-       "label": "Public",
+       "label": "Public Routes",
        "api": [],
        "mcp": []
       },
       {
        "id": "rt_private",
-       "label": "Private",
+       "label": "Private Routes",
        "api": [],
        "mcp": []
       },
       {
-       "id": "rt_dns",
-       "label": "DNS",
-       "api": [
-        "/cloud-data/dns-services"
-       ],
+       "id": "rt_tls",
+       "label": "HTTPS/TLS",
+       "api": [],
        "mcp": []
       },
       {
@@ -287,6 +344,68 @@
        ]
       }
      ]
+    },
+    {
+     "id": "dns",
+     "label": "DNS",
+     "children": [
+      {
+       "id": "dns_public",
+       "label": "Public Layers",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "dns_private",
+       "label": "Private Layers",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "rt_dns",
+       "label": "Hickory",
+       "api": [
+        "/cloud-data/dns-services"
+       ],
+       "mcp": []
+      }
+     ]
+    },
+    {
+     "id": "sso",
+     "label": "SSO",
+     "children": [
+      {
+       "id": "sso_protocols",
+       "label": "Protocols",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "sso_factors",
+       "label": "Factors",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "sso_tools",
+       "label": "Tools",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "sso_products",
+       "label": "Products",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "sso_redis",
+       "label": "Redis",
+       "api": [],
+       "mcp": []
+      }
+     ]
     }
    ]
   },
@@ -295,16 +414,28 @@
    "label": "Projects",
    "children": [
     {
-     "id": "prj-home",
-     "label": "🏠 Home",
-     "api": [],
-     "mcp": []
-    },
-    {
-     "id": "prj-repos",
-     "label": "📦 Repos",
-     "api": [],
-     "mcp": []
+     "id": "home",
+     "label": "Docs",
+     "children": [
+      {
+       "id": "prj-home",
+       "label": "🏠 Home",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "prj-repos",
+       "label": "📦 Repos",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "prj-table",
+       "label": "📋 Table",
+       "api": [],
+       "mcp": []
+      }
+     ]
     },
     {
      "id": "prj-unix",
@@ -315,15 +446,15 @@
        "label": "📱 SuperApp",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-unix-superapp_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -341,40 +472,40 @@
            "label": "Table",
            "api": [],
            "mcp": []
+          },
+          {
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "prj-unix-superapp_svc_infra-api-cloud-superapp-mcp_docs",
+             "label": "cloud-superapp-mcp",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         },
         {
-         "id": "services",
-         "label": "Services",
+         "id": "svc_infra-api-cloud-superapp-mcp",
+         "label": "cloud-superapp-mcp",
          "children": [
           {
-           "id": "prj-unix-superapp_svc_infra-api-cloud-superapp-mcp",
-           "label": "cloud-superapp-mcp",
+           "id": "containers",
+           "label": "Containers",
            "children": [
             {
-             "id": "docs",
-             "label": "Docs",
+             "id": "table",
+             "label": "Table",
              "api": [],
              "mcp": []
             },
             {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
+             "id": "graphic",
+             "label": "Graphic",
+             "api": [],
+             "mcp": []
             }
            ]
           }
@@ -387,15 +518,15 @@
        "label": "🙋 Cloud-me",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-unix-cloudme_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -413,40 +544,40 @@
            "label": "Table",
            "api": [],
            "mcp": []
+          },
+          {
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "prj-unix-cloudme_svc_infra-api-cloud-me-api_docs",
+             "label": "cloud-me-api",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         },
         {
-         "id": "services",
-         "label": "Services",
+         "id": "svc_infra-api-cloud-me-api",
+         "label": "cloud-me-api",
          "children": [
           {
-           "id": "prj-unix-cloudme_svc_infra-api-cloud-me-api",
-           "label": "cloud-me-api",
+           "id": "containers",
+           "label": "Containers",
            "children": [
             {
-             "id": "docs",
-             "label": "Docs",
+             "id": "table",
+             "label": "Table",
              "api": [],
              "mcp": []
             },
             {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
+             "id": "graphic",
+             "label": "Graphic",
+             "api": [],
+             "mcp": []
             }
            ]
           }
@@ -459,15 +590,15 @@
        "label": "☁️ Cloudy",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-unix-cloudy_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -485,283 +616,313 @@
            "label": "Table",
            "api": [],
            "mcp": []
+          },
+          {
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "svc_drive",
+             "label": "Drive",
+             "children": [
+              {
+               "id": "docs",
+               "label": "Docs",
+               "api": [],
+               "mcp": []
+              },
+              {
+               "id": "containers",
+               "label": "Containers",
+               "children": [
+                {
+                 "id": "table",
+                 "label": "Table",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "graphic",
+                 "label": "Graphic",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "svc_mail",
+             "label": "Mail",
+             "children": [
+              {
+               "id": "docs",
+               "label": "Docs",
+               "api": [],
+               "mcp": []
+              },
+              {
+               "id": "containers",
+               "label": "Containers",
+               "children": [
+                {
+                 "id": "table",
+                 "label": "Table",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "graphic",
+                 "label": "Graphic",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              },
+              {
+               "id": "mail",
+               "label": "Mail-Topo",
+               "children": [
+                {
+                 "id": "tables",
+                 "label": "Tables",
+                 "api": [
+                  "/mail/*"
+                 ],
+                 "mcp": [
+                  "obs.health.mail*",
+                  "devops.mail.*"
+                 ]
+                },
+                {
+                 "id": "topology_inbound",
+                 "label": "Topology-Inbound",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "topology_outbound",
+                 "label": "Topology-Outbound",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "svc_chat",
+             "label": "Chat",
+             "children": [
+              {
+               "id": "docs",
+               "label": "Docs",
+               "api": [],
+               "mcp": []
+              },
+              {
+               "id": "containers",
+               "label": "Containers",
+               "children": [
+                {
+                 "id": "table",
+                 "label": "Table",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "graphic",
+                 "label": "Graphic",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "svc_analytics",
+             "label": "Analytics",
+             "children": [
+              {
+               "id": "docs",
+               "label": "Docs",
+               "api": [],
+               "mcp": []
+              },
+              {
+               "id": "containers",
+               "label": "Containers",
+               "children": [
+                {
+                 "id": "table",
+                 "label": "Table",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "graphic",
+                 "label": "Graphic",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "svc_others",
+             "label": "Others",
+             "children": [
+              {
+               "id": "docs",
+               "label": "Docs",
+               "api": [],
+               "mcp": []
+              },
+              {
+               "id": "containers",
+               "label": "Containers",
+               "children": [
+                {
+                 "id": "table",
+                 "label": "Table",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "graphic",
+                 "label": "Graphic",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "svc_dns",
+             "label": "DNS & Caddy",
+             "children": [
+              {
+               "id": "docs",
+               "label": "Docs",
+               "api": [],
+               "mcp": []
+              },
+              {
+               "id": "containers",
+               "label": "Containers",
+               "children": [
+                {
+                 "id": "table",
+                 "label": "Table",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "graphic",
+                 "label": "Graphic",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "svc_c3",
+             "label": "C3",
+             "children": [
+              {
+               "id": "docs",
+               "label": "Docs",
+               "api": [],
+               "mcp": []
+              },
+              {
+               "id": "containers",
+               "label": "Containers",
+               "children": [
+                {
+                 "id": "table",
+                 "label": "Table",
+                 "api": [],
+                 "mcp": []
+                },
+                {
+                 "id": "graphic",
+                 "label": "Graphic",
+                 "api": [],
+                 "mcp": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "svc_network_docs",
+             "label": "Network",
+             "api": [],
+             "mcp": []
+            },
+            {
+             "id": "svc_agi_docs",
+             "label": "AGI",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         },
         {
-         "id": "services",
-         "label": "Services",
+         "id": "svc_network",
+         "label": "Network",
          "children": [
           {
-           "id": "svc_drive",
-           "label": "Drive",
+           "id": "containers",
+           "label": "Containers",
            "children": [
             {
-             "id": "docs",
-             "label": "Docs",
+             "id": "table",
+             "label": "Table",
              "api": [],
              "mcp": []
             },
             {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
+             "id": "graphic",
+             "label": "Graphic",
+             "api": [],
+             "mcp": []
             }
            ]
           },
           {
-           "id": "svc_mail",
-           "label": "Mail",
-           "children": [
-            {
-             "id": "docs",
-             "label": "Docs",
-             "api": [],
-             "mcp": []
-            },
-            {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            },
-            {
-             "id": "mail",
-             "label": "Mail-Topo",
-             "children": [
-              {
-               "id": "tables",
-               "label": "Tables",
-               "api": [
-                "/mail/*"
-               ],
-               "mcp": [
-                "obs.health.mail*",
-                "devops.mail.*"
-               ]
-              },
-              {
-               "id": "topology_inbound",
-               "label": "Topology-Inbound",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "topology_outbound",
-               "label": "Topology-Outbound",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            }
-           ]
-          },
+           "id": "link",
+           "label": "Open the Network tab",
+           "api": [],
+           "mcp": []
+          }
+         ]
+        },
+        {
+         "id": "svc_agi",
+         "label": "AGI",
+         "children": [
           {
-           "id": "svc_chat",
-           "label": "Chat",
+           "id": "containers",
+           "label": "Containers",
            "children": [
             {
-             "id": "docs",
-             "label": "Docs",
+             "id": "table",
+             "label": "Table",
              "api": [],
              "mcp": []
             },
             {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            }
-           ]
-          },
-          {
-           "id": "svc_analytics",
-           "label": "Analytics",
-           "children": [
-            {
-             "id": "docs",
-             "label": "Docs",
-             "api": [],
-             "mcp": []
-            },
-            {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            }
-           ]
-          },
-          {
-           "id": "svc_others",
-           "label": "Others",
-           "children": [
-            {
-             "id": "docs",
-             "label": "Docs",
-             "api": [],
-             "mcp": []
-            },
-            {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            }
-           ]
-          },
-          {
-           "id": "svc_dns",
-           "label": "DNS & Caddy",
-           "children": [
-            {
-             "id": "docs",
-             "label": "Docs",
-             "api": [],
-             "mcp": []
-            },
-            {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            }
-           ]
-          },
-          {
-           "id": "svc_c3",
-           "label": "C3",
-           "children": [
-            {
-             "id": "docs",
-             "label": "Docs",
-             "api": [],
-             "mcp": []
-            },
-            {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            }
-           ]
-          },
-          {
-           "id": "svc_network",
-           "label": "Network",
-           "children": [
-            {
-             "id": "docs",
-             "label": "Docs",
-             "api": [],
-             "mcp": []
-            },
-            {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
-            },
-            {
-             "id": "link",
-             "label": "Open the Network tab",
+             "id": "graphic",
+             "label": "Graphic",
              "api": [],
              "mcp": []
             }
@@ -782,15 +943,15 @@
        "label": "🌌 Omniverse",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-cg-omniverse_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -808,18 +969,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -830,15 +991,15 @@
        "label": "🎪 Zirkusverse",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-cg-zirkusverse_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -856,18 +1017,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -884,15 +1045,15 @@
        "label": "📈 CB",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-capital-cb_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -910,18 +1071,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -932,15 +1093,15 @@
        "label": "🏢 PM",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-capital-pm_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -958,18 +1119,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -980,15 +1141,15 @@
        "label": "📰 FinTerm",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-capital-finterm_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1006,100 +1167,100 @@
            "label": "Table",
            "api": [],
            "mcp": []
+          },
+          {
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "prj-capital-finterm_svc_infra-obs-ntfy_docs",
+             "label": "ntfy",
+             "api": [],
+             "mcp": []
+            },
+            {
+             "id": "prj-capital-finterm_svc_user-fin-fin-api_docs",
+             "label": "fin-api",
+             "api": [],
+             "mcp": []
+            },
+            {
+             "id": "prj-capital-finterm_svc_user-news-news-gdelt_docs",
+             "label": "news-gdelt",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         },
         {
-         "id": "services",
-         "label": "Services",
+         "id": "svc_infra-obs-ntfy",
+         "label": "ntfy",
          "children": [
           {
-           "id": "prj-capital-finterm_svc_infra-obs-ntfy",
-           "label": "ntfy",
+           "id": "containers",
+           "label": "Containers",
            "children": [
             {
-             "id": "docs",
-             "label": "Docs",
+             "id": "table",
+             "label": "Table",
              "api": [],
              "mcp": []
             },
             {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
+             "id": "graphic",
+             "label": "Graphic",
+             "api": [],
+             "mcp": []
             }
            ]
-          },
+          }
+         ]
+        },
+        {
+         "id": "svc_user-fin-fin-api",
+         "label": "fin-api",
+         "children": [
           {
-           "id": "prj-capital-finterm_svc_user-fin-fin-api",
-           "label": "fin-api",
+           "id": "containers",
+           "label": "Containers",
            "children": [
             {
-             "id": "docs",
-             "label": "Docs",
+             "id": "table",
+             "label": "Table",
              "api": [],
              "mcp": []
             },
             {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
+             "id": "graphic",
+             "label": "Graphic",
+             "api": [],
+             "mcp": []
             }
            ]
-          },
+          }
+         ]
+        },
+        {
+         "id": "svc_user-news-news-gdelt",
+         "label": "news-gdelt",
+         "children": [
           {
-           "id": "prj-capital-finterm_svc_user-news-news-gdelt",
-           "label": "news-gdelt",
+           "id": "containers",
+           "label": "Containers",
            "children": [
             {
-             "id": "docs",
-             "label": "Docs",
+             "id": "table",
+             "label": "Table",
              "api": [],
              "mcp": []
             },
             {
-             "id": "containers",
-             "label": "Containers",
-             "children": [
-              {
-               "id": "table",
-               "label": "Table",
-               "api": [],
-               "mcp": []
-              },
-              {
-               "id": "graphic",
-               "label": "Graphic",
-               "api": [],
-               "mcp": []
-              }
-             ]
+             "id": "graphic",
+             "label": "Graphic",
+             "api": [],
+             "mcp": []
             }
            ]
           }
@@ -1118,15 +1279,15 @@
        "label": "💊 BioMed",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-hardtech-biomed_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1144,18 +1305,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1166,15 +1327,15 @@
        "label": "📐 CAD",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-hardtech-cad_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1192,18 +1353,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1214,15 +1375,15 @@
        "label": "🧬 DeepXTech",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-hardtech-deepxtech_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1240,18 +1401,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1268,15 +1429,15 @@
        "label": "🔭 ModernSc",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-wiki-modernsc_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1294,18 +1455,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1316,15 +1477,15 @@
        "label": "🔮 Arcanum",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-wiki-arcanum_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1342,18 +1503,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1364,15 +1525,15 @@
        "label": "🗂️ Projects",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-wiki-projects_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1390,18 +1551,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1418,15 +1579,15 @@
        "label": "🚀 Endeavours",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-projects-endeavours_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1444,18 +1605,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1466,15 +1627,15 @@
        "label": "🦆 DuckPeng",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-projects-duckpeng_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1492,18 +1653,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1520,15 +1681,15 @@
        "label": "🧮 Algo",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-algo_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1546,18 +1707,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1568,15 +1729,15 @@
        "label": "🖼️ Graphic",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-graphic_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1594,18 +1755,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1616,15 +1777,15 @@
        "label": "⚙️ System",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-system_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1642,18 +1803,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1664,15 +1825,15 @@
        "label": "📚 Mylibs",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-mylibs_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1690,18 +1851,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1712,15 +1873,15 @@
        "label": "🗂️ Curriculum",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-curriculum_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1738,18 +1899,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1760,15 +1921,15 @@
        "label": "🤖 Agentic",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-agentic_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1786,18 +1947,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1808,15 +1969,15 @@
        "label": "📊 DataScience",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-datascience_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1834,18 +1995,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1856,15 +2017,15 @@
        "label": "🧠 MachineLearning",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-machinelearning_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1882,18 +2043,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1904,15 +2065,15 @@
        "label": "🛡️ Cyberwarfare",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-cyberwarfare_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1930,18 +2091,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -1952,15 +2113,15 @@
        "label": "💻 Dev",
        "children": [
         {
-         "id": "readme",
-         "label": "README",
-         "api": [],
-         "mcp": []
-        },
-        {
          "id": "docs",
          "label": "Docs",
          "children": [
+          {
+           "id": "prj-lecole42-dev_readme",
+           "label": "README",
+           "api": [],
+           "mcp": []
+          },
           {
            "id": "decl",
            "label": "Declaration",
@@ -1978,18 +2139,18 @@
            "label": "Table",
            "api": [],
            "mcp": []
-          }
-         ]
-        },
-        {
-         "id": "services",
-         "label": "Services",
-         "children": [
+          },
           {
-           "id": "none",
-           "label": "No service",
-           "api": [],
-           "mcp": []
+           "id": "services",
+           "label": "Services",
+           "children": [
+            {
+             "id": "none",
+             "label": "No service",
+             "api": [],
+             "mcp": []
+            }
+           ]
           }
          ]
         }
@@ -2922,6 +3083,12 @@
        "mcp": []
       },
       {
+       "id": "topo_svc_agi",
+       "label": "AGI",
+       "api": [],
+       "mcp": []
+      },
+      {
        "id": "topo_svc_mail_in",
        "label": "Mail Inbound",
        "api": [],
@@ -3002,12 +3169,60 @@
    "label": "Stores",
    "children": [
     {
-     "id": "workflows",
-     "label": "Workflows",
+     "id": "tickets",
+     "label": "Tickets",
      "children": [
       {
+       "id": "stores_tickets_open",
+       "label": "Open",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "stores_tickets_all",
+       "label": "All",
+       "api": [],
+       "mcp": []
+      }
+     ]
+    },
+    {
+     "id": "agents",
+     "label": "Agents",
+     "children": [
+      {
+       "id": "stores_agents_active",
+       "label": "Active",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "stores_agents_idle",
+       "label": "Idle",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "stores_agents_history",
+       "label": "History",
+       "api": [],
+       "mcp": []
+      }
+     ]
+    },
+    {
+     "id": "workflows",
+     "label": "Pipeline",
+     "children": [
+      {
+       "id": "stores_commits",
+       "label": "Commits",
+       "api": [],
+       "mcp": []
+      },
+      {
        "id": "stores_workflows",
-       "label": "Workflows",
+       "label": "Actions",
        "api": [
         "/workflows",
         "/workflows/gha",
@@ -3024,14 +3239,8 @@
        ]
       },
       {
-       "id": "stores_commits",
-       "label": "Commits",
-       "api": [],
-       "mcp": []
-      },
-      {
        "id": "stores_queues",
-       "label": "Queues",
+       "label": "Queue",
        "api": [],
        "mcp": []
       },
@@ -3042,12 +3251,6 @@
         "/ship/progress"
        ],
        "mcp": []
-      },
-      {
-       "id": "stores_containers",
-       "label": "Containers",
-       "api": [],
-       "mcp": []
       }
      ]
     },
@@ -3057,7 +3260,7 @@
      "children": [
       {
        "id": "stores_releases",
-       "label": "Releases",
+       "label": "All",
        "api": [
         "/updates"
        ],
@@ -3076,8 +3279,8 @@
        "mcp": []
       },
       {
-       "id": "stores_release_topology",
-       "label": "Topology",
+       "id": "stores_bin",
+       "label": "Bin",
        "api": [],
        "mcp": []
       }
@@ -3085,11 +3288,11 @@
     },
     {
      "id": "deployments",
-     "label": "Deployments",
+     "label": "Deploys",
      "children": [
       {
        "id": "stores_deployments",
-       "label": "Deployments",
+       "label": "Deploys",
        "api": [
         "/stores",
         "/stores/*",
@@ -3102,8 +3305,8 @@
        "mcp": []
       },
       {
-       "id": "stores_deploy_history",
-       "label": "History",
+       "id": "stores_drift",
+       "label": "Drift",
        "api": [],
        "mcp": []
       }
@@ -3115,6 +3318,63 @@
    "id": "ops",
    "label": "Obsv",
    "children": [
+    {
+     "id": "alerts",
+     "label": "Alerts",
+     "children": [
+      {
+       "id": "apps",
+       "label": "Channels Apps",
+       "api": [
+        "/alerts/channels",
+        "/alerts/channels/:/messages"
+       ],
+       "mcp": []
+      },
+      {
+       "id": "websites",
+       "label": "Channels Websites",
+       "api": [
+        "/alerts/channels/:/synthetic"
+       ],
+       "mcp": []
+      },
+      {
+       "id": "infra",
+       "label": "Channels Infra",
+       "api": [
+        "/alerts/channels/probe",
+        "/alerts/*",
+        "/db/alert/*",
+        "/notify/*",
+        "/events"
+       ],
+       "mcp": [
+        "obs.db.alert_*",
+        "obs.notify.*",
+        "devops.telegram.*"
+       ]
+      },
+      {
+       "id": "network",
+       "label": "Channels Network",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "stores",
+       "label": "Channels Stores",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "obsv",
+       "label": "Channels Obsv",
+       "api": [],
+       "mcp": []
+      }
+     ]
+    },
     {
      "id": "ops_health",
      "label": "Health",
@@ -3158,8 +3418,20 @@
        ]
       },
       {
-       "id": "services",
-       "label": "Services",
+       "id": "network",
+       "label": "Network",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "stores",
+       "label": "Stores",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "webs",
+       "label": "Webs",
        "api": [
         "/tests/checks",
         "/tests/probe/run",
@@ -3168,8 +3440,20 @@
        "mcp": []
       },
       {
+       "id": "apps",
+       "label": "Apps",
+       "api": [],
+       "mcp": []
+      },
+      {
        "id": "containers",
        "label": "Containers",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "sec",
+       "label": "Sec",
        "api": [],
        "mcp": []
       },
@@ -3182,8 +3466,26 @@
        "mcp": [
         "obs.debug.test"
        ]
+      },
+      {
+       "id": "apps_proj",
+       "label": "Apps by Proj",
+       "api": [],
+       "mcp": []
+      },
+      {
+       "id": "apps_host",
+       "label": "Apps by Host",
+       "api": [],
+       "mcp": []
       }
      ]
+    },
+    {
+     "id": "analytics",
+     "label": "Analytics",
+     "api": [],
+     "mcp": []
     },
     {
      "id": "obs",
@@ -3211,51 +3513,12 @@
         "obs.debug.db_*",
         "obs.db.prune"
        ]
-      }
-     ]
-    },
-    {
-     "id": "analytics",
-     "label": "Analytics",
-     "api": [],
-     "mcp": []
-    },
-    {
-     "id": "alerts",
-     "label": "Alerts",
-     "children": [
-      {
-       "id": "apps",
-       "label": "Channels Apps",
-       "api": [
-        "/alerts/channels",
-        "/alerts/channels/:/messages"
-       ],
-       "mcp": []
       },
       {
-       "id": "websites",
-       "label": "Channels Websites",
-       "api": [
-        "/alerts/channels/:/synthetic"
-       ],
+       "id": "logcat",
+       "label": "Logcat Fleet",
+       "api": [],
        "mcp": []
-      },
-      {
-       "id": "infra",
-       "label": "Channels Infra",
-       "api": [
-        "/alerts/channels/probe",
-        "/alerts/*",
-        "/db/alert/*",
-        "/notify/*",
-        "/events"
-       ],
-       "mcp": [
-        "obs.db.alert_*",
-        "obs.notify.*",
-        "devops.telegram.*"
-       ]
       }
      ]
     }

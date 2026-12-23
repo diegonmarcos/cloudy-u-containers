@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "ed05e07d091ddaee8b61473cfc2e0cfd0c531d1c50e41b439f00f8a16d062b85";
+const HIERARCHY_SHA256 = "89697bf88dec3ad5d27d554a3a07e115c98dd40d2039f6a548c11c9ead96191a";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -34,8 +34,8 @@ t("the hierarchy file is the pinned one (same bytes as cloudy-c3-api, generated 
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
   assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "stores", "ops", "configs"]); // #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab
-  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row", "projects_row"]);
-  assert.deepEqual(h.sections.find((s) => s.id === "ops")!.children!.map((g) => g.id), ["ops_health", "obs", "analytics", "alerts"]);
+  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row"]);
+  assert.deepEqual(h.sections.find((s) => s.id === "ops")!.children!.map((g) => g.id), ["alerts", "ops_health", "analytics", "obs"]);
   assert.deepEqual(h.containers.filters.map((f: any) => f.id), ["mcp", "api", "apps", "db", "repo"]);
 });
 
@@ -56,13 +56,13 @@ t("no mapping pattern is dead: each one matches a registered tool", () => {
 t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.finops.cloud_summary"), "home");
   assert.equal(ownerOfTool(h, "obs.finops.oci_costs"), "infra/bare/providers");
-  assert.equal(ownerOfTool(h, "obs.health.mail_up"), "projects/prj-unix/prj-unix-cloudy/services/svc_mail/mail/tables");
+  assert.equal(ownerOfTool(h, "obs.health.mail_up"), "projects/prj-unix/prj-unix-cloudy/docs/services/svc_mail/mail/tables");
   assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/summary");
   assert.equal(ownerOfTool(h, "obs.health.tier2"), "ops/ops_health/infra");
   assert.equal(ownerOfTool(h, "devops.workflows.dagu_trigger"), "stores/workflows/stores_workflows");
   assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/workflows/stores_workflows");
-  assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "network/vpn/net/security");
+  assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "network/home/net/security");
   assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/releases/stores_releases");
   assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/bare/storage");
   assert.equal(ownerOfTool(h, "devops.docker.ps"), "containers/all/table");
