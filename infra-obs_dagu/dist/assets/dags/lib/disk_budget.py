@@ -16,6 +16,9 @@ GIB = 2 ** 30
 SHIPPED = re.compile(r"^/opt/containers/[^/]+/(configs|assets|code|\.secrets)")
 
 
+JOB_SCRATCH = "/tmp/runner/"
+
+
 def evaluate(decl, m, quiet=None):
     """Pure decision. decl = the VM block; m = measured:
     {containers: {name: {rw, running, mounts: [{id, rw, anonymous}]}}, sizes: {id: bytes}, images: bytes, free: bytes,
@@ -33,6 +36,7 @@ def evaluate(decl, m, quiet=None):
     rw_caps.update(decl.get("job_rw_gb", {}))
     default_rw = decl.get("default_rw_gb", 0.25)
     meaningful = decl.get("undeclared_min_gb", 0.5) * GIB
+    burst = decl.get("ship_burst", {}).get("per_runner_gb", default_rw)
     quiet = [] if quiet is None else quiet
 
     def act(name, reason):
@@ -55,6 +59,10 @@ def evaluate(decl, m, quiet=None):
                 users.setdefault(mt["id"], []).append(name)
         job = next((v for k, v in decl.get("job_rw_gb", {}).items() if k.endswith("*") and name.startswith(k[:-1])), None)
         cap = rw_caps.get(name, job)
+        # a --rm container is a ship or job run, not a service: it is budgeted by the ship burst, not declared by name
+        transient = cap is None and c.get("transient", False)
+        if transient:
+            cap = burst
         if cap is None:
             cap = default_rw
             if name not in owner:
@@ -66,11 +74,17 @@ def evaluate(decl, m, quiet=None):
             reason = "writable layer %.2f GiB > cap %.2f GiB" % (used / GIB, cap)
             if name in owner or job is not None:
                 act(name, reason)
+            elif transient:
+                alerts.append(("oversize-" + name, 4, "%s: job container %s over the ship burst budget: %s" % (decl["name"], name, reason)))
             else:  # nothing declares it, so nothing says it may be stopped
                 alerts.append(("oversize-" + name, 4, "%s: undeclared %s: %s" % (decl["name"], name, reason)))
 
     for vid, names in sorted(users.items()):
         used = m["sizes"].get(vid)
+        if vid.startswith(JOB_SCRATCH) and vid not in caps:  # a runner's work tree: same budget as the job itself
+            if used is not None and used > burst * GIB:
+                alerts.append(("scratch-" + vid, 4, "%s: job scratch %s %.2f GiB > ship burst %.2f GiB" % (decl["name"], vid, used / GIB, burst)))
+            continue
         if used is None:
             alerts.append(("unmeasured-" + vid, 4, "%s: %s could not be measured" % (decl["name"], vid)))
             continue
@@ -126,7 +140,7 @@ def measure():
     containers, sizes, vol_names = {}, {}, set()
     for c in json.loads(sh("docker", "inspect", *ids)) if ids else []:
         name = c["Name"].lstrip("/")
-        # only Mounts, State, GraphDriver are read; Config.Env is never touched
+        # only Mounts, State, GraphDriver, HostConfig.AutoRemove are read; Config.Env is never touched
         mounts = []
         for mt in c.get("Mounts", []):
             if mt["Type"] == "volume":
@@ -144,7 +158,8 @@ def measure():
             if mt.get("RW") and vid not in sizes:
                 sizes[vid] = du(path)
         upper = (c.get("GraphDriver", {}).get("Data") or {}).get("UpperDir")
-        containers[name] = {"rw": (du(upper) or 0) if upper else 0, "running": c["State"]["Running"], "mounts": mounts}
+        containers[name] = {"rw": (du(upper) or 0) if upper else 0, "running": c["State"]["Running"], "mounts": mounts,
+                            "transient": bool((c.get("HostConfig") or {}).get("AutoRemove"))}
     sizes = {k: v for k, v in sizes.items() if v is not None}
     images = 0
     for row in sh("docker", "system", "df", "--format", "{{.Type}}|{{.Size}}").splitlines():
