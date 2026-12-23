@@ -232,11 +232,94 @@ func apiKey(cfg Config) string {
 // HasKey reports whether an API key is configured in the environment.
 func HasKey(cfg Config) bool { return apiKey(cfg) != "" }
 
+// #2217 G5 (GATEWAY_FALL_THROUGH in jev_gate.py): the C3 ML Routing gateway is asked FIRST, keyless, as the
+// declared service gateway.service; the direct call with this host's key follows a transport failure or one of
+// the gateway's typed errors in gateway.fall_through; any other gateway answer is the answer. An empty
+// gateway.url is the switch back; JEV_GATE_GATEWAY_URL, when set (even empty), overrides it.
+var GatewayFallThrough = []string{"switched_off", "over_budget", "lane_busy", "no_key", "auth_unavailable"}
+
+type gatewayCfg struct {
+	url, service string
+	fallThrough  []string
+}
+
+// gatewayOf is _gateway(): the gateway block with its effective url, or nil when switched back.
+func gatewayOf(cfg Config) *gatewayCfg {
+	url, set := os.LookupEnv("JEV_GATE_GATEWAY_URL")
+	if !set {
+		url = str(get(cfg, "gateway", "url"))
+	}
+	if url == "" {
+		return nil
+	}
+	gc := &gatewayCfg{url: url, service: str(get(cfg, "gateway", "service")), fallThrough: GatewayFallThrough}
+	if l := pyjson.AsList(get(cfg, "gateway", "fall_through")); len(l) > 0 {
+		gc.fallThrough = nil
+		for _, v := range l {
+			if s, ok := v.(string); ok {
+				gc.fallThrough = append(gc.fallThrough, s)
+			}
+		}
+	}
+	return gc
+}
+
+func (g *gatewayCfg) fallsThrough(kind string) bool {
+	for _, k := range g.fallThrough {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// viaGateway is _via_gateway(): the open response when the gateway's answer is the answer, or nil when the direct
+// call must be made (meta gateway_fall_through: "network" or the gateway's typed error). A gateway HTTP error of any
+// other type is returned as the error: it is the answer, exactly like the direct call's.
+func viaGateway(ctx context.Context, g *gatewayCfg, body, use string, meta *pyjson.OMap) (*http.Response, error) {
+	meta.Set("via", "gateway")
+	req, err := http.NewRequestWithContext(ctx, "POST", g.url, bytes.NewReader([]byte(body)))
+	if err != nil {
+		return nil, perr("ValueError", "%v", err)
+	}
+	if use == "" {
+		use = "call"
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-C3-Service", g.service)
+	req.Header.Set("X-C3-Purpose", "jev-gate:"+use)
+	why := "network"
+	res, err := http.DefaultClient.Do(req)
+	if err == nil {
+		if res.StatusCode < 400 {
+			return res, nil
+		}
+		raw, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		kind, typed := "", false
+		if v, jerr := pyjson.Parse(raw); jerr == nil {
+			if e := pyjson.AsMap(pyjson.Path(v, "error")); e != nil {
+				kind, typed = e.M["type"].(string)
+			}
+		}
+		if !typed || !g.fallsThrough(kind) {
+			meta.Set("error", fmt.Sprintf("HTTPError:%d", res.StatusCode))
+			return nil, &PyErr{"HTTPError", fmt.Sprint(res.StatusCode)}
+		}
+		why = kind
+	}
+	meta.Set("via", "direct")
+	meta.Set("gateway_fall_through", why)
+	return nil, nil
+}
+
 // Decide is decide(): POST one Decisions request. Returns (answers, meta); answers is nil on any
 // failure. budget < 0 means "no caller deadline" (Python None). use "" = no use.
+// #2217 G5: the gateway first (GatewayFallThrough); the key is needed only when the call goes direct.
 func Decide(state any, questions any, cfg Config, budget float64, hasBudget bool, use string) (*pyjson.OMap, *pyjson.OMap) {
+	gw := gatewayOf(cfg)
 	key := apiKey(cfg)
-	if key == "" {
+	if key == "" && gw == nil {
 		return nil, pyjson.Obj("error", "no_key")
 	}
 	if over := BudgetAdmit(cfg, use, 0); over != "" {
@@ -245,6 +328,7 @@ func Decide(state any, questions any, cfg Config, budget float64, hasBudget bool
 	body := pyjson.DumpsDefault(pyjson.Obj("model", cfg.M["model"], "state", state, "questions", questions))
 	t0 := time.Now()
 	meta := pyjson.Obj("state_sha", sha256hex(pyjson.Dumps(state, pyjson.Opts{EnsureASCII: true, SortKeys: true}))[:12])
+	noKey := false
 	answers, err := func() (*pyjson.OMap, error) {
 		if hasBudget && budget <= 0 {
 			return nil, perr("TimeoutError", "budget spent")
@@ -253,20 +337,40 @@ func Decide(state any, questions any, cfg Config, budget float64, hasBudget bool
 		if hasBudget && budget != 0 && budget < timeout {
 			timeout = budget
 		}
+		// One deadline for the gateway and the direct call together.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout*float64(time.Second)))
 		defer cancel()
-		req, _ := http.NewRequestWithContext(ctx, "POST", str(cfg.M["endpoint"]), bytes.NewReader([]byte(body)))
-		req.Header.Set("Authorization", "Bearer "+key)
-		req.Header.Set("Content-Type", "application/json")
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return nil, httpErr(err)
+		var res *http.Response
+		if gw != nil {
+			r, err := viaGateway(ctx, gw, body, use, meta)
+			if err != nil {
+				return nil, err
+			}
+			res = r
+		}
+		if res == nil {
+			if key == "" {
+				noKey = true
+				return nil, nil
+			}
+			if timeout-time.Since(t0).Seconds() <= 0 {
+				return nil, perr("TimeoutError", "budget spent")
+			}
+			req, _ := http.NewRequestWithContext(ctx, "POST", str(cfg.M["endpoint"]), bytes.NewReader([]byte(body)))
+			req.Header.Set("Authorization", "Bearer "+key)
+			req.Header.Set("Content-Type", "application/json")
+			r, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return nil, httpErr(err)
+			}
+			if r.StatusCode >= 400 {
+				r.Body.Close()
+				meta.Set("error", fmt.Sprintf("HTTPError:%d", r.StatusCode))
+				return nil, &PyErr{"HTTPError", fmt.Sprint(r.StatusCode)}
+			}
+			res = r
 		}
 		defer res.Body.Close()
-		if res.StatusCode >= 400 {
-			meta.Set("error", fmt.Sprintf("HTTPError:%d", res.StatusCode))
-			return nil, &PyErr{"HTTPError", fmt.Sprint(res.StatusCode)}
-		}
 		meta.Set("status", int64(res.StatusCode))
 		raw, err := io.ReadAll(res.Body)
 		if err != nil {
@@ -297,6 +401,11 @@ func Decide(state any, questions any, cfg Config, budget float64, hasBudget bool
 		}
 		return am, nil
 	}()
+	if noKey {
+		meta.Set("error", "no_key")
+		meta.Set("latency_ms", int64(time.Since(t0)/time.Millisecond))
+		return nil, meta
+	}
 	if err != nil {
 		if _, set := meta.Get("error"); !set {
 			meta.Set("error", ErrName(err))

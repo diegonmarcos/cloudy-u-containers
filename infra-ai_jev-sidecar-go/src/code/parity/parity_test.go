@@ -35,7 +35,7 @@ var pyRef = func() string {
 
 // ---------- mock Decisions ----------
 
-type rec struct{ auth, body string }
+type rec struct{ auth, body, service, purpose string }
 
 type decisions struct {
 	mu     sync.Mutex
@@ -48,7 +48,7 @@ type decisions struct {
 func (d *decisions) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, _ := io.ReadAll(r.Body)
 	d.mu.Lock()
-	d.reqs = append(d.reqs, rec{r.Header.Get("Authorization"), string(b)})
+	d.reqs = append(d.reqs, rec{r.Header.Get("Authorization"), string(b), r.Header.Get("X-C3-Service"), r.Header.Get("X-C3-Purpose")})
 	reply := d.reply
 	mut := d.mutate
 	d.mu.Unlock()
@@ -104,6 +104,15 @@ func okNoul(p float64) func(*pyjson.OMap) (int, string, time.Duration) {
 func fixed(status int, body string) func(*pyjson.OMap) (int, string, time.Duration) {
 	return func(*pyjson.OMap) (int, string, time.Duration) { return status, body, 0 }
 }
+
+// gwTyped is the C3 ML Routing gateway's typed error answer ({"error": {"type", "message"}}).
+func gwTyped(status int, kind string) func(*pyjson.OMap) (int, string, time.Duration) {
+	return fixed(status, j("error", pyjson.Obj("type", kind, "message", "m")))
+}
+
+// gwLive is what the gateway answers today (#2217 G5: every cap starts at 0 USD), the default of every scenario:
+// over_budget, so the call falls through to the direct mock exactly as before the gateway.
+var gwLive = gwTyped(402, "over_budget")
 
 // ---------- mock code-graph MCP ----------
 
@@ -184,6 +193,10 @@ type scn struct {
 	sse    *bool
 	isErr  bool
 	status int
+	// #2217 G5 the mock gateway: gw answers (nil = gwLive); gwURL "off" = switched back (empty url), "down" = nothing
+	// listens there.
+	gw    func(*pyjson.OMap) (int, string, time.Duration)
+	gwURL string
 }
 
 func j(kv ...any) string { return pyjson.DumpsDefault(pyjson.Obj(kv...)) }
@@ -224,11 +237,19 @@ func baseConfig(t *testing.T) *pyjson.OMap {
 	return pyjson.AsMap(v)
 }
 
-func prepare(t *testing.T, s scn, impl string, dec *decisions, m *mcp) (*dirs, []string) {
+func prepare(t *testing.T, s scn, impl string, dec *decisions, m *mcp, gw *decisions) (*dirs, []string) {
 	d := mkdirs(t, s.name)
 	cfg := baseConfig(t)
 	cfg.Set("endpoint", dec.srv.URL+"/decisions")
 	cfg.Set("timeout_s", int64(1))
+	switch s.gwURL {
+	case "off":
+		pyjson.AsMap(cfg.M["gateway"]).Set("url", "")
+	case "down":
+		pyjson.AsMap(cfg.M["gateway"]).Set("url", "http://127.0.0.1:1/v1/decisions")
+	default:
+		pyjson.AsMap(cfg.M["gateway"]).Set("url", gw.srv.URL+"/v1/decisions")
+	}
 	g := pyjson.AsMap(cfg.M["code_graph"])
 	g.Set("cache_dir", filepath.Join(d.root, "cgcache"))
 	cc := pyjson.AsMap(g.M["client_configs"])
@@ -260,7 +281,7 @@ func prepare(t *testing.T, s scn, impl string, dec *decisions, m *mcp) (*dirs, [
 	}
 	sort.Strings(ks)
 	for _, k := range ks {
-		env = append(env, k+"="+strings.ReplaceAll(s.env[k], "{{HOME}}", d.home))
+		env = append(env, k+"="+strings.NewReplacer("{{HOME}}", d.home, "{{GW}}", gw.srv.URL).Replace(s.env[k]))
 	}
 	return d, dedupe(env)
 }
@@ -311,7 +332,7 @@ func runGo(env []string, mode string, args []string, stdin string) string {
 }
 
 // artifacts renders everything a run leaves behind in a comparable form.
-func artifacts(d *dirs, dec *decisions, m *mcp) string {
+func artifacts(d *dirs, dec *decisions, m *mcp, gw *decisions) string {
 	var b strings.Builder
 	if raw, err := os.ReadFile(d.log); err == nil {
 		for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
@@ -361,6 +382,11 @@ func artifacts(d *dirs, dec *decisions, m *mcp) string {
 		fmt.Fprintf(&b, "decisions[%d]: auth=%s body=%s\n", i, r.auth, r.body)
 	}
 	dec.mu.Unlock()
+	gw.mu.Lock()
+	for i, r := range gw.reqs {
+		fmt.Fprintf(&b, "gateway[%d]: service=%s purpose=%s auth=%s body=%s\n", i, r.service, r.purpose, r.auth, r.body)
+	}
+	gw.mu.Unlock()
 	m.mu.Lock()
 	for i, r := range m.reqs {
 		fmt.Fprintf(&b, "mcp[%d]: %s\n", i, r)
@@ -379,8 +405,14 @@ func runScenario(t *testing.T, s scn, impl string) string {
 	}
 	m.srv = httptest.NewServer(m)
 	defer m.srv.Close()
+	gw := &decisions{reply: s.gw, mutate: dec.mutate}
+	if gw.reply == nil {
+		gw.reply = gwLive
+	}
+	gw.srv = httptest.NewServer(gw)
+	defer gw.srv.Close()
 	// the endpoint URLs differ per run (random ports): the transcripts replace them
-	d, env := prepare(t, s, impl, dec, m)
+	d, env := prepare(t, s, impl, dec, m, gw)
 	runs := s.runs
 	if runs == 0 {
 		runs = 1
@@ -398,10 +430,11 @@ func runScenario(t *testing.T, s scn, impl string) string {
 		}
 		out.WriteString("\n---\n")
 	}
-	out.WriteString(artifacts(d, dec, m))
+	out.WriteString(artifacts(d, dec, m, gw))
 	r := out.String()
 	r = strings.ReplaceAll(r, dec.srv.URL, "<DEC>")
 	r = strings.ReplaceAll(r, m.srv.URL, "<MCP>")
+	r = strings.ReplaceAll(r, gw.srv.URL, "<GW>")
 	return r
 }
 
@@ -466,7 +499,10 @@ func TestParityServe(t *testing.T) {
 		m := &mcp{}
 		m.srv = httptest.NewServer(m)
 		defer m.srv.Close()
-		d, env := prepare(t, scn{mode: "serve", name: "serve"}, impl, dec, m)
+		gw := &decisions{reply: gwLive}
+		gw.srv = httptest.NewServer(gw)
+		defer gw.srv.Close()
+		d, env := prepare(t, scn{mode: "serve", name: "serve"}, impl, dec, m, gw)
 		var base string
 		if impl == "py" {
 			l, _ := net.Listen("tcp", "127.0.0.1:0")
@@ -508,9 +544,9 @@ func TestParityServe(t *testing.T) {
 					os.Setenv(k, v)
 				}
 			}()
-			return transcript(t, base, calls, d, dec, m)
+			return transcript(t, base, calls, d, dec, m, gw)
 		}
-		return transcript(t, base, calls, d, dec, m)
+		return transcript(t, base, calls, d, dec, m, gw)
 	}
 	py, gg := run("py"), run("go")
 	if py != gg {
@@ -519,7 +555,7 @@ func TestParityServe(t *testing.T) {
 	t.Logf("serve parity: %d calls identical\n%s", len(calls), trunc(py, 1500))
 }
 
-func transcript(t *testing.T, base string, calls []call, d *dirs, dec *decisions, m *mcp) string {
+func transcript(t *testing.T, base string, calls []call, d *dirs, dec *decisions, m *mcp, gw *decisions) string {
 	var b strings.Builder
 	for _, c := range calls {
 		var body io.Reader
@@ -539,9 +575,10 @@ func transcript(t *testing.T, base string, calls []call, d *dirs, dec *decisions
 		resp.Body.Close()
 		fmt.Fprintf(&b, "%s %s (%d bytes) -> %d %s %s\n", c.method, c.path, len(c.body), resp.StatusCode, resp.Header.Get("Content-Type"), raw)
 	}
-	b.WriteString(artifacts(d, dec, m))
+	b.WriteString(artifacts(d, dec, m, gw))
 	r := b.String()
 	r = strings.ReplaceAll(r, dec.srv.URL, "<DEC>")
+	r = strings.ReplaceAll(r, gw.srv.URL, "<GW>")
 	return strings.ReplaceAll(r, m.srv.URL, "<MCP>")
 }
 

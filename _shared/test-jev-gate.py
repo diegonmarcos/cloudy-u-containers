@@ -33,6 +33,20 @@ class Mock:
     bodies = []
 
 
+class GwMock:
+    """#2217 G5 the C3 ML Routing gateway's POST /v1/decisions: status 200 answers like the Decisions mock (plus its
+    c3 block); any other status answers `error` ({"error": {...}}) or `raw`."""
+    status = 200
+    error = None
+    raw = None
+    delay = 0.0
+    calls = []       # {"service", "purpose", "auth", "body"}
+
+
+def gw_reset(status=200, error=None, raw=None, delay=0.0):
+    GwMock.status, GwMock.error, GwMock.raw, GwMock.delay, GwMock.calls = status, error, raw, delay, []
+
+
 class McpMock:
     """Scripted streamable-HTTP MCP server (the cloud-cgc shape: SSE replies, Mcp-Session-Id)."""
     text = "result"   # str | callable(name, args) -> str
@@ -87,10 +101,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def do_gw(self, body):
+        GwMock.calls.append({"service": self.headers.get("X-C3-Service"), "purpose": self.headers.get("X-C3-Purpose"),
+                             "auth": self.headers.get("Authorization"), "body": body})
+        status, error, raw, reply = GwMock.status, GwMock.error, GwMock.raw, Mock.reply
+        time.sleep(GwMock.delay)
+        if raw is not None:
+            out = raw
+        elif status == 200:
+            answers = reply(body) if callable(reply) else reply
+            out = json.dumps({"id": "gen-gw-test", "model": "typesafe/jev-1.13", "answers": answers,
+                              "usage": {"cost": 0.0000002},
+                              "c3": {"request_id": "r1", "route_taken": "gateway:openrouter"}}).encode()
+        else:
+            out = json.dumps({"error": error}).encode()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(out)
+        except OSError:
+            pass  # client gave up (the deadline case)
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path.startswith("/mcp"):
             return self.do_mcp(body)
+        if self.path.startswith("/gw/"):
+            return self.do_gw(body)
         Mock.bodies.append({"body": body, "auth": self.headers.get("Authorization")})
         # Snapshot the scripted reply on ARRIVAL: the timeout case sleeps past the
         # client's deadline, and by the time it wakes a later case has re-scripted Mock.
@@ -135,6 +173,7 @@ def choice(name, p, others=None):
 
 
 MCP_URL = "http://127.0.0.1:%d/mcp" % SERVER.server_address[1]
+GW_URL = "http://127.0.0.1:%d/gw/v1/decisions" % SERVER.server_address[1]
 REPO = os.path.join(TMP, "repos", "cloud-u-containers")   # a git repo by .git, like a slot worktree
 PLAIN = os.path.join(TMP, "plain")                       # not inside any repo
 for d in [os.path.join(REPO, ".git"), os.path.join(REPO, "src"), PLAIN]:
@@ -180,6 +219,7 @@ def test_config(mod):
     cfg = copy.deepcopy(cfg)
     cfg["endpoint"] = "http://127.0.0.1:%d/api/alpha/decisions" % SERVER.server_address[1]
     cfg["timeout_s"] = 0.5
+    cfg["gateway"]["url"] = ""   # #2217 G5: the pre-gateway suites run switched back; gateway_suite asks the mock gateway
     g = cfg["code_graph"]
     for cli, path in CLIENT_CFG.items():
         g["client_configs"][cli]["path"] = path
@@ -798,6 +838,145 @@ def decide_suite(mod, check):
         check((mod.goose_hook(ev, cfg) or {}).get("decision") == "block", "goose blocks once its journal shows precision")
     finally:
         os.environ.pop("JEV_GATE_LOG", None)
+    gateway_suite(mod, check)
+
+
+def gateway_suite(mod, check):
+    """#2217 G5: the C3 ML Routing gateway first (keyless, service jev-sidecar), direct OpenRouter as the fall-through
+    on a transport failure or a declared type, any other gateway answer is the answer, one deadline for both calls,
+    the key needed only for the direct call, and an empty url (or JEV_GATE_GATEWAY_URL="") as the switch back."""
+    cfg = generic_config(mod)
+    cfg["gateway"]["url"] = GW_URL
+    cfg["budget"]["ledger_path"] = os.path.join(TMP, "gw-%d.json" % time.monotonic_ns())
+    os.environ["OPENROUTER_API_KEY"] = FAKE_KEY
+    os.environ.pop("JEV_GATE_GATEWAY_URL", None)
+    mod._MEM_LEDGER.update(day="", spent=0.0, calls={})
+    dec = lambda state, c=cfg, use="t_ui": mod.decide(state, noul_q(), c, use=use)
+
+    # the gateway's answer is the answer: no direct call, keyless, attributed to the declared service
+    reset(nouls(ok=0.95))
+    gw_reset()
+    a, meta = dec({"g": 1})
+    check(a and a["ok"]["noul"] == 0.95 and meta.get("via") == "gateway" and "gateway_fall_through" not in meta
+          and meta.get("status") == 200 and meta.get("id") == "gen-gw-test" and not Mock.bodies and len(GwMock.calls) == 1,
+          "gateway: asked first, its answer is the answer, no direct call")
+    c = GwMock.calls[0] if GwMock.calls else {}
+    check(c.get("service") == "jev-sidecar" and c.get("purpose") == "jev-gate:t_ui" and c.get("auth") is None
+          and (c.get("body") or {}).get("model") == "typesafe/jev-1.13" and (c.get("body") or {}).get("state") == {"g": 1},
+          "gateway: keyless, X-C3-Service jev-sidecar, X-C3-Purpose jev-gate:<use>, the Decisions body as is")
+    gw_reset()
+    mod.decide({"g": 2}, noul_q(), cfg)
+    check(GwMock.calls and GwMock.calls[0]["purpose"] == "jev-gate:call", "gateway: a call without a use is purpose jev-gate:call")
+
+    # every declared fall-through type goes direct with this host's key
+    for kind, status in [("over_budget", 402), ("switched_off", 403), ("lane_busy", 503), ("no_key", 424), ("auth_unavailable", 503)]:
+        reset(nouls(ok=0.9))
+        gw_reset(status, {"type": kind, "message": "m"})
+        a, meta = dec({"g": kind})
+        check(a and a["ok"]["noul"] == 0.9 and meta.get("via") == "direct" and meta.get("gateway_fall_through") == kind
+              and len(GwMock.calls) == 1 and len(Mock.bodies) == 1 and Mock.bodies[0]["auth"] == "Bearer " + FAKE_KEY,
+              "gateway %s falls through to the direct call" % kind)
+    # any other gateway answer is the answer, never retried elsewhere (blocked_pii above all)
+    for kind, status in [("blocked_pii", 422), ("upstream_error", 502), ("bad_request", 400), ("model_not_allowed", 403)]:
+        reset(nouls(ok=0.9))
+        gw_reset(status, {"type": kind, "message": "m"})
+        a, meta = dec({"g": kind})
+        check(a is None and meta.get("via") == "gateway" and meta.get("error") == "HTTPError:%d" % status
+              and "gateway_fall_through" not in meta and not Mock.bodies, "gateway %s is the answer, no direct call" % kind)
+    for raw in (b"not json", b"[1]", b'{"error": "over_budget"}', b'{"error": {"type": 7}}'):
+        reset(nouls(ok=0.9))
+        gw_reset(503, raw=raw)
+        a, meta = dec({"g": raw.decode()})
+        check(a is None and meta.get("error") == "HTTPError:503" and not Mock.bodies, "an untyped gateway error %r is the answer" % raw)
+    reset(nouls(ok=0.9))
+    gw_reset(200, raw=b"not json")
+    a, meta = dec({"g": "bad 200"})
+    check(a is None and meta.get("via") == "gateway" and meta.get("error") == "JSONDecodeError" and not Mock.bodies,
+          "a malformed gateway 200 is no opinion, not a fall-through")
+    # a declared list narrows the fall-through
+    narrow = copy.deepcopy(cfg)
+    narrow["gateway"]["fall_through"] = ["switched_off"]
+    reset(nouls(ok=0.9))
+    gw_reset(402, {"type": "over_budget"})
+    a, meta = dec({"g": "narrow"}, narrow)
+    check(a is None and meta.get("error") == "HTTPError:402" and not Mock.bodies, "only the declared fall_through types go direct")
+
+    # a transport failure (no mesh, gateway down) goes direct
+    down = copy.deepcopy(cfg)
+    down["gateway"]["url"] = "http://127.0.0.1:1/v1/decisions"
+    reset(nouls(ok=0.9))
+    a, meta = dec({"g": "down"}, down)
+    check(a and meta.get("via") == "direct" and meta.get("gateway_fall_through") == "network" and len(Mock.bodies) == 1,
+          "an unreachable gateway falls through to the direct call")
+    # one deadline: a gateway that stalls past timeout_s leaves no time for a direct call
+    reset(nouls(ok=0.9))
+    gw_reset(delay=cfg["timeout_s"] + 0.4)
+    t = time.monotonic()
+    a, meta = dec({"g": "slow"})
+    took = time.monotonic() - t
+    check(a is None and meta.get("gateway_fall_through") == "network" and meta.get("error") == "TimeoutError"
+          and not Mock.bodies and took < cfg["timeout_s"] + 0.3, "the gateway and the direct call share one deadline (%.2fs)" % took)
+    time.sleep(0.5)
+
+    # the key is needed only for the direct call
+    os.environ.pop("OPENROUTER_API_KEY")
+    try:
+        reset(nouls(ok=0.95))
+        gw_reset()
+        a, meta = dec({"g": "nokey"})
+        check(a and meta.get("via") == "gateway" and not Mock.bodies, "no key: the keyless gateway still answers")
+        reset(nouls(ok=0.95))
+        gw_reset(402, {"type": "over_budget"})
+        a, meta = dec({"g": "nokey2"})
+        check(a is None and meta.get("error") == "no_key" and meta.get("gateway_fall_through") == "over_budget" and not Mock.bodies,
+              "no key: a fall-through is no_key, no direct call")
+        off = copy.deepcopy(cfg)
+        off["gateway"]["url"] = ""
+        gw_reset()
+        a, meta = dec({"g": "nokey3"}, off)
+        check(a is None and meta == {"error": "no_key"} and not GwMock.calls and not Mock.bodies, "no key and switched back: no_key before any call")
+    finally:
+        os.environ["OPENROUTER_API_KEY"] = FAKE_KEY
+
+    # the switch back: an empty url (or JEV_GATE_GATEWAY_URL="") never asks the gateway; the journal is the old one
+    off = copy.deepcopy(cfg)
+    off["gateway"]["url"] = ""
+    reset(nouls(ok=0.95))
+    gw_reset()
+    a, meta = dec({"g": "off"}, off)
+    check(a and "via" not in meta and "gateway_fall_through" not in meta and not GwMock.calls and len(Mock.bodies) == 1,
+          "an empty gateway url is the switch back")
+    try:
+        os.environ["JEV_GATE_GATEWAY_URL"] = ""
+        reset(nouls(ok=0.95))
+        gw_reset()
+        a, meta = dec({"g": "env-off"})
+        check(a and "via" not in meta and not GwMock.calls and len(Mock.bodies) == 1, "JEV_GATE_GATEWAY_URL empty switches one host back")
+        os.environ["JEV_GATE_GATEWAY_URL"] = GW_URL
+        reset(nouls(ok=0.95))
+        gw_reset()
+        a, meta = dec({"g": "env-on"}, off)
+        check(a and meta.get("via") == "gateway" and len(GwMock.calls) == 1 and not Mock.bodies, "JEV_GATE_GATEWAY_URL overrides the declared url")
+    finally:
+        os.environ.pop("JEV_GATE_GATEWAY_URL", None)
+
+    # the host's own budget still bounds gateway calls
+    reset(nouls(ok=0.95))
+    gw_reset()
+    outs = [dec({"r": i}, cfg, "t_rate")[0] for i in range(3)]
+    check(bool(outs[0]) and bool(outs[1]) and outs[2] is None and len(GwMock.calls) == 2, "max_calls_per_hour bounds gateway calls too")
+
+    # the declaration: gateway first at the mesh name, service jev-sidecar, the go:embed copy byte-identical, and
+    # the gateway declares the service
+    decl = json.load(open(os.path.join(GATE_DIR, "jev-gate.json")))["gateway"]
+    check(decl.get("url") == "http://c3-ml-routing-api.mesh.diegonmarcos.com:4190/v1/decisions" and decl.get("service") == "jev-sidecar"
+          and decl.get("fall_through") == mod.GATEWAY_FALL_THROUGH, "jev-gate.json declares the gateway first")
+    emb = os.path.join(ROOT, "infra-ai_jev-sidecar-go", "src", "code", "gate", "jev-gate.json")
+    check(open(os.path.join(GATE_DIR, "jev-gate.json"), "rb").read() == open(emb, "rb").read(), "the go:embed jev-gate.json is byte-identical")
+    bj = json.load(open(os.path.join(ROOT, "infra-ai_c3-ml-routing-api", "build.json")))
+    check("jev-sidecar" in bj["runtime"]["gateway"]["services"], "the gateway declares the service jev-sidecar")
+    gw_reset()
+    reset()
 
 
 def sidecar_suite(mod):
@@ -1045,6 +1224,19 @@ MUTANTS_DECIDE = [
     ("outcome never matched", "correct += 1 if want == pk else 0", "correct += 1"),
     ("goose flip ignores gate", 'u.get("on_unsafe") == "block_when_gate_open" and gate_status(cfg, "goose_pretool")["open"]', 'u.get("on_unsafe") == "block_when_gate_open"'),
     ("hook call not budgeted", "answers, meta = decide(state, asked, cfg, use=use)", "answers, meta = decide(state, asked, cfg)"),
+    # #2217 G5 the gateway
+    ("gateway not asked", "res = _via_gateway(gw, body, use, limit, meta) if gw else None", "res = None"),
+    ("gateway never falls through", "kind not in (g.get(\"fall_through\") or GATEWAY_FALL_THROUGH)", "True"),
+    ("gateway answer retried direct", "kind not in (g.get(\"fall_through\") or GATEWAY_FALL_THROUGH)", "False"),
+    ("declared fall_through ignored", "kind not in (g.get(\"fall_through\") or GATEWAY_FALL_THROUGH)", "kind not in GATEWAY_FALL_THROUGH"),
+    ("gateway down is the answer", '        why = "network"\n', "        raise\n"),
+    ("gateway sent the key", '"Content-Type": "application/json", "X-C3-Service": g.get("service") or "",',
+     '"Content-Type": "application/json", "Authorization": "Bearer " + (os.environ.get("OPENROUTER_API_KEY") or ""), "X-C3-Service": g.get("service") or "",'),
+    ("gateway unattributed", '"X-C3-Service": g.get("service") or "",', '"X-C3-Service": "",'),
+    ("two deadlines", "rest = limit - (time.monotonic() - t0)", "rest = limit"),
+    ("gateway needs a key", "if not key and not gw:", "if not key:"),
+    ("host switch ignored", 'url = os.environ.get("JEV_GATE_GATEWAY_URL")', "url = None"),
+    ("empty url still asks", "return dict(g, url=url) if url else None", "return dict(g, url=url or GW_DEFAULT)\nGW_DEFAULT = \"http://127.0.0.1:1/x\""),
 ]
 
 
@@ -1141,8 +1333,7 @@ MUTANTS = [
     ("static list skipped", "if never_auto_approve(tool, tool_input, cfg):", "if False:"),
     ("unsafe becomes allow", 'if verdict != "allow":', 'if verdict == "defer":'),
     ("probability range unchecked", "if not scores or not all(_prob(s) for s in scores.values()):", "if not scores:"),
-    ("timeout dropped", 'urllib.request.urlopen(req, timeout=min(cfg["timeout_s"], budget or cfg["timeout_s"]))',
-     "urllib.request.urlopen(req)"),
+    ("timeout dropped", "res = urllib.request.urlopen(req, timeout=rest)", "res = urllib.request.urlopen(req)"),
     ("oversize sent", 'if len(json.dumps(state)) > cfg["max_state_chars"]:', "if False:"),
     ("goose ignores on_unsafe", 'u.get("on_unsafe") == "block"', "True"),
     ("every call gated", '(u.get("first_call_only") and api_call_count != 1)', "(False)"),

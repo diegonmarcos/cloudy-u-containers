@@ -268,6 +268,57 @@ func scenarios() []scn {
 	add(scn{name: "decide-budget-no-cost", mode: "decide", args: []string{"--use", "alert_priority"}, reply: fixed(200, `{"answers":{"pick":{"choice":"low","probabilities":{"low":0.9,"high":0.1}}}}`), runs: 2, stdin: probeIn(st, choiceQ("low", "high"))})
 	add(scn{name: "decide-state-too-large", mode: "decide", args: []string{"--use", "probe"}, reply: ok, stdin: probeIn(pyjson.Obj("blob", strings.Repeat("x", 9000)), noulQ)})
 
+	// ---- #2217 G5: the C3 ML Routing gateway first, direct OpenRouter as the fall-through ----
+	// (every other scenario runs against gwLive, the gateway's answer today: over_budget, so the call goes direct)
+	pd := func(name string, sc scn) {
+		sc.name, sc.mode, sc.args, sc.stdin = "gateway-"+name, "decide", []string{"--use", "probe"}, probeIn(st, noulQ)
+		if sc.reply == nil {
+			sc.reply = ok
+		}
+		add(sc)
+	}
+	pd("answers", scn{gw: ok})
+	pd("answers-cached", scn{gw: ok, runs: 2})
+	pd("answers-no-key", scn{gw: ok, nokey: true})
+	pd("answers-direct-never-asked", scn{gw: ok, reply: fixed(500, "direct must not be asked")})
+	for _, c := range []struct {
+		kind   string
+		status int
+	}{{"over_budget", 402}, {"switched_off", 403}, {"lane_busy", 503}, {"no_key", 424}, {"auth_unavailable", 503}} {
+		pd("falls-through-"+c.kind, scn{gw: gwTyped(c.status, c.kind)})
+	}
+	pd("falls-through-no-key", scn{gw: gwTyped(402, "over_budget"), nokey: true})
+	pd("falls-through-direct-500", scn{gw: gwTyped(503, "lane_busy"), reply: fixed(500, "x")})
+	for _, c := range []struct {
+		kind   string
+		status int
+	}{{"blocked_pii", 422}, {"upstream_error", 502}, {"bad_request", 400}, {"model_not_allowed", 403}} {
+		pd("answer-"+c.kind, scn{gw: gwTyped(c.status, c.kind)})
+	}
+	pd("untyped-error", scn{gw: fixed(503, "not json")})
+	pd("error-type-not-a-string", scn{gw: fixed(503, `{"error": {"type": 7}}`)})
+	pd("error-not-an-object", scn{gw: fixed(402, `{"error": "over_budget"}`)})
+	pd("bad-200", scn{gw: fixed(200, "not json")})
+	pd("answers-no-answers", scn{gw: fixed(200, `{"id": "g", "c3": {"route_taken": "gateway:openrouter"}}`)})
+	pd("narrow-fall-through", scn{gw: gwTyped(402, "over_budget"), patch: func(cfg *pyjson.OMap, d *dirs) {
+		pyjson.AsMap(cfg.M["gateway"]).Set("fall_through", []any{"switched_off"})
+	}})
+	pd("down", scn{gwURL: "down"})
+	pd("down-no-key", scn{gwURL: "down", nokey: true})
+	pd("slow-shares-the-deadline", scn{gw: func(b *pyjson.OMap) (int, string, time.Duration) {
+		c, s, _ := ok(b)
+		return c, s, 1400 * time.Millisecond
+	}})
+	pd("off", scn{gwURL: "off", gw: ok})
+	pd("off-no-key", scn{gwURL: "off", nokey: true})
+	pd("env-off", scn{gw: ok, env: map[string]string{"JEV_GATE_GATEWAY_URL": ""}})
+	pd("env-on", scn{gwURL: "off", gw: ok, env: map[string]string{"JEV_GATE_GATEWAY_URL": "{{GW}}/v1/decisions"}})
+	add(scn{name: "gateway-rate-limited", mode: "decide", args: []string{"--use", "alert_priority"}, gw: ok, reply: ok, runs: 4, stdin: probeIn(st, choiceQ("low", "high")), patch: patchUse("alert_priority", "max_calls_per_hour", int64(2))})
+	add(scn{name: "gateway-decide-no-use", mode: "decide", gw: ok, reply: ok, stdin: probeIn(st, noulQ)})
+	add(scn{name: "gateway-claude-permission", mode: "claude", gw: ok, stdin: claude("PermissionRequest", "Bash", bash("ls -la"), "")})
+	add(scn{name: "gateway-claude-permission-falls-through", mode: "claude", gw: gwTyped(402, "over_budget"), reply: ok, stdin: claude("PermissionRequest", "Bash", bash("ls -la"), "")})
+	add(scn{name: "gateway-goose-pretool", mode: "goose", gw: ok, stdin: gooseEv("developer__shell", bash("ls -la"))})
+
 	outcomeCfg := func(args ...string) scn {
 		return scn{name: "outcome-" + strings.Join(args, "_"), mode: "outcome", args: args}
 	}
