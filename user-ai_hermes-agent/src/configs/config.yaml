@@ -192,7 +192,7 @@ mcp_servers:
     url: http://10.0.0.6:3113/mcp
   cloud-vault-mcp:
     type: http
-    url: http://10.0.0.6:3111/mcp
+    url: http://10.0.0.6:3109/mcp
   google-personal-mcp:
     type: http
     url: http://10.0.0.6:3106/mcp

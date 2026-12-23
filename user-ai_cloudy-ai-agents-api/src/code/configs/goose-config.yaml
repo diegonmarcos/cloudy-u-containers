@@ -71,7 +71,7 @@ extensions:
   cloud-vault-mcp:
     name: cloud-vault-mcp
     type: streamable_http
-    uri: http://10.0.0.6:3111/mcp
+    uri: http://10.0.0.6:3109/mcp
     enabled: true
     timeout: 300
   google-personal-mcp:
