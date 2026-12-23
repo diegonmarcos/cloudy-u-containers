@@ -399,7 +399,8 @@ async fn an_arena_off_session_embeds_exactly_like_an_arena_on_one_and_still_unlo
 //
 // Gates on every build: ids identical to HF tokenizers 0.22.2's own Unigram (the reference, kept as a dependency) on
 // the fixed multilingual sample (tests/data/e5-tokenizer-parity-sample.jsonl), every vocabulary piece (as written and
-// with ▁ as a space) and seeded random strings; each mutant must fail; the startup canary file IS HF's output; the
+// with ▁ as a space) and seeded random strings; each mutant must fail; the startup canary file IS HF's output, and so
+// is the parity digest file Cloud SI's on-device tokenizer is held to (data/e5-tokenizer-parity-digest.json); the
 // embedder's vectors are exactly those of HF's ids; a canary mismatch refuses e5-small (fail closed).
 
 use c3_ml_routing_api::unigram::{self, E5Tokenizer, Mutant};
@@ -523,6 +524,45 @@ async fn tokenizer_canary_file_is_hf_output_for_the_declared_tokenizer() {
     // unknown characters and the longest piece).
     for m in [Mutant::TieBreakLater, Mutant::NoFuseUnk, Mutant::MaxLenShort] {
         assert!(unigram::self_check(&unigram::load_tokenizer_mutant(&tj, m).unwrap()).is_err(), "the canaries let mutant {m:?} through");
+    }
+}
+
+/// #2217 A3 data/e5-tokenizer-parity-digest.json IS HF's output for parity_inputs: one sha256 per group over the lines
+/// `id,id,...\n`, and the fixed sample's ids in full. Cloud SI's on-device tokenizer is held to this file without HF code
+/// (ac_cloud-superintel SpecialistsE5TokenizerTest), so the file must be HF's, for the declared tokenizer.json.
+#[tokio::test(flavor = "multi_thread")]
+async fn tokenizer_parity_digest_file_is_hf_output() {
+    let tj = real_models_dir().await.join("e5-small/tokenizer.json");
+    let reference = tokenizers::Tokenizer::from_file(&tj).unwrap();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/e5-tokenizer-parity-digest.json");
+    let d: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let e = Registry::declared().by_id("e5-small").unwrap().clone();
+    let declared = &e.files.iter().find(|f| f.name == "tokenizer.json").unwrap().sha256;
+    assert_eq!(d["tokenizer_sha256"].as_str(), Some(declared.as_str()), "the digests belong to the declared tokenizer.json");
+    assert_eq!(hex(&std::fs::read(&tj).unwrap()), *declared);
+    let order: Vec<&str> = d["group_order"].as_array().unwrap().iter().map(|g| g.as_str().unwrap()).collect();
+    assert_eq!(order, ["sample", "vocab", "mixes", "random", "special"]);
+    let inputs = parity_inputs(&tj);
+    let mut at = 0;
+    for g in &order {
+        let n = d["groups"][g]["inputs"].as_u64().unwrap() as usize;
+        let mut h = Sha256::new();
+        for x in &inputs[at..at + n] {
+            let ids = reference.encode(x.as_str(), true).unwrap();
+            let line = ids.get_ids().iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+            h.update(line.as_bytes());
+            h.update(b"\n");
+        }
+        let got: String = h.finalize().iter().map(|x| format!("{x:02x}")).collect();
+        assert_eq!(d["groups"][g]["ids_sha256"].as_str(), Some(got.as_str()), "group {g} ({n} inputs from {at}) is not HF's output");
+        at += n;
+    }
+    assert_eq!(at, inputs.len(), "the groups cover every parity input");
+    let sample = d["sample_ids"].as_array().unwrap();
+    assert_eq!(sample.len(), d["groups"]["sample"]["inputs"].as_u64().unwrap() as usize);
+    for (i, ids) in sample.iter().enumerate() {
+        let want: Vec<u32> = ids.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u32).collect();
+        assert_eq!(reference.encode(inputs[i].as_str(), true).unwrap().get_ids(), want.as_slice(), "sample {i} ids are not HF's");
     }
 }
 

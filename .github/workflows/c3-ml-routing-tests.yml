@@ -70,7 +70,7 @@ jobs:
           need 'a_pull_is_refused_under_the_free_space_floor' 1
           need 'a_verified_pull_installs' 1
           need 'bge_m3_and_rerank_go_to_the_fleet_embeddings_service' 1
-          need 'tokenizer_parity_' 3
+          need 'tokenizer_parity_' 4
           need 'tokenizer_canary_file_is_hf_output' 1
           need 'tokenizer_self_check_failure_refuses_e5_small' 1
           need 'a_missing_local_model_answers_not_installed' 1
