@@ -29,6 +29,8 @@ jobs:
         with:
           go-version: '1.24'
           cache: false
+      # #2221 the testers that EVALUATE a compose.nix fail without nix-instantiate: the same step as the full per-service-tests run.
+      - uses: cachix/install-nix-action@v27
       # #1875: the testers of this run READ 1_cloud-configs (the #2201 alert catalogue generator takes the alert layout and the
       # declared mesh peers from it). Without it the generator emits no c3 channels and cloudy-c3-api/alert-channels can never pass.
       - uses: actions/checkout@v4
@@ -42,6 +44,9 @@ jobs:
       # #2201 alert catalogue generator reads the alert layout and the declared mesh peers) sees the same data as on a workstation.
       - name: Resolve the 1_cloud-configs symlinks of the repo
         run: ln -sfn "$GITHUB_WORKSPACE/_cloud-infra/1_cloud-configs" "$(dirname "$GITHUB_WORKSPACE")/1_cloud-configs"
+
+      - name: This run has every tool the full tester run has
+        run: bash .github/scripts/test-per-service-tests-one.sh
 
       - name: Run the selected services' testers
         env:
