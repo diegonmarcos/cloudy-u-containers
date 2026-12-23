@@ -55,8 +55,8 @@ try {
 
   // ── stub embeddings: bag-of-words hashed into 64 dims ──
   const vecOf = (t) => { const v = new Array(64).fill(0); for (const w of String(t).toLowerCase().split(/\W+/).filter(Boolean)) v[crypto.createHash('md5').update(w).digest()[0] % 64] += 1; return v; };
-  let embedCalls = 0;
-  const embPort = await listen((q, r) => { let s = ''; q.on('data', (d) => (s += d)).on('end', () => { embedCalls++; const b = JSON.parse(s); r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: b.input.map((t, i) => ({ index: i, embedding: vecOf(t) })) })); }); });
+  let embedCalls = 0, embedInputs = 0, failAt = 0;
+  const embPort = await listen((q, r) => { let s = ''; q.on('data', (d) => (s += d)).on('end', () => { embedCalls++; const b = JSON.parse(s); if (embedCalls === failAt) { r.writeHead(500); r.end('{}'); return; } embedInputs += b.input.length; r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: b.input.map((t, i) => ({ index: i, embedding: vecOf(t) })) })); }); });
 
   const PROPOSE = 'propose-' + crypto.randomBytes(16).toString('hex'), LIFE = 'life-' + crypto.randomBytes(16).toString('hex');
   const semantic = makeSemantic({ schema, repo: R, url: `http://127.0.0.1:${embPort}/embeddings`, model: 'm', cacheFile: path.join(T, 'data/vectors.json') });
@@ -131,6 +131,22 @@ try {
   check('S3 sealed entries are never embedded', !fs.readFileSync(path.join(T, 'data/vectors.json'), 'utf8').includes('sealed-fact'));
   r = await call('GET', '/recall?q=port&mode=semantic&profile=lean', { tok: fleet }); check('S4 a profile that is not opted in is refused', r.s === 403);
   const before = embedCalls; await semantic.refresh(); check('S5 unchanged entries are not re-embedded', embedCalls === before);
+
+  // ── a restart (every deploy) on the stored vectors ──
+  const sem = (file, batch) => makeSemantic({ schema, repo: R, url: `http://127.0.0.1:${embPort}/embeddings`, model: 'm', cacheFile: path.join(T, file), batch });
+  const stored = fs.readFileSync(path.join(T, 'data/vectors.json'), 'utf8');
+  const calls0 = embedCalls; const again = await sem('data/vectors.json').refresh();
+  check('S6 a restart on an unchanged corpus makes zero embedding calls', embedCalls === calls0 && again.embedded === 0, `${embedCalls - calls0}`);
+  check('S7 and keeps every vector', fs.readFileSync(path.join(T, 'data/vectors.json'), 'utf8') === stored);
+  const total = again.total; const inputs0 = embedInputs;
+  failAt = embedCalls + 3; let threw = false;
+  try { await sem('data/resume.json', 1).refresh(); } catch { threw = true; }
+  failAt = 0;
+  check('S8 an interrupted pass keeps the finished batches', threw && Object.keys(JSON.parse(fs.readFileSync(path.join(T, 'data/resume.json'), 'utf8'))).length === 2);
+  await sem('data/resume.json', 1).refresh();
+  check('S9 and the next start embeds only the rest', embedInputs - inputs0 === total, `${embedInputs - inputs0} of ${total}`);
+  const inputs1 = embedInputs; const twice = sem('data/twice.json', 1); await Promise.all([twice.refresh(), twice.refresh()]);
+  check('S10 concurrent refreshes do not embed twice', embedInputs - inputs1 === total, `${embedInputs - inputs1} of ${total}`);
 
   // ── health report ──
   r = await call('GET', '/health-report', { tok: fleet }); check('HR1 health report has caps and counts', r.s === 200 && r.j.sizes['home-diego'].cap === 6000 && r.j.counts.active >= 3 && r.j.service.writes >= 4, JSON.stringify(r.j?.service));

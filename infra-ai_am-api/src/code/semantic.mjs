@@ -2,6 +2,8 @@
 // (cloudy-ai-embeddings-api, BAAI/bge-m3, mesh-only; owner decision Q5: no third-party egress). Vectors are cached
 // on the service's data volume keyed by entry id and a hash of the embedded text, so only changed entries are
 // re-embedded. Sealed entries are never embedded (am.semanticText returns null for them).
+// The embeddings service is on demand and slow on CPU (a batch takes minutes), so every finished batch is saved at
+// once: a restart resumes where it stopped, and an unchanged corpus makes no embedding call at all.
 import fs from 'node:fs';
 import path from 'node:path';
 import { sha256, semanticText, semanticRank, scan, buildLookup } from './am.mjs';
@@ -17,7 +19,12 @@ export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 
     const b = await r.json();
     return (b.data || []).map((d) => d.embedding);
   }
-  async function refresh() {
+  function save() {
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+    fs.writeFileSync(`${cacheFile}.tmp`, JSON.stringify(vec));
+    fs.renameSync(`${cacheFile}.tmp`, cacheFile);
+  }
+  async function once() {
     const entries = scan(schema, repo).filter((e) => schema.semantic.statuses.includes(e.status) && !schema.semantic.exclude_sensitivity.includes(e.sensitivity));
     const want = new Map();
     for (const e of entries) { const t = semanticText(schema, e); if (t) want.set(e.id, { t, sha: sha256(t) }); }
@@ -28,13 +35,25 @@ export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 
         const part = todo.slice(i, i + batch);
         const vs = await embed(part.map(([, w]) => w.t));
         part.forEach(([id, w], k) => { if (vs[k]) { vec[id] = { sha: w.sha, v: vs[k] }; n++; } });
+        save();
       }
-      for (const id of Object.keys(vec)) if (!want.has(id)) delete vec[id];
-      fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-      fs.writeFileSync(cacheFile, JSON.stringify(vec));
+      // vectors of entries that left the index go; a scan that found nothing (tree not there) never empties it
+      const gone = want.size ? Object.keys(vec).filter((id) => !want.has(id)) : [];
+      for (const id of gone) delete vec[id];
+      if (gone.length) save();
       last = { at: new Date().toISOString(), embedded: n, total: Object.keys(vec).length, error: null };
     } catch (e) { last = { ...last, at: new Date().toISOString(), error: String(e.message || e) }; throw e; }
     return last;
+  }
+  // One pass at a time (startup, a write and a first query may all ask at once); a call during a pass runs one more.
+  let running = null, again = false;
+  function refresh() {
+    if (running) { again = true; return running; }
+    running = (async () => {
+      try { do { again = false; await once(); } while (again); return last; }
+      finally { running = null; }
+    })();
+    return running;
   }
   async function query(q, limit = 10) {
     if (!Object.keys(vec).length) await refresh();
