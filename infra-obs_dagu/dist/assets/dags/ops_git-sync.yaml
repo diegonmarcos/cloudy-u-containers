@@ -20,6 +20,7 @@ env:
   - PRIVATE_SKIP: cloud-me-pvt-data cloud-me-pvt-my-ai
   - LIB: /var/lib/dagu/dags/lib
   - AGENT_VOLUME: cloud-git-tree
+  - FAILED_LIST: /var/lib/dagu/data/git-sync.failed
   # local_dir:github_repo pairs — local dir is what consumers mount, github_repo is the clone source.
   # Matches cloud-cgc-pub-mcp build.json .runtime.octocode.repo_map (only 'front' differs: GitHub Pages repo).
   # Source of truth: a_solutions/user-ai_cloud-cgc-pub-mcp/build.json .runtime.octocode.repo_map
@@ -34,6 +35,9 @@ type: graph
 steps:
   - name: pull-repos
     command: |
+      # A repo that fails to sync is recorded; the others still sync, and the last step fails the run on it (#2261: a smudge
+      # error left cloudy-u-android stale while the DAG reported success).
+      : > "$FAILED_LIST"
       for entry in $REPO_MAP; do
         DIR=$(echo "$entry" | cut -d: -f1)
         REMOTE=$(echo "$entry" | cut -d: -f2)
@@ -49,9 +53,9 @@ steps:
           -v /opt/ssh-keys/dagu:/home/dagu/.ssh:ro \
           -e 'GIT_SSH_COMMAND=ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
           --entrypoint sh $GIT_IMAGE -s -- sync /repos/$DIR git@github.com:diegonmarcos/$REMOTE.git $GITEA_URL" \
-          < "$LIB/git-partial-sync.sh" || echo "WARN: Failed to sync $DIR"
+          < "$LIB/git-partial-sync.sh" || { echo "WARN: Failed to sync $DIR"; echo "$DIR" >> "$FAILED_LIST"; }
       done
-      echo "All repos synced into $REPOS_VOLUME"
+      echo "Sync pass complete for $REPOS_VOLUME: $(grep -c . "$FAILED_LIST") failed"
 
   - name: prune-repos
     depends:
@@ -123,6 +127,13 @@ steps:
     depends:
       - resolve-partial
     command: |
+      if [ -s "$FAILED_LIST" ]; then
+        BAD=$(tr '\n' ' ' < "$FAILED_LIST")
+        curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Git Sync FAILED" -H "Priority: 4" -H "Tags: warning,git" \
+          -d "Not synced into $REPOS_VOLUME (consumers read a stale tree): $BAD" || true
+        echo "FAIL: not synced: $BAD"
+        exit 1
+      fi
       curl -sf -d "Central git-sync + prune complete (octocode_repos)" \
         -H "Title: Git Sync" \
         -H "Tags: arrows_counterclockwise,white_check_mark" \
