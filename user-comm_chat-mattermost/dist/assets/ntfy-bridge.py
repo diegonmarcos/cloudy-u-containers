@@ -811,6 +811,180 @@ def handle_poll_vote(payload):
     return 200, {"update": {"message": text, "props": new_props}}
 
 
+# ── check lists (#2243): c3_checklist props grammar v1, the Telegram check list ──────────────────────────────
+# `/c3 checklist` opens a native dialog; the post carries props.c3_checklist = {v:1, cid, title, tasks:[{id, text,
+# done_by: username|null, done_at: ms|null}], others_add, others_mark, created_by}. Cloud Chat draws it natively, stock
+# clients get one button per task. Ticks and new tasks are applied here and stored in the post, so every client syncs.
+
+CHECK_MAX_TITLE = 255
+CHECK_MAX_TASKS = 30
+CHECK_MAX_TASK = 100
+
+
+def check_url(what):
+    return f"{C3_SLASH_URL}/checklist/{what}"
+
+
+def check_sig(*parts):
+    """Authenticates a button press or a dialog: only this bridge can make one."""
+    return hmac.new(C3_PUBLISH_TOKEN.encode(), ":".join(("checklist",) + parts).encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def check_text(cl):
+    """The post message: the plain-text copy for clients without check list support."""
+    lines = [f"Check list: {cl['title']}"]
+    for t in cl["tasks"]:
+        lines.append(f"\u2611 {t['text']} \u2014 {t['done_by']}" if t.get("done_by") else f"\u2610 {t['text']}")
+    return "\n".join(lines)
+
+
+def check_attachments(cl):
+    """One button per task, plus one to add a task while there is room."""
+    def action(aid, name, ctx):
+        what = str(ctx.get("task", "add"))
+        return {"id": aid, "name": name,
+                "integration": {"url": check_url("tick"), "context": dict(ctx, cid=cl["cid"], sig=check_sig(cl["cid"], what))}}
+    acts = [action(f"task{t['id']}", ("\u2611 " if t.get("done_by") else "\u2610 ") + t["text"], {"task": t["id"]}) for t in cl["tasks"]]
+    if len(cl["tasks"]) < CHECK_MAX_TASKS:
+        acts.append(action("addtask", "+ Add a task", {}))
+    return [{"fallback": cl["title"], "text": f"{sum(1 for t in cl['tasks'] if t.get('done_by'))} of {len(cl['tasks'])} completed", "actions": acts}]
+
+
+def check_props(cl):
+    return {"c3_checklist": cl, "attachments": check_attachments(cl)}
+
+
+def check_tasks(text):
+    return [l.strip() for l in str(text or "").split("\n") if l.strip()]
+
+
+def check_flag(value):
+    return value is True or value == "true"
+
+
+def open_dialog(trigger_id, callback_id, title, submit, state, elements):
+    r = mm_api("POST", "/actions/dialogs/open", _admin_headers, json={
+        "trigger_id": trigger_id, "url": check_url("submit"),
+        "dialog": {"callback_id": callback_id, "title": title, "submit_label": submit, "state": state, "elements": elements}})
+    if not r.ok:
+        log.warning("check list dialog failed: %s", r.status_code)
+    return r.ok
+
+
+def handle_checklist_command(params):
+    """`/c3 checklist [title]`: opens the New check list dialog in the channel it was typed in."""
+    channel_id, user_id, trigger_id = (params.get(k, [""])[0] for k in ("channel_id", "user_id", "trigger_id"))
+    target = ".".join(p for p in (channel_id, params.get("root_id", [""])[0]) if p)      # typed in a thread: posted in that thread
+    title = params.get("text", [""])[0].strip()[len("checklist"):].strip()[:CHECK_MAX_TITLE]
+    if not (C3_PUBLISH_TOKEN and _admin_headers and channel_id and user_id and trigger_id):
+        return {"response_type": "ephemeral", "text": "Check lists are not available right now."}
+    cid = hashlib.sha1(trigger_id.encode()).hexdigest()[:16]
+    elements = [
+        {"display_name": "Title", "name": "title", "type": "text", "max_length": CHECK_MAX_TITLE, "default": title},
+        {"display_name": "Tasks", "name": "tasks", "type": "textarea", "max_length": 3000,
+         "help_text": f"One task per line, up to {CHECK_MAX_TASKS}."},
+        {"display_name": "Others can mark tasks as done", "name": "others_mark", "type": "bool", "default": "true", "optional": True},
+        {"display_name": "Others can add tasks", "name": "others_add", "type": "bool", "default": "true", "optional": True},
+    ]
+    state = f"{target}:{cid}:{check_sig('new', target, cid, user_id)}"
+    if not open_dialog(trigger_id, "c3_checklist_new", "New check list", "Create", state, elements):
+        return {"response_type": "ephemeral", "text": "Could not open the check list form."}
+    return {}
+
+
+def handle_checklist_submit(payload):
+    """The dialog callback: creates a check list, or adds tasks to one. Returns (status, response dict)."""
+    state, user_id = str(payload.get("state") or "").split(":"), payload.get("user_id")
+    callback, sub = payload.get("callback_id"), payload.get("submission") or {}
+    if len(state) != 3 or not isinstance(user_id, str) or not C3_PUBLISH_TOKEN or not _admin_headers:
+        return 400, {"error": "bad request"}
+    target, cid, sig = state
+    kind = "new" if callback == "c3_checklist_new" else "add"
+    if not hmac.compare_digest(sig.encode(), check_sig(kind, target, cid, user_id).encode()):
+        return 401, {"error": "bad signature"}
+    r = mm_api("GET", f"/users/{user_id}", _admin_headers)
+    if not r.ok:
+        return 502, {"error": f"user read failed: {r.status_code}"}
+    user = r.json()["username"]
+    tasks = check_tasks(sub.get("tasks"))
+    if not tasks:
+        return 200, {"errors": {"tasks": "Write at least one task."}}
+    if any(len(t) > CHECK_MAX_TASK for t in tasks):
+        return 200, {"errors": {"tasks": f"A task has at most {CHECK_MAX_TASK} characters."}}
+    with _poll_lock:
+        if kind == "new":
+            title = str(sub.get("title") or "").strip()
+            if not title or len(title) > CHECK_MAX_TITLE:
+                return 200, {"errors": {"title": "A title is required."}}
+            if len(tasks) > CHECK_MAX_TASKS:
+                return 200, {"errors": {"tasks": f"A check list has at most {CHECK_MAX_TASKS} tasks."}}
+            cl = {"v": 1, "cid": cid, "title": title, "created_by": user,
+                  "others_mark": check_flag(sub.get("others_mark")), "others_add": check_flag(sub.get("others_add")),
+                  "tasks": [{"id": i + 1, "text": t, "done_by": None, "done_at": None} for i, t in enumerate(tasks)]}
+            channel_id, _, root_id = target.partition(".")
+            r = mm_api("POST", "/posts", _admin_headers, json={"channel_id": channel_id, "root_id": root_id, "message": check_text(cl),
+                                                               "props": check_props(cl), "pending_post_id": cid})
+            return (200, {}) if r.ok else (502, {"error": f"post failed: {r.status_code}"})
+        r = mm_api("GET", f"/posts/{target}", _admin_headers)
+        if not r.ok:
+            return 502, {"error": f"post read failed: {r.status_code}"}
+        props = r.json().get("props") or {}
+        cl = props.get("c3_checklist")
+        if not isinstance(cl, dict) or cl.get("cid") != cid:
+            return 404, {"error": "check list not found"}
+        if user != cl["created_by"] and not cl["others_add"]:
+            return 200, {"error": "Only the author can add tasks to this check list."}
+        if len(cl["tasks"]) + len(tasks) > CHECK_MAX_TASKS:
+            return 200, {"errors": {"tasks": f"A check list has at most {CHECK_MAX_TASKS} tasks."}}
+        last = max(t["id"] for t in cl["tasks"])
+        cl = dict(cl, tasks=cl["tasks"] + [{"id": last + i + 1, "text": t, "done_by": None, "done_at": None} for i, t in enumerate(tasks)])
+        r = mm_api("PUT", f"/posts/{target}/patch", _admin_headers, json={"message": check_text(cl), "props": dict(props, **check_props(cl))})
+        return (200, {}) if r.ok else (502, {"error": f"post update failed: {r.status_code}"})
+
+
+def handle_checklist_tick(payload):
+    """A press on a task button (toggle) or on "Add a task" (opens the dialog). Returns (status, response dict)."""
+    ctx = payload.get("context") or {}
+    cid, task, sig = ctx.get("cid"), ctx.get("task"), ctx.get("sig")
+    add = task is None
+    if not isinstance(cid, str) or not isinstance(sig, str) or not (add or (isinstance(task, int) and not isinstance(task, bool))) or not C3_PUBLISH_TOKEN:
+        return 400, {"error": "bad press"}
+    if not hmac.compare_digest(sig.encode(), check_sig(cid, "add" if add else str(task)).encode()):
+        return 401, {"error": "bad signature"}
+    post_id, user, user_id = payload.get("post_id"), payload.get("user_name"), payload.get("user_id")
+    if not isinstance(post_id, str) or not post_id or not isinstance(user, str) or not user or not isinstance(user_id, str):
+        return 400, {"error": "bad press"}
+    with _poll_lock:
+        if not _admin_headers:
+            return 503, {"error": "bridge not ready"}
+        r = mm_api("GET", f"/posts/{post_id}", _admin_headers)
+        if not r.ok:
+            return 502, {"error": f"post read failed: {r.status_code}"}
+        props = r.json().get("props") or {}
+        cl = props.get("c3_checklist")
+        if not isinstance(cl, dict) or cl.get("cid") != cid or not (add or any(t["id"] == task for t in cl["tasks"])):
+            return 404, {"error": "check list not found"}
+        if add:
+            if user != cl["created_by"] and not cl["others_add"]:
+                return 200, {"ephemeral_text": "Only the author can add tasks to this check list."}
+            elements = [{"display_name": "Tasks", "name": "tasks", "type": "textarea", "max_length": 3000, "help_text": "One task per line."}]
+            state = f"{post_id}:{cid}:{check_sig('add', post_id, cid, user_id)}"
+            if not open_dialog(payload.get("trigger_id"), "c3_checklist_add", "Add a task", "Add", state, elements):
+                return 200, {"ephemeral_text": "Could not open the form."}
+            return 200, {}
+        if user != cl["created_by"] and not cl["others_mark"]:
+            return 200, {"ephemeral_text": "Only the author can mark tasks on this check list."}
+        cl = dict(cl, tasks=[t if t["id"] != task else
+                             dict(t, done_by=None, done_at=None) if t.get("done_by") else dict(t, done_by=user, done_at=int(time.time() * 1000))
+                             for t in cl["tasks"]])
+        new_props = dict(props, **check_props(cl))
+        text = check_text(cl)
+        r = mm_api("PUT", f"/posts/{post_id}/patch", _admin_headers, json={"message": text, "props": new_props})
+        if not r.ok:
+            return 502, {"error": f"post update failed: {r.status_code}"}
+    return 200, {"update": {"message": text, "props": new_props}}
+
+
 def handle_publish(path, headers, body):
     """Returns (status, response dict). path is /c3/publish (JSON body) or /c3/publish/file?... (raw body)."""
     if not C3_PUBLISH_TOKEN:
@@ -910,6 +1084,17 @@ class C3CommandHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(resp).encode())
             return
+        checklist = {"/c3/checklist/submit": handle_checklist_submit, "/c3/checklist/tick": handle_checklist_tick}.get(urlparse(self.path).path)
+        if checklist:   # #2243: the check list dialog and task buttons (interactive callbacks, mesh, signed)
+            try:
+                status, resp = checklist(json.loads(self.rfile.read(length).decode("utf-8")))
+            except (ValueError, AttributeError, KeyError, TypeError):
+                status, resp = 400, {"error": "bad request"}
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(resp).encode())
+            return
         body = self.rfile.read(length).decode()
 
         # Check if this is an interactive action callback (JSON) or slash command (form-encoded)
@@ -930,6 +1115,13 @@ class C3CommandHandler(BaseHTTPRequestHandler):
             slash_channel_id = params.get("channel_id", [None])[0]
 
         log.info("C3 command: %s", text)
+        if self.path != "/c3/action" and text.split()[:1] == ["checklist"]:   # #2243 opens the form, posts nothing
+            resp = handle_checklist_command(params)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(resp).encode())
+            return
         try:
             response = handle_c3_command(text)
             attachments = []
@@ -970,7 +1162,7 @@ def register_slash_command(headers, team_id):
         "display_name": "C3 Infrastructure",
         "description": "Control VMs and containers",
         "auto_complete": True,
-        "auto_complete_hint": "[status|vms|wake|sleep|reset|ps|start|stop|restart|gpu|model|models|help]",
+        "auto_complete_hint": "[status|vms|wake|sleep|reset|ps|start|stop|restart|gpu|model|models|checklist|help]",
     }
     r = mm_api("GET", f"/commands?team_id={team_id}", headers)
     if r.ok:
