@@ -46,6 +46,11 @@ pub const SERVICE: &str = "mail-smart-folders";
 pub const CLASS_CAP: usize = 1500;
 /// A class with fewer examples is not trained (and so never auto-applied).
 pub const MIN_CLASS: usize = 10;
+/// #2214 the declared minimum hold-out size per label (build.json tier1.min_holdout, `apply_min_holdout`): a 0.95
+/// precision measured on 2, 5 or 6 hold-out mails is not an estimate, so such a label stays shadow-only.
+pub const DEFAULT_MIN_HOLDOUT: usize = 20;
+/// #2214 the declared daily cap on tier 1 keyword writes (build.json tier1.daily_write_cap, `apply_daily_cap`).
+pub const DEFAULT_DAILY_CAP: usize = 200;
 /// Fixed training seed: a retrain of the same rows is the same model.
 pub const SEED: u64 = 42;
 /// Seconds between training cycles.
@@ -420,6 +425,10 @@ pub struct ApplyGate {
     pub precision: BTreeMap<String, f64>,
     /// training rows per label of the served model
     pub trained: BTreeMap<String, usize>,
+    /// hold-out mails per label the precision was measured on (`per_label[].n`)
+    pub holdout: BTreeMap<String, usize>,
+    /// the declared minimum hold-out size
+    pub min_holdout: usize,
 }
 
 impl ApplyGate {
@@ -434,7 +443,12 @@ impl ApplyGate {
             .or_else(|| j("export_per_class"))
             .and_then(|v| serde_json::from_value::<BTreeMap<String, usize>>(v).ok())
             .unwrap_or_default();
-        Self { target_key: target_key.to_string(), target: target_key.parse().unwrap_or(0.95), threshold, precision, trained }
+        let holdout = j("model_metrics")
+            .and_then(|m| m.get("per_label").and_then(Value::as_object).cloned())
+            .map(|o| o.into_iter().filter_map(|(l, v)| Some((l, v.get("n")?.as_f64()? as usize))).collect())
+            .unwrap_or_default();
+        let min_holdout = store.get("apply_min_holdout").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MIN_HOLDOUT);
+        Self { target_key: target_key.to_string(), target: target_key.parse().unwrap_or(0.95), threshold, precision, trained, holdout, min_holdout }
     }
 
     /// Ok, or the reason the decision stays a suggestion.
@@ -444,6 +458,9 @@ impl ApplyGate {
         }
         if self.trained.get(label).copied().unwrap_or(0) < MIN_CLASS {
             return Err("label_untrained");
+        }
+        if self.holdout.get(label).copied().unwrap_or(0) < self.min_holdout {
+            return Err("label_holdout_too_small");
         }
         if self.precision.get(label).copied().unwrap_or(0.0) + 1e-9 < self.target {
             return Err("label_precision_below_target");
@@ -474,6 +491,17 @@ pub fn effective_mode(declared_apply: bool, target: &str, store: &ModuleStore) -
     } else {
         Mode::Shadow
     }
+}
+
+/// The declared daily cap on tier 1 keyword writes.
+pub fn daily_cap(store: &ModuleStore) -> usize {
+    store.get("apply_daily_cap").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_DAILY_CAP)
+}
+
+/// Is apply paused by the daily cap on the UTC day of `now`?
+pub fn paused_by_cap(store: &ModuleStore, now: i64) -> bool {
+    let day = now - now.rem_euclid(86_400);
+    store.get("apply_paused_day").ok().flatten().is_some_and(|v| v == day.to_string())
 }
 
 /// The mode word /v1/status shows: `shadow`, `apply` or `apply_halted`.
@@ -537,6 +565,11 @@ pub async fn score_queue_mode(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, gr
     let mut done: Vec<String> = Vec::new();
     let mut patches: BTreeMap<String, serde_json::Map<String, Value>> = BTreeMap::new();
     let mut patch_kw: BTreeMap<String, String> = BTreeMap::new();
+    // #2214 the declared daily write cap: today's writes (UTC day) plus this pass' patches never exceed it; at the cap
+    // apply pauses itself for the rest of the day and every decision is still scored and recorded (shadow).
+    let day = now - now.rem_euclid(86_400);
+    let cap = daily_cap(store);
+    let written_today: usize = if gate.is_some() { store.write_counts(day)?.values().map(|(_, d)| *d as usize).sum() } else { 0 };
     let skip = |rep: &mut ShadowReport, id: &str, reason: &str| -> Result<()> {
         *rep.skipped.entry(reason.to_string()).or_default() += 1;
         // the echo of our own write comes back as "already": the mail stays counted as written
@@ -585,6 +618,10 @@ pub async fn score_queue_mode(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, gr
                     let kw = format!("$c3{}_{}", crate::keywords::SENDER_AXIS, label);
                     match crate::keywords::plan(&crate::keywords::keywords_of(em), &kw, crate::keywords::Tier::Tier1) {
                         crate::keywords::Plan::Skip(reason) => skip(&mut rep, id, reason)?,
+                        crate::keywords::Plan::Write(_) if written_today + patches.len() >= cap => {
+                            store.set("apply_paused_day", &day.to_string())?;
+                            skip(&mut rep, id, "daily_cap")?;
+                        }
                         crate::keywords::Plan::Write(p) => {
                             patches.insert(id.clone(), p);
                             patch_kw.insert(id.clone(), kw);
@@ -648,6 +685,8 @@ pub struct RollbackReport {
     pub skipped: BTreeMap<String, usize>,
     pub not_updated: usize,
     pub halted: bool,
+    /// the keywords the rollback removes (dry run: would remove), with how many mails carry each
+    pub keywords: BTreeMap<String, usize>,
 }
 
 /// Remove every keyword tier 1 wrote (its `tier1_writes` ledger), except where a human or tier 2
@@ -680,6 +719,7 @@ pub async fn rollback(jmap: &Jmap, store: &ModuleStore, dry_run: bool, now: i64)
             };
             match crate::keywords::plan_rollback(&crate::keywords::keywords_of(em), kw) {
                 crate::keywords::Plan::Write(p) => {
+                    *rep.keywords.entry(kw.clone()).or_default() += 1;
                     patches.insert(id.clone(), p);
                 }
                 crate::keywords::Plan::Skip(reason) => {
@@ -808,7 +848,9 @@ mod tests {
             target: 0.95,
             threshold: Some(0.8),
             precision: [("1a1".to_string(), 0.97), ("1c1".to_string(), 0.90)].into_iter().collect(),
-            trained: [("1a1".to_string(), 40), ("1c1".to_string(), 40), ("1b3".to_string(), 4)].into_iter().collect(),
+            trained: [("1a1".to_string(), 40), ("1c1".to_string(), 40), ("1b3".to_string(), 4), ("1a2".to_string(), 40)].into_iter().collect(),
+            holdout: [("1a1".to_string(), 25), ("1c1".to_string(), 25), ("1b3".to_string(), 25), ("1a2".to_string(), 19)].into_iter().collect(),
+            min_holdout: DEFAULT_MIN_HOLDOUT,
         }
     }
 
@@ -822,6 +864,12 @@ mod tests {
         assert_eq!(g.check("1c1", 0.99, None), Err("label_precision_below_target"));
         assert_eq!(g.check("1b3", 0.99, None), Err("label_untrained"), "under MIN_CLASS: never auto-applied");
         assert_eq!(g.check("1z9", 0.99, None), Err("label_untrained"));
+        // #2214 a label measured on fewer than 20 hold-out mails is never written, whatever its precision
+        let mut tiny = g.clone();
+        tiny.precision.insert("1a2".into(), 1.0);
+        assert_eq!(tiny.check("1a2", 0.99, None), Err("label_holdout_too_small"));
+        tiny.holdout.insert("1a2".into(), 20);
+        assert_eq!(tiny.check("1a2", 0.99, None), Ok(()), "20 hold-out mails is enough");
         let unreachable = ApplyGate { threshold: None, ..gate() };
         assert_eq!(unreachable.check("1a1", 1.0, None), Err("no_threshold"));
         // Mutant: a fixed 0.80 cut with no per-label check would apply the 0.90-precision label.

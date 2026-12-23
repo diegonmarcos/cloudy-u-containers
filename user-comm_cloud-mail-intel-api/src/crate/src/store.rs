@@ -191,6 +191,22 @@ impl ModuleStore {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// #2214 tier 1's confidence distribution per label, split by whether a tier 0 rule files the mail (`filed`) or not
+    /// (`unfiled`, where tier 1 would apply and no rule gives ground truth): (n, mean, [<0.5, <0.8, <0.95, >=0.95]).
+    pub fn score_distribution(&self) -> Result<BTreeMap<(bool, String), (i64, f64, [i64; 4])>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT tier0 IS NULL, label, COUNT(*), AVG(confidence),
+                    SUM(confidence < 0.5), SUM(confidence >= 0.5 AND confidence < 0.8),
+                    SUM(confidence >= 0.8 AND confidence < 0.95), SUM(confidence >= 0.95)
+             FROM decisions GROUP BY tier0 IS NULL, label ORDER BY label",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(((r.get::<_, bool>(0)?, r.get::<_, String>(1)?), (r.get::<_, i64>(2)?, r.get::<_, f64>(3)?, [r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?])))
+        })?;
+        Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
+    }
+
     /// Tier 1 writes per keyword, and how many since `since`.
     pub fn write_counts(&self, since: i64) -> Result<BTreeMap<String, (i64, i64)>> {
         let conn = self.lock();

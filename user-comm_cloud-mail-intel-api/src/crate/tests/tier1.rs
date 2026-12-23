@@ -25,6 +25,8 @@ struct World {
     trains: Vec<(bool, usize)>,
     /// held-out precision the next candidate reports
     next_precision: f64,
+    /// hold-out mails per label the fake trainer reports (None: 25, above the declared minimum of 20)
+    holdout_n: Option<u64>,
     served: u64,
     versions: u64,
     gateway_down: bool,
@@ -155,8 +157,9 @@ async fn train(State(w): State<Shared>, headers: axum::http::HeaderMap, Json(b):
         w.served = w.versions;
     }
     let p = w.next_precision;
+    let n = w.holdout_n.unwrap_or(25);
     Json(json!({ "name": "mail-sender", "version": w.versions, "current": w.served, "promoted": promote,
-        "metrics": { "accuracy": p, "per_label": { "1a1": { "precision": p, "recall": p, "n": 5 }, "1c1": { "precision": p, "recall": p, "n": 3 } } },
+        "metrics": { "accuracy": p, "per_label": { "1a1": { "precision": p, "recall": p, "n": n }, "1c1": { "precision": p, "recall": p, "n": n } } },
         "threshold_for_precision": { "0.95": 0.7 } }))
 }
 
@@ -360,6 +363,8 @@ async fn apply_writes_only_gated_keywords_and_a_rollback_undoes_them() {
     let sets_before = w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count();
     let d = rollback(&jm, &store, true, 30).await.unwrap();
     assert_eq!((d.considered, d.removed, d.skipped.get("manual").copied()), (2, 1, Some(1)));
+    // #2214 the dry run lists exactly the keywords it would remove: n3's tier 1 1c1, not n5's (a human refiled it)
+    assert_eq!(d.keywords, [("$c3s_1c1".to_string(), 1usize)].into_iter().collect::<std::collections::BTreeMap<_, _>>());
     assert_eq!(w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count(), sets_before);
     assert!(effective_mode(true, "0.95", &store) != Mode::Shadow, "a dry run does not halt");
     let r = rollback(&jm, &store, false, 31).await.unwrap();
@@ -392,3 +397,55 @@ async fn the_client_refuses_any_patch_beyond_c3_keywords_before_sending() {
     }
     assert!(!w.lock().unwrap().jmap_calls.iter().any(|c| c == "Email/set"), "nothing was sent");
 }
+
+/// #2214 the stricter gate: a label measured on fewer than the declared 20 hold-out mails is never written, whatever its
+/// precision; every decision is still scored and recorded (shadow).
+#[tokio::test]
+async fn a_label_under_the_declared_holdout_minimum_is_not_written() {
+    use mail_intel::tier1::{score_queue_mode, Mode};
+    let w: Shared = Arc::new(Mutex::new(World { next_precision: 0.99, holdout_n: Some(19), ..Default::default() }));
+    let (ju, gu) = start(w.clone()).await;
+    let jm = Jmap::new(&ju, "me", "pw").unwrap();
+    let gw = Gateway::new(&gu).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+    store.set("apply_min_holdout", "20").unwrap();
+    assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
+    store.enqueue(&["n3".to_string(), "n5".to_string()], 11).unwrap();
+    let sets = w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 12, &Mode::Apply { target: "0.95".into() }).await.unwrap();
+    assert_eq!((r.scored, r.written), (2, 0), "{r:?}");
+    assert_eq!(r.skipped.get("label_holdout_too_small"), Some(&2));
+    assert_eq!(w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count(), sets, "no Email/set at all");
+    assert!(store.writes(0, 10).unwrap().is_empty());
+}
+
+/// #2214 the declared daily write cap: at the cap apply pauses itself for the UTC day and the rest is scored in shadow.
+#[tokio::test]
+async fn the_daily_write_cap_pauses_apply_and_keeps_scoring() {
+    use mail_intel::tier1::{paused_by_cap, score_queue_mode, Mode};
+    let w: Shared = Arc::new(Mutex::new(World { next_precision: 0.99, ..Default::default() }));
+    let (ju, gu) = start(w.clone()).await;
+    let jm = Jmap::new(&ju, "me", "pw").unwrap();
+    let gw = Gateway::new(&gu).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+    store.set("apply_daily_cap", "1").unwrap();
+    assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
+    let now = 86_400 * 3 + 100;
+    assert!(!paused_by_cap(&store, now));
+    store.enqueue(&["n3".to_string(), "n5".to_string()], 11).unwrap();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, now, &Mode::Apply { target: "0.95".into() }).await.unwrap();
+    assert_eq!((r.scored, r.written), (2, 1), "{r:?}");
+    assert_eq!(r.skipped.get("daily_cap"), Some(&1));
+    assert!(paused_by_cap(&store, now), "paused for the rest of the day");
+    assert_eq!(store.backlog().unwrap(), 0, "the capped mail is scored and recorded, not left queued");
+    // the same day: nothing more is written
+    // the same day: n6 and n7 (github.com, no rule, confident) would pass the gate, and both are held by the cap
+    store.enqueue(&["n6".to_string(), "n7".to_string()], now + 1).unwrap();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, now + 2, &Mode::Apply { target: "0.95".into() }).await.unwrap();
+    assert_eq!((r.scored, r.written, r.skipped.get("daily_cap").copied()), (2, 0, Some(2)), "{r:?}");
+    // the next UTC day the pause has lifted
+    assert!(!paused_by_cap(&store, now + 86_400));
+}
+

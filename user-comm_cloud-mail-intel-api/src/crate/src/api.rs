@@ -175,6 +175,16 @@ async fn classification(State(st): State<Arc<AppState>>, Path(id): Path<String>)
     }
 }
 
+/// #2214 tier 1's confidence per label on mail no tier 0 rule files (`unfiled`, where apply acts without ground
+/// truth) beside the same on rule-filed mail (`filed`), so the shift between the two is reported, not assumed away.
+fn score_distribution(store: &crate::store::ModuleStore) -> Value {
+    let mut out = json!({ "unfiled": {}, "filed": {}, "buckets": ["<0.5", "0.5-0.8", "0.8-0.95", ">=0.95"] });
+    for ((unfiled, label), (n, mean, b)) in store.score_distribution().unwrap_or_default() {
+        out[if unfiled { "unfiled" } else { "filed" }][label] = json!({ "n": n, "mean_confidence": mean, "buckets": b });
+    }
+    out
+}
+
 /// #2214 M4 the tier 1 model block of /v1/status: served version and its held-out metrics, the last
 /// training cycle, and the shadow agreement with tier 0 per folder.
 pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
@@ -202,6 +212,11 @@ pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
             "keywords_written": writes,
             "manual_labels": store.manual_counts().unwrap_or_default(),
             "export_manual_rows": g("export_manual").and_then(|v| v.parse::<i64>().ok()),
+            "min_holdout": crate::tier1::ApplyGate::from_store(store, "0.95").min_holdout,
+            "daily_cap": crate::tier1::daily_cap(store),
+            "written_today": store.write_counts(crate::now_epoch() - crate::now_epoch().rem_euclid(86_400)).unwrap_or_default().values().map(|(_, d)| *d).sum::<i64>(),
+            "paused_by_daily_cap": crate::tier1::paused_by_cap(store, crate::now_epoch()),
+            "skipped": store.applied_counts().unwrap_or_default().into_iter().filter(|(k, _)| k.starts_with("skip:")).collect::<BTreeMap<_, _>>(),
         },
         "model": crate::tier1::MODEL,
         "gateway_service": crate::tier1::SERVICE,
@@ -216,6 +231,7 @@ pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
         "export_per_class": j("export_per_class"),
         "export_too_small": j("export_too_small"),
         "agreement_with_tier0": agreement,
+        "score_distribution": score_distribution(store),
     })
 }
 

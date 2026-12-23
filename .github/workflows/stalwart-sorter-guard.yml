@@ -63,6 +63,12 @@ jobs:
           n=$(grep -cE "^test (keywords::tests::[a-z0-9_]+|tier1::tests::(a_manual_label|the_apply_gate|the_gate_reads)[a-z_]*|store::tests::an_m4_decisions[a-z_]*|apply_writes_only_gated[a-z0-9_]*|the_client_refuses_any_patch[a-z0-9_]*) \.\.\. ok$" test.log || true)
           echo "M4b tests passed: $n"
           test "$n" -ge 14
+      - name: the stricter apply gate tests ran (#2214 hold-out minimum, daily write cap)
+        shell: bash
+        run: |
+          n=$(grep -cE "^test (a_label_under_the_declared_holdout_minimum[a-z_]*|the_daily_write_cap_pauses[a-z_]*) \.\.\. ok$" test.log || true)
+          echo "gate tests passed: $n"
+          test "$n" -ge 2
       - name: the knowledge graph tests ran (#2214 M7)
         shell: bash
         run: |

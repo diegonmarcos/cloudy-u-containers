@@ -141,6 +141,8 @@ async fn main() -> Result<()> {
                             let mode = mail_intel::tier1::effective_mode(st.cfg.tier1_applies(), &st.cfg.tier1_target_precision, store);
                             let _ = store.set("mode", mail_intel::tier1::mode_word(st.cfg.tier1_applies(), store));
                             let _ = store.set("apply_target", &st.cfg.tier1_target_precision);
+                            let _ = store.set("apply_min_holdout", &st.cfg.tier1_min_holdout);
+                            let _ = store.set("apply_daily_cap", &st.cfg.tier1_daily_cap);
                             match mail_intel::tier1::score_queue_mode(&jmap, &gateway, store, &groups, mail_intel::tier1::SCORE_BATCH, now, &mode).await {
                                 Ok(r) => {
                                     if r.scored > 0 || r.error.is_some() {
