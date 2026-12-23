@@ -186,17 +186,19 @@ async fn new_mail_is_scored_in_shadow_and_the_queue_survives_an_outage() {
     assert_eq!(store.backlog().unwrap(), 5);
 
     train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap();
-    // outage: the pass stops, the queue keeps every mail
+    // outage: the pass stops and the queue keeps every mail that still exists (a destroyed one,
+    // first in queue order, is dropped: there is nothing left to classify)
     w.lock().unwrap().gateway_down = true;
     let r = score_queue(&jm, &gw, &store, &groups(), 200, 11).await.unwrap();
-    assert_eq!((r.outcome.as_str(), r.scored), ("degraded", 0));
-    assert_eq!(store.backlog().unwrap(), 5);
+    assert_eq!((r.outcome.as_str(), r.scored, r.gone), ("degraded", 0, 1));
+    assert_eq!(store.backlog().unwrap(), 4);
+    assert_eq!(store.peek(10).unwrap(), vec!["n1", "n2", "n3", "n4"]);
 
     w.lock().unwrap().gateway_down = false;
     let r = score_queue(&jm, &gw, &store, &groups(), 200, 12).await.unwrap();
     assert_eq!(r.outcome, "scored");
     assert_eq!(r.scored, 4);
-    assert_eq!(r.gone, 1);
+    assert_eq!(r.gone, 0);
     // n1 wise->1a1 agrees, n2 github->1c1 agrees, n3 fallback has no tier 0, n4 github under the wise tag disagrees
     assert_eq!((r.with_tier0, r.agreed), (3, 2));
     assert_eq!(store.backlog().unwrap(), 0);
