@@ -39,12 +39,16 @@
     "2026-12-22": {
      "result": "fail",
      "run": "51060531544"
+    },
+    "2026-12-23": {
+     "result": "pass",
+     "run": "51250664895"
     }
    },
-   "clean_since": null,
-   "clean_days": 0,
+   "clean_since": "2026-12-23",
+   "clean_days": 1,
    "eligible": false,
-   "eligible_on": null
+   "eligible_on": "2026-12-30"
   },
   "user-comm_chat-mattermost-go": {
    "ticket": "#1880",
@@ -83,10 +87,14 @@
     "2026-12-22": {
      "result": "pass",
      "run": "51060531544"
+    },
+    "2026-12-23": {
+     "result": "pass",
+     "run": "51250664895"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 7,
+   "clean_days": 8,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -126,10 +134,14 @@
     "2026-12-22": {
      "result": "pass",
      "run": "51060531544"
+    },
+    "2026-12-23": {
+     "result": "pass",
+     "run": "51250664895"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 7,
+   "clean_days": 8,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -169,12 +181,16 @@
     "2026-12-22": {
      "result": "pass",
      "run": "51060531544"
+    },
+    "2026-12-23": {
+     "result": "fail",
+     "run": "51250664895"
     }
    },
-   "clean_since": "2026-12-19",
-   "clean_days": 4,
+   "clean_since": null,
+   "clean_days": 0,
    "eligible": false,
-   "eligible_on": "2026-12-26"
+   "eligible_on": null
   },
   "infra-api_cloudy-drive-git-proxy-go-api": {
    "ticket": "#1882",
@@ -212,10 +228,14 @@
     "2026-12-22": {
      "result": "pass",
      "run": "51060531544"
+    },
+    "2026-12-23": {
+     "result": "pass",
+     "run": "51250664895"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 7,
+   "clean_days": 8,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -255,10 +275,14 @@
     "2026-12-22": {
      "result": "pass",
      "run": "51060531544"
+    },
+    "2026-12-23": {
+     "result": "pass",
+     "run": "51250664895"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 7,
+   "clean_days": 8,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -299,10 +323,14 @@
     "2026-12-22": {
      "result": "pass",
      "run": "51060531544"
+    },
+    "2026-12-23": {
+     "result": "pass",
+     "run": "51250664895"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 7,
+   "clean_days": 8,
    "eligible": true,
    "eligible_on": "2026-12-23"
   }
