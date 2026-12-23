@@ -16,8 +16,10 @@ in
       container_name = app.container_name;
       network_mode = "host";
       read_only = true;
+      # #1882: the same non-root uid as the Node service, the owner of its cache volume, so a later cutover can take that volume.
+      user = "1000:1000";
       command = [ bin  ];
-      tmpfs = [ "/cache:uid=65532,gid=65532,mode=0700,size=64m" ];
+      tmpfs = [ "/cache:uid=1000,gid=1000,mode=0700,size=64m" ];
       environment = {
         PORT = toString buildJson.ports.app;
         TZ   = "Europe/Paris";
