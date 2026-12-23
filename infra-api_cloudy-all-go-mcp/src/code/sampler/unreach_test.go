@@ -180,3 +180,15 @@ func TestSixtySecondHangIsBothUnreachableNotAMismatch(t *testing.T) {
 		b.Close()
 	}
 }
+
+// A redeploy starts both containers; the sampler samples at once, so it must start after the candidate is healthy.
+func TestSamplerStartsAfterTheCandidateIsHealthy(t *testing.T) {
+	raw, err := os.ReadFile("../../compose.nix")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sampler, ok := strings.Cut(string(raw), "cloudy-all-parity-sampler = {")
+	if !ok || !strings.Contains(sampler, `depends_on.cloudy-all-go-mcp.condition = "service_healthy";`) {
+		t.Fatal("the sampler must wait for the candidate to be healthy: a restart must not restart the clock")
+	}
+}

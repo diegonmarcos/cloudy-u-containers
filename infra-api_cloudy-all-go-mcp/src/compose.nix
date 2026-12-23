@@ -53,6 +53,9 @@ in
       cap_drop = [ "ALL" ];
       security_opt = [ "no-new-privileges:true" ];
       command = [ bin "-sampler" ];
+      # The first round runs at start: without this, every redeploy sampled a candidate that was not listening yet,
+      # logged connection-refused as a confirmed DIFF and restarted the 7-day clock.
+      depends_on.cloudy-all-go-mcp.condition = "service_healthy";
       environment = {
         REF_URL           = "http://${buildJson.bind_host}:3112";
         CAND_URL          = "http://${bind}";
