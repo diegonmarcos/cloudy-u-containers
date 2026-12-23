@@ -52,9 +52,15 @@ done
 
 # One run at a time: two overlapping runs (2026-12-23) read each other's paused mirror_interval
 # and left a twin's sync off. A second run waits for the first.
+# oci-apps has BusyBox flock: only -s -x -u -n exist (-w broke the post-hook), so the wait is a loop.
 exec 9>"${INIT_LOCK_FILE:-$(cd "$(dirname "$0")/.." && pwd)/.init-mirrors.lock}" \
-  && flock -w "${INIT_LOCK_WAIT:-900}" 9 \
-  || { echo "[init-mirrors] FAILED: another init-mirrors run holds the lock" >&2; exit 1; }
+  || { echo "[init-mirrors] FAILED: cannot open the lock file" >&2; exit 1; }
+_waited=0
+until flock -n 9; do
+  [ "$_waited" -lt "${INIT_LOCK_WAIT:-900}" ] \
+    || { echo "[init-mirrors] FAILED: another init-mirrors run holds the lock" >&2; exit 1; }
+  sleep 1; _waited=$((_waited + 1))
+done
 
 # ── Per-repo outcome accounting ───────────────────────────────────────
 # Every mirror used to be provisioned as
