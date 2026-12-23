@@ -10,10 +10,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sha256, semanticText, semanticRank, scan, buildLookup } from './am.mjs';
 
-export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 20000, batch = 4 }) {
+export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 20000, batch = 4, retryMs = 600000, retries = 6 }) {
   let vec = {};
   try { vec = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { vec = {}; }
   let last = { at: null, embedded: 0, total: 0, error: null };
+  let stalls = 0; // failed passes in a row that saved nothing
   async function embed(texts) {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model, input: texts }), signal: AbortSignal.timeout(timeoutMs) });
@@ -38,13 +39,19 @@ export function makeSemantic({ schema, repo, url, model, cacheFile, timeoutMs = 
         const vs = await embed(part.map(([, w]) => w.t));
         part.forEach(([id, w], k) => { if (vs[k]) { vec[id] = { sha: w.sha, v: vs[k] }; n++; } });
         save();
+        stalls = 0;
       }
       // vectors of entries that left the index go; a scan that found nothing (tree not there) never empties it
       const gone = want.size ? Object.keys(vec).filter((id) => !want.has(id)) : [];
       for (const id of gone) delete vec[id];
       if (gone.length) save();
       last = { at: new Date().toISOString(), embedded: n, total: Object.keys(vec).length, error: null };
-    } catch (e) { last = { ...last, at: new Date().toISOString(), error: String(e.message || e) }; throw e; }
+    } catch (e) {
+      last = { ...last, at: new Date().toISOString(), error: String(e.message || e) };
+      // the service may still be loading its models: finish the index later instead of at the next deploy
+      if (stalls++ < retries) setTimeout(() => refresh().catch(() => {}), retryMs).unref();
+      throw e;
+    }
     return last;
   }
   // One pass at a time (startup, a write and a first query may all ask at once); a call during a pass runs one more.

@@ -133,7 +133,7 @@ try {
   const before = embedCalls; await semantic.refresh(); check('S5 unchanged entries are not re-embedded', embedCalls === before);
 
   // ── a restart (every deploy) on the stored vectors ──
-  const sem = (file, batch) => makeSemantic({ schema, repo: R, url: `http://127.0.0.1:${embPort}/embeddings`, model: 'm', cacheFile: path.join(T, file), batch });
+  const sem = (file, batch, more = {}) => makeSemantic({ retryMs: 3600000, ...more, schema, repo: R, url: `http://127.0.0.1:${embPort}/embeddings`, model: 'm', cacheFile: path.join(T, file), batch });
   const stored = fs.readFileSync(path.join(T, 'data/vectors.json'), 'utf8');
   const calls0 = embedCalls; const again = await sem('data/vectors.json').refresh();
   check('S6 a restart on an unchanged corpus makes zero embedding calls', embedCalls === calls0 && again.embedded === 0, `${embedCalls - calls0}`);
@@ -150,6 +150,10 @@ try {
   for (const slug of ['wide-1', 'wide-2', 'wide-3', 'wide-4', 'wide-5']) await call('POST', '/entry', { tok: fleet, body: { scope: 'S1', repo: 'cloud-x', type: 'project', slug, description: `filler ${slug}`, body: slug } });
   widest = 0; await sem('data/wide.json').refresh();
   check('S11 a request carries at most 4 entries, so it answers inside the fetch header timeout', widest > 0 && widest <= 4, `${widest}`);
+
+  failAt = embedCalls + 1; const late = sem('data/retry.json', 4, { retryMs: 20 }); await late.refresh().catch(() => {}); failAt = 0;
+  for (let i = 0; i < 100 && late.status().error !== null; i++) await new Promise((ok) => setTimeout(ok, 20));
+  check('S12 a failed pass is retried by itself and completes', late.status().error === null && late.status().cached > 4, JSON.stringify(late.status()));
 
   // ── health report ──
   r = await call('GET', '/health-report', { tok: fleet }); check('HR1 health report has caps and counts', r.s === 200 && r.j.sizes['home-diego'].cap === 6000 && r.j.counts.active >= 3 && r.j.service.writes >= 4, JSON.stringify(r.j?.service));
