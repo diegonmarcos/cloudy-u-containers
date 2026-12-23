@@ -41,6 +41,12 @@ check "build.json-only push -> render" render svc-a "$bj" "$(bash "$decide" push
 # Extra: non-service paths only -> Ship, as before.
 echo y > "$t/_shared/lib.nix"; g commit -qam "shared"; sh=$(g rev-parse HEAD)
 check "_shared-only push -> Ship" ship "" "$sh" "$(bash "$decide" push "$bj" "$sh" "$t")"
+# Tooling-only push (a claude mirror regeneration) -> nothing dispatched; with a service file beside it, Ship as before.
+mkdir -p "$t/.claude" "$t/_dotfiles"; echo 1 > "$t/.claude/run.sh"; echo 1 > "$t/_dotfiles/run.sh"; g add -A; g commit -qm mirrors; mir=$(g rev-parse HEAD)
+check "tooling-only push -> skip" skip "" "$mir" "$(bash "$decide" push "$sh" "$mir" "$t")"
+echo 2 > "$t/.claude/run.sh"; echo z > "$t/_shared/lib.nix"; g commit -qam "mirrors and shared"; mir2=$(g rev-parse HEAD)
+check "tooling plus _shared -> Ship" ship "" "$mir2" "$(bash "$decide" push "$mir" "$mir2" "$t")"
+g reset -q --hard "$sh"
 # Extra: undiffable range (branch creation) -> Ship, the old behaviour.
 check "zero before -> Ship" ship "" "$sh" "$(bash "$decide" push 0000000000000000000000000000000000000000 "$sh" "$t")"
 

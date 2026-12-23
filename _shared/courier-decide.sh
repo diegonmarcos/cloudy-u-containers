@@ -7,7 +7,7 @@
 #   env:   WATERMARK      last commit whose range was announced (refs/courier/announced); widens <before> to it
 #          RENDERED       services render-dist just rendered, RENDERED_FROM the commit it rendered them from
 #          RENDER_FAILED  true when render-dist could not finish
-#   prints: action=ship|render|ship+render  services=<to render>  defer=<to leave out of Ship>
+#   prints: action=ship|render|ship+render|skip services=<to render>  defer=<to leave out of Ship>
 #           before=<sha>  after=<sha>  mark=<new watermark, empty = keep>
 #
 # Why: Ship's build refuses a commit whose committed <svc>/dist/ differs from a fresh render of the
@@ -42,6 +42,7 @@
 #                                  A _shared path nothing consumes ships as before.
 #   hand-back with render_failed (a red render, nothing committed) -> ship with every owed service DEFERRED and the
 #                                  watermark kept, so the next run renders the skipped change again (#2217)
+#   push of tooling paths only  -> skip                    (nothing to deploy; watermark kept)
 #   push, range not diffable   -> ship                    (new branch / purged before: old behaviour)
 set -euo pipefail
 
@@ -167,6 +168,16 @@ fi
 
 pushed_before=$before
 if [ -n "${WATERMARK:-}" ] && commit "$WATERMARK" && git -C "$repo" merge-base --is-ancestor "$WATERMARK" "$before"; then before=$WATERMARK; fi
+
+# A range that only touches repo tooling (the claude mirrors, workflows, this courier and its testers) holds nothing to
+# deploy: a Ship for it ends "verdict=empty", which Ship fails on (run 51303926923, the ba978586 mirror commit).
+tooling_only() {
+  local paths
+  paths=$(git -C "$repo" diff --no-renames --name-only "$1" "$2") || return 1
+  [ -n "$paths" ] && ! printf '%s\n' "$paths" | grep -qvE '^(\.claude/|_dotfiles/|\.github/|\.githooks/|_shared/test/|_shared/courier-decide\.sh$)'
+}
+
+if [ "$event" = "push" ] && tooling_only "$before" "$after"; then emit skip "" "" ""; exit 0; fi
 
 if [ "$event" = "push" ]; then
   need=$(render_inputs "$before" "$after")
