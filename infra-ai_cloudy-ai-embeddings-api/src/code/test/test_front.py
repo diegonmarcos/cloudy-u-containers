@@ -115,6 +115,26 @@ class Wake(unittest.TestCase):
         self.assertIn("not ready", ctl.last_error)
         self.assertFalse(ctl.waking)
 
+    def test_backend_stopped_while_waiting_is_started_again(self):
+        # oci-apps 2026-12-23 05:49Z: a request found the backend running but not ready (a redeploy recreating it), the
+        # container then stopped, and the front polled it for the whole 420 s wake_timeout without starting it.
+        c, d, ctl = self.make(ready_after=30, timeout=420, running=True)
+        polls = {"n": 0}
+        inner = ctl.probe
+
+        async def probe(path):
+            polls["n"] += 1
+            if polls["n"] == 3:
+                d.is_running = False  # stopped under the waiting request
+            return await inner(path)
+        ctl.probe = probe
+        took = run(ctl.ensure_ready("/embeddings"))
+        self.assertEqual(d.starts, 1)
+        self.assertTrue(d.is_running)
+        self.assertLess(took, 60)
+        self.assertEqual(ctl.wakes, 1)
+        self.assertIsNone(ctl.last_error)
+
     def test_pdf_waits_for_liveness_not_models(self):
         c = Clock()
         d = FakeDocker(False)

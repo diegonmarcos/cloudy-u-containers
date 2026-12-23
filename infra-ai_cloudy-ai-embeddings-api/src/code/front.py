@@ -196,6 +196,14 @@ class Controller:
                     await self.docker.start()
                     self.wakes += 1
                 while (await self.probe(probe_path)) != 200:
+                    # The backend can stop while a request waits for it: a request that arrived while it was running but not
+                    # ready (a redeploy recreating it, a crash or OOM kill during the model load) used to poll a stopped
+                    # container until wake_timeout_s and answer 503, and every request queued on the lock behind it waited
+                    # the same 420 s (oci-apps 2026-12-23 05:49Z: wake_timeout 420.3 s with no wake logged). Start it again.
+                    if not await self.docker.running():
+                        log("wake", reason="stopped_while_waiting", path=path)
+                        await self.docker.start()
+                        self.wakes += 1
                     if self.clock() - t0 > self.wake_timeout_s:
                         self.last_error = "not ready after %ds" % self.wake_timeout_s
                         log("wake_timeout", seconds=round(self.clock() - t0, 1))
