@@ -136,6 +136,29 @@ want "and renders it again" "$out" services svc-jev
 # a docs push while a _shared render is in flight leaves the consumer out of Ship
 echo n2 > "$t/_shared/notes.md"; g commit -qam docs2; s10=$(g rev-parse HEAD)
 want "docs push during a _shared render defers the consumer" "$(WATERMARK=$s6 bash "$decide" push "$s9" "$s10" "$t")" defer svc-jev
+# a tester or a doc is never a render input (6e30a4f7 itself: courier-decide.test.sh -> the _shared/test dir ref of another
+# tester -> a JSON naming its tester -> oom-priority.json -> engine.nix rendered 114 services, render-dist 51265975733)
+mkdir -p "$t/_shared/test"
+printf '{"_doc":"guard: _shared/test-defaults.mjs","a":2}\n' > "$t/_shared/lib/defaults.json"
+printf 'readFileSync("./lib/defaults.json")\n' > "$t/_shared/test-defaults.mjs"
+printf 'for f in _shared/test; do :; done\n' > "$t/_shared/test/scan.test.sh"; printf 'bash ../test-defaults.mjs\n' > "$t/_shared/test/run.sh"
+printf 'see ./lib/defaults.json\n' > "$t/_shared/README.md"
+g add -A; g commit -qm "shared: testers and docs"; s11=$(g rev-parse HEAD)
+echo '// v2' >> "$t/_shared/test-defaults.mjs"; g commit -qam "shared: tester"; s12=$(g rev-parse HEAD)
+out=$(bash "$decide" push "$s11" "$s12" "$t")
+want "a _shared tester named by a consumed JSON renders nothing" "$out" services ""
+want "and ships as before" "$out" action ship
+echo '# v2' >> "$t/_shared/test/scan.test.sh"; g commit -qam "shared: test dir"; s13=$(g rev-parse HEAD)
+want "a file under _shared/test renders nothing" "$(bash "$decide" push "$s12" "$s13" "$t")" services ""
+echo 'more' >> "$t/_shared/README.md"; g commit -qam "shared: doc"; s14=$(g rev-parse HEAD)
+want "a _shared doc that names a consumed file renders nothing" "$(bash "$decide" push "$s13" "$s14" "$t")" services ""
+printf '{"_doc":"guard: _shared/test-defaults.mjs","a":3}\n' > "$t/_shared/lib/defaults.json"; g commit -qam "shared: defaults again"; s15=$(g rev-parse HEAD)
+want "the consumed JSON that names its tester still renders its consumer" "$(bash "$decide" push "$s14" "$s15" "$t")" services svc-eng
+# mutant: testers and docs carry edges again -> the tester change fans out to the engine's consumer
+mut=$(mktemp); sed 's/function inert(p) { return /function inert(p) { return 0; return /' "$decide" > "$mut"
+grep -q 'function inert(p) { return 0; return' "$mut" || { echo "FAIL the inert mutant is not a mutant"; fail=1; }
+want "the mutant where testers carry edges is caught" "$(bash "$mut" push "$s11" "$s12" "$t")" services svc-eng
+rm -f "$mut"
 # mutant: the decision without the _shared consumers ships the engine change at once
 mut=$(mktemp); sed 's/; shared_consumers "$from" "$to" | sed .*$/)/' "$decide" > "$mut"
 grep -q 'shared_consumers "$from"' "$mut" && { echo "FAIL the _shared mutant is not a mutant"; fail=1; }

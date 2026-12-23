@@ -83,11 +83,14 @@ shared_consumers() {
       return rel
     }
     function covers(r, c) { return c == r || index(c, r "/") == 1 }
-    $1 == "C" { aff[$2] = 1; next }
+    # a tester or a doc is never a render input: it neither seeds nor carries an edge (a test dir ref, a JSON naming
+    # its tester and the tester reading oom-priority.json once chained courier-decide.test.sh to engine.nix: 114 services)
+    function inert(p) { return p ~ /(^|\/)tests?(\/|$)/ || p ~ /(^|\/)test-[^\/]*$/ || p ~ /[._]test\.[^\/]*$/ || p ~ /\.md$/ }
+    $1 == "C" { if (!inert($2)) aff[$2] = 1; next }
     { f = $2; r = $3
       if ($1 == "L") { d = f; sub(/\/[^\/]*$/, "", d); r = norm(d, r) }
       sub(/[.\/]+$/, "", r)
-      if (r !~ /^_shared\// || r == f) next
+      if (r !~ /^_shared\// || r == f || inert(f) || inert(r)) next
       ref[++nref] = f; to[nref] = r }
     END {
       do { grew = 0

@@ -25,7 +25,11 @@ in
         # IMAP/SMTPS for legacy clients and historical mail.
         SMTP_HOST = "10.0.0.3";
         SMTP_PORT = "25";
-        LISTEN_HOST = svc."cloudy-mail-http-to-smtp-api".ip or svc."http-to-smtp-proxy-api".ip; # #1450: keyed by the renamed service
+        # #1450 keys the lookup by the renamed service; the old name is a legacy alias (build-*.json legacy_aliases), never a
+        # services key. gen-configs drops an enabled=false service from container.services (decommissioned 2026-05-21,
+        # #2063 retired from gcp-proxy), so the declared gcp-proxy WG address of the last render stands in, like every
+        # other compose.nix (`svc."<name>".ip or "<host WG IP>"`). The lookup without a default broke render-dist 51266398977.
+        LISTEN_HOST = svc."cloudy-mail-http-to-smtp-api".ip or "10.0.0.1";
         LISTEN_PORT = toString buildJson.ports.app;
         # Shadow (parallel) delivery: Stalwart on :2025. Stalwart is the
         # JMAP backend — receives the same email in parallel so JMAP
