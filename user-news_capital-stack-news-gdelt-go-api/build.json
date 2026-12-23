@@ -4,16 +4,17 @@
     "group": "Cloud Apps",
     "category": "Inboxes"
   },
-  "description": "Go port of capital-stack-news-gdelt-api (GDELT news aggregator: fetch worker + SQLite cache + read API /news/articles /timeline /tone /topics), shadow stage: runs next to the Node container on its own port and its own cache, outside every request path (ticket #1882)",
+  "description": "GDELT news aggregator (Go), live since the #1882 cutover on 10.0.0.6:3019 with the news-gdelt SQLite cache volume",
   "ports": {
-    "app": 3142
+    "app": 3019
   },
   "bind_host": "10.0.0.6",
   "category": "tools",
   "deploy": {
     "host": "oci-apps",
     "remote_path": "/opt/containers/capital-stack-news-gdelt-go-api",
-    "compose_flags": "--build"
+    "compose_flags": "--build",
+    "cutover_probe": "curl -fsS -m 8 \"http://${ADDR:-10.0.0.6}:${PORT:-3019}/health\" | grep -q '\"status\":\"ok\"' && curl -fsS -m 20 \"http://${ADDR:-10.0.0.6}:${PORT:-3019}/news/topics\" | grep -q '\"topics\"'"
   },
   "compose": {
     "custom": true
@@ -40,7 +41,7 @@
     "app": {
       "container_name": "capital-stack-news-gdelt-go-api",
       "image": "ghcr.io/diegonmarcos/capital-stack-news-gdelt-go-api:latest",
-      "port": 3142,
+      "port": 3019,
       "port_env": "PORT",
       "public": false,
       "proxy": null,
@@ -85,5 +86,5 @@
       "_doc": "Mutation proof: the Go port is fed a skewed upstream; the harness must report differing requests (the grep passes only then, not on a build error)."
     }
   },
-  "_doc_shadow": "Shadow stage (#1882). The live Node news-gdelt (container capital-stack-news-gdelt-api, port 3019, volume news-gdelt_news_gdelt_cache) is untouched. This container has no env_file and no secret, caches on its own tmpfs and binds the oci-apps WG IP only. Two quirks of the Node service are reproduced on purpose for parity and listed for a follow-up: the freshness check reads row.fetchedAt (the column is fetched_at) so every on-demand request refetches upstream, and /news/topics therefore omits lastFetch for cached topics. Switch-over (Caddy route, mesh name) is a separate step after the live comparison."
+  "_doc_cutover_2026-12-23": "#1882: the Go service is live on 10.0.0.6:3019 with the Node service's cache volume news-gdelt_news_gdelt_cache (ledger: 7 clean days 12-16..22, eligible_on 2026-12-23; Fable 2026-12-22 section 7). Runs as 0:0 with every capability dropped: the cache files are root-owned (the Node container, user appuser, could not write them and served 0 articles). The Node service stays declared under ship_hold, so its routes and aliases (derived from its declaration) still point at :3019. Rollback: lift that hold and move this service back to :3142."
 }

@@ -41,6 +41,7 @@
     }
   },
   "build": {
+    "ship_hold": "Superseded by capital-stack-news-gdelt-go-api (#1882 cutover 2026-12-23), which serves this port 3019 and this cache volume on oci-apps. Shipping this one again takes 3019 back. Declaration, routes, aliases and source stay as the rollback: lift this hold and move the Go service back to :3142.",
     "headers_enforced": true
   },
   "legacy_aliases": {

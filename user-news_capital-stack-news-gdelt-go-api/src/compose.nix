@@ -1,7 +1,8 @@
 # compose.nix — pure attrset describing docker-compose.yml for capital-stack-news-gdelt-go-api.
 # engine.nix serialises it via lib.generators.toYAML, merging compose-defaults.json.
 #
-# Shadow stage of ticket #1882: the Go port runs beside the Node news-gdelt on the same host, own port (3142), own container name and its own tmpfs cache (it never touches the Node service's SQLite volume). It is NOT in Caddy's path and no client dials it. FETCH_INTERVAL 3600 keeps its extra pressure on the GDELT API low while both run.
+# LIVE since the #1882 cutover: it serves 10.0.0.6:3019 (the port every route and alias of the Node news-gdelt resolves to) on
+# that service's cache volume. The Node service is held (build.ship_hold) as the rollback.
 { buildJson, container }:
 
 let
@@ -17,13 +18,16 @@ in
       network_mode = "host";
       read_only = true;
       command = [ bin  ];
-      tmpfs = [ "/cache:uid=65532,gid=65532,mode=0700,size=64m" ];
+      # the cache files on the volume are root-owned
+      user = "0:0";
+      volumes = [ "news_gdelt_cache:/cache" ];
+      tmpfs = [ "/tmp:size=16m" ];
       environment = {
         PORT = toString buildJson.ports.app;
         TZ   = "Europe/Paris";
         MCP_HTTP_HOST = "10.0.0.6";
         CACHE_DIR = "/cache";
-        FETCH_INTERVAL = "3600";
+        FETCH_INTERVAL = "900";
         BASE_PATH = "/news";
       };
       healthcheck = {
@@ -39,4 +43,5 @@ in
         // (if buildJson.resources ? mem_reservation then { reservations = { memory = buildJson.resources.mem_reservation; }; } else {});
     };
   };
+  volumes.news_gdelt_cache = { external = true; name = "news-gdelt_news_gdelt_cache"; };
 }
