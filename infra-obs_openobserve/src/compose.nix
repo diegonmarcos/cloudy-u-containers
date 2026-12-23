@@ -14,6 +14,9 @@ in
       image          = binariesImage;
       container_name = app.container_name;
       network_mode   = "host";
+      # #2249 (Fable, owner-approved): rotated json-file logs are gzip-compressed. Merged over the fleet default
+      # (10m x 7, _shared/compose-defaults.json) by engine.nix's recursiveUpdate, so size and count are unchanged.
+      logging.options.compress = "true";
       environment = {
         ZO_HTTP_PORT  = appPort;
         ZO_HTTP_ADDR  = bindIp;
