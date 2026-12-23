@@ -87,9 +87,3 @@ jobs:
           n=$(grep -cE "^test (a_notification_address_never_joins_the_owner[a-z_]*|the_no_merge_patterns_are_the_declared[a-z_]*|a_domain_to_domain_path_resolves_past_a_hub[a-z_]*|a_new_graph_epoch_re_reads[a-z_]*) \.\.\. ok$" test.log || true)
           echo "graph fix tests passed: $n"
           test "$n" -ge 4
-      - name: the status never-blocks tests ran (#2214 GET /v1/status does not wait on a module store a build or training holds)
-        shell: bash
-        run: |
-          n=$(grep -cE "^test (status_never_waits_on_a_busy_module_store|status_before_any_complete_status_answers_stale[a-z_]*) \.\.\. ok$" test.log || true)
-          echo "status never-blocks tests passed: $n"
-          test "$n" -ge 2

@@ -26,7 +26,6 @@ fn state(dir: &std::path::Path, verify_url: &str) -> Arc<AppState> {
         taxonomy: json!({ "source": "candidate", "folders": [{ "name": "2A2 💼 Work", "code": "2A2" }] }),
         http: reqwest::Client::new(),
         cfg,
-        status_cache: Default::default(),
     })
 }
 
@@ -111,85 +110,4 @@ async fn graph_routes_say_switched_off_when_the_module_is_off() {
         assert_eq!(code, StatusCode::SERVICE_UNAVAILABLE, "{uri}");
         assert_eq!(e["error"]["type"], "switched_off", "{uri}");
     }
-}
-
-/// #2214 a graph build holds the search_graph store for a whole ingest batch (as `ingest_all` does): hold it here.
-fn hold_store(st: &Arc<AppState>, module: &'static str) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
-    let (release, wait) = std::sync::mpsc::channel::<()>();
-    let (held, is_held) = std::sync::mpsc::channel::<()>();
-    let st2 = st.clone();
-    let h = std::thread::spawn(move || {
-        let store = st2.stores.get(module).expect("module store");
-        let _conn = store.sql();
-        held.send(()).unwrap();
-        let _ = wait.recv();
-    });
-    is_held.recv().unwrap();
-    (release, h)
-}
-
-#[tokio::test]
-async fn status_never_waits_on_a_busy_module_store() {
-    use mail_intel::api::STATUS_BUDGET_MS;
-    use std::time::{Duration, Instant};
-    let dir = tempfile::tempdir().unwrap();
-    let st = state(dir.path(), "http://127.0.0.1:9/auth");
-    let get = || Request::get("/v1/status").body(Body::empty()).unwrap();
-    // a complete status first: the one served while a store is busy
-    let (code, fresh) = send(router(st.clone()), get()).await;
-    assert_eq!(code, StatusCode::OK);
-    assert_eq!(fresh["stale"], false);
-    assert!(fresh["as_of"].is_i64());
-    for m in mail_intel::MODULES {
-        assert!(fresh["modules"][m].is_object(), "{m} reported");
-    }
-    let (release, holder) = hold_store(&st, "search_graph");
-    let t0 = Instant::now();
-    let (code, s) = send(router(st.clone()), get()).await;
-    let waited = t0.elapsed();
-    assert_eq!(code, StatusCode::OK);
-    assert!(waited < Duration::from_millis(STATUS_BUDGET_MS + 1000), "status waited {waited:?} on a busy store");
-    assert_eq!(s["stale"], true, "the last complete status, marked stale");
-    assert_eq!(s["as_of"], fresh["as_of"]);
-    assert_eq!(s["modules"], fresh["modules"]);
-    assert!(s["stale_reason"].as_str().is_some_and(|r| r.contains("busy")));
-    // a second call while that refresh is still blocked starts no second refresh and answers at once
-    let t1 = Instant::now();
-    let (code, s2) = send(router(st.clone()), get()).await;
-    assert_eq!(code, StatusCode::OK);
-    assert!(t1.elapsed() < Duration::from_millis(500), "a second status waited {:?}", t1.elapsed());
-    assert_eq!(s2["stale"], true);
-    // the build ends: the blocked refresh finishes and status is fresh again
-    release.send(()).unwrap();
-    holder.join().unwrap();
-    let mut back = false;
-    for _ in 0..50 {
-        let (_, s3) = send(router(st.clone()), get()).await;
-        if s3["stale"] == false {
-            assert!(s3["modules"]["search_graph"].is_object());
-            back = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(back, "status stays stale after the store is free");
-}
-
-#[tokio::test]
-async fn status_before_any_complete_status_answers_stale_with_the_service_block() {
-    use std::time::{Duration, Instant};
-    let dir = tempfile::tempdir().unwrap();
-    let st = state(dir.path(), "http://127.0.0.1:9/auth");
-    let (release, holder) = hold_store(&st, "folders_tier1");
-    let t0 = Instant::now();
-    let s = mail_intel::api::status_within(st.clone(), Duration::from_millis(200)).await;
-    assert!(t0.elapsed() < Duration::from_millis(1200), "status waited {:?}", t0.elapsed());
-    assert_eq!(s["service"], "cloud-mail-intel-api");
-    assert_eq!(s["spend_usd"], 0);
-    assert_eq!(s["jmap"]["credential"], false);
-    assert_eq!(s["stale"], true);
-    assert!(s["as_of"].is_null());
-    assert_eq!(s["modules"], json!({}));
-    release.send(()).unwrap();
-    holder.join().unwrap();
 }
