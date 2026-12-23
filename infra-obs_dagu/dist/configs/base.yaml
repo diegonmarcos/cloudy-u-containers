@@ -46,6 +46,9 @@ info_mail:
 
 # #2119 Alerts > Dagu: every DAG run that fails posts one message to the ci_dagu channel (WG mesh address of ntfy on oci-apps,
 # never a public route). The handler never fails the run: a missing ntfy is not a second incident.
+# #2258 then the failure mail of a DAG that opts in (mail_on.failure), sent by lib/mail-failure.sh because Dagu 2.5.0's
+# own mailer writes unwrapped base64 that maddy refuses. Its exit status is the handler's: a lost mail shows as a failed
+# handler in Dagu, after ntfy has already posted.
 handler_on:
   failure:
     command: |
@@ -56,3 +59,4 @@ handler_on:
         -d "DAG: ${DAG_NAME:-unknown}
       Run: ${DAG_RUN_ID:-unknown}
       Status: failed" || true
+      /bin/sh /var/lib/dagu/dags/lib/mail-failure.sh
