@@ -185,6 +185,10 @@
       "cmd": "python3 src/dags/test_git-partial-sync.py",
       "_doc": "#2239 ops_git-sync: new clones are blobless with the gitea promisor (full clone for private repos, history walkers, gitea down), and the weekly resolve check backfills or alerts; real git fixtures, each guard proven red by a mutant."
     },
+    "git-sync-failures": {
+      "cmd": "python3 src/dags/test_ops_git-sync.py",
+      "_doc": "#2261 ops_git-sync fails (and alerts, naming the repos) when a repo does not sync; a tree with LFS pointers whose objects do not exist syncs when .lfsconfig excludes that path."
+    },
     "git-partial-convert": {
       "cmd": "python3 src/dags/test_git-partial-convert.py",
       "_doc": "#2239 D2-alt in-place blob:none conversion with the gitea promisor: real git fixtures (clean, unpushed commit, stash, dirty tree, gitea stopped, rewrite + prune, dry run, keep-set hole, post-repack faults restored), each guard proven red by a mutant."
