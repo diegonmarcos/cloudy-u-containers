@@ -337,10 +337,12 @@ in
         C3_API_URL                      = c3ApiUrl;
         C3_BIND_IP                      = selfWgIp;
         C3_PORT                         = toString c3Port;
-        C3_ACTION_URL                   = "http://mattermost-bots:${toString c3Port}/c3/action";
-        C3_SLASH_URL                    = "http://mattermost-bots:${toString c3Port}/c3";
+        # #2243 Mattermost calls these back on every button press and slash command. Under host networking no resolver knows the
+        # container name "mattermost-bots", so every poll vote failed: use the address the bridge binds (C3_BIND_IP).
+        C3_ACTION_URL                   = "http://${selfWgIp}:${toString c3Port}/c3/action";
+        C3_SLASH_URL                    = "http://${selfWgIp}:${toString c3Port}/c3";
         # #2087 polls: the poll button callback (Mattermost -> bridge) and the relay the votes are forwarded to (mesh; auth is C3_PUBLISH_TOKEN from .secrets).
-        C3_POLL_URL                     = "http://mattermost-bots:${toString c3Port}/c3/poll/vote";
+        C3_POLL_URL                     = "http://${selfWgIp}:${toString c3Port}/c3/poll/vote";
         # #2103 (as P1a): the owned mesh record WITH its port. The port-less hub name answered 308 to https,
         # so the vote POST never reached the relay (urllib/requests do not re-POST a 308 with its bearer).
         C3BOT_RELAY_URL                 = "http://c3bot-relay.mesh.diegonmarcos.com:3119/c3bot-relay";

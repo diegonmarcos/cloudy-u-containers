@@ -103,6 +103,16 @@ class PollTests(unittest.TestCase):
         host_port = url.split("//", 1)[1].split("/", 1)[0]
         self.assertRegex(host_port, r"^[a-z0-9-]+\.mesh\.diegonmarcos\.com:\d+$")
 
+    def test_compose_every_button_calls_the_address_the_bridge_binds(self):
+        # #2243: network_mode host has no name "mattermost-bots": Mattermost could not call the bridge and no vote was recorded
+        src = open(os.path.join(HERE, "..", "compose.nix")).read()
+        self.assertRegex(src, r"C3_BIND_IP\s+= selfWgIp;")
+        self.assertIn('MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS = "localhost,${selfWgIp}";', src)
+        for name in ("C3_ACTION_URL", "C3_SLASH_URL", "C3_POLL_URL"):
+            line = [l for l in src.splitlines() if l.strip().startswith(name + " ")]
+            self.assertEqual(len(line), 1)
+            self.assertIn('"http://${selfWgIp}:${toString c3Port}/c3', line[0])
+
     def test_bad_signature_and_unknown_poll_record_nothing(self):
         self.assertEqual(self.vote(0, sig="0" * 32)[0], 401)
         self.assertEqual(self.vote(7)[0], 404)
