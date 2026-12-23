@@ -28,8 +28,15 @@ steps:
         svc=${rest##*:}
         url="$proto:${rest%:*}"
         # #2194 curl itself prints 000 when nothing answered: `|| echo 000` made it "000000", which matched no case.
-        HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "$url" 2>/dev/null) || true
-        HTTP_CODE=${HTTP_CODE:-000}
+        # an outage is a sustained failure: a down answer is asked again twice (one slow answer under load paged
+        # hedgedoc, which answered on the next run). A probe host with no egress is not retried per endpoint.
+        for try in 1 2 3; do
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "$url" 2>/dev/null) || true
+          HTTP_CODE=${HTTP_CODE:-000}
+          case "$HTTP_CODE" in 000|502|503|504) ;; *) break ;; esac
+          [ "$try" = 3 ] || [ "$(grep -c '^down ' "$RES" || true)" -ge 3 ] && break
+          sleep "${PROBE_BACKOFF_SECONDS:-10}"
+        done
         # DOWN only if unreachable (000) or backend dead (502/503/504). An
         # auth-gated endpoint answers 401/403 UNAUTHENTICATED — that proves the
         # endpoint is ALIVE and correctly gating, NOT down. Treating >=400 as
