@@ -159,6 +159,11 @@ want "and renders it again" "$out" services svc-jev
 # a docs push while a _shared render is in flight leaves the consumer out of Ship
 echo n2 > "$t/_shared/notes.md"; g commit -qam docs2; s10=$(g rev-parse HEAD)
 want "docs push during a _shared render defers the consumer" "$(WATERMARK=$s6 bash "$decide" push "$s9" "$s10" "$t")" defer svc-jev
+# `consumers` mode (cloudy-t-infra's manual-Ship deferral asks it, #2217): only the _shared consumers, no decision lines
+c1=$(bash "$decide" consumers "$s0" "$s1" "$t"); [ "$c1" = svc-eng ] && echo "PASS consumers: the engine's consumer" || { echo "FAIL consumers s0..s1: '$c1'"; fail=1; }
+c2=$(bash "$decide" consumers "$s1" "$s3" "$t"); [ "$c2" = "svc-jev svc-lnk" ] && echo "PASS consumers: directory and symlink consumers" || { echo "FAIL consumers s1..s3: '$c2'"; fail=1; }
+c3=$(bash "$decide" consumers "$s3" "$s4" "$t"); [ -z "$c3" ] && echo "PASS consumers: a _shared path nothing consumes -> none" || { echo "FAIL consumers s3..s4: '$c3'"; fail=1; }
+c4=$(bash "$decide" consumers 0000000000000000000000000000000000000000 "$s4" "$t"); [ -z "$c4" ] && echo "PASS consumers: an undiffable range prints nothing" || { echo "FAIL consumers zero: '$c4'"; fail=1; }
 # a tester or a doc is never a render input (6e30a4f7 itself: courier-decide.test.sh -> the _shared/test dir ref of another
 # tester -> a JSON naming its tester -> oom-priority.json -> engine.nix rendered 114 services, render-dist 51265975733)
 mkdir -p "$t/_shared/test"

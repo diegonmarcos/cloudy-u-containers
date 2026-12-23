@@ -3,6 +3,7 @@
 # does with one event. Pure decision: reads git, prints key=value lines, dispatches nothing.
 #
 #   usage: courier-decide.sh <event> <before> <after> [repo-dir]
+#          courier-decide.sh consumers <from> <to> [repo-dir]   only the _shared consumers of <from>..<to> (#2217)
 #   env:   WATERMARK      last commit whose range was announced (refs/courier/announced); widens <before> to it
 #          RENDERED       services render-dist just rendered, RENDERED_FROM the commit it rendered them from
 #          RENDER_FAILED  true when render-dist could not finish
@@ -50,8 +51,8 @@ emit() { # action services defer mark
   printf 'action=%s\nservices=%s\ndefer=%s\nbefore=%s\nafter=%s\nmark=%s\n' "$1" "$2" "$3" "$before" "$after" "$4"; }
 commit() { git -C "$repo" cat-file -e "${1}^{commit}" 2>/dev/null; }
 
-case "$before" in ''|*[!0]*) ;; *) emit ship "" "" "$after"; exit 0;; esac   # all-zero before: branch creation
-if ! commit "$before" || ! commit "$after"; then emit ship "" "" "$after"; exit 0; fi
+case "$before" in ''|*[!0]*) ;; *) [ "$event" = consumers ] && exit 0; emit ship "" "" "$after"; exit 0;; esac   # all-zero before: branch creation
+if ! commit "$before" || ! commit "$after"; then [ "$event" = consumers ] && exit 0; emit ship "" "" "$after"; exit 0; fi
 
 # #2217 the services that consume a _shared/ path changed in <from>..<to>, one per line (unfiltered service dirs).
 # A reference is a _shared/<path> string in a consumer file, a ./ or ../ path in a _shared file resolved against its
@@ -110,6 +111,16 @@ shared_consumers() {
     }'
 }
 
+# A service directory render-dist can render at <to>: build.json and build.sh, and something to render.
+renderable() {
+  local to=$1 top=$2
+  git -C "$repo" cat-file -e "$to:$top/build.json" 2>/dev/null || return 1
+  git -C "$repo" cat-file -e "$to:$top/build.sh" 2>/dev/null || return 1
+  # nothing to render: no committed dist/ and no src/flake.nix (a Docker-only service such as infra-obs_reports, #1978);
+  # render-dist would fail on it (no flake) and the push would never ship, so it ships from the push as before
+  git -C "$repo" cat-file -e "$to:$top/dist" 2>/dev/null || git -C "$repo" cat-file -e "$to:$top/src/flake.nix" 2>/dev/null || return 1
+}
+
 # The services whose render inputs changed in <from>..<to>, one line, space-separated.
 render_inputs() {
   local from=$1 to=$2 services="" p top rest mode sha path _
@@ -119,11 +130,7 @@ render_inputs() {
     top=${p%%/*}; rest=${p#*/}
     case "$rest" in dist/*) continue;; esac
     printf '%s' "$top" | grep -Eq '^[a-z0-9][a-z0-9_-]{1,80}$' || continue
-    git -C "$repo" cat-file -e "$to:$top/build.json" 2>/dev/null || continue
-    git -C "$repo" cat-file -e "$to:$top/build.sh" 2>/dev/null || continue
-    # nothing to render: no committed dist/ and no src/flake.nix (a Docker-only service such as infra-obs_reports, #1978);
-    # render-dist would fail on it (no flake) and the push would never ship, so it ships from the push as before
-    git -C "$repo" cat-file -e "$to:$top/dist" 2>/dev/null || git -C "$repo" cat-file -e "$to:$top/src/flake.nix" 2>/dev/null || continue
+    renderable "$to" "$top" || continue
     case " $services " in *" $top "*) ;; *) services="${services:+$services }$top";; esac
   done < <(git -C "$repo" diff --no-renames --name-only "$from" "$to"; shared_consumers "$from" "$to" | sed 's|$|/src/_shared-consumer|')
 
@@ -144,6 +151,19 @@ render_inputs() {
   printf '%s' "$services"
 }
 minus() { local w out=""; for w in $1; do case " $2 " in *" $w "*) ;; *) out="${out:+$out }$w";; esac; done; printf '%s' "$out"; }
+
+# `consumers <from> <to>`: only the services that render a _shared path changed in <from>..<to>, one line, space-separated
+# (cloudy-t-infra's cloud-ship-detect-unrendered.sh asks this for a manual Ship, #2217: one closure, no second copy).
+if [ "$event" = consumers ]; then
+  out=""
+  while IFS= read -r top; do
+    [ -n "$top" ] || continue
+    printf '%s' "$top" | grep -Eq '^[a-z0-9][a-z0-9_-]{1,80}$' || continue
+    renderable "$after" "$top" || continue
+    out="${out:+$out }$top"
+  done < <(shared_consumers "$before" "$after")
+  printf '%s' "$out"; exit 0
+fi
 
 pushed_before=$before
 if [ -n "${WATERMARK:-}" ] && commit "$WATERMARK" && git -C "$repo" merge-base --is-ancestor "$WATERMARK" "$before"; then before=$WATERMARK; fi
