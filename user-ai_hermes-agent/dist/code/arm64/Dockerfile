@@ -7,9 +7,9 @@
 # ║ Rebuild: a_solutions/user-ai_hermes-agent/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
 # Type B — wrap upstream, arch=arm64
-FROM ghcr.io/diegonmarcos/hermes-agent:latest
+FROM ghcr.io/diegonmarcos/hermes-agent:upstream
 LABEL org.opencontainers.image.source="https://github.com/diegonmarcos/cloudy-t-infra"
-LABEL cloud.diegonmarcos.from-image="ghcr.io/diegonmarcos/hermes-agent:latest"
+LABEL cloud.diegonmarcos.from-image="ghcr.io/diegonmarcos/hermes-agent:upstream"
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq ripgrep procps htop lsof psmisc wget openssh-client rsync unzip zip xz-utils iproute2 net-tools iputils-ping dnsutils netcat-openbsd tree file less patch make gcc bc strace tcpdump vim nano sysstat && rm -rf /var/lib/apt/lists/*
 RUN set -eu; ARCH="$(uname -m)"; case "$ARCH" in aarch64|arm64) TOOL_ARCH=arm64 ;; x86_64|amd64) TOOL_ARCH=amd64 ;; *) echo "unsupported architecture: $ARCH" >&2; exit 1 ;; esac; GH_VERSION=2.63.2; curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${TOOL_ARCH}.tar.gz" | tar -xz -C /tmp; install -m 0755 "/tmp/gh_${GH_VERSION}_linux_${TOOL_ARCH}/bin/gh" /usr/local/bin/gh; rm -rf "/tmp/gh_${GH_VERSION}_linux_${TOOL_ARCH}"; YQ_VERSION=4.44.6; curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_${TOOL_ARCH}"; chmod +x /usr/local/bin/yq; for t in ps top watch free vmstat uptime htop lsof pstree killall wget ssh rsync unzip zip xz ss netstat ping dig host nc tree file less patch make gcc bc strace tcpdump vim nano iostat gh yq jq rg git curl; do command -v "$t" >/dev/null || { echo "agent toolbelt: missing $t" >&2; exit 1; }; done
