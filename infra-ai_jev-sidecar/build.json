@@ -52,5 +52,8 @@
       "cwd": "../_shared"
     }
   },
-  "_doc_mirror": "#1879: JEV_MIRROR_URL (compose.nix) points at the Go shadow jev-sidecar-go; every answered /decide and /outcome is replayed there after the answer, GET /mirror serves the parity tally (see infra-ai_jev-sidecar-go/build.json _doc_mirror). The Python sidecar stays the hermes plugin shim after a cutover."
+  "_doc_mirror": "#1879: JEV_MIRROR_URL (compose.nix) points at the Go shadow jev-sidecar-go; every answered /decide and /outcome is replayed there after the answer, GET /mirror serves the parity tally (see infra-ai_jev-sidecar-go/build.json _doc_mirror). The Python sidecar stays the hermes plugin shim after a cutover.",
+  "build": {
+    "ship_hold": "Superseded by jev-sidecar-go (#1879 cutover 2026-12-22), which serves 10.0.0.6:3110; every caller dials 3110. Shipping this Python one again from a tree older than the cutover would take 3110 back. The running container on :3147, the declaration and the source stay as the rollback until 2027-01-05: lift this hold and swap the two ports."
+  }
 }
