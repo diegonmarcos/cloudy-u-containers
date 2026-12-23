@@ -35,6 +35,16 @@ steps:
       fi
       FAILED=""
       PEERS=$(if [ -f "$MON_TARGETS" ]; then jq -r '.vms[] | "\(.ip):\(.name):22"' "$MON_TARGETS"; else echo -e "10.0.0.1:gcp-proxy:22\n10.0.0.3:oci-mail:25\n10.0.0.4:oci-analytics:22"; fi)
+      # An SSH peer is probed with a real identification string and its banner is read back. Junk on port 22 made sshd
+      # log "banner exchange: invalid format" + "send_error: write: Broken pipe" at error level every run, which the
+      # journal alerts then posted.
+      probe() {
+        if [ "$2" = 22 ]; then
+          timeout 3 bash -c 'exec 3<>/dev/tcp/$0/$1; printf "SSH-2.0-mesh-probe\r\n" >&3; IFS= read -r b <&3; [[ $b == SSH-* ]]' "$1" "$2" 2>/dev/null
+        else
+          echo QUIT | timeout 3 bash -c "cat > /dev/tcp/$1/$2" 2>/dev/null
+        fi
+      }
       echo "$PEERS" | while IFS=: read -r ip name port; do
         [ -z "$ip" ] && continue
         case " $HELD_VMS " in *" $name "*)
@@ -45,7 +55,7 @@ steps:
           fi
           continue ;;
         esac
-        if ! echo QUIT | timeout 3 bash -c "cat > /dev/tcp/$ip/$port" 2>/dev/null; then
+        if ! probe "$ip" "$port"; then
           echo "  - $name ($ip) port $port UNREACHABLE" >> /tmp/mesh-failed.$$
         fi
       done

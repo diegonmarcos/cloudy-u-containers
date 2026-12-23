@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""#2249 tester: lib/disk_budget.py stops ONLY the container over its cap, never a protected or undeclared one, and
+the second step of health_disk-guard runs it on every declared VM and posts what it says. Each rule has a mutant that must go red."""
+import base64, json, os, subprocess, sys, tempfile
+import yaml
+sys.dont_write_bytecode = True
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, "lib"))
+import disk_budget as db
+
+G = db.GIB
+fails = 0
+
+
+def check(name, cond):
+    global fails
+    print(("ok   " if cond else "FAIL ") + name)
+    fails += 0 if cond else 1
+
+
+DECL = {"name": "vm", "mode": "enforce", "fs_gb": 100, "os_reserve_gb": 20, "floor_free_gb": 12, "budget_pct": 95,
+        "services": {"p-a": {"containers": ["a"], "rw_gb": 1, "image_gb": 1}, "p-b": {"containers": ["b"], "rw_gb": 1, "image_gb": 1},
+                     "p-d": {"containers": ["dagu"], "rw_gb": 1, "image_gb": 1},
+                     "p-j": {"containers": ["janitor"], "rw_gb": 1, "image_gb": 0.1}},
+        "volumes": {"va": 5, "vb": 5}, "binds": {}, "never_stop": ["dagu"], "observers": ["janitor"]}
+
+
+def mt(i, anon=False, rw=True):
+    return {"id": i, "rw": rw, "anonymous": anon}
+
+
+def measured(**kw):
+    m = {"containers": {"a": {"rw": 0, "running": True, "mounts": [mt("va")]}, "b": {"rw": 0, "running": True, "mounts": [mt("vb")]},
+                        "dagu": {"rw": 0, "running": True, "mounts": []}, "janitor": {"rw": 0, "running": True, "mounts": [mt("va"), mt("vb")]},
+                        "stray": {"rw": 0, "running": True, "mounts": []}},
+         "sizes": {"va": 1 * G, "vb": 1 * G}, "images": 2 * G, "total_used": 10 * G, "free": 50 * G}
+    m.update(kw)
+    return m
+
+
+def run(mod=db, decl=DECL, **kw):
+    m = measured()
+    for k, v in kw.items():
+        if k in ("sizes",):
+            m[k].update(v)
+        elif k == "rw":
+            for c, b in v.items():
+                m["containers"][c]["rw"] = b
+        else:
+            m[k] = v
+    alerts, stops = mod.evaluate(decl, m)
+    return [a[0] for a in alerts], sorted(stops)
+
+
+keys, stops = run()
+check("B1 within caps: nothing stopped, only the undeclared containers are reported", stops == [] and set(keys) == {"undeclared-stray"})
+keys, stops = run(sizes={"va": 6 * G})
+check("B2 volume over its cap stops its writer only (not b, not the observer)", stops == ["a"] and "volume-va" in keys)
+keys, stops = run(rw={"b": 2 * G})
+check("B3 writable layer over its cap stops that container only", stops == ["b"])
+keys, stops = run(rw={"dagu": 2 * G})
+check("B4 a never_stop container is alerted, not stopped", stops == [] and "protected-dagu" in keys)
+keys, stops = run(rw={"stray": 2 * G})
+check("B5 an undeclared container is alerted, not stopped", stops == [] and "oversize-stray" in keys)
+keys, stops = run(decl=dict(DECL, mode="alert"), sizes={"va": 6 * G})
+check("B6 alert mode reports and stops nothing", stops == [] and "would-stop-a" in keys)
+m = measured()
+m["containers"]["a"]["mounts"] = [mt("x" * 64, anon=True)]
+m["sizes"]["x" * 64] = 2 * G
+check("B7 an anonymous volume counts against its container", sorted(db.evaluate(DECL, m)[1]) == ["a"])
+check("B8 total over (fs-os)x95% alerts", "budget" in run(total_used=77 * G)[0] and "budget" not in run(total_used=75 * G)[0])
+check("B9 free below the floor alerts", "floor" in run(free=11 * G)[0])
+pend = dict(DECL, pending={"ticket": 2249, "baseline_gb": 30, "measured_gb": 30})
+check("B10 pending: usage above the baseline alerts", "baseline" in run(decl=pend, total_used=31 * G)[0] and "baseline" not in run(decl=pend, total_used=29 * G)[0])
+check("B11 a volume with no cap is reported, never silent", "undeclared-va" in run(decl=dict(DECL, volumes={"vb": 5}))[0])
+check("B12 images above the declared sum alert", "images" in run(images=4 * G)[0] and "images" not in run(images=2 * G)[0])
+
+# mutants of the decision code: each must break the behaviour above
+SRC = open(os.path.join(here, "lib", "disk_budget.py")).read()
+
+
+def mutant(name, old, new, probe):
+    if old not in SRC:
+        return check("M %s (mutation point exists)" % name, False)
+    ns = {"__name__": "mutant"}
+    exec(compile(SRC.replace(old, new), "mutant", "exec"), ns)
+    mod = type("M", (), {"evaluate": staticmethod(ns["evaluate"])})
+    check("M %s is proven red" % name, not probe(mod))
+
+
+mutant("never_stop ignored", "if name in never:", "if False:", lambda m: run(m, rw={"dagu": 2 * G})[1] == [])
+mutant("volume cap ignored", "if used <= caps[vid] * GIB:", "if True:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
+mutant("rw cap ignored", 'if c["running"] and used > cap * GIB:', "if False:", lambda m: run(m, rw={"b": 2 * G})[1] == ["b"])
+mutant("observers stopped too", "elif name not in ignore:", "else:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
+mutant("floor ignored", 'if m["free"] < decl["floor_free_gb"] * GIB:', "if False:", lambda m: "floor" in run(m, free=11 * G)[0])
+mutant("baseline ignored", 'if pend and m["total_used"]', 'if False and m["total_used"]', lambda m: "baseline" in run(m, decl=pend, total_used=31 * G)[0])
+
+# the DAG: every non-held VM of the real declaration is checked, alerts are posted, a failed check is never silent
+doc = yaml.safe_load(open(os.path.join(here, "health_disk-guard.yaml")))
+step = [x for x in doc["steps"] if x["name"] == "enforce-disk-caps"][0]
+cmd = step["command"]
+real = json.load(open(os.path.join(here, "lib", "disk-budget.json")))
+live = sorted(n for n, v in real["vms"].items() if not v.get("held"))
+check("D1 every 15 minutes, and a red check-disk step does not skip the enforcement",
+      doc["schedule"] == "*/15 * * * *" and doc["steps"][0].get("continue_on", {}).get("failure") is True)
+
+
+def dag(out, command=cmd, state=None):
+    d = tempfile.mkdtemp()
+    # fake ssh: records "target decl-name budget_pct", swallows the script on stdin, prints the canned output
+    open(os.path.join(d, "ssh"), "w").write('#!/bin/sh\ncat >/dev/null\nfor a in "$@"; do last="$a"; done\nprintf "%%s %%s\\n" "$1" "$(printf %%s "$last" | base64 -d | jq -r \'.name + " " + (.budget_pct|tostring)\')" >> %s/calls\ncat %s/out\n' % (d, d))
+    open(os.path.join(d, "curl"), "w").write('#!/bin/sh\nfor a in "$@"; do case "$a" in Title:*) echo "$a" >> %s/titles;; esac; done\n' % d)
+    open(os.path.join(d, "out"), "w").write(out)
+    for f in ("ssh", "curl"):
+        os.chmod(os.path.join(d, f), 0o755)
+    env = {"PATH": d + ":" + os.environ["PATH"], "SSH": "ssh", "NTFY_URL": "http://x", "ALERT_LIB": os.path.join(here, "lib", "alert-state.sh"),
+           "ALERT_STATE_DIR": state or os.path.join(d, "state")}
+    r = subprocess.run(["bash", "-c", command], env=env, capture_output=True, text=True, timeout=60)
+    read = lambda f: open(os.path.join(d, f)).read().splitlines() if os.path.exists(os.path.join(d, f)) else []
+    return r, read("calls"), read("titles")
+
+
+r, calls, titles = dag("INFO|ok\n")
+check("D2 every live VM is checked with its own block and the 95%% budget (%s)" % calls,
+      sorted(c.split()[1] for c in calls) == live and all(c.endswith(" 95") for c in calls))
+check("D3 healthy: exit 0, no post", r.returncode == 0 and titles == [])
+state = tempfile.mkdtemp()
+r, _, titles = dag("ALERT|volume-va|5|over\nINFO|ok\n", state=state)
+check("D4 an ALERT line is posted and the run is red", r.returncode == 1 and len(titles) == len(live))
+r, _, titles = dag("INFO|ok\n", state=state)
+check("D5 a cleared alert posts one OK", r.returncode == 0 and len(titles) == len(live) and all("OK" in t for t in titles))
+r, _, titles = dag("Traceback\n")
+check("D6 a check that did not finish is red and posted", r.returncode == 1 and len(titles) == len(live))
+r, _, _ = dag("ALERT|volume-va|5|over\nINFO|ok\n", cmd.replace('[ "$KIND" = ALERT ] || continue', "continue"))
+check("M ALERT lines dropped is proven red", r.returncode == 0)
+sys.exit(1 if fails else 0)
