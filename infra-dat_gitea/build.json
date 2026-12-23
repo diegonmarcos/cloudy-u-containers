@@ -68,7 +68,7 @@
         "cloud-webapps": "cloudy-h-webapps-mob",
         "cloudy-h-webapps": "cloudy-h-webapps-mob"
       },
-      "retire_apply": ["cloud-android"],
+      "retire_apply": ["cloud-infra-desktop"],
       "clone_reference_volumes": ["octocode_repos", "cloud-git-tree"],
       "clone_probe_image": "alpine/git:latest",
       "_clone_reference_doc": "#2239 D1 R5 (Fable Dedupe item 1 amendment: D1 treats remote.gitea.url as a reference). The oci-apps volumes that hold git clones (the D2-alt partial-clone set: octocode_repos, cloud-git-tree). retire_duplicate reads every .git/config there (clone, submodule, nested submodule) through clone_probe_image with --pull never, --network none and read-only mounts; a remote url naming the old repo (Gitea or GitHub, the agents rewrite GitHub to Gitea) keeps it, and so does a missing volume or one without a clone config. Measured 2026-12-23: 35 configs, 0 references to the eight candidates.",
