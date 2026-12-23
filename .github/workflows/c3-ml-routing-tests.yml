@@ -82,6 +82,7 @@ jobs:
           need 'tokenizer_canary_file_is_hf_output' 1
           need 'tokenizer_self_check_failure_refuses_e5_small' 1
           need 'a_missing_local_model_answers_not_installed' 1
+          need 'bench_ab_' 2
       - name: release build of the shipped binary (same command as the image)
         run: cargo build --release --locked --bin c3-ml-routing-api && ls -l target/release/c3-ml-routing-api
 

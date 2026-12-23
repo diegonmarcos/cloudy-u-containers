@@ -1,4 +1,5 @@
 //! c3-ml-routing-api entry point. `--healthcheck <url>` is the container healthcheck (no curl in the image).
+//! `--bench-ab [models_dir] [rounds]` is the #2217 risk 11 host A/B (src/bench.rs): a CLI mode only, never an HTTP route.
 
 use c3_ml_routing_api::{build_state, log::Logger, router, Settings};
 use std::io::{Read, Write};
@@ -40,6 +41,20 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(|a| a.as_str()) == Some("--healthcheck") {
         std::process::exit(healthcheck(args.get(2).map(|s| s.as_str()).unwrap_or("http://127.0.0.1:4190/health")));
+    }
+    if args.get(1).map(|a| a.as_str()) == Some("--bench-ab") {
+        let dir = args.get(2).cloned().or_else(|| std::env::var("C3ML_MODELS").ok()).unwrap_or_else(|| "/models".into());
+        let rounds = args.get(3).and_then(|r| r.parse().ok()).unwrap_or(2);
+        match c3_ml_routing_api::bench::ab(std::path::Path::new(&dir), rounds) {
+            Ok(report) => {
+                print!("{report}");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("bench-ab: {e}");
+                std::process::exit(1);
+            }
+        }
     }
     let log = Logger::stdout();
     let config_json = std::env::var("C3ML_CONFIG").unwrap_or_default();

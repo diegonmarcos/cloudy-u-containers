@@ -2,6 +2,7 @@
 //! 4___ASSETS___/2217/plan.md) for the contract; data/openapi.json lists every route.
 
 pub mod admin;
+pub mod bench;
 pub mod api;
 pub mod budgets;
 pub mod chat;

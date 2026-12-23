@@ -655,3 +655,39 @@ async fn tokenizer_self_check_failure_refuses_e5_small_and_the_status_shows_it()
     }
     assert_eq!(ok.st.models.self_check("e5-small"), Some(Ok(unigram::canary().cases.len())));
 }
+
+// ── #2217 G4 risk 11: the host A/B is a CLI mode of the binary (src/bench.rs), never an HTTP route ────────────────────
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bench_ab_is_not_an_http_route() {
+    assert!(c3_ml_routing_api::ROUTES.iter().all(|(_, p)| !p.contains("bench")), "no declared route names the bench");
+    let g = start("http://127.0.0.1:9", tmpdir("bench-route"), false).await;
+    for path in ["/bench", "/bench-ab", "/--bench-ab", "/v1/bench", "/v1/bench-ab", "/v1/admin/bench", "/v1/experts/bench", "/v1/experts/models/e5-small/bench"] {
+        let get = g.http.get(format!("{}{path}", g.url)).send().await.unwrap().status().as_u16();
+        let post = g.http.post(format!("{}{path}", g.url)).header("X-C3-Service", "mail-search-semantic").json(&json!({})).send().await.unwrap().status().as_u16();
+        assert!(get == 404 && post == 404, "{path} answered GET {get} POST {post}");
+    }
+    // Only the CLI entry point calls it: no other source file of the gateway references the bench module.
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for f in std::fs::read_dir(&src).unwrap() {
+        let p = f.unwrap().path();
+        let name = p.file_name().unwrap().to_string_lossy().to_string();
+        if name == "main.rs" || name == "bench.rs" || name == "lib.rs" {
+            continue;
+        }
+        assert!(!std::fs::read_to_string(&p).unwrap().contains("bench::"), "{name} calls the bench");
+    }
+    let main = std::fs::read_to_string(src.join("main.rs")).unwrap();
+    assert_eq!(main.matches("bench::ab(").count(), 1, "main.rs calls the A/B exactly once, behind --bench-ab");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bench_ab_alternates_hf_and_compact_on_the_real_model() {
+    let dir = real_models_dir().await;
+    let report = tokio::task::spawn_blocking(move || c3_ml_routing_api::bench::ab(&dir, 1)).await.unwrap().expect("the A/B runs");
+    println!("{report}");
+    for row in ["| 1 | 1 input(s) x 60 | HF Unigram (pre-risk-11) |", "| 1 | 1 input(s) x 60 | compact Unigram (today) |", "| 1 | 32 input(s) x 20 | HF Unigram (pre-risk-11) |", "| 1 | 32 input(s) x 20 | compact Unigram (today) |"] {
+        assert!(report.contains(row), "missing row {row}:\n{report}");
+    }
+    assert!(c3_ml_routing_api::bench::ab(std::path::Path::new("/nonexistent-c3ml-models"), 1).unwrap_err().contains("not installed"));
+}
