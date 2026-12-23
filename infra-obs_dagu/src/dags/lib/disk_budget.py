@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""#2249 disk budget: runtime half. Runs ON a VM, fed to `python3 -` over ssh by health_disk-budget.yaml.
+
+Why this and not a hard quota: `/` on the fleet VMs is ext4, so docker's storage-opt size is refused, and loop-mounted or
+XFS project-quota volumes would mean moving live data. So the caps in disk-budget.json are MEASURED every run and the one
+container that exceeds its cap is stopped (restart policy is "no", so it stays stopped): it fails alone, the VM keeps running.
+json-file logs are already hard-capped by the compose defaults; tmpfs is memory, capped by the container's memory limit.
+
+usage: python3 - <base64 of one VM block of disk-budget.json>
+Output, one per line:  ALERT|<key>|<priority>|<text>   STOPPED|<container>|<reason>   INFO|<text>
+"""
+import base64, json, subprocess, sys
+
+GIB = 2 ** 30
+
+
+def evaluate(decl, m):
+    """Pure decision. decl = the VM block; m = measured:
+    {containers: {name: {rw, running, mounts: [{id, rw, anonymous}]}}, sizes: {id: bytes}, images: bytes, free: bytes,
+     total_used: bytes}. id = volume name or bind source path. Returns (alerts, stops)."""
+    alerts, stops = [], {}
+    caps = dict(decl.get("volumes", {}))
+    caps.update(decl.get("binds", {}))
+    never = set(decl.get("never_stop", []))
+    ignore = set(decl.get("observers", []))
+    owner, rw_caps = {}, {}
+    for project, svc in decl.get("services", {}).items():
+        for c in svc.get("containers", []):
+            owner[c], rw_caps[c] = project, svc["rw_gb"]
+    rw_caps.update(decl.get("job_rw_gb", {}))
+    default_rw = decl.get("default_rw_gb", 0.25)
+
+    def act(name, reason):
+        if name in never:
+            alerts.append(("protected-" + name, 5, "%s: %s is over its disk cap but is never_stop: %s" % (decl["name"], name, reason)))
+        elif decl.get("mode") != "enforce":
+            alerts.append(("would-stop-" + name, 4, "%s: %s over its disk cap (alert-only mode, not stopped): %s" % (decl["name"], name, reason)))
+        else:
+            stops[name] = reason
+
+    users = {}
+    for name, c in m["containers"].items():
+        used = c["rw"]
+        for mt in c["mounts"]:
+            if not mt["rw"]:
+                continue
+            if mt["anonymous"]:  # an image's VOLUME line: belongs to this container alone
+                used += m["sizes"].get(mt["id"], 0)
+            elif name not in ignore:
+                users.setdefault(mt["id"], []).append(name)
+        job = next((v for k, v in decl.get("job_rw_gb", {}).items() if k.endswith("*") and name.startswith(k[:-1])), None)
+        cap = rw_caps.get(name, job)
+        if cap is None:
+            cap = default_rw
+            if name not in owner:
+                alerts.append(("undeclared-" + name, 4, "%s: container %s has no declared disk cap" % (decl["name"], name)))
+        if c["running"] and used > cap * GIB:
+            reason = "writable layer %.2f GiB > cap %.2f GiB" % (used / GIB, cap)
+            if name in owner or job is not None:
+                act(name, reason)
+            else:  # nothing declares it, so nothing says it may be stopped
+                alerts.append(("oversize-" + name, 4, "%s: undeclared %s: %s" % (decl["name"], name, reason)))
+
+    for vid, names in sorted(users.items()):
+        used = m["sizes"].get(vid)
+        if used is None:
+            alerts.append(("unmeasured-" + vid, 4, "%s: %s could not be measured" % (decl["name"], vid)))
+            continue
+        if vid not in caps:
+            alerts.append(("undeclared-" + vid, 4, "%s: %s (%.2f GiB) has no declared disk cap" % (decl["name"], vid, used / GIB)))
+            continue
+        if used <= caps[vid] * GIB:
+            continue
+        reason = "%s %.2f GiB > cap %.2f GiB" % (vid, used / GIB, caps[vid])
+        alerts.append(("volume-" + vid, 5, "%s: %s" % (decl["name"], reason)))
+        for name in names:
+            if (name in owner or name in decl.get("job_rw_gb", {})) and m["containers"][name]["running"]:
+                act(name, reason)
+
+    budget = (decl["fs_gb"] - decl["os_reserve_gb"]) * decl.get("budget_pct", 95) / 100.0
+    if m["total_used"] > budget * GIB:
+        alerts.append(("budget", 5, "%s: containers+images use %.1f GiB > budget %.1f GiB" % (decl["name"], m["total_used"] / GIB, budget)))
+    pend = decl.get("pending")
+    if pend and m["total_used"] > min(pend["baseline_gb"], decl["fs_gb"] - decl["os_reserve_gb"] - decl["floor_free_gb"]) * GIB:
+        alerts.append(("baseline", 5, "%s: containers+images use %.1f GiB, above the %.1f GiB baseline of pending ticket #%d" % (
+            decl["name"], m["total_used"] / GIB, pend["baseline_gb"], pend["ticket"])))
+    if m["free"] < decl["floor_free_gb"] * GIB:
+        alerts.append(("floor", 5, "%s: %.1f GiB free < floor %d GiB" % (decl["name"], m["free"] / GIB, decl["floor_free_gb"])))
+    images_cap = sum(s.get("image_gb", 0) for s in decl.get("services", {}).values()) + decl.get("unmanaged_gb", 0)
+    if m["images"] > images_cap * GIB:
+        alerts.append(("images", 4, "%s: images use %.1f GiB > declared %.1f GiB" % (decl["name"], m["images"] / GIB, images_cap)))
+    return alerts, stops
+
+
+def sh(*args):
+    return subprocess.run(args, capture_output=True, text=True, check=True).stdout
+
+
+def du(path):
+    r = subprocess.run(["sudo", "-n", "nice", "-n", "19", "du", "-sxk", path], capture_output=True, text=True)
+    out = r.stdout.split()
+    return int(out[0]) * 1024 if out else None  # a file vanishing mid-walk still prints a total
+
+
+def parse_size(text):
+    text = text.strip()
+    for unit, mul in (("TB", 1e12), ("GB", 1e9), ("MB", 1e6), ("kB", 1e3), ("B", 1)):
+        if text.endswith(unit):
+            return float(text[: -len(unit)]) * mul
+    raise ValueError(text)
+
+
+def measure():
+    ids = sh("docker", "ps", "-aq").split()
+    containers, sizes, vol_names = {}, {}, set()
+    for c in json.loads(sh("docker", "inspect", *ids)) if ids else []:
+        name = c["Name"].lstrip("/")
+        # only Mounts, State, GraphDriver are read; Config.Env is never touched
+        mounts = []
+        for mt in c.get("Mounts", []):
+            if mt["Type"] == "volume":
+                vid = mt["Name"]
+                anon = len(vid) == 64 and all(ch in "0123456789abcdef" for ch in vid)
+                vol_names.add(vid)
+                path = mt["Source"]
+            elif mt["Type"] == "bind":
+                vid, anon, path = mt["Source"], False, mt["Source"]
+                if path == "/" or path.startswith(("/var/run", "/run/", "/proc", "/sys", "/dev", "/nix", "/etc")):
+                    continue
+            else:
+                continue
+            mounts.append({"id": vid, "rw": bool(mt.get("RW")), "anonymous": anon})
+            if mt.get("RW") and vid not in sizes:
+                sizes[vid] = du(path)
+        upper = (c.get("GraphDriver", {}).get("Data") or {}).get("UpperDir")
+        containers[name] = {"rw": (du(upper) or 0) if upper else 0, "running": c["State"]["Running"], "mounts": mounts}
+    sizes = {k: v for k, v in sizes.items() if v is not None}
+    images = 0
+    for row in sh("docker", "system", "df", "--format", "{{.Type}}|{{.Size}}").splitlines():
+        kind, size = row.split("|")
+        if kind == "Images" or kind == "Build Cache":
+            images += parse_size(size)
+    vol_total = du("/var/lib/docker/volumes") or 0
+    binds = sum(v for k, v in sizes.items() if k not in vol_names)
+    total = images + vol_total + binds + sum(c["rw"] for c in containers.values())
+    stat = sh("df", "-Pk", "/").splitlines()[1].split()
+    return {"containers": containers, "sizes": sizes, "images": images, "total_used": total, "free": int(stat[3]) * 1024}
+
+
+def main():
+    decl = json.loads(base64.b64decode(sys.argv[1]))
+    alerts, stops = evaluate(decl, measure())
+    for name, reason in sorted(stops.items()):
+        r = subprocess.run(["docker", "stop", name], capture_output=True, text=True)
+        if r.returncode == 0:
+            print("STOPPED|%s|%s" % (name, reason))
+            alerts.append(("stopped-" + name, 5, "%s: STOPPED %s: %s. Start it again after freeing space or raising its cap in disk-budget.json." % (decl["name"], name, reason)))
+        else:
+            alerts.append(("stopfail-" + name, 5, "%s: could not stop %s: %s" % (decl["name"], name, reason)))
+    for key, prio, text in alerts:
+        print("ALERT|%s|%d|%s" % (key, prio, text.replace("|", "/").replace("\n", " ")))
+    print("INFO|%s checked, %d alert(s), %d stopped" % (decl["name"], len(alerts), len(stops)))
+
+
+if __name__ == "__main__":
+    main()

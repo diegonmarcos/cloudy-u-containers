@@ -1,12 +1,14 @@
-name: host-port guard (no two services on one host:port)
+name: host-port and disk-budget guard (per deploy host)
 
 # #1882: c3-public-go-api and cloud-notes-web both declared oci-apps:8097. Every service's build.json ports / containers.*.port are
 # checked per deploy host; clashes that predate the guard sit in _shared/test/host-port-clashes.allow and can only shrink.
 on:
   push:
     branches: [main]
-    paths: ['*/build.json', '_shared/test/host-port-guard.py', '_shared/test/host-port-clashes.allow', '.github/workflows/host-port-guard.yml']
+    paths: ['*/build.json', '*/dist/compose/docker-compose.yml', 'infra-obs_dagu/src/dags/lib/disk-budget.json', '_shared/test/disk-budget-guard.py', '_shared/test/host-port-guard.py', '_shared/test/host-port-clashes.allow', '.github/workflows/host-port-guard.yml']
   workflow_dispatch:
+# #2249 (second half): per VM, images + disk caps + worst-case logs stay within (filesystem - OS) x 95% above the free floor,
+# and every service, writable volume and writable bind has a cap (infra-obs_dagu/src/dags/lib/disk-budget.json).
 
 permissions:
   contents: read
@@ -20,3 +22,7 @@ jobs:
       - run: python3 _shared/test/host-port-guard.py
       - name: the guard still fails on a planted duplicate
         run: python3 _shared/test/host-port-guard.py --self-test
+      - name: per VM, disk caps fit the budget and nothing is uncapped
+        run: python3 _shared/test/disk-budget-guard.py
+      - name: the disk-budget guard still goes red on planted faults
+        run: python3 _shared/test/disk-budget-guard.py --self-test

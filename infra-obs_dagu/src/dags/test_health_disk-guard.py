@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """#1994 tester: health_disk-guard warns before the ship floor.
-G1 runs every 30 min; G2 thresholds declared (warn 85, crit 92, min free >= 12 = the janitor alert, > the 5 GB ship floor);
+G1 runs every 15 min; G2 thresholds declared (warn 85, crit 92, min free >= 12 = the janitor alert, > the 5 GB ship floor);
 G3 measures over ssh with a connect timeout (not the undeployed :8199 agent); G4 covers all four VMs;
 G5 executes against a fake ssh/curl: ok VM silent+exit 0, 90% VM alerts+exit 1, low-free VM alerts, unreachable VM alerts
 (never silent), crit raises ntfy priority to 5.
@@ -17,7 +17,7 @@ fails = 0
 def check(name, cond):
     global fails
     print(("ok   " if cond else "FAIL ") + name); fails += 0 if cond else 1
-check("G1 every 30 minutes", doc["schedule"] == "*/30 * * * *")
+check("G1 every 15 minutes (#2249: the cap enforcement rides this schedule)", doc["schedule"] == "*/15 * * * *")
 check("G2a warn threshold is 85", env.get("WARN_PCT") == "85")
 check("G2b critical threshold is 92 and above warn", env.get("CRIT_PCT") == "92")
 check("G2c min free GB is >= 12 (janitor alert) and > 5 (ship floor)", env.get("MIN_FREE_GB", "0").isdigit() and int(env["MIN_FREE_GB"]) >= 12)

@@ -1,0 +1,984 @@
+{
+  "_comment": "#2249 disk budget, the one declaration (CI: _shared/test/disk-budget-guard.py; runtime: health_disk-budget.yaml + disk_budget.py). Sizes in GiB. disk_gb = boot_volume_size_gb of cloudy-t-infra c_vps/vps_oci/src/terraform.json; fs_gb = df size of /; os_reserve_gb = non-container use measured 2026-12-23 (oci-analytics includes the 6 GiB disk ballast). A new service, volume or bind needs a cap here or the guard is red. Caps are never set below what a volume holds; nothing is deleted to fit.",
+  "budget_pct": 95,
+  "vms": {
+    "oci-apps": {
+      "ssh": "ubuntu@10.0.0.6",
+      "disk_gb": 150,
+      "fs_gb": 144.3,
+      "os_reserve_gb": 16,
+      "floor_free_gb": 12,
+      "mode": "alert",
+      "default_rw_gb": 0.25,
+      "unmanaged_gb": 6.0,
+      "services": {
+        "infra-ai_am-api": {
+          "containers": [
+            "am-api"
+          ],
+          "image_gb": 0.33,
+          "rw_gb": 0.1
+        },
+        "infra-ai_c3-ml-routing-api": {
+          "containers": [
+            "c3-ml-routing-api"
+          ],
+          "image_gb": 0.13,
+          "rw_gb": 0.1
+        },
+        "infra-ai_cloudy-ai-embeddings-api": {
+          "containers": [
+            "cloudy-ai-embeddings-api",
+            "cloudy-ai-embeddings-front"
+          ],
+          "image_gb": 1.09,
+          "rw_gb": 0.1
+        },
+        "infra-ai_jev-sidecar-go": {
+          "containers": [
+            "jev-sidecar-go"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-ai_jev-sidecar": {
+          "containers": [
+            "jev-sidecar"
+          ],
+          "image_gb": 0.13,
+          "rw_gb": 0.1
+        },
+        "infra-ai_languagetool": {
+          "containers": [
+            "languagetool"
+          ],
+          "image_gb": 0.71,
+          "rw_gb": 0.1
+        },
+        "infra-api_c3-public-api": {
+          "containers": [
+            "c3-public-api"
+          ],
+          "image_gb": 0.37,
+          "rw_gb": 0.1
+        },
+        "infra-api_c3-public-go-api": {
+          "containers": [
+            "c3-public-go-api"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-drive-mcp": {
+          "containers": [
+            "cloud-drive-mcp"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-infra-mcp": {
+          "containers": [
+            "cloud-infra-mcp"
+          ],
+          "image_gb": 1.82,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-mail-mcp": {
+          "containers": [
+            "cloud-mail-mcp"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-mattermost-mcp": {
+          "containers": [
+            "cloud-mattermost-mcp"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-services-mcp": {
+          "containers": [
+            "cloud-services-mcp"
+          ],
+          "image_gb": 0.41,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-superapp-mcp": {
+          "containers": [
+            "cloud-superapp-mcp"
+          ],
+          "image_gb": 0.3,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-vault-mcp": {
+          "containers": [
+            "cloud-vault-mcp"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-all-api": {
+          "containers": [
+            "cloudy-all-api"
+          ],
+          "image_gb": 0.33,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-all-go-api": {
+          "containers": [
+            "cloudy-all-go-api"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-all-go-mcp": {
+          "containers": [
+            "cloudy-all-go-mcp",
+            "cloudy-all-parity-sampler"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-all-mcp": {
+          "containers": [
+            "cloudy-all-mcp"
+          ],
+          "image_gb": 0.34,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-apps-communication-mcp": {
+          "containers": [
+            "cloudy-apps-communication-mcp",
+            "cloudy-apps-communication-mcp-data-owner"
+          ],
+          "image_gb": 0.65,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-apps-drive-mcp": {
+          "containers": [
+            "cloudy-apps-drive-mcp"
+          ],
+          "image_gb": 0.9,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-c3-api": {
+          "containers": [
+            "cloudy-c3-api"
+          ],
+          "image_gb": 0.69,
+          "rw_gb": 0.1
+        },
+        "infra-api_google-personal-mcp": {
+          "containers": [
+            "google-personal-mcp"
+          ],
+          "image_gb": 0.39,
+          "rw_gb": 0.1
+        },
+        "infra-api_google-workspace-mcp": {
+          "containers": [
+            "google-workspace-mcp"
+          ],
+          "image_gb": 0.53,
+          "rw_gb": 0.1
+        },
+        "infra-api_motis-api": {
+          "containers": [
+            "motis-api",
+            "motis-api-import"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-bld_gha-runner": {
+          "containers": [
+            "gha-runner",
+            "oci-apps-arm64-cgc",
+            "oci-apps-arm64-data",
+            "oci-apps-arm64-unix",
+            "oci-apps-ship-data-1",
+            "oci-apps-ship-infra-1",
+            "oci-apps-ship-infra-2",
+            "oci-apps-ship-infra-3",
+            "oci-apps-ship-vault-1"
+          ],
+          "image_gb": 3.95,
+          "rw_gb": 0.5
+        },
+        "infra-dat_gitea": {
+          "containers": [
+            "gitea",
+            "gitea-gate"
+          ],
+          "image_gb": 0.39,
+          "rw_gb": 0.5
+        },
+        "infra-db_redis": {
+          "containers": [
+            "redis"
+          ],
+          "image_gb": 0.13,
+          "rw_gb": 0.1
+        },
+        "infra-net_mesh-v6-shim": {
+          "containers": [
+            "mesh-v6-shim"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-net_wireguard-mesh": {
+          "containers": [
+            "wireguard-mesh"
+          ],
+          "image_gb": 0.05,
+          "rw_gb": 0.1
+        },
+        "infra-obs_cloud-spec": {
+          "containers": [
+            "cloud-spec"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-obs_configs-sync": {
+          "containers": [
+            "configs-sync"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-obs_dagu": {
+          "containers": [
+            "dagu"
+          ],
+          "image_gb": 0.2,
+          "rw_gb": 0.1
+        },
+        "infra-obs_dbgate": {
+          "containers": [
+            "dbgate"
+          ],
+          "image_gb": 0.52,
+          "rw_gb": 0.1
+        },
+        "infra-obs_matomo": {
+          "containers": [
+            "matomo-hybrid"
+          ],
+          "image_gb": 0.83,
+          "rw_gb": 0.1
+        },
+        "infra-obs_ntfy-go": {
+          "containers": [
+            "ntfy-go-github-rss",
+            "ntfy-go-notify-broker",
+            "ntfy-go-rss-gateway",
+            "ntfy-go-syslog-bridge",
+            "ntfy-go-topic-scanner"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-obs_ntfy": {
+          "containers": [
+            "capital-stack-news-github-rss-api",
+            "capital-stack-news-rss-api",
+            "ntfy",
+            "syslog-bridge"
+          ],
+          "image_gb": 0.22,
+          "rw_gb": 0.1
+        },
+        "infra-obs_openobserve": {
+          "containers": [
+            "openobserve"
+          ],
+          "image_gb": 0.2,
+          "rw_gb": 0.1
+        },
+        "infra-obs_umami": {
+          "containers": [
+            "umami",
+            "umami-db",
+            "umami-setup"
+          ],
+          "image_gb": 1.19,
+          "rw_gb": 0.1
+        },
+        "infra-ops_c3-execd": {
+          "containers": [
+            "c3-execd"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-ops_c3bot-relay-go": {
+          "containers": [
+            "c3bot-relay-go",
+            "c3bot-relay-parity-sampler"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-ops_c3bot-relay": {
+          "containers": [
+            "c3bot-relay"
+          ],
+          "image_gb": 0.23,
+          "rw_gb": 0.1
+        },
+        "infra-ops_disk-janitor": {
+          "containers": [
+            "disk-janitor"
+          ],
+          "image_gb": 0.05,
+          "rw_gb": 0.1
+        },
+        "infra-sec_auth-broker-go": {
+          "containers": [
+            "cloudy-auth-cloudflare-go-api",
+            "cloudy-auth-email-go-api",
+            "cloudy-auth-github-go-api",
+            "cloudy-auth-google-go-api"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-sec_auth-broker": {
+          "containers": [
+            "cloudy-auth-cloudflare-api",
+            "cloudy-auth-email-api",
+            "cloudy-auth-github-api",
+            "cloudy-auth-google-api"
+          ],
+          "image_gb": 0.14,
+          "rw_gb": 0.1
+        },
+        "infra-sec_authelia": {
+          "containers": [
+            "authelia",
+            "authelia-redis"
+          ],
+          "image_gb": 0.2,
+          "rw_gb": 0.1
+        },
+        "infra-sec_caddy": {
+          "containers": [
+            "caddy"
+          ],
+          "image_gb": 0.1,
+          "rw_gb": 0.1
+        },
+        "infra-sec_cloudy-ai-tokens-api": {
+          "containers": [
+            "cloudy-ai-tokens-api"
+          ],
+          "image_gb": 0.17,
+          "rw_gb": 0.1
+        },
+        "infra-sec_cloudy-ai-tokens-go-api": {
+          "containers": [
+            "cloudy-ai-tokens-go-api"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-sec_crowdsec": {
+          "containers": [
+            "crowdsec"
+          ],
+          "image_gb": 0.31,
+          "rw_gb": 0.1
+        },
+        "infra-sec_introspect-proxy-go": {
+          "containers": [
+            "introspect-proxy-go"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-sec_introspect-proxy": {
+          "containers": [
+            "introspect-proxy"
+          ],
+          "image_gb": 0.17,
+          "rw_gb": 0.1
+        },
+        "infra-sec_mcp-oauth-go": {
+          "containers": [
+            "mcp-oauth-go"
+          ],
+          "image_gb": 0.28,
+          "rw_gb": 0.1
+        },
+        "infra-sec_mcp-oauth": {
+          "containers": [
+            "mcp-oauth"
+          ],
+          "image_gb": 0.16,
+          "rw_gb": 0.1
+        },
+        "infra-sec_steel-browser": {
+          "containers": [
+            "steel-browser",
+            "steel-browser-auth"
+          ],
+          "image_gb": 2.53,
+          "rw_gb": 0.1
+        },
+        "infra-sec_zap": {
+          "containers": [
+            "zap"
+          ],
+          "image_gb": 2.48,
+          "rw_gb": 0.75
+        },
+        "user-ai_antigravity": {
+          "containers": [
+            "antigravity"
+          ],
+          "image_gb": 1.96,
+          "rw_gb": 0.25
+        },
+        "user-ai_cloud-cgc-pub-mcp": {
+          "containers": [
+            "cloud-cgc-pub-mcp",
+            "cloud-cgc-pub-mcp-db-restore",
+            "cloud-cgc-pub-mcp-db-restore-multi",
+            "cloud-cgc-pub-mcp-index",
+            "cloud-cgc-pub-mcp-reindex",
+            "cloud-cgc-pvt-mcp",
+            "cloud-cgc-pvt-mcp-db-restore-multi"
+          ],
+          "image_gb": 1.62,
+          "rw_gb": 0.25
+        },
+        "user-ai_cloud-me-cgc-pvt-graph-api": {
+          "containers": [
+            "cloud-me-cgc-pvt-graph-api"
+          ],
+          "image_gb": 0.06,
+          "rw_gb": 0.25
+        },
+        "user-ai_cloudy-ai-agents-api": {
+          "containers": [
+            "cloud-agi-bots",
+            "cloud-agi-goose",
+            "cloudy-ai-agents-api-git-tree-owner-repair-1"
+          ],
+          "image_gb": 2.12,
+          "rw_gb": 0.25
+        },
+        "user-ai_cloudy-ai-claude-api": {
+          "containers": [
+            "cloud-agi-claude",
+            "cloudy-ai-claude-api-git-tree-owner-repair-1"
+          ],
+          "image_gb": 1.85,
+          "rw_gb": 0.25
+        },
+        "user-ai_cloudy-cgc-pub-graph-api": {
+          "containers": [
+            "cloudy-cgc-pub-graph-api"
+          ],
+          "image_gb": 0.06,
+          "rw_gb": 0.25
+        },
+        "user-ai_db-agent": {
+          "containers": [
+            "db-agent"
+          ],
+          "image_gb": 0.19,
+          "rw_gb": 0.25
+        },
+        "user-ai_hermes-agent": {
+          "containers": [
+            "cloud-agi-hermes",
+            "hermes-agent-git-tree-owner-repair-1"
+          ],
+          "image_gb": 4.79,
+          "rw_gb": 0.25
+        },
+        "user-ai_openclaw": {
+          "containers": [
+            "cloud-agi-openclaw"
+          ],
+          "image_gb": 3.19,
+          "rw_gb": 0.25
+        },
+        "user-comm_chat-mattermost-go": {
+          "containers": [
+            "mattermost-bots-go"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.25
+        },
+        "user-comm_chat-mattermost": {
+          "containers": [
+            "mattermost",
+            "mattermost-bots",
+            "mattermost-postgres"
+          ],
+          "image_gb": 1.48,
+          "rw_gb": 1.5
+        },
+        "user-comm_cloud-mail-intel-api": {
+          "containers": [
+            "cloud-mail-intel-api"
+          ],
+          "image_gb": 0.11,
+          "rw_gb": 0.25
+        },
+        "user-comm_matrix-continuwuity": {
+          "containers": [
+            "continuwuity"
+          ],
+          "image_gb": 0.09,
+          "rw_gb": 0.25
+        },
+        "user-comm_matrix-element": {
+          "containers": [
+            "matrix-element"
+          ],
+          "image_gb": 0.21,
+          "rw_gb": 0.25
+        },
+        "user-comm_matrix-mautrix-whatsapp": {
+          "containers": [
+            "mautrix-whatsapp"
+          ],
+          "image_gb": 0.17,
+          "rw_gb": 0.25
+        },
+        "user-comm_tools-stalwart": {
+          "containers": [
+            "stalwart",
+            "stalwart-sorter"
+          ],
+          "image_gb": 0.36,
+          "rw_gb": 0.25
+        },
+        "user-data_cloudy-browser-headless": {
+          "containers": [
+            "cloudy-browser-headless"
+          ],
+          "image_gb": 2.69,
+          "rw_gb": 0.25
+        },
+        "user-data_cloudy-browser-scrapper-api": {
+          "containers": [
+            "cloudy-browser-scrapper-api",
+            "scrappers-api-volume-owner"
+          ],
+          "image_gb": 0.99,
+          "rw_gb": 0.25
+        },
+        "user-fin_capital-stack-finterm-api": {
+          "containers": [
+            "capital-stack-finterm-api"
+          ],
+          "image_gb": 0.11,
+          "rw_gb": 0.25
+        },
+        "user-fin_capital-stack-finterminal-web": {
+          "containers": [
+            "capital-stack-finterminal-web"
+          ],
+          "image_gb": 0.05,
+          "rw_gb": 0.25
+        },
+        "user-media_photoprism": {
+          "containers": [
+            "photoprism_app",
+            "photoprism_mariadb",
+            "photoprism_rclone"
+          ],
+          "image_gb": 2.61,
+          "rw_gb": 0.25
+        },
+        "user-news_capital-stack-news-gdelt-api": {
+          "containers": [
+            "capital-stack-news-gdelt-api",
+            "news-gdelt-volume-owner"
+          ],
+          "image_gb": 0.86,
+          "rw_gb": 0.25
+        },
+        "user-news_capital-stack-news-gdelt-go-api": {
+          "containers": [
+            "capital-stack-news-gdelt-go-api"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.25
+        },
+        "user-prod_calendar-radicale": {
+          "containers": [
+            "calendar-radicale"
+          ],
+          "image_gb": 0.12,
+          "rw_gb": 0.25
+        },
+        "user-prod_cloud-notes-sync": {
+          "containers": [
+            "cloud-notes-sync"
+          ],
+          "image_gb": 0.26,
+          "rw_gb": 0.25
+        },
+        "user-prod_cloud-notes-web": {
+          "containers": [
+            "cloud-notes-web"
+          ],
+          "image_gb": 0.25,
+          "rw_gb": 0.25
+        },
+        "user-prod_code-server": {
+          "containers": [
+            "code-server"
+          ],
+          "image_gb": 0.8,
+          "rw_gb": 0.25
+        },
+        "user-prod_contacts-radicale": {
+          "containers": [
+            "contacts-radicale"
+          ],
+          "image_gb": 0.12,
+          "rw_gb": 0.25
+        },
+        "user-prod_etherpad": {
+          "containers": [
+            "etherpad_app",
+            "etherpad_postgres"
+          ],
+          "image_gb": 0.93,
+          "rw_gb": 0.25
+        },
+        "user-prod_filebrowser": {
+          "containers": [
+            "filebrowser_app"
+          ],
+          "image_gb": 0.03,
+          "rw_gb": 0.25
+        },
+        "user-prod_grist": {
+          "containers": [
+            "grist_app"
+          ],
+          "image_gb": 1.02,
+          "rw_gb": 0.25
+        },
+        "user-prod_hedgedoc": {
+          "containers": [
+            "hedgedoc_app",
+            "hedgedoc_postgres"
+          ],
+          "image_gb": 0.87,
+          "rw_gb": 0.25
+        },
+        "user-prod_revealmd": {
+          "containers": [
+            "revealmd_app"
+          ],
+          "image_gb": 0.92,
+          "rw_gb": 0.25
+        },
+        "user-prod_send": {
+          "containers": [
+            "send_app",
+            "send_redis"
+          ],
+          "image_gb": 0.44,
+          "rw_gb": 0.25
+        },
+        "user-vault_vaultwarden": {
+          "containers": [
+            "vaultwarden"
+          ],
+          "image_gb": 0.34,
+          "rw_gb": 0.25
+        }
+      },
+      "volumes": {
+        "am-api-data": 0.25,
+        "cloud-git-tree": 13.5,
+        "c3-ml-data": 0.25,
+        "c3-ml-models": 0.5,
+        "embeddings-api_embeddings_api_hf": 5.5,
+        "jev-sidecar-data": 0.25,
+        "languagetool_languagetool_data": 0.25,
+        "octocode_repos": 10,
+        "cloudy-all-parity-data": 0.25,
+        "c3-infra-api_c3_public_logs": 0.25,
+        "c3-infra-api_c3_fleet_profiles": 0.25,
+        "c3-infra-api_c3_data": 0.5,
+        "motis-api_motis_data": 0.25,
+        "gitea_gitea_data": 12.5,
+        "configs-sync-work": 0.25,
+        "dagu_dagu_data": 3,
+        "dbgate_data": 0.25,
+        "matomo_matomo_data": 0.5,
+        "matomo_matomo_db": 0.5,
+        "matomo_inbox": 0.25,
+        "ntfy-go-github-rss-state": 0.25,
+        "ntfy-go-syslog-state": 0.25,
+        "ntfy_ntfy_cache": 0.25,
+        "openobserve_openobserve_data": 2,
+        "umami_db_data": 0.25,
+        "umami_config": 0.25,
+        "c3bot-relay-parity-data": 0.25,
+        "c3bot-relay_c3bot_relay_state": 0.25,
+        "authelia_authelia_data": 0.25,
+        "authelia_authelia_redis_data": 0.25,
+        "caddy_caddy_logs": 0.25,
+        "caddy_caddy_data": 0.25,
+        "caddy_caddy_config": 0.25,
+        "tokens-api_tokens_api_data": 0.25,
+        "cloudy-ai-tokens-go-api_tokens_go_data": 0.25,
+        "crowdsec_config": 0.25,
+        "crowdsec_data": 0.25,
+        "introspect-proxy-shadow-state": 0.25,
+        "mcp-oauth-go_mcp_oauth_go_data": 0.25,
+        "antigravity_antigravity_persist": 1,
+        "octocode_db": 5.5,
+        "octocode_db_pvt": 1.5,
+        "my-ai-api-home": 1,
+        "claude-superset-api-home": 3.5,
+        "db-agent-data": 0.25,
+        "db-agent-logs": 0.25,
+        "hermes-agent-data": 3,
+        "openclaw-state": 0.25,
+        "chat-mattermost_mattermost_config": 0.25,
+        "chat-mattermost_mattermost_data": 0.5,
+        "chat-mattermost_mattermost_logs": 0.25,
+        "chat-mattermost_mattermost_postgres": 0.25,
+        "cloud-mail-intel-data": 0.25,
+        "matrix-continuwuity_continuwuity_data": 0.5,
+        "stalwart_stalwart_data": 2,
+        "scrappers-api_scrappers_data": 0.25,
+        "scrappers-api_scrappers_session": 0.25,
+        "finterm_data": 0.25,
+        "photoprism_mariadb_data": 0.25,
+        "photoprism_photoprism_storage": 0.25,
+        "news-gdelt_news_gdelt_cache": 0.25,
+        "cloud-notes-sync_cloud_notes_sync_data": 0.25,
+        "code-server_code_server_config": 0.5,
+        "etherpad_etherpad_data": 0.25,
+        "etherpad_postgres_data": 0.25,
+        "filebrowser_filebrowser_data": 0.25,
+        "filebrowser_filebrowser_db": 0.25,
+        "filebrowser_filebrowser_config": 0.25,
+        "grist_grist_data": 0.25,
+        "hedgedoc_hedgedoc_uploads": 0.25,
+        "hedgedoc_postgres_data": 0.25,
+        "revealmd_slides_data": 0.25,
+        "send_send_redis_data": 0.25,
+        "send_send_uploads": 0.25,
+        "vaultwarden_vaultwarden_data": 0.25,
+        "paca_paca_postgres": 0.25,
+        "paca_paca_valkey": 0.25
+      },
+      "binds": {
+        "/home/ubuntu/.config/gcloud": 0.25,
+        "/opt/containers/cloudy-apps-communication-mcp/data": 0.25,
+        "/opt/containers/gha-runner/work-oci-apps-arm64": 0.25,
+        "/opt/containers/gha-runner/work-oci-apps-arm64-cgc": 0.25,
+        "/opt/containers/gha-runner/work-oci-apps-arm64-data": 0.25,
+        "/opt/containers/gha-runner/work-oci-apps-arm64-unix": 0.25,
+        "/tmp/runner/oci-apps-ship-data-1": 2,
+        "/tmp/runner/oci-apps-ship-infra-1": 2,
+        "/tmp/runner/oci-apps-ship-infra-2": 2,
+        "/tmp/runner/oci-apps-ship-infra-3": 2,
+        "/tmp/runner/oci-apps-ship-vault-1": 2,
+        "/data/redis": 0.25,
+        "/opt/containers/mcp-oauth/data": 0.25,
+        "/opt/data/surrealdb": 1,
+        "/opt/data/surrealdb-pub": 1,
+        "/opt/containers/chat-mattermost/data/provision": 0.25,
+        "/opt/containers/matrix-mautrix-whatsapp/data": 0.25,
+        "/opt/containers/photoprism/rclone-mnt": 0.25,
+        "/opt/containers/calendar-radicale/data": 0.25,
+        "/home/ubuntu/workspace": 0.25,
+        "/opt/containers/contacts-radicale/data": 0.25
+      },
+      "observer_projects": [
+        "infra-ops_disk-janitor"
+      ],
+      "observers": [
+        "disk-janitor"
+      ],
+      "job_rw_gb": {
+        "cloud-builder-*": 6,
+        "paca-*": 0.25
+      },
+      "never_stop": [
+        "dagu",
+        "caddy",
+        "wireguard-mesh",
+        "cloudflared",
+        "ntfy",
+        "cloudy-all-mcp"
+      ],
+      "unmanaged_volumes": [
+        "paca_paca_postgres",
+        "paca_paca_valkey"
+      ],
+      "pending": {
+        "ticket": 2249,
+        "baseline_gb": 106.7,
+        "measured_gb": 106.7,
+        "measured_on": "2026-12-23"
+      }
+    },
+    "oci-mail": {
+      "ssh": "ubuntu@10.0.0.3",
+      "disk_gb": 47,
+      "fs_gb": 44.1,
+      "os_reserve_gb": 19,
+      "floor_free_gb": 5,
+      "mode": "alert",
+      "default_rw_gb": 0.25,
+      "unmanaged_gb": 1.2,
+      "services": {
+        "infra-net_mesh-v6-shim-mail": {
+          "containers": [
+            "mesh-v6-shim-mail"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "user-ai_db-agent": {
+          "containers": [
+            "db-agent"
+          ],
+          "image_gb": 0.19,
+          "rw_gb": 0.25
+        },
+        "user-comm_mail-puller": {
+          "containers": [
+            "mail-puller"
+          ],
+          "image_gb": 0.08,
+          "rw_gb": 0.25
+        },
+        "user-comm_tools-maddy": {
+          "containers": [
+            "maddy"
+          ],
+          "image_gb": 0.07,
+          "rw_gb": 0.25
+        }
+      },
+      "volumes": {
+        "db-agent-data": 0.25,
+        "db-agent-logs": 0.25,
+        "mail-puller_mail_puller_state": 0.25,
+        "maddy_maddy_data": 9
+      },
+      "binds": {},
+      "never_stop": []
+    },
+    "oci-analytics": {
+      "ssh": "ubuntu@10.0.0.4",
+      "disk_gb": 50,
+      "fs_gb": 47.4,
+      "os_reserve_gb": 23,
+      "floor_free_gb": 5,
+      "mode": "alert",
+      "default_rw_gb": 0.25,
+      "unmanaged_gb": 1.5,
+      "services": {
+        "infra-api_cloud-me-api": {
+          "containers": [
+            "cloud-me-api"
+          ],
+          "image_gb": 0.31,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloud-me-go-api": {
+          "containers": [
+            "cloud-me-go-api"
+          ],
+          "image_gb": 0.17,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-drive-git-proxy-api": {
+          "containers": [
+            "cloudy-drive-git-proxy-api"
+          ],
+          "image_gb": 0.22,
+          "rw_gb": 0.1
+        },
+        "infra-api_cloudy-drive-git-proxy-go-api": {
+          "containers": [
+            "cloudy-drive-git-proxy-go-api"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-net_hickory-dns": {
+          "containers": [
+            "hickory-dns"
+          ],
+          "image_gb": 0.03,
+          "rw_gb": 0.1
+        },
+        "infra-net_mesh-v6-shim-analytics": {
+          "containers": [
+            "mesh-v6-shim-analytics"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-net_unbound-dns64": {
+          "containers": [
+            "unbound-dns64"
+          ],
+          "image_gb": 0.01,
+          "rw_gb": 0.1
+        },
+        "infra-net_wireguard-mesh-ws-tunnel": {
+          "containers": [
+            "wireguard-mesh-ws-tunnel"
+          ],
+          "image_gb": 0.09,
+          "rw_gb": 0.1
+        },
+        "infra-sec_caddy-public": {
+          "containers": [
+            "caddy-public"
+          ],
+          "image_gb": 0.12,
+          "rw_gb": 0.1
+        },
+        "user-ai_db-agent": {
+          "containers": [
+            "db-agent"
+          ],
+          "image_gb": 0.19,
+          "rw_gb": 0.25
+        }
+      },
+      "volumes": {
+        "caddy-public_caddy_public_logs": 0.5,
+        "caddy-public_caddy_public_data": 0.25,
+        "caddy-public_caddy_public_config": 0.25,
+        "db-agent-data": 0.25,
+        "db-agent-logs": 0.25
+      },
+      "binds": {},
+      "never_stop": [
+        "caddy-public",
+        "hickory-dns",
+        "unbound-dns64",
+        "wireguard-mesh-ws-tunnel"
+      ]
+    },
+    "gcp-proxy": {
+      "held": true,
+      "ssh": "diego@10.0.0.1"
+    }
+  }
+}

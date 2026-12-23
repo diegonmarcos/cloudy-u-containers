@@ -150,6 +150,9 @@
     "health_disk-guard": {
       "cmd": "python3 src/dags/test_health_disk-guard.py"
     },
+    "health_disk-budget": {
+      "cmd": "python3 src/dags/test_health_disk-budget.py"
+    },
     "ops_backup-databases": {
       "cmd": "python3 src/dags/test_ops_backup-databases.py"
     },

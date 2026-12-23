@@ -17,7 +17,7 @@
 # 30 minutes (335 posts in 7 days, 2026-12-07..14) and never said when a disk recovered.
 # Thresholds are plain env so they are reviewed in source; the guard test
 # test_health_disk-guard.py proves each one red by mutation.
-schedule: "*/30 * * * *"
+schedule: "*/15 * * * *"
 env:
   - SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
   - NTFY_URL: http://10.0.0.6:8090
@@ -34,6 +34,9 @@ mail_on:
   success: false
 steps:
   - name: check-disk
+    # the cap enforcement below runs even when a VM is over the warn line, which is exactly when it matters
+    continue_on:
+      failure: true
     command: |
       . "$ALERT_LIB"
       ALERTS=""
@@ -85,3 +88,44 @@ steps:
         exit 1
       fi
       echo "All VMs below ${WARN_PCT}% and above ${MIN_FREE_GB} GB free"
+  # #2249: the per-container half. Compares what each container really holds with the caps in lib/disk-budget.json
+  # and stops ONLY the one over its cap (VMs in mode "enforce"; "alert" reports, never stops). Measuring and deciding is
+  # lib/disk_budget.py, run on the VM; the CI half is _shared/test/disk-budget-guard.py. ext4 without the project
+  # feature cannot enforce a hard quota, so this is the enforcement; logs are hard-capped by the compose defaults.
+  - name: enforce-disk-caps
+    command: |
+      . "$ALERT_LIB"
+      LIB=$(dirname "$ALERT_LIB")
+      FAILED=0
+      for NAME in $(jq -r '.vms | to_entries[] | select(.value.held != true) | .key' "$LIB/disk-budget.json"); do
+        TARGET=$(jq -r --arg n "$NAME" '.vms[$n].ssh' "$LIB/disk-budget.json")
+        DECL=$(jq -c --arg n "$NAME" '.budget_pct as $pct | .vms[$n] + {name: $n, budget_pct: $pct}' "$LIB/disk-budget.json" | base64 | tr -d '\n')
+        OUT=$($SSH "$TARGET" python3 - "$DECL" < "$LIB/disk_budget.py" 2>&1)
+        if ! printf '%s\n' "$OUT" | grep -q '^INFO|'; then
+          echo "$NAME: NOT CHECKED"
+          printf '%s\n' "$OUT" | tail -5
+          alert_fire "disk-budget-unchecked-$NAME" health_resources 4 "Disk budget: $NAME not checked" "$NAME: the disk budget check did not finish."
+          FAILED=1
+          continue
+        fi
+        alert_clear "disk-budget-unchecked-$NAME" health_resources "Disk budget: $NAME checked again" "$NAME: the disk budget check ran."
+        printf '%s\n' "$OUT"
+        SEEN=""
+        while IFS='|' read -r KIND KEY PRIO TEXT; do
+          [ "$KIND" = ALERT ] || continue
+          FAILED=1
+          SEEN="$SEEN $(_alert_key "disk-budget-$NAME-$KEY")"
+          alert_fire "disk-budget-$NAME-$KEY" health_resources "$PRIO" "Disk budget: $NAME" "$TEXT" "warning,floppy_disk"
+        done <<EOF
+      $OUT
+      EOF
+        # a key that stopped firing is resolved, except "stopped-*": that stays until someone starts the container again
+        for F in "$ALERT_STATE_DIR"/disk-budget-"$NAME"-*; do
+          [ -f "$F" ] || continue
+          K=$(basename "$F")
+          case " $SEEN " in *" $K "*) continue ;; esac
+          case "$K" in disk-budget-"$NAME"-stopped-*) continue ;; esac
+          alert_clear "$K" health_resources "Disk budget OK: $NAME" "$NAME: back within its disk budget."
+        done
+      done
+      exit $FAILED
