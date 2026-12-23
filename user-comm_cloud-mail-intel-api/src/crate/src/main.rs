@@ -53,6 +53,7 @@ async fn main() -> Result<()> {
         jmap_error: RwLock::new(None),
         taxonomy,
         http: reqwest::Client::new(),
+        status_cache: Default::default(),
     });
 
     match (cfg.jmap_user.clone(), cfg.jmap_password.clone()) {

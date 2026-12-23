@@ -28,6 +28,32 @@ pub struct AppState {
     pub jmap_error: RwLock<Option<String>>,
     pub taxonomy: Value,
     pub http: reqwest::Client,
+    /// #2214 the last complete /v1/status, served (marked stale) while a module store is busy.
+    pub status_cache: StatusCache,
+}
+
+/// #2214 the last complete /v1/status and whether a refresh is running. A graph build holds the search_graph store for a
+/// whole ingest batch and a training pass holds the tier 1 store; GET /v1/status never waits on either: it computes off
+/// the async runtime under [`STATUS_BUDGET_MS`] and otherwise answers with the last complete status, marked stale.
+#[derive(Default)]
+pub struct StatusCache {
+    last: std::sync::Mutex<Option<(i64, Value)>>,
+    refreshing: std::sync::atomic::AtomicBool,
+}
+
+/// How long GET /v1/status waits for a fresh status before it serves the last complete one.
+pub const STATUS_BUDGET_MS: u64 = 1500;
+
+/// Why a status is stale.
+pub const STALE_REASON: &str = "a module store is busy (a graph build or a training pass); this is the last complete status";
+
+/// Clears the refresh flag however the refresh ends (a panic included), so one stuck refresh never pins status to stale.
+struct RefreshDone<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl Drop for RefreshDone<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
@@ -60,9 +86,15 @@ async fn later(slice: &'static str) -> Response {
 }
 
 /// Per module: switch, health, backlog, last run and outcome, counters.
+/// This computes in place and waits on every module store: GET /v1/status goes through [`status_within`].
 pub async fn status_json(st: &AppState) -> Value {
     let switches = st.switches.read().await.clone();
     let jmap_error = st.jmap_error.read().await.clone();
+    status_body(st, &switches, jmap_error)
+}
+
+/// The status of [`status_json`] from already-read switches (blocking: it takes each module store's connection).
+pub fn status_body(st: &AppState, switches: &Switches, jmap_error: Option<String>) -> Value {
     let mut modules = serde_json::Map::new();
     for m in crate::MODULES {
         let Some(store) = st.stores.get(m) else { continue };
@@ -123,7 +155,58 @@ pub async fn status_json(st: &AppState) -> Value {
 }
 
 async fn status(State(st): State<Arc<AppState>>) -> Json<Value> {
-    Json(status_json(&st).await)
+    Json(status_within(st, std::time::Duration::from_millis(STATUS_BUDGET_MS)).await)
+}
+
+/// #2214 GET /v1/status without waiting on a busy module store: one refresh at a time runs on the blocking pool; when
+/// it is not done within `budget` (or one is already running) the last complete status is served with `stale: true`
+/// and its `as_of`. The refresh still finishes in the background and becomes the next answer.
+pub async fn status_within(st: Arc<AppState>, budget: std::time::Duration) -> Value {
+    use std::sync::atomic::Ordering;
+    let switches = st.switches.read().await.clone();
+    let jmap_error = st.jmap_error.read().await.clone();
+    if st.status_cache.refreshing.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        let s2 = st.clone();
+        let task = tokio::task::spawn_blocking(move || {
+            let _done = RefreshDone(&s2.status_cache.refreshing);
+            let mut v = status_body(&s2, &switches, jmap_error);
+            let now = crate::now_epoch();
+            if let Value::Object(o) = &mut v {
+                o.insert("stale".into(), json!(false));
+                o.insert("as_of".into(), json!(now));
+            }
+            *s2.status_cache.last.lock().unwrap_or_else(|e| e.into_inner()) = Some((now, v.clone()));
+            v
+        });
+        if let Ok(Ok(v)) = tokio::time::timeout(budget, task).await {
+            return v;
+        }
+    }
+    stale_status(&st)
+}
+
+/// The last complete status marked stale, or (none yet) the service block with no modules.
+fn stale_status(st: &AppState) -> Value {
+    let last = st.status_cache.last.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match last {
+        Some((_, mut v)) => {
+            if let Value::Object(o) = &mut v {
+                o.insert("stale".into(), json!(true));
+                o.insert("stale_reason".into(), json!(STALE_REASON));
+            }
+            v
+        }
+        None => json!({
+            "service": "cloud-mail-intel-api",
+            "version": env!("CARGO_PKG_VERSION"),
+            "jmap": { "credential": st.cfg.has_credential(), "url": st.cfg.jmap_url, "last_error": null },
+            "spend_usd": 0,
+            "modules": {},
+            "stale": true,
+            "as_of": null,
+            "stale_reason": STALE_REASON,
+        }),
+    }
 }
 
 async fn get_switches(State(st): State<Arc<AppState>>) -> Json<Value> {
