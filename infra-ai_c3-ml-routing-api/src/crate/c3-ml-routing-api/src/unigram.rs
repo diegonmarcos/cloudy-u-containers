@@ -14,7 +14,9 @@
 //! length, a node is replaced only by a strictly better path, the unknown fallback at min_score - 10 only when no
 //! single-character piece starts there, unknowns fused on the way back, the string-to-id lookup last-id-wins, byte
 //! fallback), over flat storage: one byte arena of every piece, their end offsets, their scores and an
-//! open-addressing table of ids. About 8 MB instead of 251 MiB.
+//! open-addressing table of ids. About 8 MB instead of 251 MiB. The candidates of one start position share one
+//! incremental FNV-1a hash (one pass over the bytes, not one re-hash per candidate length). Timed against HF's own
+//! Unigram by tests/bench.rs (CI job tokenizer-bench of c3-ml-routing-tests.yml).
 //!
 //! Gates (tests/g4.rs (tokenizer_parity_*), every build): ids identical to HF's Unigram on the fixed multilingual sample,
 //! every vocabulary piece and seeded random strings; each `Mutant` must fail them. The startup canary
@@ -86,14 +88,18 @@ impl std::fmt::Display for UnigramError {
 }
 impl std::error::Error for UnigramError {}
 
+/// FNV-1a 64: deterministic, no per-process seed (the table layout never matters to the output anyway).
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// One FNV-1a step: hash(p + [x]) = fnv_step(hash(p), x), so `encode` extends one hash across every candidate length.
+#[inline(always)]
+fn fnv_step(h: u64, x: u8) -> u64 {
+    (h ^ x as u64).wrapping_mul(FNV_PRIME)
+}
+
 fn hash(b: &[u8]) -> u64 {
-    // FNV-1a 64: deterministic, no per-process seed (the table layout never matters to the output anyway).
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &x in b {
-        h ^= x as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
+    b.iter().fold(FNV_OFFSET, |h, &x| fnv_step(h, x))
 }
 
 impl CompactUnigram {
@@ -176,8 +182,14 @@ impl CompactUnigram {
     }
 
     fn lookup(&self, b: &[u8]) -> Option<usize> {
+        self.lookup_hashed(hash(b), b)
+    }
+
+    /// `lookup` with the FNV-1a hash of [b] already known (h == hash(b)).
+    #[inline]
+    fn lookup_hashed(&self, h: u64, b: &[u8]) -> Option<usize> {
         let mask = self.table.len() - 1;
-        let mut i = hash(b) as usize & mask;
+        let mut i = h as usize & mask;
         loop {
             let slot = self.table[i];
             if slot == 0 {
@@ -220,8 +232,12 @@ impl CompactUnigram {
             let here = best[starts_at].score;
             let mblen = sentence[starts_at..].chars().next().unwrap().len_utf8();
             let mut has_single_node = false;
+            // #2217 risk 11: one incremental FNV-1a pass over starts_at.. (hash of the len-byte candidate = one step
+            // past the hash of the len-1 one), instead of re-hashing the whole prefix for every candidate length.
+            let mut h = FNV_OFFSET;
             for len in 1..=max_len.min(size - starts_at) {
-                let Some(id) = self.lookup(&b[starts_at..starts_at + len]) else { continue };
+                h = fnv_step(h, b[starts_at + len - 1]);
+                let Some(id) = self.lookup_hashed(h, &b[starts_at..starts_at + len]) else { continue };
                 let cand = self.scores[id] + here;
                 let node = &mut best[starts_at + len];
                 if better(cand, &*node) {

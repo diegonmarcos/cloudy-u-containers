@@ -7,6 +7,9 @@ name: c3-ml-routing-api tests
 # log line and response, admin bearer fail-closed, switches, free models, media, lane isolation, train/route/rollback).
 # The tests read _shared/jev-gate/jev-gate.json and the service's build.json from the checkout, so a change to either
 # re-runs them. Own workflow (the stalwart-sorter-guard pattern): per-service-tests has no cargo cache.
+# #2217 G4 risk 11: job tokenizer-bench times HF's Unigram against the compact one (tests/bench.rs, release build) on
+# workflow_dispatch and on every push or pull request that changes src/unigram.rs, and prints the table to the job
+# summary. Timing only: the parity gates and the canary stay in the rust job.
 on:
   push:
     branches: [main]
@@ -76,3 +79,66 @@ jobs:
           need 'a_missing_local_model_answers_not_installed' 1
       - name: release build of the shipped binary (same command as the image)
         run: cargo build --release --locked --bin c3-ml-routing-api && ls -l target/release/c3-ml-routing-api
+
+  # #2217 G4 risk 11: does this event touch the compact Unigram? (workflow_dispatch always benches.)
+  unigram-changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bench: ${{ steps.d.outputs.bench }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: d
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.sha }}
+        run: |
+          set -eu
+          f=infra-ai_c3-ml-routing-api/src/crate/c3-ml-routing-api/src/unigram.rs
+          case "$EVENT" in
+            workflow_dispatch) b=true ;;
+            pull_request) if git diff --quiet "$BASE" "$HEAD" -- "$f"; then b=false; else b=true; fi ;;
+            *) if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then b=true;
+               elif git diff --quiet "$BEFORE" "$HEAD" -- "$f"; then b=false; else b=true; fi ;;
+          esac
+          echo "event $EVENT: bench=$b"
+          echo "bench=$b" >> "$GITHUB_OUTPUT"
+
+  tokenizer-bench:
+    needs: unigram-changed
+    if: needs.unigram-changed.outputs.bench == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: infra-ai_c3-ml-routing-api/src/crate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: infra-ai_c3-ml-routing-api/src/crate
+          key: tokenizer-bench-release
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/c3ml-test-models
+          key: c3ml-models-${{ hashFiles('infra-ai_c3-ml-routing-api/src/crate/data/models.json') }}
+      - name: bench HF Unigram against the compact Unigram (tests/bench.rs, release)
+        shell: bash
+        env:
+          C3ML_TEST_MODELS: ${{ runner.temp }}/c3ml-test-models
+        run: |
+          cargo test --release --locked -p c3-ml-routing-api --test bench -- --ignored --nocapture --test-threads=1 2>&1 | tee bench.log
+          test "${PIPESTATUS[0]}" = 0
+      - name: the table (job summary)
+        shell: bash
+        run: |
+          set -e
+          grep -q '^| tokenize, 32 inputs (host) |' bench.log
+          grep -q '^| embed end to end, 32 inputs (host) |' bench.log
+          sed -n '/^### #2217 risk 11 tokenizer bench/,/^$/p;/^compact model heap/p;/^|/p' bench.log | tee -a "$GITHUB_STEP_SUMMARY"
