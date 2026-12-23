@@ -196,6 +196,12 @@ pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
         .into_iter()
         .map(|(l, (n, ok))| (l, json!({ "decided": n, "agree": ok, "rate": if n > 0 { ok as f64 / n as f64 } else { 0.0 } })))
         .collect();
+    let ood_json = { let gt = crate::tier1::ApplyGate::from_store(store, "0.95"); let abstain = if gt.ood { "sender_domain_seen" } else { "off" }; json!({
+                "abstain": abstain,
+                "label_domains_recorded": gt.label_domains.as_ref().map(|m| m.iter().map(|(l, d)| (l.clone(), d.len())).collect::<BTreeMap<_, _>>()),
+                "min_unfiled_n": gt.min_unfiled_n, "min_unfiled_spread": gt.min_unfiled_spread,
+                "unfiled_spread": gt.unfiled.iter().map(|(l, (n, sd))| (l.clone(), json!({ "n": n, "sd": sd }))).collect::<BTreeMap<_, _>>(),
+            }) };
     let week_ago = crate::now_epoch() - 7 * 86_400;
     let writes: serde_json::Map<String, Value> = store
         .write_counts(week_ago)
@@ -216,6 +222,8 @@ pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
             "daily_cap": crate::tier1::daily_cap(store),
             "written_today": store.write_counts(crate::now_epoch() - crate::now_epoch().rem_euclid(86_400)).unwrap_or_default().values().map(|(_, d)| *d).sum::<i64>(),
             "paused_by_daily_cap": crate::tier1::paused_by_cap(store, crate::now_epoch()),
+            "label_daily_cap": crate::tier1::label_daily_cap(store),
+            "ood": ood_json,
             "skipped": store.applied_counts().unwrap_or_default().into_iter().filter(|(k, _)| k.starts_with("skip:")).collect::<BTreeMap<_, _>>(),
         },
         "model": crate::tier1::MODEL,

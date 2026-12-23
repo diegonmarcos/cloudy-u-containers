@@ -284,6 +284,7 @@ async fn apply_writes_only_gated_keywords_and_a_rollback_undoes_them() {
     let gw = Gateway::new(&gu).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+    earlier_gates_only(&store);
     let apply = Mode::Apply { target: "0.95".into() };
     let q = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
 
@@ -410,6 +411,7 @@ async fn a_label_under_the_declared_holdout_minimum_is_not_written() {
     let dir = tempfile::tempdir().unwrap();
     let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
     store.set("apply_min_holdout", "20").unwrap();
+    earlier_gates_only(&store);
     assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
     store.enqueue(&["n3".to_string(), "n5".to_string()], 11).unwrap();
     let sets = w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count();
@@ -431,6 +433,7 @@ async fn the_daily_write_cap_pauses_apply_and_keeps_scoring() {
     let dir = tempfile::tempdir().unwrap();
     let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
     store.set("apply_daily_cap", "1").unwrap();
+    earlier_gates_only(&store);
     assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
     let now = 86_400 * 3 + 100;
     assert!(!paused_by_cap(&store, now));
@@ -447,5 +450,78 @@ async fn the_daily_write_cap_pauses_apply_and_keeps_scoring() {
     assert_eq!((r.scored, r.written, r.skipped.get("daily_cap").copied()), (2, 0, Some(2)), "{r:?}");
     // the next UTC day the pause has lifted
     assert!(!paused_by_cap(&store, now + 86_400));
+}
+
+/// The checks of the earlier gate tests only (hold-out, threshold, rule, manual/tier 2, the daily cap): the out-of-distribution
+/// abstention and the unfiled-spread gate are declared on by default and have their own tests below.
+fn earlier_gates_only(store: &ModuleStore) {
+    store.set("apply_ood", "off").unwrap();
+    store.set("apply_min_unfiled_n", "0").unwrap();
+    store.set("apply_min_unfiled_spread", "0").unwrap();
+}
+
+/// #2214 out-of-distribution abstention: a sender domain the label never trained on is not written; a seen one is.
+#[tokio::test]
+async fn an_unseen_sender_domain_abstains_and_a_seen_one_is_written() {
+    use mail_intel::tier1::{score_queue_mode, Mode};
+    let w: Shared = Arc::new(Mutex::new(World { next_precision: 0.99, ..Default::default() }));
+    let (ju, gu) = start(w.clone()).await;
+    let jm = Jmap::new(&ju, "me", "pw").unwrap();
+    let gw = Gateway::new(&gu).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+    store.set("apply_min_unfiled_n", "0").unwrap();
+    store.set("apply_min_unfiled_spread", "0").unwrap();
+    assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
+    assert!(store.get("model_label_domains").unwrap().unwrap().contains("wise.com"), "recorded with the promoted model");
+    // n5: wise.com -> 1a1, a domain 1a1 trained on. n3: x.example -> 1c1, never seen by 1c1.
+    store.enqueue(&["n3".to_string(), "n5".to_string()], 11).unwrap();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 12, &Mode::Apply { target: "0.95".into() }).await.unwrap();
+    assert_eq!((r.scored, r.written), (2, 1), "{r:?}");
+    assert_eq!(r.skipped.get("ood_sender_unseen"), Some(&1));
+    assert_eq!(store.writes(0, 10).unwrap().iter().map(|(id, kw, _)| (id.as_str(), kw.as_str())).collect::<Vec<_>>(), vec![("n5", "$c3s_1a1")]);
+}
+
+/// #2214 the unfiled-spread gate on the live pattern: unfiled mail all scored the same is refused, nothing is sent.
+#[tokio::test]
+async fn a_label_with_no_spread_on_unfiled_mail_is_not_written() {
+    use mail_intel::tier1::{score_queue_mode, Mode};
+    let w: Shared = Arc::new(Mutex::new(World { next_precision: 0.99, ..Default::default() }));
+    let (ju, gu) = start(w.clone()).await;
+    let jm = Jmap::new(&ju, "me", "pw").unwrap();
+    let gw = Gateway::new(&gu).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+    store.set("apply_ood", "off").unwrap();
+    store.set("apply_min_unfiled_n", "2").unwrap();
+    assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
+    // shadow first: n6 and n7 (github.com, no rule) are both scored 1c1 at 0.9, so 1c1 has two unfiled mails and no spread
+    store.enqueue(&["n6".to_string(), "n7".to_string()], 11).unwrap();
+    score_queue_mode(&jm, &gw, &store, &groups(), 200, 12, &Mode::Shadow).await.unwrap();
+    store.enqueue(&["n6".to_string(), "n7".to_string()], 13).unwrap();
+    let sets = w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 14, &Mode::Apply { target: "0.95".into() }).await.unwrap();
+    assert_eq!((r.scored, r.written), (2, 0), "{r:?}");
+    assert_eq!(r.skipped.get("label_no_spread"), Some(&2));
+    assert_eq!(w.lock().unwrap().jmap_calls.iter().filter(|c| *c == "Email/set").count(), sets, "no Email/set at all");
+}
+
+/// #2214 the per-label daily cap: two writes of one label against a cap of 1 write one, the other stays a suggestion.
+#[tokio::test]
+async fn the_per_label_daily_cap_holds_a_label() {
+    use mail_intel::tier1::{score_queue_mode, Mode};
+    let w: Shared = Arc::new(Mutex::new(World { next_precision: 0.99, ..Default::default() }));
+    let (ju, gu) = start(w.clone()).await;
+    let jm = Jmap::new(&ju, "me", "pw").unwrap();
+    let gw = Gateway::new(&gu).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+    earlier_gates_only(&store);
+    store.set("apply_label_cap", "1").unwrap();
+    assert_eq!(train_cycle(&jm, &gw, &store, &groups(), 10).await.unwrap(), "promoted");
+    store.enqueue(&["n6".to_string(), "n7".to_string()], 11).unwrap();
+    let r = score_queue_mode(&jm, &gw, &store, &groups(), 200, 12, &Mode::Apply { target: "0.95".into() }).await.unwrap();
+    assert_eq!((r.scored, r.written), (2, 1), "{r:?}");
+    assert_eq!(r.skipped.get("label_daily_cap"), Some(&1));
 }
 

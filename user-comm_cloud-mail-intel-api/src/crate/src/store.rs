@@ -207,6 +207,19 @@ impl ModuleStore {
         Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
     }
 
+    /// #2214 per label, tier 1's confidence on unfiled mail (no tier 0 rule): (n, standard deviation).
+    pub fn unfiled_spread(&self) -> Result<BTreeMap<String, (usize, f64)>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT label, COUNT(*), AVG(confidence), AVG(confidence * confidence) FROM decisions WHERE tier0 IS NULL GROUP BY label",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let (n, m, m2): (i64, f64, f64) = (r.get(1)?, r.get(2)?, r.get(3)?);
+            Ok((r.get::<_, String>(0)?, (n as usize, (m2 - m * m).max(0.0).sqrt())))
+        })?;
+        Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
+    }
+
     /// Tier 1 writes per keyword, and how many since `since`.
     pub fn write_counts(&self, since: i64) -> Result<BTreeMap<String, (i64, i64)>> {
         let conn = self.lock();

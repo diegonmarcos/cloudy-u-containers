@@ -143,6 +143,10 @@ async fn main() -> Result<()> {
                             let _ = store.set("apply_target", &st.cfg.tier1_target_precision);
                             let _ = store.set("apply_min_holdout", &st.cfg.tier1_min_holdout);
                             let _ = store.set("apply_daily_cap", &st.cfg.tier1_daily_cap);
+                            let _ = store.set("apply_ood", if st.cfg.tier1_ood.trim() == "off" { "off" } else { "sender_domain_seen" });
+                            let _ = store.set("apply_label_cap", &st.cfg.tier1_label_cap);
+                            let _ = store.set("apply_min_unfiled_n", &st.cfg.tier1_min_unfiled_n);
+                            let _ = store.set("apply_min_unfiled_spread", &st.cfg.tier1_min_unfiled_spread);
                             match mail_intel::tier1::score_queue_mode(&jmap, &gateway, store, &groups, mail_intel::tier1::SCORE_BATCH, now, &mode).await {
                                 Ok(r) => {
                                     if r.scored > 0 || r.error.is_some() {

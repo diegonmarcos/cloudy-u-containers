@@ -49,6 +49,10 @@ in
         TIER1_TARGET_PRECISION = mi.tier1.target_precision;
         TIER1_MIN_HOLDOUT   = toString mi.tier1.min_holdout;
         TIER1_DAILY_WRITE_CAP = toString mi.tier1.daily_write_cap;
+        TIER1_OOD           = mi.tier1.ood;
+        TIER1_LABEL_DAILY_WRITE_CAP = toString mi.tier1.label_daily_write_cap;
+        TIER1_MIN_UNFILED_N = toString mi.tier1.min_unfiled_n;
+        TIER1_MIN_UNFILED_SPREAD = toString mi.tier1.min_unfiled_spread;
         OWN_DOMAINS         = mi.own_domains;
         RUST_LOG            = "info";
       };

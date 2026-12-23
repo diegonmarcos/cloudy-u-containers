@@ -51,6 +51,27 @@ pub const MIN_CLASS: usize = 10;
 pub const DEFAULT_MIN_HOLDOUT: usize = 20;
 /// #2214 the declared daily cap on tier 1 keyword writes (build.json tier1.daily_write_cap, `apply_daily_cap`).
 pub const DEFAULT_DAILY_CAP: usize = 200;
+/// #2214 the declared per-label daily cap on tier 1 keyword writes (build.json tier1.label_daily_write_cap).
+pub const DEFAULT_LABEL_DAILY_CAP: usize = 20;
+/// #2214 unfiled mail tier 1 must have scored for a label before its spread can be judged (tier1.min_unfiled_n).
+pub const DEFAULT_MIN_UNFILED_N: usize = 10;
+/// #2214 the minimum standard deviation of a label's confidence on unfiled mail (tier1.min_unfiled_spread): a label
+/// scored ~1.0 on every unfiled mail is the model's prior talking, not evidence.
+pub const DEFAULT_MIN_UNFILED_SPREAD: f64 = 0.05;
+
+/// #2214 the sender domains each label was trained on (the export's rows), stored with the promoted model: the
+/// out-of-distribution abstention writes a label only for a sender domain the label has seen.
+pub fn label_domains(ex: &Export) -> BTreeMap<String, std::collections::BTreeSet<String>> {
+    let mut m: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
+    for r in &ex.rows {
+        if let (Some(l), Some(d)) = (r["label"].as_str(), r["fields"]["from_domain"].as_str()) {
+            if !d.is_empty() {
+                m.entry(l.to_string()).or_default().insert(d.to_lowercase());
+            }
+        }
+    }
+    m
+}
 /// Fixed training seed: a retrain of the same rows is the same model.
 pub const SEED: u64 = 42;
 /// Seconds between training cycles.
@@ -408,6 +429,7 @@ pub async fn train_cycle(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, groups:
     // #2214 M4b the per-class sizes the SERVED model was trained on (the apply gate reads these, not
     // the last export, which may belong to a candidate that was kept out)
     store.set("model_per_class", &serde_json::to_string(&ex.per_class)?)?;
+    store.set("model_label_domains", &serde_json::to_string(&label_domains(&ex))?)?;
     store.set("last_train_outcome", "promoted")?;
     store.bump("train_promoted", 1)?;
     Ok("promoted".into())
@@ -429,6 +451,14 @@ pub struct ApplyGate {
     pub holdout: BTreeMap<String, usize>,
     /// the declared minimum hold-out size
     pub min_holdout: usize,
+    /// #2214 out-of-distribution abstention (tier1.ood = sender_domain_seen): write only a sender domain the label trained on
+    pub ood: bool,
+    /// the sender domains each label of the served model trained on (None: the served model has no record, abstain)
+    pub label_domains: Option<BTreeMap<String, std::collections::BTreeSet<String>>>,
+    /// unfiled mail scored per label: (n, standard deviation of the confidence)
+    pub unfiled: BTreeMap<String, (usize, f64)>,
+    pub min_unfiled_n: usize,
+    pub min_unfiled_spread: f64,
 }
 
 impl ApplyGate {
@@ -448,7 +478,16 @@ impl ApplyGate {
             .map(|o| o.into_iter().filter_map(|(l, v)| Some((l, v.get("n")?.as_f64()? as usize))).collect())
             .unwrap_or_default();
         let min_holdout = store.get("apply_min_holdout").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MIN_HOLDOUT);
-        Self { target_key: target_key.to_string(), target: target_key.parse().unwrap_or(0.95), threshold, precision, trained, holdout, min_holdout }
+        let kv = |k: &str| store.get(k).ok().flatten();
+        let ood = kv("apply_ood").map(|v| v.trim() != "off").unwrap_or(true);
+        let label_domains = j("model_label_domains").and_then(|v| serde_json::from_value(v).ok());
+        let unfiled = store.unfiled_spread().unwrap_or_default();
+        let min_unfiled_n = kv("apply_min_unfiled_n").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MIN_UNFILED_N);
+        let min_unfiled_spread = kv("apply_min_unfiled_spread").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MIN_UNFILED_SPREAD);
+        Self {
+            target_key: target_key.to_string(), target: target_key.parse().unwrap_or(0.95), threshold, precision, trained, holdout, min_holdout,
+            ood, label_domains, unfiled, min_unfiled_n, min_unfiled_spread,
+        }
     }
 
     /// Ok, or the reason the decision stays a suggestion.
@@ -471,6 +510,36 @@ impl ApplyGate {
         }
         Ok(())
     }
+}
+
+impl ApplyGate {
+    /// #2214 the evidence that a label applies to THIS unfiled mail, checked after [`ApplyGate::check`]: the sender domain is
+    /// one the label trained on (out-of-distribution abstention), and the label's confidence on unfiled mail has been
+    /// measured on enough mails and has spread (a label scored the same on everything is refused).
+    pub fn check_unfiled(&self, label: &str, from_domain: Option<&str>) -> std::result::Result<(), &'static str> {
+        if self.ood {
+            let seen = match (&self.label_domains, from_domain) {
+                (Some(m), Some(d)) if !d.is_empty() => m.get(label).is_some_and(|set| set.contains(&d.to_lowercase())),
+                _ => false,
+            };
+            if !seen {
+                return Err("ood_sender_unseen");
+            }
+        }
+        let (n, sd) = self.unfiled.get(label).copied().unwrap_or((0, 0.0));
+        if n < self.min_unfiled_n {
+            return Err("label_unfiled_unmeasured");
+        }
+        if sd + 1e-12 < self.min_unfiled_spread {
+            return Err("label_no_spread");
+        }
+        Ok(())
+    }
+}
+
+/// The declared per-label daily cap on tier 1 keyword writes.
+pub fn label_daily_cap(store: &ModuleStore) -> usize {
+    store.get("apply_label_cap").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_LABEL_DAILY_CAP)
 }
 
 /// How a scoring pass treats a decision.
@@ -569,7 +638,10 @@ pub async fn score_queue_mode(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, gr
     // apply pauses itself for the rest of the day and every decision is still scored and recorded (shadow).
     let day = now - now.rem_euclid(86_400);
     let cap = daily_cap(store);
-    let written_today: usize = if gate.is_some() { store.write_counts(day)?.values().map(|(_, d)| *d as usize).sum() } else { 0 };
+    let today_by_kw: BTreeMap<String, usize> =
+        if gate.is_some() { store.write_counts(day)?.into_iter().map(|(k, (_, d))| (k, d as usize)).collect() } else { BTreeMap::new() };
+    let written_today: usize = today_by_kw.values().sum();
+    let label_cap = label_daily_cap(store);
     let skip = |rep: &mut ShadowReport, id: &str, reason: &str| -> Result<()> {
         *rep.skipped.entry(reason.to_string()).or_default() += 1;
         // the echo of our own write comes back as "already": the mail stays counted as written
@@ -612,7 +684,8 @@ pub async fn score_queue_mode(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, gr
         })?;
         rep.scored += 1;
         if let Some(g) = &gate {
-            match g.check(&label, confidence, tier0.as_deref()) {
+            let domain = fields_of(em)["from_domain"].as_str().map(str::to_string);
+            match g.check(&label, confidence, tier0.as_deref()).and_then(|()| g.check_unfiled(&label, domain.as_deref())) {
                 Err(reason) => skip(&mut rep, id, reason)?,
                 Ok(()) => {
                     let kw = format!("$c3{}_{}", crate::keywords::SENDER_AXIS, label);
@@ -621,6 +694,11 @@ pub async fn score_queue_mode(jmap: &Jmap, gw: &Gateway, store: &ModuleStore, gr
                         crate::keywords::Plan::Write(_) if written_today + patches.len() >= cap => {
                             store.set("apply_paused_day", &day.to_string())?;
                             skip(&mut rep, id, "daily_cap")?;
+                        }
+                        crate::keywords::Plan::Write(_)
+                            if today_by_kw.get(&kw).copied().unwrap_or(0) + patch_kw.values().filter(|k| **k == kw).count() >= label_cap =>
+                        {
+                            skip(&mut rep, id, "label_daily_cap")?;
                         }
                         crate::keywords::Plan::Write(p) => {
                             patches.insert(id.clone(), p);
@@ -851,6 +929,7 @@ mod tests {
             trained: [("1a1".to_string(), 40), ("1c1".to_string(), 40), ("1b3".to_string(), 4), ("1a2".to_string(), 40)].into_iter().collect(),
             holdout: [("1a1".to_string(), 25), ("1c1".to_string(), 25), ("1b3".to_string(), 25), ("1a2".to_string(), 19)].into_iter().collect(),
             min_holdout: DEFAULT_MIN_HOLDOUT,
+            ..Default::default()
         }
     }
 
@@ -875,6 +954,62 @@ mod tests {
         // Mutant: a fixed 0.80 cut with no per-label check would apply the 0.90-precision label.
         let fixed = |c: f64| c >= 0.80;
         assert_ne!(fixed(0.99), g.check("1c1", 0.99, None).is_ok());
+    }
+
+    /// #2214 replay of the 24 unfiled mails of 2026-12-23 (shadow, model v2): all from github.com, all predicted 1c1 at
+    /// 0.99991..1.0. Out-of-distribution abstention, the unfiled-spread gate and the per-label cap decide them.
+    #[test]
+    fn todays_24_unfiled_mails_replayed_through_the_unfiled_gates() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = ModuleStore::open(dir.path(), "folders_tier1").unwrap();
+        for i in 0..24 {
+            let c = 0.99991 + (i as f64) * 0.0000039;
+            st.record_decision(&Decision { email_id: format!("u{i}"), label: "1c1".into(), confidence: c, margin: 0.99, version: 2, tier0: None, decided_at: 1 }).unwrap();
+        }
+        // rule-filed mail does not count towards the unfiled spread
+        st.record_decision(&Decision { email_id: "f1".into(), label: "1c1".into(), confidence: 0.2, margin: 0.1, version: 2, tier0: Some("1c1".into()), decided_at: 1 }).unwrap();
+        st.set("model_label_domains", r#"{"1c1": ["github.com", "gitlab.com"], "1a1": ["wise.com"]}"#).unwrap();
+        let g = ApplyGate::from_store(&st, "0.95");
+        assert!(g.ood, "abstention is on unless declared off");
+        let (n, sd) = g.unfiled["1c1"];
+        assert_eq!(n, 24);
+        assert!(sd < 0.001, "{sd}");
+        // a seen sender, but no spread: refused
+        assert_eq!(g.check_unfiled("1c1", Some("github.com")), Err("label_no_spread"));
+        // an unseen sender: abstain first
+        assert_eq!(g.check_unfiled("1c1", Some("unknown.example")), Err("ood_sender_unseen"));
+        assert_eq!(g.check_unfiled("1c1", None), Err("ood_sender_unseen"));
+        // a label with too few unfiled mails is not judged yet
+        assert_eq!(g.check_unfiled("1a1", Some("wise.com")), Err("label_unfiled_unmeasured"));
+        // the same label with spread on its unfiled mail passes
+        for i in 0..10 {
+            st.record_decision(&Decision { email_id: format!("v{i}"), label: "1c1".into(), confidence: 0.6 + (i as f64) * 0.04, margin: 0.3, version: 2, tier0: None, decided_at: 2 }).unwrap();
+        }
+        let g = ApplyGate::from_store(&st, "0.95");
+        assert!(g.unfiled["1c1"].1 >= DEFAULT_MIN_UNFILED_SPREAD, "{:?}", g.unfiled["1c1"]);
+        assert_eq!(g.check_unfiled("1c1", Some("GitHub.com")), Ok(()), "domains compare case-insensitively");
+        // a served model promoted before the domains were recorded abstains on every mail
+        let dir2 = tempfile::tempdir().unwrap();
+        let st2 = ModuleStore::open(dir2.path(), "folders_tier1").unwrap();
+        assert_eq!(ApplyGate::from_store(&st2, "0.95").check_unfiled("1c1", Some("github.com")), Err("ood_sender_unseen"));
+        st2.set("apply_ood", "off").unwrap();
+        assert_eq!(ApplyGate::from_store(&st2, "0.95").check_unfiled("1c1", Some("github.com")), Err("label_unfiled_unmeasured"));
+    }
+
+    #[test]
+    fn the_training_domains_are_recorded_per_label() {
+        let ex = Export {
+            labels: vec!["1a1".into(), "1c1".into()],
+            rows: vec![
+                json!({ "label": "1a1", "fields": { "from_domain": "Wise.com" }, "weight": 1.0 }),
+                json!({ "label": "1c1", "fields": { "from_domain": "github.com" }, "weight": 1.0 }),
+                json!({ "label": "1c1", "fields": { "from_domain": "" }, "weight": 1.0 }),
+            ],
+            per_class: BTreeMap::new(), too_small: BTreeMap::new(), ambiguous: 0, manual: 0,
+        };
+        let d = label_domains(&ex);
+        assert_eq!(d["1a1"].iter().collect::<Vec<_>>(), vec!["wise.com"]);
+        assert_eq!(d["1c1"].iter().collect::<Vec<_>>(), vec!["github.com"]);
     }
 
     #[test]
