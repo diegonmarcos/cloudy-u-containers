@@ -137,6 +137,10 @@ func (b *Bridge) openDialog(triggerID any, callbackID, title, submit, state stri
 // HandleChecklistCommand is `/c3 checklist [title]`: it opens the New check list dialog in the channel it was typed in.
 func (b *Bridge) HandleChecklistCommand(vals url.Values) obj {
 	channelID, userID, triggerID := vals.Get("channel_id"), vals.Get("user_id"), vals.Get("trigger_id")
+	target := channelID
+	if root := vals.Get("root_id"); root != "" { // typed in a thread: posted in that thread
+		target += "." + root
+	}
 	title := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(vals.Get("text")), "checklist"))
 	if r := []rune(title); len(r) > checkMaxTitle {
 		title = string(r[:checkMaxTitle])
@@ -153,7 +157,7 @@ func (b *Bridge) HandleChecklistCommand(vals url.Values) obj {
 		obj{"display_name": "Others can mark tasks as done", "name": "others_mark", "type": "bool", "default": "true", "optional": true},
 		obj{"display_name": "Others can add tasks", "name": "others_add", "type": "bool", "default": "true", "optional": true},
 	}
-	state := channelID + ":" + cid + ":" + b.checkSig("new", channelID, cid, userID)
+	state := target + ":" + cid + ":" + b.checkSig("new", target, cid, userID)
 	if !b.openDialog(triggerID, "c3_checklist_new", "New check list", "Create", state, elements) {
 		return obj{"response_type": "ephemeral", "text": "Could not open the check list form."}
 	}
@@ -221,7 +225,8 @@ func (b *Bridge) HandleChecklistSubmit(raw []byte) (int, obj) {
 		}
 		cl := obj{"v": 1, "cid": cid, "title": title, "created_by": user,
 			"others_mark": checkFlag(sub["others_mark"]), "others_add": checkFlag(sub["others_add"]), "tasks": newTasks(0, tasks)}
-		r, err = b.mm("POST", "/posts", hdr, obj{"channel_id": target, "message": checkText(cl), "props": b.checkProps(cl), "pending_post_id": cid})
+		channelID, rootID, _ := strings.Cut(target, ".")
+		r, err = b.mm("POST", "/posts", hdr, obj{"channel_id": channelID, "root_id": rootID, "message": checkText(cl), "props": b.checkProps(cl), "pending_post_id": cid})
 		if err != nil || !r.OK() {
 			return 502, obj{"error": "post failed: " + statusOf(r, err)}
 		}

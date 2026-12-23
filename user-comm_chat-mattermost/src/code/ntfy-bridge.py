@@ -874,6 +874,7 @@ def open_dialog(trigger_id, callback_id, title, submit, state, elements):
 def handle_checklist_command(params):
     """`/c3 checklist [title]`: opens the New check list dialog in the channel it was typed in."""
     channel_id, user_id, trigger_id = (params.get(k, [""])[0] for k in ("channel_id", "user_id", "trigger_id"))
+    target = ".".join(p for p in (channel_id, params.get("root_id", [""])[0]) if p)      # typed in a thread: posted in that thread
     title = params.get("text", [""])[0].strip()[len("checklist"):].strip()[:CHECK_MAX_TITLE]
     if not (C3_PUBLISH_TOKEN and _admin_headers and channel_id and user_id and trigger_id):
         return {"response_type": "ephemeral", "text": "Check lists are not available right now."}
@@ -885,7 +886,7 @@ def handle_checklist_command(params):
         {"display_name": "Others can mark tasks as done", "name": "others_mark", "type": "bool", "default": "true", "optional": True},
         {"display_name": "Others can add tasks", "name": "others_add", "type": "bool", "default": "true", "optional": True},
     ]
-    state = f"{channel_id}:{cid}:{check_sig('new', channel_id, cid, user_id)}"
+    state = f"{target}:{cid}:{check_sig('new', target, cid, user_id)}"
     if not open_dialog(trigger_id, "c3_checklist_new", "New check list", "Create", state, elements):
         return {"response_type": "ephemeral", "text": "Could not open the check list form."}
     return {}
@@ -920,7 +921,8 @@ def handle_checklist_submit(payload):
             cl = {"v": 1, "cid": cid, "title": title, "created_by": user,
                   "others_mark": check_flag(sub.get("others_mark")), "others_add": check_flag(sub.get("others_add")),
                   "tasks": [{"id": i + 1, "text": t, "done_by": None, "done_at": None} for i, t in enumerate(tasks)]}
-            r = mm_api("POST", "/posts", _admin_headers, json={"channel_id": target, "message": check_text(cl),
+            channel_id, _, root_id = target.partition(".")
+            r = mm_api("POST", "/posts", _admin_headers, json={"channel_id": channel_id, "root_id": root_id, "message": check_text(cl),
                                                                "props": check_props(cl), "pending_post_id": cid})
             return (200, {}) if r.ok else (502, {"error": f"post failed: {r.status_code}"})
         r = mm_api("GET", f"/posts/{target}", _admin_headers)

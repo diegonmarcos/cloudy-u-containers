@@ -168,6 +168,12 @@ class CheckListTests(unittest.TestCase):
         self.press("task2", "ann")
         self.assertIsNone(self.tasks()[1]["done_by"])
 
+    def test_a_list_made_in_a_thread_is_posted_in_it(self):
+        m.handle_checklist_command({"channel_id": ["ch1"], "root_id": ["root9"], "user_id": ["u-ann"], "trigger_id": ["t9"], "text": ["checklist"]})
+        d = self.dialogs[-1]["dialog"]
+        m.handle_checklist_submit({"callback_id": d["callback_id"], "state": d["state"], "user_id": "u-ann", "submission": {"title": "T", "tasks": "a"}})
+        self.assertEqual((self.mm.posts["cl1"]["channel_id"], self.mm.posts["cl1"]["root_id"]), ("ch1", "root9"))
+
     def test_permissions_and_adding(self):
         self.create(others_mark=False)
         self.assertIn("ephemeral_text", self.press("task1", "bob")[1])
