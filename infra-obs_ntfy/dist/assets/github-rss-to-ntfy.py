@@ -140,8 +140,12 @@ def parse_atom_feed(xml_content):
                 content_text = ''.join(content.itertext())
                 content_text = strip_html(content_text)[:200]
 
+            # #2243 the event's own atom id: every push to a repo has the same title, so a title hash dropped all but the first
+            event_id = entry.find('atom:id', ns)
+            key = event_id.text if event_id is not None and event_id.text else (title.text if title is not None else '')
+
             entries.append({
-                'id': hashlib.md5((title.text if title is not None else '').encode()).hexdigest()[:12],
+                'id': hashlib.md5(key.encode()).hexdigest()[:12],
                 'title': title.text if title is not None else 'No title',
                 'link': link.get('href') if link is not None else '',
                 'updated': updated.text if updated is not None else '',
