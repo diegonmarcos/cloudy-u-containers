@@ -12,6 +12,7 @@ SCRATCH=${GITEA_SCRATCH:-/var/tmp}
 MAX_HOURS=${GITEA_MAX_HOURS:-26}
 # what besides the database and the sole-copy repositories is not regenerable (indexers, queues, logs, repo-archive are)
 KEEP_DIRS="gitea/conf gitea/jwt gitea/attachments gitea/avatars gitea/repo-avatars gitea/packages gitea/actions_artifacts gitea/actions_log gitea/home git/lfs ssh custom"
+export TZ=UTC
 SOLE="select lower(owner_name) || '/' || lower_name || ' ' || is_empty from repository where is_mirror = 0 or id not in (select repo_id from mirror) order by 1"
 rs() { restic --retry-lock 30m "$@"; }
 die() { echo "ERROR: $*" >&2; exit 2; }
@@ -72,7 +73,15 @@ case "$mode" in
     snaps=$(rs snapshots --host gitea --tag gitea --json) || die "cannot list snapshots"
     last=$(printf '%s' "$snaps" | grep -o '"time":"[^"]*"' | cut -d'"' -f4 | sort | tail -1)
     [ -n "$last" ] || { echo "EMPTY: no gitea snapshot in the repository"; exit 1; }
-    age=$(( ($(date +%s) - $(date -d "$last" +%s)) / 3600 ))
+    # the host's `date` is busybox: it takes "YYYY-MM-DD HH:MM:SS" only, not restic's fraction and offset
+    at=$(date -u -d "$(printf '%s' "$last" | sed -E 's/^([0-9-]+)T([0-9:]+).*/\1 \2/')" +%s) || die "unreadable snapshot time $last"
+    off=$(printf '%s' "$last" | sed -nE 's/.*([+-])([0-9]{2}):([0-9]{2})$/\1 \2 \3/p')
+    if [ -n "$off" ]; then
+      set -- $off
+      s=$(( (1$2 - 100) * 3600 + (1$3 - 100) * 60 ))
+      if [ "$1" = + ]; then at=$((at - s)); else at=$((at + s)); fi
+    fi
+    age=$(( ($(date +%s) - at) / 3600 ))
     [ "$age" -le "$MAX_HOURS" ] || { echo "STALE: newest gitea snapshot is $age h old (limit $MAX_HOURS h)"; exit 1; }
     files=$(rs ls --json latest --host gitea --tag gitea) || die "cannot list the newest snapshot"
     size=$(printf '%s\n' "$files" | grep -F "\"path\":\"$STAGE/gitea.db\"" | sed -n 's/.*"size":\([0-9]*\).*/\1/p')

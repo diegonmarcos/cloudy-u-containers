@@ -48,6 +48,8 @@ def fixture():
     b = os.path.join(t, "bin"); os.makedirs(b)
     def stub(n, body): open(os.path.join(b, n), "w").write(body); os.chmod(os.path.join(b, n), 0o755)
     stub("sqlite3", SQLITE); stub("restic", RESTIC)
+    # busybox date, as on the VM: -d takes "YYYY-MM-DD HH:MM:SS" (or @epoch) and rejects restic's ISO form
+    stub("date", '#!/bin/sh\np=; for a; do [ "$p" = -d ] && case "$a" in @*) ;; *T*|*.*|*Z) echo "date: invalid date $a" >&2; exit 1 ;; esac; p=$a; done\nexec %s "$@"\n' % shutil.which("date"))
     stub("curl", '#!/bin/sh\necho "$*" >> "%s/posts"\n' % t)
     stub("sudo", '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n')
     stub("ssh", '#!/bin/sh\nfor a; do last=$a; done\necho "$*" >> "%s/ssh-argv"\nexec sh -c "$last"\n' % t)
@@ -91,6 +93,14 @@ for name, fn in (("a corrupt database", lambda s, d, g: open(g + "/gitea.db", "w
                  ("a missing repository object", lambda s, d, g: shutil.rmtree(d + "/git/repositories/diego/mine.git/objects") or os.makedirs(d + "/git/repositories/diego/mine.git/objects"))):
     r, e2 = damaged(fn); check("restore test fails on " + name, r.returncode != 0 and os.listdir(e2["GITEA_SCRATCH"]) == [], r.stdout + r.stderr)
 
+# an offset in the snapshot time counts: 27 h old written as +05:00 is stale, 25 h old written as -05:00 is not
+import datetime
+def at(hours, off):
+    tz = datetime.timezone(datetime.timedelta(hours=off))
+    iso = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)).astimezone(tz).isoformat()
+    return lambda s, d, g: open(s + "/time", "w").write(iso)
+r, _ = damaged(at(27.5, 5), "check"); check("27 h with a positive offset is STALE", r.returncode == 1 and "27 h old" in r.stdout, r.stdout + r.stderr)
+r, _ = damaged(at(24.5, -5), "check"); check("24 h with a negative offset is FRESH", r.returncode == 0 and "24 h old" in r.stdout, r.stdout + r.stderr)
 def stale(s, d, g): open(s + "/time", "w").write("2020-01-01T00:00:00.1Z")
 def nodb(s, d, g): open(g + "/gitea.db", "w").close()
 for name, fn, word in (("a stale snapshot", stale, "STALE"), ("an empty database in the snapshot", nodb, "EMPTY")):
