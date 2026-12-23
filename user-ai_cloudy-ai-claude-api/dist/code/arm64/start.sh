@@ -172,6 +172,10 @@ for e in json.loads(raw):
     # tree never holds a stale old-name clone beside a fresh one. Only when the new
     # dir is absent — an existing checkout is never overwritten.
     for old in ${olds}; do
+      # #2239 step (a): an IN-PLACE rename keeps its directory (dir == old name). Nothing
+      # moves and nothing is re-cloned; the migration block below repoints origin to the
+      # current-name mirror. Without this skip the "both exist" branch fired on itself.
+      [ "${old}" = "${dir}" ] && continue
       if [ ! -e "${dir}" ] && [ -d "${old}/.git" ]; then
         if mv "${old}" "${dir}"; then
           git -C "${dir}" remote set-url origin "${base}/${repo}.git"
