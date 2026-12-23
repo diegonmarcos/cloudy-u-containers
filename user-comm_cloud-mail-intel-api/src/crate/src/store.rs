@@ -22,7 +22,10 @@ impl ModuleStore {
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS queue (email_id TEXT PRIMARY KEY, enqueued_at INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL);",
+             CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS decisions (email_id TEXT PRIMARY KEY, label TEXT NOT NULL,
+                 confidence REAL NOT NULL, margin REAL NOT NULL, version INTEGER NOT NULL,
+                 tier0 TEXT, decided_at INTEGER NOT NULL);",
         )?;
         Ok(Self { module: module.to_string(), conn: Mutex::new(conn) })
     }
@@ -86,6 +89,68 @@ impl ModuleStore {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// Drop handled ids from the queue (the worker of a slice, after recording its result).
+    pub fn remove(&self, ids: &[String]) -> Result<usize> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let mut n = 0usize;
+        {
+            let mut stmt = tx.prepare("DELETE FROM queue WHERE email_id = ?1")?;
+            for id in ids {
+                n += stmt.execute(params![id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(n)
+    }
+
+    /// #2214 M4 record (or replace) the module's decision for one mail. In shadow this table is the
+    /// ONLY place a tier 1 decision goes.
+    pub fn record_decision(&self, d: &Decision) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO decisions (email_id, label, confidence, margin, version, tier0, decided_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(email_id) DO UPDATE SET label = excluded.label, confidence = excluded.confidence,
+                 margin = excluded.margin, version = excluded.version, tier0 = excluded.tier0,
+                 decided_at = excluded.decided_at",
+            params![d.email_id, d.label, d.confidence, d.margin, d.version as i64, d.tier0, d.decided_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn decision(&self, email_id: &str) -> Result<Option<Decision>> {
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT email_id, label, confidence, margin, version, tier0, decided_at FROM decisions WHERE email_id = ?1",
+                params![email_id],
+                |r| {
+                    Ok(Decision {
+                        email_id: r.get(0)?,
+                        label: r.get(1)?,
+                        confidence: r.get(2)?,
+                        margin: r.get(3)?,
+                        version: r.get::<_, i64>(4)? as u64,
+                        tier0: r.get(5)?,
+                        decided_at: r.get(6)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// #2214 M4 shadow agreement per tier 0 folder: label -> (decided, of which tier 1 agrees).
+    /// Only mail a rule already files (a tier 0 label) is counted.
+    pub fn agreement(&self) -> Result<BTreeMap<String, (i64, i64)>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT tier0, COUNT(*), SUM(CASE WHEN label = tier0 THEN 1 ELSE 0 END) FROM decisions
+             WHERE tier0 IS NOT NULL GROUP BY tier0 ORDER BY tier0",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))))?;
+        Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
+    }
+
     pub fn bump(&self, key: &str, by: i64) -> Result<()> {
         self.lock().execute(
             "INSERT INTO counters (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = value + excluded.value",
@@ -100,6 +165,19 @@ impl ModuleStore {
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
         Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?)
     }
+}
+
+/// #2214 M4 one module decision about one mail.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Decision {
+    pub email_id: String,
+    pub label: String,
+    pub confidence: f64,
+    pub margin: f64,
+    pub version: u64,
+    /// The sender group tier 0 filed it under, when a rule did (agreement is measured on these).
+    pub tier0: Option<String>,
+    pub decided_at: i64,
 }
 
 /// Every module's store, opened once at start.

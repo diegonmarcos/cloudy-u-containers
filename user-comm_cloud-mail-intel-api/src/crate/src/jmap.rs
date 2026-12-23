@@ -149,4 +149,66 @@ impl Jmap {
             has_more: v.get("hasMoreChanges").and_then(Value::as_bool).unwrap_or(false),
         }))
     }
+
+    /// #2214 M4 every mailbox (id, name, parent): the sender groups and their tags.
+    pub async fn mailboxes(&self) -> Result<Vec<MailboxRow>> {
+        match self.call("Mailbox/get", json!({ "ids": null, "properties": ["name", "parentId"] })).await? {
+            Ok(v) => Ok(serde_json::from_value(v.get("list").cloned().unwrap_or(Value::Null)).unwrap_or_default()),
+            Err(e) => bail!("Mailbox/get failed: {e}"),
+        }
+    }
+
+    /// #2214 M4 ids matching `filter`, newest first, at most `limit`, paging until done.
+    pub async fn email_query(&self, filter: Value, limit: usize) -> Result<Vec<String>> {
+        let mut out: Vec<String> = Vec::new();
+        while out.len() < limit {
+            let want = (limit - out.len()).min(QUERY_PAGE);
+            let args = json!({
+                "filter": filter,
+                "sort": [{ "property": "receivedAt", "isAscending": false }],
+                "position": out.len(),
+                "limit": want,
+            });
+            let v = match self.call("Email/query", args).await? {
+                Ok(v) => v,
+                Err(e) => bail!("Email/query failed: {e}"),
+            };
+            let page: Vec<String> = v
+                .get("ids")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default();
+            if page.is_empty() {
+                break;
+            }
+            out.extend(page);
+        }
+        out.truncate(limit);
+        Ok(out)
+    }
+
+    /// #2214 M4 `Email/get` of `ids` with `properties`, raw. READ ONLY: this client has no Email/set at
+    /// all, so tier 1 in shadow cannot change a mailbox even by mistake.
+    pub async fn email_get(&self, ids: &[String], properties: &[&str]) -> Result<Vec<Value>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        match self.call("Email/get", json!({ "ids": ids, "properties": properties })).await? {
+            Ok(v) => Ok(v.get("list").and_then(Value::as_array).cloned().unwrap_or_default()),
+            Err(e) => bail!("Email/get failed: {e}"),
+        }
+    }
+}
+
+/// `Email/query` page size (a server may cap it lower; paging carries on).
+pub const QUERY_PAGE: usize = 500;
+
+/// #2214 M4 one mailbox of `Mailbox/get`.
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
+pub struct MailboxRow {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(rename = "parentId", default)]
+    pub parent_id: Option<String>,
 }

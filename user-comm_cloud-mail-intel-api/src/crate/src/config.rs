@@ -26,6 +26,8 @@ pub struct Config {
     /// Per-module on-disk queue bound. At the bound the module's token stops
     /// advancing (back-pressure): nothing is dropped, nothing is guessed.
     pub queue_max: usize,
+    /// #2214 M4 the C3 ML Routing gateway (mesh, plain HTTP on wg0): every model call goes here.
+    pub gateway_url: String,
 }
 
 fn env(key: &str) -> Option<String> {
@@ -46,6 +48,7 @@ impl Config {
             switch_defaults_json: env("MAIL_INTEL_SWITCHES").unwrap_or_else(|| "{}".into()),
             verify_url: env("VERIFY_URL").unwrap_or_else(|| "http://10.0.0.6:4192/auth".into()),
             queue_max: env("QUEUE_MAX").and_then(|v| v.parse().ok()).unwrap_or(20_000),
+            gateway_url: env("GATEWAY_URL").unwrap_or_else(|| "http://10.0.0.6:4190".into()),
         }
     }
 

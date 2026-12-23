@@ -58,6 +58,8 @@ async fn main() -> Result<()> {
     match (cfg.jmap_user.clone(), cfg.jmap_password.clone()) {
         (Some(user), Some(password)) => {
             let jmap = Jmap::new(&cfg.jmap_url, &user, &password)?;
+            let gateway = mail_intel::tier1::Gateway::new(&cfg.gateway_url)?;
+            let groups = mail_intel::tier1::sender_groups(&state.taxonomy);
             let st = state.clone();
             tokio::spawn(async move {
                 loop {
@@ -75,6 +77,35 @@ async fn main() -> Result<()> {
                     }
                     *st.jmap_error.write().await = if failed.is_empty() { None } else { Some(failed.join("; ")) };
                     *st.last_pass.write().await = Some((now, reports));
+                    // #2214 M4 tier 1 in SHADOW: train when due, score the queue, record in the DB only.
+                    if sw.is_on("folders_tier1") {
+                        if let Some(store) = st.stores.get("folders_tier1") {
+                            if mail_intel::tier1::train_due(store, now) {
+                                match mail_intel::tier1::train_cycle(&jmap, &gateway, store, &groups, now).await {
+                                    Ok(o) => tracing::info!(
+                                        "tier1 train: {o} ({})",
+                                        store.get("last_train_reason").ok().flatten().unwrap_or_default()
+                                    ),
+                                    Err(e) => {
+                                        let _ = store.set("last_train_outcome", "error");
+                                        let _ = store.set("last_train_reason", &format!("{e:#}"));
+                                        tracing::warn!("tier1 train failed: {e:#}");
+                                    }
+                                }
+                            }
+                            match mail_intel::tier1::score_queue(&jmap, &gateway, store, &groups, mail_intel::tier1::SCORE_BATCH, now).await {
+                                Ok(r) => {
+                                    if r.scored > 0 || r.error.is_some() {
+                                        tracing::info!(
+                                            "tier1 shadow: {} scored={} with_tier0={} agreed={} gone={} {}",
+                                            r.outcome, r.scored, r.with_tier0, r.agreed, r.gone, r.error.unwrap_or_default()
+                                        );
+                                    }
+                                }
+                                Err(e) => tracing::warn!("tier1 shadow failed: {e:#}"),
+                            }
+                        }
+                    }
                     tokio::time::sleep(Duration::from_secs(st.cfg.poll_s.max(10))).await;
                 }
             });

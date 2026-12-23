@@ -5,7 +5,7 @@
 //! answer a typed `not_implemented` naming their slice, so a caller can tell
 //! "not built yet" from "broken".
 
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -36,7 +36,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/status", get(status))
         .route("/v1/switches", get(get_switches).put(put_switches))
         .route("/v1/taxonomy", get(taxonomy))
-        .route("/v1/messages/:id/classification", get(|| later("M4")))
+        .route("/v1/messages/:id/classification", get(classification))
         .route("/v1/feedback", post(|| later("M4b")))
         .route("/v1/search", get(|| later("M6")))
         .route("/v1/graph/*rest", get(|| later("M7")))
@@ -90,6 +90,11 @@ pub async fn status_json(st: &AppState) -> Value {
                 "counters": store.counters().unwrap_or_default(),
             }),
         );
+        if *m == "folders_tier1" {
+            if let Some(Value::Object(o)) = modules.get_mut(*m) {
+                o.insert("tier1".into(), tier1_json(store));
+            }
+        }
     }
     json!({
         "service": "cloud-mail-intel-api",
@@ -122,6 +127,62 @@ async fn put_switches(State(st): State<Arc<AppState>>, headers: HeaderMap, body:
         Ok(()) => Json(json!(sw.on)).into_response(),
         Err(e) => err(StatusCode::BAD_REQUEST, "bad_request", &format!("{e:#}")),
     }
+}
+
+/// #2214 M4 "why this folder": the tier 1 decision recorded for one mail (shadow: the mailbox is unchanged).
+async fn classification(State(st): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    let Some(store) = st.stores.get("folders_tier1") else {
+        return err(StatusCode::NOT_FOUND, "not_found", "no tier 1 store");
+    };
+    match store.decision(&id) {
+        Ok(Some(d)) => Json(json!({
+            "email_id": d.email_id,
+            "tier": 1,
+            "mode": "shadow",
+            "axis": "sender",
+            "label": d.label,
+            "keyword": format!("$c3s_{}", d.label),
+            "confidence": d.confidence,
+            "margin": d.margin,
+            "model": crate::tier1::MODEL,
+            "version": d.version,
+            "tier0": d.tier0,
+            "agrees_with_tier0": d.tier0.as_deref().map(|t| t == d.label),
+            "decided_at": d.decided_at,
+        }))
+        .into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "not_found", "no tier 1 decision for this mail"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "internal", &format!("{e:#}")),
+    }
+}
+
+/// #2214 M4 the tier 1 model block of /v1/status: served version and its held-out metrics, the last
+/// training cycle, and the shadow agreement with tier 0 per folder.
+pub fn tier1_json(store: &crate::store::ModuleStore) -> Value {
+    let g = |k: &str| store.get(k).ok().flatten();
+    let j = |k: &str| g(k).and_then(|v| serde_json::from_str::<Value>(&v).ok());
+    let agreement: serde_json::Map<String, Value> = store
+        .agreement()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(l, (n, ok))| (l, json!({ "decided": n, "agree": ok, "rate": if n > 0 { ok as f64 / n as f64 } else { 0.0 } })))
+        .collect();
+    json!({
+        "mode": "shadow",
+        "model": crate::tier1::MODEL,
+        "gateway_service": crate::tier1::SERVICE,
+        "served_version": g("model_version").and_then(|v| v.parse::<u64>().ok()),
+        "held_out": j("model_metrics"),
+        "held_out_precision": g("model_precision").and_then(|v| v.parse::<f64>().ok()),
+        "thresholds": j("model_thresholds"),
+        "candidate_version": g("candidate_version").and_then(|v| v.parse::<u64>().ok()),
+        "last_train": g("last_train").and_then(|v| v.parse::<i64>().ok()),
+        "last_train_outcome": g("last_train_outcome"),
+        "last_train_reason": g("last_train_reason"),
+        "export_per_class": j("export_per_class"),
+        "export_too_small": j("export_too_small"),
+        "agreement_with_tier0": agreement,
+    })
 }
 
 async fn taxonomy(State(st): State<Arc<AppState>>) -> Json<Value> {
