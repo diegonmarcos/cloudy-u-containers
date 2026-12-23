@@ -9,14 +9,12 @@
 shell: /bin/bash
 
 smtp:
-  host: 10.0.0.3
-  # Maddy on oci-mail disables port 587 (Mailu→Maddy migration left
-  # only :465 implicit-TLS active per the dovecot proxy.conf). Dagu's
-  # mail_on.failure / .success notifications were dialing :587 and
-  # getting ECONNREFUSED, so failure emails never reached me@. Use 465
-  # (Dagu honours implicit TLS when the port is 465 — no `tls: true`
-  # needed).
-  port: "465"
+  # #2258: maddy's mesh-only STARTTLS submission listener. Dagu 2.5.0 cannot speak implicit TLS (:465 ended every mail
+  # with "mail sending timeout after 30s"). The host is maddy's mesh name, never its IP or mail.diegonmarcos.com (which
+  # is the webmail here): the name must resolve to maddy and be a SAN on its cert. No skip-verify, no plaintext.
+  # Guard: src/dags/test_smtp-submission.py.
+  host: maddy.mesh.diegonmarcos.com
+  port: "587"
   username: "no-reply@diegonmarcos.com"
   password: "$NOREPLY_PASSWORD"
 
