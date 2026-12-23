@@ -72,10 +72,10 @@ steps:
       ISSUES=$(jq -r '.exec_summary.top_issues[]? | "  \(.severity): \(.message)"' "$RESULT_JSON" | head -15)
 
       if [ "$CRITICAL" = "0" ]; then
-        curl -s -X POST "$NTFY_URL/infra_cloud-health" \
+        curl -s -X POST "$NTFY_URL/info_digest" \
           -H "Title: Cloud Health OK ($WARNINGS warnings)" \
           -H "Priority: 2" \
-          -H "Tags: white_check_mark,cloud" \
+          -H "Tags: white_check_mark,cloud,from-infra_cloud-health" \
           -d "$(printf 'Fleet: %s\nOK=%s · WARN=%s · CRIT=%s\n\nDagu: https://workflows.diegonmarcos.com' "$FLEET" "$OK" "$WARNINGS" "$CRITICAL")"
       else
         curl -s -X POST "$NTFY_URL/infra_cloud-health" \

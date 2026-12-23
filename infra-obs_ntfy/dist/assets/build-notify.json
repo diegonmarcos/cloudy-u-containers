@@ -973,7 +973,8 @@
         "page": "no",
         "dedup": "change-only; recoveries resolve the original post in place",
         "legacy_topics": [
-          "ops_reports"
+          "ops_reports",
+          "info_digest"
         ],
         "events": [
           "report.daily_ops_summary",

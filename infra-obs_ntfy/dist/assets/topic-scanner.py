@@ -36,6 +36,8 @@ CONFIGURED_TOPICS = [
     # ops — maintenance
     "ops_backups",              # Backup freshness status
     "ops_reports",              # Daily/weekly summaries
+    # info — successes, recoveries and routine reports (the alert topics carry errors only)
+    "info_digest",              # Successes, recoveries, routine reports
     # sec — security
     "sec_audit",                # Auth log analysis & brute-force detection
     "sec_tls",                  # TLS certificate expiry warnings

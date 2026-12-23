@@ -6,7 +6,9 @@
 #       (default 86400, a daily reminder) while it stays open; any other repeat is only counted
 #       and the count is carried on the next post. Prints what it did.
 #   alert_clear <key> <topic> <title> <body>
-#       If the alert was open: posts one "resolved" message (priority 2) and forgets it.
+#       If the alert was open: posts one "resolved" message (priority 2) and forgets it. A recovery is not an error:
+#       it goes to the info channel (ALERT_INFO_TOPIC, default info_digest) tagged from-<topic>, so the Cloud Chat
+#       router still closes the original error post in <topic>'s channel.
 #   alert_open  <key>   -> exit 0 when the alert is open (used for "2 runs in a row" escalation)
 # State (one file per key): $ALERT_STATE_DIR/<key> = "<first_epoch> <last_post_epoch> <priority> <repeats>"
 # A failed publish leaves the state untouched, so the next run tries again (never silent).
@@ -49,7 +51,7 @@ alert_clear() {
   _ac_f="$ALERT_STATE_DIR/$(_alert_key "$1")"
   [ -f "$_ac_f" ] || return 0
   read -r _ac_first _ac_last _ac_pp _ac_rep < "$_ac_f" || true
-  if _alert_post "$2" "$3" 2 "white_check_mark" "$4
+  if _alert_post "${ALERT_INFO_TOPIC:-info_digest}" "$3" 2 "white_check_mark,from-$2" "$4
 
 (alert open since $(_alert_when "${_ac_first:-0}"); resolved $(_alert_when "$(date +%s)"))"; then
     rm -f "$_ac_f"

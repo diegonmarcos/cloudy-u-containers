@@ -22,8 +22,8 @@ steps:
         REPORT="${REPORT}$name ($ip):\n  Uptime: $UPTIME\n  Containers: $CONTAINERS | Disk: $DISK | Mem: $MEM\n\n"
       done
       MSG=$(echo -e "Daily Ops Summary:\n\n${REPORT}Dagu: https://workflows.diegonmarcos.com")
-      curl -s -X POST "$NTFY_URL/ops_reports" \
+      curl -s -X POST "$NTFY_URL/info_digest" \
         -H "Title: Daily Ops Summary" \
         -H "Priority: 2" \
-        -H "Tags: chart_with_upwards_trend" \
+        -H "Tags: chart_with_upwards_trend,from-ops_reports" \
         -d "$MSG"

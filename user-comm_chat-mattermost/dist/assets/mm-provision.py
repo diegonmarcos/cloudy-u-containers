@@ -1100,6 +1100,9 @@ def classify(msg, routing, topic=None):
     eo = routing.get("errors_only") or {}
     title, body = msg.get("title") or "", msg.get("message") or ""
     hit = lambda pats, text: any(re.search(p, text) for p in pats or [])
+    # #2243 an exempt topic (the commits feed) is wanted as it is: every message posts, whatever its title or priority
+    if topic in (eo.get("exempt_topics") or []):
+        return "post"
     # #2201 alert audit: an activity feed (a push, a PR, a release) is not an error, and a journal line that is only connection noise is not either
     if topic in (eo.get("info_topics") or []) and int(msg.get("priority") or 3) < int(eo.get("info_topics_page_priority", 4)):
         return "drop"
@@ -1273,6 +1276,10 @@ class Router:
 
     def handle(self, topic, msg, channel=None, hook=None):
         """Returns the list of (action, channel) it did: [] when the message is dropped."""
+        # A success or recovery is published to the info topic tagged from-<topic> (the alert topics carry errors only); here it is
+        # handled as that topic's message, so it still resolves the original error post in place.
+        if topic == (self.routing.get("errors_only") or {}).get("info_topic"):
+            topic = next((str(t)[5:] for t in (msg.get("tags") or []) if str(t).startswith("from-")), topic)
         sp = self.tier1_split(topic, msg)
         if sp:
             keep, host, bad, decl = sp
@@ -1295,7 +1302,8 @@ class Router:
                     continue
                 name = legacy
             if action == "post":
-                if self.is_duplicate(name, msg):
+                # #2243 two pushes to one repo share a title: an exempt feed is never de-duplicated by title
+                if topic not in ((self.routing.get("errors_only") or {}).get("exempt_topics") or []) and self.is_duplicate(name, msg):
                     continue
                 self.webhook(name, format_message(msg), hook)
                 did.append(("post", name))

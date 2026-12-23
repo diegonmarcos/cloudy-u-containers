@@ -40,7 +40,7 @@ steps:
         case " $HELD_VMS " in *" $name "*)
           if [ ! -f "/var/lib/dagu/data/mesh-held-$name" ]; then
             : > "/var/lib/dagu/data/mesh-held-$name"
-            curl -s -X POST "$NTFY_URL/health_mesh" -H "Title: Mesh peer $name is held" -H "Priority: 2" -H "Tags: pause_button" \
+            curl -s -X POST "$NTFY_URL/info_digest" -H "Title: Mesh peer $name is held" -H "Priority: 2" -H "Tags: pause_button,from-health_mesh" \
               -d "$name is declared HELD (stopped on purpose): not probed, not paged. Reversible by emptying HELD_VMS." || true
           fi
           continue ;;
@@ -55,7 +55,16 @@ steps:
             echo QUIT | timeout 3 bash -c "cat > /dev/tcp/$1/$2" 2>/dev/null
           fi
         }
-        if ! probe "$ip" "$port"; then
+        # #2229: several DAGs ssh at the full hour and sshd (MaxStartups 3:50:10) sheds a burst, so one refused probe is
+        # not an outage: the peer is unreachable only when three spaced attempts all fail.
+        sustained_down() {
+          for try in 1 2 3; do
+            probe "$1" "$2" && return 1
+            [ "$try" = 3 ] || sleep $((try * ${PROBE_BACKOFF_SECONDS:-10}))
+          done
+          return 0
+        }
+        if sustained_down "$ip" "$port"; then
           echo "  - $name ($ip) port $port UNREACHABLE" >> /tmp/mesh-failed.$$
         fi
       done
@@ -78,9 +87,9 @@ steps:
       fi
       if [ -s "$STATE" ]; then
         : > "$STATE"
-        curl -s -X POST "$NTFY_URL/health_mesh" \
+        curl -s -X POST "$NTFY_URL/info_digest" \
           -H "Title: Mesh Health recovered" \
           -H "Priority: 3" \
-          -H "Tags: white_check_mark" \
+          -H "Tags: white_check_mark,from-health_mesh" \
           -d "All mesh peers reachable again."
       fi

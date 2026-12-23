@@ -33,7 +33,7 @@ def run(pull, notify, broken):
             open(f"{t}/lib/{n}", "w").close()
         env = dict(os.environ, PATH=f"{t}:{os.environ['PATH']}", SSH=f"{t}/ssh", OCI_APPS="h", LIB=f"{t}/lib",
                    REPOS_VOLUME="v", GIT_IMAGE="i", NTFY_URL="http://n", GITEA_BASE="g", PRIVATE_SKIP="",
-                   REPO_MAP="a:a b:b c:c", FAILED_LIST=f"{t}/failed")
+                   REPO_MAP="a:a b:b c:c", FAILED_LIST=f"{t}/failed", SYNC_RETRY_SECONDS="0")
         a = subprocess.run(["sh", "-c", pull], env=env, capture_output=True, text=True)
         b = subprocess.run(["sh", "-c", notify], env=env, capture_output=True, text=True)
         posts = open(f"{t}/posts").read() if os.path.exists(f"{t}/posts") else ""
@@ -49,6 +49,25 @@ if rc != (0, 0) or "FAILED" in posts or "complete" not in posts: fail(f"all sync
 mutant = STEPS["pull-repos"].replace('echo "$DIR" >> "$FAILED_LIST"; ', "")
 assert mutant != STEPS["pull-repos"]
 if run(mutant, STEPS["notify"], "b")[0] != (0, 0): fail("mutant not reproducing the swallowed failure")
+
+
+def transient(pull):
+    """b fails its first attempt only (a lost container, a pull race): it syncs on the retry and nothing is reported."""
+    with tempfile.TemporaryDirectory() as t:
+        stub(f"{t}/ssh", f'case "$*" in *"/repos/b "*) [ -e {t}/once ] || {{ : > {t}/once; exit 1; }};; esac\nexit 0\n')
+        os.makedirs(f"{t}/lib")
+        for n in ("git-partial-sync.sh", "git-partial-plan.py"):
+            open(f"{t}/lib/{n}", "w").close()
+        env = dict(os.environ, SSH=f"{t}/ssh", OCI_APPS="h", LIB=f"{t}/lib", REPOS_VOLUME="v", GIT_IMAGE="i", GITEA_BASE="g",
+                   PRIVATE_SKIP="", REPO_MAP="a:a b:b c:c", FAILED_LIST=f"{t}/failed", SYNC_RETRY_SECONDS="0")
+        subprocess.run(["sh", "-c", pull], env=env, capture_output=True, text=True, check=True)
+        return open(f"{t}/failed").read().split()
+
+
+if transient(STEPS["pull-repos"]) != []: fail("a one-off sync failure is reported as a failed repo")
+once = STEPS["pull-repos"].replace("for try in 1 2; do", "for try in 2; do")
+assert once != STEPS["pull-repos"]
+if transient(once) != ["b"]: fail("mutant (no retry) not caught")
 
 
 def lfs_checkout(lfsconfig):
