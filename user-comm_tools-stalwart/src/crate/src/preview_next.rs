@@ -28,7 +28,7 @@ use crate::filters::{
 };
 use crate::jmap::{Client, Mailbox};
 use crate::rules::{PredicateNode, Rules, View};
-use crate::senders::{all_groups, group_of, sender_label};
+use crate::senders::{all_groups, claim_of, home_groups, sender_label, Claim};
 
 /// Run the plan on the first pass and then every Nth one.
 pub const EVERY_POLLS: u64 = 20;
@@ -148,6 +148,53 @@ fn path_of(m: &Mailbox, by_id: &HashMap<&str, &Mailbox>) -> String {
 }
 
 /// Log the whole plan. Read-only.
+/// #2214 one message's sender facts, gathered during the scan.
+#[derive(Debug, Clone)]
+pub struct SenderFact {
+    pub claim: Claim,
+    pub label: String,
+    /// (retired folder it is in, that folder's declared home group)
+    pub retired: Vec<(String, String)>,
+    /// (live sender group of its current tag, the group that is expected to become)
+    pub live_group: Option<(String, String)>,
+}
+
+/// Group counts, tags per group (by name)
+pub type GroupCounts = BTreeMap<String, (usize, HashSet<String>)>;
+/// retired folder -> (home, its mails, of which in that home)
+pub type Homed = BTreeMap<String, (String, usize, usize)>;
+/// (label, from group, to group) -> mails
+pub type Regroup = BTreeMap<(String, String, String), usize>;
+
+/// #2214 the PREVIEW-NEXT sender tallies. Every message counts under its label's home
+/// ([`home_groups`], the same precedence `maintain_sender_tags` files by), never under its own
+/// per-message group, so the preview shows what the apply pass will produce. Pure: the tests run it.
+pub fn tally_senders(facts: &[SenderFact], next_groups: &[String]) -> (GroupCounts, Homed, Regroup) {
+    let homes = home_groups(facts.iter().map(|f| (f.label.as_str(), f.claim)));
+    let mut group_counts: GroupCounts = BTreeMap::new();
+    let mut homed: Homed = BTreeMap::new();
+    let mut regroup: Regroup = BTreeMap::new();
+    for f in facts {
+        let gname = next_groups[homes[&f.label]].clone();
+        let e = group_counts.entry(gname.clone()).or_default();
+        e.0 += 1;
+        e.1.insert(f.label.clone());
+        for (folder, home) in &f.retired {
+            let h = homed.entry(folder.clone()).or_insert_with(|| (home.clone(), 0, 0));
+            h.1 += 1;
+            if *home == gname {
+                h.2 += 1;
+            }
+        }
+        if let Some((lg, expected)) = &f.live_group {
+            if *expected != gname {
+                *regroup.entry((f.label.clone(), lg.clone(), gname.clone())).or_default() += 1;
+            }
+        }
+    }
+    (group_counts, homed, regroup)
+}
+
 pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut AttachTypeCache) -> Result<()> {
     let started = std::time::Instant::now();
     let mailboxes = client.mailbox_get()?;
@@ -286,14 +333,11 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
     let now = crate::now_epoch();
     let mut after_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut view_counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut group_counts: BTreeMap<String, (usize, HashSet<String>)> = BTreeMap::new();
+    let mut sender_facts: Vec<SenderFact> = Vec::new();
     let mut axis_bad: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut attach_uncovered = 0usize;
-    let mut regroup: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     let mut moves: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut lost_by: BTreeMap<String, usize> = BTreeMap::new();
-    // retired folder -> (home, its mails, of which in that home)
-    let mut homed: BTreeMap<String, (String, usize, usize)> = BTreeMap::new();
     // Raw inputs of the 4E relationship axis, so its counts can be read against them.
     let (mut d_from, mut d_first, mut d_rcpt2, mut d_cc) = (0usize, 0usize, 0usize, 0usize);
     let (mut scanned, mut in_scope_n, mut routing_lost) = (0usize, 0usize, 0usize);
@@ -383,23 +427,15 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
             for n in &after {
                 *after_counts.entry(n.clone()).or_default() += 1;
             }
-            if let Some(gi) = group_of(em, &next.sender_tags, &next.filters.views, now) {
-                let gname = next_groups[gi].clone();
+            if let Some(claim) = claim_of(em, &next.sender_tags, &next.filters.views, now) {
                 let addr = em.from.first().and_then(|a| a.email.as_deref()).unwrap_or("").to_ascii_lowercase();
                 let label = sender_label(&addr, &next.sender_tags);
-                let e = group_counts.entry(gname.clone()).or_default();
-                e.0 += 1;
-                e.1.insert(label.clone());
-                for id in em.mailbox_ids.keys() {
-                    let Some(m) = by_id.get(id.as_str()) else { continue };
-                    if let Some(home) = next.folder_renames.homes.get(&m.name) {
-                        let h = homed.entry(m.name.clone()).or_insert_with(|| (home.clone(), 0, 0));
-                        h.1 += 1;
-                        if *home == gname {
-                            h.2 += 1;
-                        }
-                    }
-                }
+                let retired: Vec<(String, String)> = em
+                    .mailbox_ids
+                    .keys()
+                    .filter_map(|id| by_id.get(id.as_str()))
+                    .filter_map(|m| next.folder_renames.homes.get(&m.name).map(|h| (m.name.clone(), h.clone())))
+                    .collect();
                 let live_group = em.mailbox_ids.keys().find_map(|id| {
                     let m = by_id.get(id.as_str())?;
                     if !is_tag(*m) {
@@ -407,15 +443,16 @@ pub fn run(client: &Client, live: &Rules, next: &Rules, attach_cache: &mut Attac
                     }
                     m.parent_id.as_deref().and_then(|p| by_id.get(p)).map(|g| g.name.clone())
                 });
-                if let Some(lg) = live_group {
+                let live_group = live_group.map(|lg| {
                     let expected = plan.get(&lg).map(|(t, _)| t.clone()).unwrap_or_else(|| lg.clone());
-                    if expected != gname {
-                        *regroup.entry((label, lg, gname)).or_default() += 1;
-                    }
-                }
+                    (lg, expected)
+                });
+                sender_facts.push(SenderFact { claim, label, retired, live_group });
             }
         }
     }
+    // #2214 the sender tallies follow each label's ONE home, exactly as maintain_sender_tags files it.
+    let (group_counts, homed, regroup) = tally_senders(&sender_facts, &next_groups);
 
     // ── AFTER: every candidate folder ───────────────────────────────────
     let role_names: HashSet<&str> = mailboxes.iter().filter(|m| m.role.is_some()).map(|m| m.name.as_str()).collect();
@@ -613,5 +650,71 @@ mod tests {
             let n = size.iter().filter(|v| email_matches(&em, &v.predicate, 0.0)).count();
             assert_eq!(n, 1, "a {bytes}-byte mail lands in {n} size buckets");
         }
+    }
+
+    /// #2214 cloudflare.com: 24 mails nothing claims (fallback), 2 claimed by 1C1. The preview must count
+    /// all 26 under the label's ONE home (1C1), as maintain_sender_tags files them.
+    fn cloudflare_facts() -> (Vec<SenderFact>, Vec<String>) {
+        let groups: Vec<String> = ["1C1 Dev", "1Z9 Unknown"].iter().map(|s| s.to_string()).collect();
+        let mut facts = Vec::new();
+        for _ in 0..24 {
+            facts.push(SenderFact {
+                claim: (crate::senders::RANK_FALLBACK, 1),
+                label: "cloudflare.com".into(),
+                retired: vec![],
+                live_group: Some(("1Z9 Unknown".into(), "1Z9 Unknown".into())),
+            });
+        }
+        for _ in 0..2 {
+            facts.push(SenderFact {
+                claim: (crate::senders::RANK_RULE, 0),
+                label: "cloudflare.com".into(),
+                retired: vec![("Fe Dev".into(), "1C1 Dev".into())],
+                live_group: Some(("1C1 Dev".into(), "1C1 Dev".into())),
+            });
+        }
+        (facts, groups)
+    }
+
+    /// What the apply pass produces: every label in exactly one group, the one home_groups picks.
+    fn counts_follow_homes(facts: &[SenderFact], groups: &[String], gc: &GroupCounts) -> Result<(), String> {
+        let homes = home_groups(facts.iter().map(|f| (f.label.as_str(), f.claim)));
+        for (label, gi) in &homes {
+            let holders: Vec<&String> = gc.iter().filter(|(_, (_, tags))| tags.contains(label)).map(|(g, _)| g).collect();
+            if holders != vec![&groups[*gi]] {
+                return Err(format!("{label} counted under {holders:?}, home {}", groups[*gi]));
+            }
+        }
+        let total: usize = gc.values().map(|(n, _)| *n).sum();
+        if total != facts.len() {
+            return Err(format!("{total} counted of {}", facts.len()));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_sender_tallies_count_every_mail_under_its_label_home() {
+        let (facts, groups) = cloudflare_facts();
+        let (gc, homed, regroup) = tally_senders(&facts, &groups);
+        assert_eq!(gc.get("1C1 Dev").map(|g| g.0), Some(26));
+        assert!(gc.get("1Z9 Unknown").is_none(), "{gc:?}");
+        assert!(counts_follow_homes(&facts, &groups, &gc).is_ok());
+        // the 24 tagged under 1Z9 today regroup into the home
+        assert_eq!(regroup.get(&("cloudflare.com".to_string(), "1Z9 Unknown".to_string(), "1C1 Dev".to_string())), Some(&24));
+        assert_eq!(regroup.len(), 1);
+        assert_eq!(homed.get("Fe Dev"), Some(&("1C1 Dev".to_string(), 2, 2)));
+    }
+
+    /// Mutant: the pre-#2214 per-message tally (each mail under its own claim) is caught.
+    #[test]
+    fn the_per_message_tally_is_caught() {
+        let (facts, groups) = cloudflare_facts();
+        let mut mutant: GroupCounts = BTreeMap::new();
+        for f in &facts {
+            let e = mutant.entry(groups[f.claim.1].clone()).or_default();
+            e.0 += 1;
+            e.1.insert(f.label.clone());
+        }
+        assert!(counts_follow_homes(&facts, &groups, &mutant).unwrap_err().contains("cloudflare.com"));
     }
 }
