@@ -22,12 +22,12 @@ json.dump({"data": [{"mirror": True, "full_name": "diego/x", "default_branch": "
 iso = lambda h: (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 fails = 0
 
-def run(gh_sha, gh_age, my_sha, my_age, token="t"):
+def run(gh_sha, gh_age, my_sha, my_age, token="t", orphaned=""):
     json.dump({"sha": gh_sha, "commit": {"committer": {"date": iso(gh_age)}}}, open(os.path.join(tmp, "github"), "w"))
     json.dump({"commit": {"id": my_sha, "timestamp": iso(my_age)}}, open(os.path.join(tmp, "gitea"), "w"))
     open(os.path.join(tmp, "posts"), "w").close()
     env = dict(os.environ, PATH=tmp + ":" + os.environ["PATH"], FIX=tmp, GITEA_TOKEN=token, GITHUB_TOKEN="g", GITEA_API="http://gitea.invalid",
-               GITHUB_API="http://github.invalid", NTFY_URL="http://ntfy.invalid", MAX_LAG_HOURS="24")
+               GITHUB_API="http://github.invalid", NTFY_URL="http://ntfy.invalid", MAX_LAG_HOURS="24", ORPHANED_MIRRORS=orphaned)
     r = subprocess.run(["bash", "-e", "-c", step], env=env, capture_output=True, text=True, timeout=60)
     return r, open(os.path.join(tmp, "posts")).read()
 
@@ -44,6 +44,10 @@ json.dump({"message": "Moved Permanently"}, open(os.path.join(tmp, "moved"), "w"
 r, p = run("null", 1, "a", 1)
 check("an answer without a head commit is reported, not a crash", r.returncode == 1 and "no head commit readable" in r.stdout, r.stdout + r.stderr)
 r, p = run("a", 1, "a", 1, token=""); check("no token fails", r.returncode == 1, r.stdout)
+r, p = run("null", 1, "a", 1, orphaned="diego/x")
+check("a declared orphaned mirror is kept and not checked", r.returncode == 0 and p == "" and "orphaned mirror (declared)" in r.stdout, r.stdout + r.stderr)
+r, p = run("null", 1, "a", 1, orphaned="diego/other")
+check("another orphan declaration does not hide it", r.returncode == 1, r.stdout)
 check("no sync is forced", "mirror-sync" not in step)
 print("FAILED" if fails else "PASS")
 sys.exit(1 if fails else 0)
