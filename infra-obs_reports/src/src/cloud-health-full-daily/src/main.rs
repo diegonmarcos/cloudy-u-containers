@@ -8,6 +8,7 @@ mod appendix;
 mod collect;
 mod context;
 mod diagrams;
+mod disk_reserve;
 mod evidence;
 mod html;
 mod health_full2;
@@ -455,8 +456,8 @@ async fn main() -> Result<()> {
                 });
             }
 
-            // Disk > 75%
-            if vm.disk_pct > 75 {
+            // #2249 free disk under the runtime reserve, or under it plus a ship burst
+            if vm.disk_alert != disk_reserve::DiskAlert::Ok {
                 warnings += 1;
                 issues.push(Issue {
                     severity: "WARN".into(),

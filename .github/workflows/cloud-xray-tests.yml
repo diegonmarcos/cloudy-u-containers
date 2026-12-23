@@ -54,6 +54,8 @@ jobs:
         run: cargo test -p reports-common run_state -- --nocapture
       - name: health report, declared absences (on-demand, init job, held) are not outages
         run: cargo test -p cloud-health-full-daily held -- --nocapture
+      - name: health report, disk WARN/CRIT follow the runtime reserve (#2249)
+        run: cargo test -p cloud-health-full-daily disk_reserve -- --nocapture
       - name: release build of the binary
         run: cargo build --release -p cloud-xray
 

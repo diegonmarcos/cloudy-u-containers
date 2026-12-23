@@ -1,3 +1,4 @@
+use crate::disk_reserve::DiskAlert;
 use crate::types::*;
 use anyhow::Result;
 use std::time::Duration;
@@ -209,6 +210,8 @@ echo "===DISK==="
 df -h / 2>/dev/null | awk 'NR==2 {{print $3 "/" $2 " (" $5 ")"}}'  || echo "N/A"
 echo "===DISK_PCT==="
 df / 2>/dev/null | awk 'NR==2 {{gsub(/%/,"",$5); print $5}}' || echo "0"
+echo "===DISK_MIB==="
+df -Pm / 2>/dev/null | awk 'NR==2 {{print $4, $2}}' || echo ""
 echo "===MEM==="
 free -h 2>/dev/null | awk '/Mem:/ {{print $3 "/" $2}}' || echo "N/A"
 echo "===MEM_PCT==="
@@ -309,6 +312,8 @@ echo "===DISK==="
 df -h / 2>/dev/null | awk 'NR==2 {print $3 "/" $2 " (" $5 ")"}'  || echo "N/A"
 echo "===DISK_PCT==="
 df / 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); print $5}' || echo "0"
+echo "===DISK_MIB==="
+df -Pm / 2>/dev/null | awk 'NR==2 {print $4, $2}' || echo ""
 echo "===MEM==="
 free -h 2>/dev/null | awk '/Mem:/ {print $3 "/" $2}' || echo "N/A"
 echo "===MEM_PCT==="
@@ -370,6 +375,7 @@ echo "===END==="
     data.disk = section(&raw, "DISK", "DISK_PCT");
     if data.disk.is_empty() { data.disk = "N/A".into(); }
     data.disk_pct = section(&raw, "DISK_PCT", "MEM").parse().unwrap_or(0);
+    data.disk_alert = crate::disk_reserve::vm_alert(&section(&raw, "DISK_MIB", "MEM"), &vm.name);
     data.mem = section(&raw, "MEM", "MEM_PCT");
     if data.mem.is_empty() { data.mem = "N/A".into(); }
     data.mem_pct = section(&raw, "MEM_PCT", "CONTAINER_COUNTS").parse().unwrap_or(0);
@@ -623,9 +629,9 @@ echo "===END==="
     }
 
     // Derive status
-    data.status = if data.disk_pct > 90 || data.mem_pct > 90 || data.containers_unhealthy > 0 {
+    data.status = if data.disk_alert == DiskAlert::Crit || data.mem_pct > 90 || data.containers_unhealthy > 0 {
         VmStatus::Critical
-    } else if data.disk_pct > 75 || data.mem_pct > 75 {
+    } else if data.disk_alert == DiskAlert::Warn || data.mem_pct > 75 {
         VmStatus::Warning
     } else {
         VmStatus::Healthy
