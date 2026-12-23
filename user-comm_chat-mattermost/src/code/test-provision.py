@@ -565,6 +565,17 @@ class Tree(unittest.TestCase):
                          "the tree categories together in tree order where the first stands; the owner's own categories keep their places")
         self.assertIsNone(P.plan_category_order(["f", "a", "h", "s", "m"], cats, ["AGENTS", "C3-INFRA / HOSTS", "C3-STORES"]))
 
+    def test_channel_feeds(self):
+        rows = [{"id": "infra:dev_commits", "topic": "dev_commits", "rss": "https://r/c/dev_commits.atom"},
+                {"id": "infra:ci", "topic": "ci", "rss": "https://r/c/ci.atom"}, {"id": "app:x", "rss": "https://r/c/x.atom"}]
+        plan = [{"name": "commits", "id": "infra:dev_commits", "topics": ["dev_commits", "ci"]}, {"name": "c3-svc-app-x", "id": "app:x", "topics": []},
+                {"name": "quiet", "id": "layout:quiet", "topics": []}]
+        self.assertEqual(P.channel_feeds(rows, plan, {"commits": "https://github.com/u.atom"}),
+                         {"commits": ["https://github.com/u.atom", "https://r/c/dev_commits.atom"], "c3-svc-app-x": ["https://r/c/x.atom"]})
+        v = P.tree_preference_values({"v": 1, "feeds": {f"c{i}": ["u" * 50] for i in range(100)}}, name=P.PREF_FEEDS)
+        self.assertGreater(json.loads(v["channel_feeds"])["parts"], 1)
+        self.assertEqual(sorted(v)[0:2], ["channel_feeds", "channel_feeds.1"])
+
     def test_preference_split(self):
         v = P.tree_preference_values(TREE)
         text = json.dumps(TREE, ensure_ascii=False, separators=(",", ":"))

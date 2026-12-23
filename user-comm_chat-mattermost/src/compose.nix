@@ -319,6 +319,8 @@ in
         MM_ALERT_GROUPS                 = builtins.toJSON buildJson.alert_groups;
         MM_ALERT_CHANNELS_URL           = buildJson.alert_channels_url;
         MM_HIDDEN_CHANNELS              = builtins.toJSON buildJson.hidden_channels;
+        # #2243 the original source feed of a channel (Channel Info RSS URL 1); the notify topic feeds follow it
+        MM_CHANNEL_SOURCES              = builtins.toJSON (buildJson.channel_sources or {});
         MM_SIDEBAR_RESET                = builtins.toJSON buildJson.sidebar_reset;
         # #2184 #2201 the declared alert routing (host channels, errors only, the Alerts layout) and the declared mesh peers
         # (container.mesh_peers, derived from mesh.json by cloudy-t-infra: every non-retired peer, never a hand list).

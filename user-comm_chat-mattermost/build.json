@@ -678,6 +678,8 @@
   "alert_channels_url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/alerts/channels?posts=0",
   "declared_containers_url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/alerts/declared-containers",
   "_hidden_channels_doc": "#2163 the General group (Town Square, Off-Topic) is gone from Cloud Chat: it left chat_groups. Mattermost cannot archive town-square, so how=hide writes the purpose marker cloud-chat-hidden:1 that the Cloud Chat app drops from the sidebar (the channel, its members and history stay); how=archive archives the channel (history kept, restorable). mm-provision.py applies this and strips the stale catch-all General marker.",
+  "channel_sources": {"c3-stores-1-src-commits": "https://github.com/diegonmarcos.atom"},
+  "channel_sources": {"c3-stores-1-src-commits": "https://github.com/diegonmarcos.atom"},
   "hidden_channels": [
     {"name": "town-square", "how": "hide"},
     {"name": "off-topic", "how": "archive"}
