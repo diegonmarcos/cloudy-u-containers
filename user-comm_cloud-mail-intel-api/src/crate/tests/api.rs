@@ -75,7 +75,13 @@ async fn switch_writes_fail_closed_and_reads_and_taxonomy_are_served() {
     let (code, tx) = send(app.clone(), Request::get("/v1/taxonomy").body(Body::empty()).unwrap()).await;
     assert_eq!(code, StatusCode::OK);
     assert_eq!(tx["folders"][0]["code"], "2A2");
+    // #2214 M6: search exists; with its module OFF it says so (the app falls back to keyword search)
     let (code, e) = send(app.clone(), Request::get("/v1/search?q=x").body(Body::empty()).unwrap()).await;
+    assert_eq!(code, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(e["error"]["type"], "switched_off");
+    // a later slice's endpoint still answers a typed not_implemented naming its slice
+    let (code, e) = send(app.clone(), Request::get("/v1/costs").body(Body::empty()).unwrap()).await;
     assert_eq!(code, StatusCode::NOT_IMPLEMENTED);
     assert_eq!(e["error"]["type"], "not_implemented");
+    assert!(e["error"]["message"].as_str().unwrap().contains("M11"));
 }
