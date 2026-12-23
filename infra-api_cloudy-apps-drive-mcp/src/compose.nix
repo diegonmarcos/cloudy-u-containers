@@ -28,12 +28,17 @@ in
       image          = binariesImage;
       container_name = name;
       network_mode   = "host";
-      # Neither old service had a secrets.yaml; Ship then writes no .secrets, and a required env_file would
-      # abort compose before the pull. Vaultwarden credentials are read from the mounted vault tree instead.
-      env_file       = [ { path = ".secrets"; required = false; } ];
-      # The PRIVATE credential tree, read-only: every cloud_vault method is read-only and reads $VAULT_PATH
+      # #2110: the service has a vault secrets.yaml (GITEA_TOKEN) since e1a7ce5, so Ship writes .secrets and the
+      # engine mounts it. The same entries are declared here so the public render (which cannot see the vault) and
+      # the Ship render are identical; otherwise every Ship refuses the committed dist/ as drifted.
+      env_file       = [ ".secrets" ];
+      # /vault: the PRIVATE credential tree, read-only; every cloud_vault method is read-only and reads $VAULT_PATH
       # straight off disk.
-      volumes = [ "/home/ubuntu/git/vault:/vault:ro" ];
+      volumes = [
+        "/home/ubuntu/git/vault:/vault:ro"
+        "./.secrets.d:/run/secrets:ro"
+        "./.secrets.json:/run/secrets.json:ro"
+      ];
       environment = {
         PORT          = port;
         MCP_HTTP_HOST = vmIp;
