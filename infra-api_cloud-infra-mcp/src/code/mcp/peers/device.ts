@@ -342,12 +342,30 @@ async function fetchUrl(url: string, timeoutSec: number): Promise<string> {
 /** The ssh doors (the fallback since #2051): curl the loopback URL from a shell on the phone. */
 async function fetchUrlSsh(url: string, timeoutSec: number): Promise<string> {
   const auth = TOKEN ? `-H "Authorization: Bearer $T" ` : "";
+  // #2310 the SuperApp gateway is probed first: any HTTP answer means it listens (an older build answers /health with 401)
+  const gateway = url.startsWith(`http://127.0.0.1:${PORT_DEVCONTROL}/`);
+  const probe = gateway ? `curl -s -m 3 -o /dev/null http://127.0.0.1:${PORT_DEVCONTROL}/health || { echo ${GATEWAY_DOWN}; exit 0; }\n` : "";
   const script = `
 T=${sq(TOKEN)}
-curl -s -m ${timeoutSec} ${auth}${sq(url)}
+${probe}curl -s -m ${timeoutSec} ${auth}${sq(url)}
 exit 0
 `;
-  return run(script);
+  const out = await run(script);
+  if (!gateway) return out;
+  const phone = currentPhone() ?? "the phone";
+  if (out.trim() === GATEWAY_DOWN) throw new Error(gatewayDown(phone, gatewayUpAt.get(phone)));
+  gatewayUpAt.set(phone, Date.now());
+  return out;
+}
+
+const GATEWAY_DOWN = "__C3_GATEWAY_DOWN__";
+/** When each phone's gateway last answered this server (ms): the "since" of a down answer. */
+const gatewayUpAt = new Map<string, number>();
+
+export function gatewayDown(phone: string, upAt: number | undefined): string {
+  const since = upAt ? `since ${new Date(upAt).toISOString()} at the latest` : "no answer since this server started";
+  return `SuperApp debug gateway down (${since}) on ${phone}: 127.0.0.1:${PORT_DEVCONTROL} does not listen. Open Cloud SuperApp on the phone. ` +
+    "Without it the Webserver mesh routes still serve apps, info, logcat, crashes, screencap, input and shell.";
 }
 
 // ── #2051 the mesh transport, inlined (the superapp MCP keeps it as lib-mcp/src/mesh.ts; here the

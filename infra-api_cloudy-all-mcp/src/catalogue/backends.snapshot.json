@@ -345,7 +345,7 @@
     },
     {
      "name": "infra_peers",
-     "description": "peers; params: see infra_help\napps: List every constellation app behind each phone's debug API: through the SuperApp gateway\nlogcat: Read one app's OWN logcat\ncrashes: Stored crash reports for one app, newest first, as written by AppCrashLogger\ndocs: One app's route catalog: the universal endpoints plus any group the app registered with AppDebugServer.route()\nwake: Start another constellation member's process through its content provider\ncall: Call any route on one app's debug API, including app-specific groups registered via AppDebugServer.route()\nshell: Run one command at SHELL privilege\nlogcat_full: SYSTEM logcat via the shell door\ngrant: Grant or revoke an Android permission on any app at shell privilege\nforce_stop: Force-stop an app\ninput: Inject an input event at shell privilege: tap, swipe, keyevent or text\nscreencap: Screenshot the device at shell privilege\nadb_pair: ONE-TIME setup that makes the privileged plane Shizuku-INDEPENDENT forever: pair the superapp's embedded adb client with Android's Wireless Debugging\nadb_autoconnect: Re-arm the embedded adb channel via mDNS discovery of the local Wireless-Debugging daemon\nadb_status: Health of the privileged channel behind peers.shell\nmesh_health: Every declared mesh peer\nmesh_tools: The tools one mesh peer serves on its own MCP endpoint\nmesh_call: Run one of a mesh peer's tools: MCP first, the peer's API second, sshd last; the answer names the route that served it\nwebview_read: Read the phone's agent-engine page: address, title, text and numbered elements\nwebview_click: Tap one element on the phone's agent-engine page\nwebview_fill: Type into one field of the phone's agent-engine page\nwebview_navigate: Open an http(s) address in the phone's agent-engine tab\nwebview_tabs: The agent engine's own tabs on the phone: list, open, close or select\nwebview_scroll: Scroll the phone's agent-engine page by dy pixels\nwebview_screenshot: A JPEG\nwebview_status: The agent engine's tabs and goal jobs on the phone\nwebview_stop: Stop the agent engine's running goal on the phone\nopendive_run_goal: Open Dive on the phone: its observe-plan-act loop on a goal, in an off-screen WebView\nwebbrain_run_goal: Browser Use / WebBrain on the phone: the DevTools-protocol agent on a goal, in an off-screen WebView",
+     "description": "peers; params: see infra_help\napps: List every constellation app behind each phone's debug API: through the SuperApp gateway\nlogcat: Read one app's OWN logcat\ncrashes: Stored crash reports for one app, newest first, as written by AppCrashLogger\ndocs: One app's route catalog: the universal endpoints plus any group the app registered with AppDebugServer.route()\nwake: Start another constellation member's process through its content provider\ncall: Call any route on one app's debug API, including app-specific groups registered via AppDebugServer.route()\nshell: Run one command at SHELL privilege\nlogcat_full: SYSTEM logcat via the shell door\ngrant: Grant or revoke an Android permission on any app at shell privilege\nforce_stop: Force-stop an app\ninput: Inject an input event at shell privilege: tap, swipe, keyevent or text\nscreencap: Screenshot the device at shell privilege\nadb_pair: ONE-TIME setup that makes the privileged plane Shizuku-INDEPENDENT forever: pair the superapp's embedded adb client with Android's Wireless Debugging\nadb_autoconnect: Re-arm the embedded adb channel via mDNS discovery of the local Wireless-Debugging daemon\nadb_status: Health of the privileged channel behind peers.shell\nmesh_health: Every declared mesh peer\nmesh_tools: The tools one mesh peer serves on its own MCP endpoint\nmesh_call: Run one of a mesh peer's tools: MCP first, the peer's API second, sshd last; the answer names the route that served it\nversions: Version preflight\nwebview_read: Read the phone's agent-engine page: address, title, text and numbered elements\nwebview_click: Tap one element on the phone's agent-engine page\nwebview_fill: Type into one field of the phone's agent-engine page\nwebview_navigate: Open an http(s) address in the phone's agent-engine tab\nwebview_tabs: The agent engine's own tabs on the phone: list, open, close or select\nwebview_scroll: Scroll the phone's agent-engine page by dy pixels\nwebview_screenshot: A JPEG\nwebview_status: The agent engine's tabs and goal jobs on the phone\nwebview_stop: Stop the agent engine's running goal on the phone\nopendive_run_goal: Open Dive on the phone: its observe-plan-act loop on a goal, in an off-screen WebView\nwebbrain_run_goal: Browser Use / WebBrain on the phone: the DevTools-protocol agent on a goal, in an off-screen WebView",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -370,6 +370,7 @@
          "mesh_health",
          "mesh_tools",
          "mesh_call",
+         "versions",
          "webview_read",
          "webview_click",
          "webview_fill",
@@ -4897,6 +4898,25 @@
        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "legacy_name": "peers.mesh_call"
+     },
+     "versions": {
+      "description": "Version preflight: the build installed on the phone against the published build of every constellation app (or one). STALE BUILD lines give both versions: update the app (Cloud Store) before testing a feature on it.",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "app": {
+         "type": "string",
+         "description": "applicationId, alias or substring; omit for every app"
+        },
+        "phone": {
+         "type": "string",
+         "description": "Which phone to dial: samsung-a37, samsung-s21-plus. Omit for the phone seen online most recently."
+        }
+       },
+       "additionalProperties": false,
+       "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "legacy_name": "peers.versions"
      },
      "webview_read": {
       "description": "Read the phone's agent-engine page: address, title, text and numbered elements",

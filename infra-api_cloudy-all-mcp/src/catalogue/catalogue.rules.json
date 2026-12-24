@@ -590,7 +590,7 @@
     },
     {
       "server": "cloudy-c3-mcp",
-      "match": "^peers\\.(logcat|crashes|docs|logcat_full|screencap|adb_status)$",
+      "match": "^peers\\.(logcat|crashes|docs|logcat_full|screencap|adb_status|versions)$",
       "name": "phone.$1",
       "access": "read",
       "keywords": "phone android device"

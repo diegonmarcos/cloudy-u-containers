@@ -4,7 +4,7 @@
 Agents load ONE MCP server, the router `cloudy-all-mcp` (c3-pvt path `/cloudy-all-mcp/mcp`). Its tool list is fixed: `search_tools`, `describe_tool`, `call_tool`, `list_servers`.
 Loop: `search_tools {query:"grant gcp iam role"}` -> `describe_tool {name:"gcp.iam.grant_role"}` -> `call_tool {name:"gcp.iam.grant_role", args:{...}}`. Raw backend tools stay callable as `call_tool {name:"<server>/<tool>", args:{...}}`.
 
-Tools: 610 in 115 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
+Tools: 611 in 115 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
 
 ## Servers
 
@@ -86,7 +86,7 @@ Tools: 610 in 115 groups. Access: read = changes nothing; write = changes fleet/
 | obs.admin | 2 | no | write 2 |
 | oci | 1 | no | admin 1 |
 | oci.finops | 4 | yes | read 4 |
-| phone | 25 | no | write 15, read 9, admin 1 |
+| phone | 26 | no | write 15, read 10, admin 1 |
 | phone.apps | 1 | no | read 1 |
 | phone.status | 3 | yes | read 3 |
 | plugin | 4 | no | write 2, read 2 |
@@ -603,6 +603,7 @@ Tools: 610 in 115 groups. Access: read = changes nothing; write = changes fleet/
 - **phone.status.public** [read] Phone public endpoints: the public URLs of the fleet services, from the Cloud-Webserver API page, over the mesh. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_obs method phone_public. Params: none.
 ### phone
 
+- **phone.versions** [read] Version preflight: the build installed on the phone against the published build of every constellation app (or one). STALE BUILD lines give both versions: update the app (Cloud Store) before testing a feature on it. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method versions. Params: app (string): applicationId, alias or substring; omit for every app; phone (string): Which phone to dial: samsung-a37, samsung-s21-plus. Omit for the phone seen online most recently.
 - **phone.wake** [write] Start another constellation member's process through its content provider. No activity is launched, so Android's background-start restrictions do not apply — use it to bring an app up before reading its logs. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method wake. Params: app (string, required): The app to ask (any live member will do); target (string, required): applicationId of the member to wake, e.g. com.diegonmarcos.comms.mail; phone (string): Which phone to dial: samsung-a37, samsung-s21-plus (alias, or its id e.g. samsung-a37). Omit for the phone seen online most recently.; route (string enum mesh\|ssh\|auto): mesh = the phone's own MCP over the mesh only (never ssh); ssh = the SSH doors only; auto (default) = mesh first, ssh only when the mesh route is unavailable. A refused bearer (401) is reported, not retried over ssh.
 - **phone.webbrain_run_goal** [write] Browser Use / WebBrain on the phone: the DevTools-protocol agent on a goal, in an off-screen WebView. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webbrain_run_goal. Params: goal (string, required): The task, in plain words; url (string): http(s) start address (default: the engine's open tab); wait_ms (integer): How long to wait for the end before answering with the running job (default 30000); max_steps (integer); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.
 - **phone.webview_click** [write] Tap one element on the phone's agent-engine page. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method webview_click. Params: engine (string enum opendive\|webbrain): Which engine's tabs (default opendive); tab (string): Tab id from webview_tabs (default: the selected one); ref (integer, required): Element number from webview_read; phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.

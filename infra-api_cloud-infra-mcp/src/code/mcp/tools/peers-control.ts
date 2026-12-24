@@ -11,6 +11,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { App, PHONES, phoneAlias, PORT_DEVCONTROL, call, currentPhone, dialOrder, get, onPhone, pinPhone, scan } from "../peers/device.js";
+import { preflight } from "./peers-versions.js";
 import { loadModules, type AppModule } from "../peers/registry.js";
 import { runOnPhone, type Image, type PhoneRoute } from "../peers/mesh-route.js";
 import { meshPeers, realDeps } from "./mesh-peers.js";
@@ -35,7 +36,7 @@ function aliasToPkg(q: string): string | null {
   return m && m.pkg ? m.pkg : null;
 }
 
-async function apps(refresh = false): Promise<App[]> {
+export async function apps(refresh = false): Promise<App[]> {
   await ensureModules();
   // Unbound call: reuse the sweep of the phone that answered most recently,
   // and bind the call to that phone so the app list and the route agree.
@@ -81,6 +82,9 @@ function phoneTool(server: McpServer) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     server.tool(name, desc, { ...shape, phone: PHONE_ARG, route: ROUTE_ARG }, (async (args: any) => {
       const { phone, route, ...rest } = args ?? {};
+      // #2309 a tool about one app says first when the phone runs an older build than the published one
+      const stale = typeof rest.app === "string" ? await preflight(phone ?? null, rest.app) : "";
+      const lead = (o: Out): Out => (stale ? { content: [{ type: "text", text: stale }, ...o.content] } : o);
       // one phone, by the requested route: the phone's own tool over the mesh first, this handler (the ssh doors) as the fallback
       const one = async (p: string | null, anyPhone = false) => {
         const alias = p ? phoneAlias(p) : null;
@@ -107,10 +111,10 @@ function phoneTool(server: McpServer) {
       }
       if (!phone) { // unbound: the phone seen online most recently, as before, but mesh first when it is known
         const first = dialOrder(null)[0];
-        if (route === "ssh" || !first) { const r = await onPhone(null, () => handler(rest), { sshOnly: route === "ssh" }); return stamp(r.phone, r.value); }
-        return withImages(await one(first, true), first);
+        if (route === "ssh" || !first) { const r = await onPhone(null, () => handler(rest), { sshOnly: route === "ssh" }); return lead(stamp(r.phone, r.value)); }
+        return lead(withImages(await one(first, true), first));
       }
-      return withImages(await one(phone), phone);
+      return lead(withImages(await one(phone), phone));
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     }) as any);
 }

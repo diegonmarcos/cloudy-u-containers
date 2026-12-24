@@ -583,11 +583,11 @@
    }
   },
   "phone": {
-   "count": 25,
+   "count": 26,
    "readonly": false,
    "access": {
     "write": 15,
-    "read": 9,
+    "read": 10,
     "admin": 1
    }
   },
@@ -14004,6 +14004,40 @@
    "legacy": [
     "cloudy-c3-mcp/infra_obs#phone_public",
     "obs.debug.phone_public"
+   ]
+  },
+  {
+   "name": "phone.versions",
+   "group": "phone",
+   "domain": "phone",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Version preflight: the build installed on the phone against the published build of every constellation app (or one).",
+   "description": "Version preflight: the build installed on the phone against the published build of every constellation app (or one). STALE BUILD lines give both versions: update the app (Cloud Store) before testing a feature on it. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method versions. Params: app (string): applicationId, alias or substring; omit for every app; phone (string): Which phone to dial: samsung-a37, samsung-s21-plus. Omit for the phone seen online most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "description": "applicationId, alias or substring; omit for every app"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone to dial: samsung-a37, samsung-s21-plus. Omit for the phone seen online most recently."
+     }
+    },
+    "additionalProperties": false
+   },
+   "keywords": "phone android device",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "versions",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#versions",
+    "peers.versions"
    ]
   },
   {
