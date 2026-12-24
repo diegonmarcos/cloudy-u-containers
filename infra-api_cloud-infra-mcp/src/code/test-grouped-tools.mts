@@ -46,7 +46,7 @@ await t("the tree: every tool is reachable as c3_<section> <group>.<page>.<tool>
 
 await t("peers-control: the merged phone tools are the peers group; the superapp alias endpoint serves the old dispatcher only there (#1495)", async () => {
   const peers = all.filter((x) => x.group === "peers").map((x) => x.method).sort();
-  assert.deepEqual(peers, ["adb_autoconnect", "adb_pair", "adb_status", "apps", "call", "crashes", "docs", "force_stop", "grant", "input", "logcat", "logcat_full", "opendive_run_goal", "screencap", "shell", "versions", "wake",
+  assert.deepEqual(peers, ["adb_autoconnect", "adb_pair", "adb_status", "app_action", "app_screenshot", "app_ui_tree", "apps", "call", "crashes", "docs", "force_stop", "grant", "input", "logcat", "logcat_full", "opendive_run_goal", "screencap", "shell", "versions", "wake",
     "webbrain_run_goal", "webview_click", "webview_fill", "webview_navigate", "webview_read", "webview_screenshot", "webview_scroll", "webview_status", "webview_stop", "webview_tabs"]);
   const main = (await client.listTools()).tools.map((x) => x.name);
   assert.ok(!main.includes("superapp") && !main.includes("superapp_help"));

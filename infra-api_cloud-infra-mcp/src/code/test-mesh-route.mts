@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { derive, hubsByHost } from "./gen-mesh-peers.mjs";
-import { NOT_DECLARED, ROUTE_ORDER, callPeer, fleetBearer, findPeer, health, parsePeers, parseRpcBody, runWebview, WEBVIEW_TOOLS, peerTools, phoneBase, routeGaps, toolPath, type Deps, type Peer } from "./mcp/peers/mesh-route.ts";
+import { NOT_DECLARED, ROUTE_ORDER, callPeer, fleetBearer, findPeer, health, parsePeers, parseRpcBody, runWebview, WEBVIEW_TOOLS, runAppScreen, APP_SCREEN_TOOLS, peerTools, phoneBase, routeGaps, toolPath, type Deps, type Peer } from "./mcp/peers/mesh-route.ts";
 import { phoneBase as coreBase } from "./mcp/tools/phone-api-core.ts";
 
 let n = 0;
@@ -267,6 +267,19 @@ await t("WebView: the call is the phone's own tool over MCP, a goal waits no lon
   assert.equal(JSON.parse(calls[1].body!).params.arguments.wait_ms, 30000);
   const offline = { ...deps(), http: async () => { throw new Error("connect ETIMEDOUT"); }, ssh: async () => { throw new Error("ssh must not be tried"); } };
   await assert.rejects(runWebview("webview_tabs", {}, phonePeer.id, peers, offline), /^Error: phone unreachable: .*ETIMEDOUT/);
+});
+
+// #2300 one app's own screen: listed, forwarded under its peers.* name over the phone's MCP only
+await t("app screen: every tool is registered (mutant) and the call is the phone's own peers.* tool over MCP", async () => {
+  const src = readFileSync(here("mcp/tools/peers-app.ts"), "utf8");
+  const has = (x: string) => assert.deepEqual(registered(x), [...APP_SCREEN_TOOLS].sort());
+  has(src);
+  assert.match(readFileSync(here("mcp/factory.ts"), "utf8"), /^\s*registerPeersAppTools\(s\);/m);
+  for (const name of APP_SCREEN_TOOLS) assert.throws(() => has(src.replace(`tool("peers.${name}"`, "skip(")), `mutant without ${name} survived`);
+  const calls: Call[] = [];
+  await runAppScreen("app_screenshot", { app: "calc" }, phonePeer.id, peers, deps({ calls }));
+  assert.deepEqual(JSON.parse(calls[0].body!).params, { name: "peers.app_screenshot", arguments: { app: "calc" } });
+  assert.ok(calls[0].url.endsWith("/mcp") && calls.length === 1);
 });
 
 console.log(`${n} passed`);

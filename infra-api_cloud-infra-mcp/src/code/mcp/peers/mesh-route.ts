@@ -341,3 +341,20 @@ export async function runWebview(tool: WebviewTool, args: Record<string, unknown
     throw new Error(`${alias}: ${f.message.slice(0, 400)}`);
   }
 }
+
+// #2300 every fleet app's own screen, served by the phone's Cloud C3 Webserver MCP (server/src/selfui.rs): mesh only, like the WebView tools.
+export const APP_SCREEN_TOOLS = ["app_screenshot", "app_ui_tree", "app_action"] as const;
+export type AppScreenTool = (typeof APP_SCREEN_TOOLS)[number];
+
+export async function runAppScreen(tool: AppScreenTool, args: Record<string, unknown>, alias: string, peers: Peer[], deps: Deps): Promise<Served> {
+  const peer = meshPeerOf(peers, alias);
+  if (!peer) throw new Error(`phone unreachable: ${alias} is not a declared mesh phone peer`);
+  try {
+    return await callPeer(peer, `peers.${tool}`, args, { ...deps, timeoutMs: WEBVIEW_TIMEOUT_MS }, "mcp");
+  } catch (e) {
+    const f = classifyMeshError(String((e as Error).message ?? e));
+    if (/unknown tool/i.test(f.message)) throw new Error(`${alias}: its Cloud C3 Webserver does not serve ${tool} yet (update the app)`);
+    if (f.kind === "unavailable") throw new Error(`phone unreachable: ${alias} did not answer over the mesh (${f.message.slice(0, 300)})`);
+    throw new Error(`${alias}: ${f.message.slice(0, 400)}`);
+  }
+}

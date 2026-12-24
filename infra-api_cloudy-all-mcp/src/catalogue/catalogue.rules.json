@@ -618,6 +618,13 @@
     },
     {
       "server": "cloudy-c3-mcp",
+      "match": "^peers\\.app_(screenshot|ui_tree)$",
+      "name": "phone.app_$1",
+      "access": "read",
+      "keywords": "phone android app own screen screenshot ui tree remote control"
+    },
+    {
+      "server": "cloudy-c3-mcp",
       "match": "^peers\\.webview_(read|status|screenshot)$",
       "name": "phone.webview_$1",
       "access": "read",

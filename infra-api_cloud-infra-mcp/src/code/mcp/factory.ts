@@ -29,6 +29,7 @@ import { registerPeersControlTools } from "./tools/peers-control.js";
 import { registerMeshPeerTools } from "./tools/mesh-peers.js";
 import { registerPeersVersionTools } from "./tools/peers-versions.js";
 import { registerPeersWebviewTools } from "./tools/peers-webview.js";
+import { registerPeersAppTools } from "./tools/peers-app.js";
 import { registerBacklogTools } from "./tools/backlog.js";
 // Resources
 import { registerResources } from "./resources/index.js";
@@ -60,6 +61,7 @@ export function buildRegistry(): ToolRegistry {
   registerPeersControlTools(s); // #1495 peers-control: the phones' shell, logcat, crashes, apps, wake, call, grant, input, screencap, adb_*
   registerMeshPeerTools(s); // #1835 two routes to every mesh peer: sshd and MCP/API over the mesh; health view
   registerPeersVersionTools(s); // #2309 installed vs published per app
+  registerPeersAppTools(s); // #2300 one fleet app's own screen, through the phone's mesh MCP
   registerPeersWebviewTools(s); // #2261 the phone's WebView agent engines, through its own mesh MCP
   return reg;
 }
