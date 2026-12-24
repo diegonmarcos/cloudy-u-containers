@@ -54,8 +54,11 @@ def render(tpl, root, ports):
         return f"{scheme}://127.0.0.1:{ports.setdefault(n, free_port())}"
 
     s = re.sub(r"@LISTEN_(\d+)@", listen, tpl)
-    for lit in ("tls://127.0.0.1:465", "tls://127.0.0.1:993", "tcp://127.0.0.1:143"):
-        s = s.replace(lit, f"{lit.split('://')[0]}://127.0.0.1:{free_port()}")
+    # The template's literal loopback listeners get their own free ports. Match the WHOLE port only: a plain
+    # replace also hit the prefix of a just-substituted free port (tls://127.0.0.1:46597 -> ...:<new>97, an invalid
+    # port maddy refused: CI run 51583924365).
+    for scheme, port in (("tls", 465), ("tls", 993), ("tcp", 143)):
+        s = re.sub(rf"{scheme}://127\.0\.0\.1:{port}(?!\d)", lambda _m, sc=scheme: f"{sc}://127.0.0.1:{free_port()}", s)
     for k, v in {"MAIL_DOMAIN": "mail.example.org", "DOMAIN": "example.org", "OCI_RELAY_HOST": "127.0.0.1",
                  "OCI_RELAY_PORT": "1", "STALWART_RELAY_HOST": "127.0.0.1", "STALWART_RELAY_PORT": "1"}.items():
         s = s.replace(f"@{k}@", v)
