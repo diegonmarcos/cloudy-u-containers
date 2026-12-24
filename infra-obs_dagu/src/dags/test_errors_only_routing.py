@@ -111,7 +111,7 @@ def mutate(src, old, new):
 
 MUT = [
     ("a mail OK post returns to the alert topic", static, {**DAGS, "health_mail-full.yaml": mutate(DAGS["health_mail-full.yaml"], '$NTFY_URL/info_digest"', '$NTFY_URL/infra_mail-health"')}),
-    ("a successful run posts to ci_gha", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'TOPIC=info_digest ;;\n          skipped', 'TOPIC=ci_gha ;;\n          skipped')),
+    ("a successful run posts to ci_gha", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'TOPIC=info_digest ;;\n            skipped', 'TOPIC=ci_gha ;;\n            skipped')),
     ("the same run is re-posted", gha_check, mutate(DAGS["dev_gha-status.yaml"], '&& continue\n', '&& :\n')),
     ("a recovery returns to the alert topic", lib_check, mutate(LIB, '"${ALERT_INFO_TOPIC:-info_digest}" "$3"', '"$2" "$3"')),
     ("the clean report returns to the alert topic", prio_check, {**DAGS, "ops_capacity-review.yaml": mutate(DAGS["ops_capacity-review.yaml"], "TOPIC=info_digest;", "TOPIC=ops_reports;")}),
