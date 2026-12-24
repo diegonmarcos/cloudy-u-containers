@@ -57,6 +57,7 @@ class PollTests(unittest.TestCase):
         self.assertEqual((p["v"], p["poll_id"], p["closed"], p["votes"], p["multiple"]), (1, "q9", False, {}, True))
         acts = m.poll_attachments(p)[0]["actions"]
         self.assertEqual([a["name"] for a in acts], p["options"])
+        self.assertEqual({a["type"] for a in acts}, {"button"})   # #2243 the server rejects an action without a type
         self.assertEqual([a["integration"]["context"]["option"] for a in acts], [0, 1, 2])
         self.assertEqual(acts[0]["integration"]["url"], "http://bots/c3/poll/vote")
         self.assertTrue(m.poll_text(p).startswith("Poll: [c3:abc123] Deploy?\n1. Approve\n2. Deny"))

@@ -710,7 +710,7 @@ def poll_attachments(poll):
     return [{
         "fallback": poll["question"], "text": "Pick several" if poll["multiple"] else "Pick one",
         "actions": [{
-            "id": f"opt{i}", "name": opt,
+            "id": f"opt{i}", "name": opt, "type": "button",
             "integration": {"url": C3_POLL_URL, "context": {"poll_id": poll["poll_id"], "option": i, "sig": poll_sig(poll["poll_id"], i)}},
         } for i, opt in enumerate(poll["options"])],
     }]
@@ -842,7 +842,7 @@ def check_attachments(cl):
     """One button per task, plus one to add a task while there is room."""
     def action(aid, name, ctx):
         what = str(ctx.get("task", "add"))
-        return {"id": aid, "name": name,
+        return {"id": aid, "name": name, "type": "button",
                 "integration": {"url": check_url("tick"), "context": dict(ctx, cid=cl["cid"], sig=check_sig(cl["cid"], what))}}
     acts = [action(f"task{t['id']}", ("\u2611 " if t.get("done_by") else "\u2610 ") + t["text"], {"task": t["id"]}) for t in cl["tasks"]]
     if len(cl["tasks"]) < CHECK_MAX_TASKS:
