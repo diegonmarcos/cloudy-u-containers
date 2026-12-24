@@ -12,7 +12,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { App, PHONES, phoneAlias, PORT_DEVCONTROL, call, currentPhone, dialOrder, get, onPhone, pinPhone, scan } from "../peers/device.js";
 import { loadModules, type AppModule } from "../peers/registry.js";
-import { runOnPhone, type PhoneRoute } from "../peers/mesh-route.js";
+import { runOnPhone, type Image, type PhoneRoute } from "../peers/mesh-route.js";
 import { meshPeers, realDeps } from "./mesh-peers.js";
 import { PKG_RE, ROUTE_RE, checkShell, inputArgsOk, label, logcatFullCmd, resolveApp, stamp } from "../peers/core.js";
 
@@ -92,8 +92,10 @@ function phoneTool(server: McpServer) {
         let ssh = null as Awaited<ReturnType<typeof sshRun>> | null;
         const s = await runOnPhone({ alias, tool: name, args: rest, route, peers: meshPeers(), deps: realDeps(), ssh: async () => { ssh = await sshRun(); return ssh.value.content.map((c) => c.text).join("\n"); } });
         const h = ssh as Awaited<ReturnType<typeof sshRun>> | null;
-        return { phone: h?.phone ?? alias, route: s.route === "ssh" ? viaName(h?.via) : s.route, text: s.text, note: s.note ?? "" };
+        return { phone: h?.phone ?? alias, route: s.route === "ssh" ? viaName(h?.via) : s.route, text: s.text, images: s.images, note: s.note ?? "" };
       };
+      // #2277 the phone's image blocks (peers.screencap) go to the client beside the stamped text
+      const withImages = (r: { phone: string | null; route: string; text: string; note: string; images?: Image[] }, p: string) => ({ content: [...(r.images ?? []), ...text(fmt(r, p)).content] });
       const fmt = (r: { phone: string | null; route: string; text: string; note: string }, p: string) =>
         `[phone: ${r.phone ?? p}] [route: ${r.route}]${r.note ? ` [${r.note}]` : ""}\n${r.text || "(empty response)"}`;
       if (!phone && fanOut) {
@@ -106,9 +108,9 @@ function phoneTool(server: McpServer) {
       if (!phone) { // unbound: the phone seen online most recently, as before, but mesh first when it is known
         const first = dialOrder(null)[0];
         if (route === "ssh" || !first) { const r = await onPhone(null, () => handler(rest), { sshOnly: route === "ssh" }); return stamp(r.phone, r.value); }
-        return text(fmt(await one(first, true), first));
+        return withImages(await one(first, true), first);
       }
-      return text(fmt(await one(phone), phone));
+      return withImages(await one(phone), phone);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     }) as any);
 }
@@ -297,10 +299,10 @@ export function registerPeersControlTools(server: McpServer): void {
 
   tool(
     "peers.input",
-    "Inject an input event at shell privilege: tap, swipe, keyevent or text. This is what pull-to-refresh-over-ssh needs and app-level APIs can never do.",
+    "Inject input on the phone: tap, swipe, longpress, keyevent or text. The phone uses its Cloud C3 accessibility service (no adb; keys BACK, HOME, APP_SWITCH), else the shell door when ADB is armed. Coordinates are screen pixels.",
     {
-      gesture: z.enum(["tap", "swipe", "keyevent", "text"]),
-      args: z.string().max(120).describe("tap: 'x y' · swipe: 'x1 y1 x2 y2 [ms]' · keyevent: 'KEYCODE_HOME' · text: the string"),
+      gesture: z.enum(["tap", "swipe", "longpress", "keyevent", "text"]),
+      args: z.string().max(120).describe("tap: 'x y' · swipe: 'x1 y1 x2 y2 [ms]' · longpress: 'x y [ms]' (mesh only) · keyevent: 'KEYCODE_HOME' · text: the string"),
     },
     async ({ gesture, args }) => {
       if (!inputArgsOk(gesture, args)) throw new Error(`args do not look like ${gesture} arguments`);
@@ -311,8 +313,12 @@ export function registerPeersControlTools(server: McpServer): void {
 
   tool(
     "peers.screencap",
-    "Screenshot the device at shell privilege. Saves to /sdcard/Download/ and returns the path (pull it over ssh/scp).",
-    {},
+    "Screenshot the phone. Over the mesh with its Cloud C3 accessibility service on: the image itself (no adb). Otherwise the shell door: saves to /sdcard/Download/ and returns the path.",
+    {
+      scale: z.number().min(0.1).max(1).optional().describe("Image scale (default 0.5)"),
+      quality: z.number().int().min(10).max(100).optional().describe("JPEG quality (default 70)"),
+      format: z.enum(["jpeg", "png"]).optional(),
+    },
     async () => {
       const out = await adbExec(
         `f=/sdcard/Download/screencap-$(date +%Y%m%d-%H%M%S).png; screencap -p "$f" && echo "$f"`, 30);

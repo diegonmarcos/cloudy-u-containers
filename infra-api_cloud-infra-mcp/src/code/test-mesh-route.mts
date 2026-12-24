@@ -63,6 +63,14 @@ await t("G a peer missing either route is reported", () => {
 
 await t("O the order is MCP, API, sshd", () => assert.deepEqual([...ROUTE_ORDER], ["mcp", "api", "sshd"]));
 
+await t("#2277 an image block of the phone's answer is passed through, not flattened into the text", async () => {
+  const image = { type: "image", data: "QUJD", mimeType: "image/jpeg" };
+  const d = deps({});
+  d.http = async () => ({ status: 200, text: async () => JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [image, { type: "text", text: "screen 1x1" }] } }) });
+  const r = await callPeer(one, "peers.screencap", {}, d, "mcp");
+  assert.equal(r.text, "screen 1x1"); assert.deepEqual(r.images, [image]);
+});
+
 await t("O MCP answers: it serves, and only MCP was tried", async () => {
   const calls: Call[] = [];
   const r = await callPeer(one, "endpoints_mesh", {}, deps({ calls }));

@@ -182,7 +182,10 @@ async function viaSshd(p: Peer, d: Deps, path: string): Promise<string> {
   throw new Error(errs.join(" | "));
 }
 
-export interface Served { peer: string; route: Route; text: string; tried: { route: Route; ok: boolean; error?: string }[] }
+/** #2277 an MCP image block of a peer's answer (peers.screencap), passed through to the client. */
+export interface Image { type: "image"; data: string; mimeType: string }
+
+export interface Served { peer: string; route: Route; text: string; images?: Image[]; tried: { route: Route; ok: boolean; error?: string }[] }
 
 /** Run one tool on one peer: MCP first, API second, sshd last (or just `only`). Says which route served it. Throws with every route's error when none did. */
 export async function callPeer(p: Peer, tool: string, args: Record<string, unknown>, d: Deps, only?: Route): Promise<Served> {
@@ -190,15 +193,18 @@ export async function callPeer(p: Peer, tool: string, args: Record<string, unkno
   for (const route of only ? [only] : ROUTE_ORDER) {
     try {
       let text: string;
+      let images: Image[] = [];
       if (route === "mcp") {
         const r = await rpc(p, d, "tools/call", { name: tool, arguments: args });
-        text = (r.content ?? []).map((c: { text?: string }) => c.text ?? "").join("\n");
+        const content: { type?: string; text?: string }[] = r.content ?? [];
+        images = content.filter((c) => c.type === "image") as Image[];
+        text = content.filter((c) => c.type !== "image").map((c) => c.text ?? "").join("\n");
         if (r.isError) throw new Error(`the peer's tool failed: ${text.slice(0, 200)}`);
       } else if (route === "api") { if (p.api !== undefined) throw new Error(`${NOT_DECLARED}: the declared API of ${p.id} serves health only, not the peer tools`); text = await httpText(p, d, "GET", toolPath(tool, args)); }
       else text = await viaSshd(p, d, toolPath(tool, args));
       record(p.id, route, d, true, `${tool} ok`);
       tried.push({ route, ok: true });
-      return { peer: p.id, route, text, tried };
+      return { peer: p.id, route, text, ...(images.length ? { images } : {}), tried };
     } catch (e) {
       const msg = clean(e, d);
       record(p.id, route, d, false, msg);
@@ -250,7 +256,7 @@ export async function health(peers: Peer[], d: Deps): Promise<Health[]> {
 // Pure and injectable (no SDK, no network of its own), so the dependency-free tester runs it.
 
 export type PhoneRoute = "mesh" | "ssh" | "auto";
-export type PhoneServed = { route: "mesh" | "ssh"; text: string; note?: string };
+export type PhoneServed = { route: "mesh" | "ssh"; text: string; images?: Image[]; note?: string };
 
 export const BEARER_REFUSED = "bearer refused (phone token differs from vault)";
 
@@ -294,7 +300,7 @@ export async function runOnPhone(i: RouteIn): Promise<PhoneServed> {
   else {
     try {
       const r = await callPeer(peer, i.tool, i.args, i.deps, "mcp");
-      return { route: "mesh", text: r.text };
+      return { route: "mesh", text: r.text, ...(r.images ? { images: r.images } : {}) };
     } catch (e) {
       const raw = String((e as Error).message ?? e);
       const f = classifyMeshError(raw);
