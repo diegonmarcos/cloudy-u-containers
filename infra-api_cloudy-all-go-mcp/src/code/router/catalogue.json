@@ -583,11 +583,11 @@
    }
   },
   "phone": {
-   "count": 26,
+   "count": 29,
    "readonly": false,
    "access": {
-    "write": 15,
-    "read": 10,
+    "write": 16,
+    "read": 12,
     "admin": 1
    }
   },
@@ -13293,6 +13293,188 @@
    ]
   },
   {
+   "name": "phone.app_action",
+   "group": "phone",
+   "domain": "phone",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Act on one of a fleet app's own nodes: click, long_click, set_text, scroll, expand, collapse, dismiss, back",
+   "description": "Act on one of a fleet app's own nodes: click, long_click, set_text, scroll, expand, collapse, dismiss, back. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method app_action. Params: app (string, required): Fleet app: applicationId, alias or a substring of it; action (string enum click|long_click|set_text|scroll|expand|collapse|dismiss|back, required); ref (string): A ref from app_ui_tree; tag (string); text (string); desc (string); role (string); nth (integer); value (string); direction (string enum up|down|left|right); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fleet app: applicationId, alias or a substring of it"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "click",
+       "long_click",
+       "set_text",
+       "scroll",
+       "expand",
+       "collapse",
+       "dismiss",
+       "back"
+      ]
+     },
+     "ref": {
+      "type": "string",
+      "description": "A ref from app_ui_tree"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "desc": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "nth": {
+      "type": "integer"
+     },
+     "value": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "up",
+       "down",
+       "left",
+       "right"
+      ]
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "app",
+     "action"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android device",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "app_action",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#app_action",
+    "peers.app_action"
+   ]
+  },
+  {
+   "name": "phone.app_screenshot",
+   "group": "phone",
+   "domain": "phone",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "A picture of one fleet app's own visible window on the phone (no adb, no accessibility)",
+   "description": "A picture of one fleet app's own visible window on the phone (no adb, no accessibility). Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method app_screenshot. Params: app (string, required): Fleet app: applicationId, alias or a substring of it; scale (number); quality (integer); format (string enum jpeg|png); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fleet app: applicationId, alias or a substring of it"
+     },
+     "scale": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1
+     },
+     "quality": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 100
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "jpeg",
+       "png"
+      ]
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "app"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android app own screen screenshot ui tree remote control",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "app_screenshot",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#app_screenshot",
+    "peers.app_screenshot"
+   ]
+  },
+  {
+   "name": "phone.app_ui_tree",
+   "group": "phone",
+   "domain": "phone",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "The semantic UI tree of one fleet app's current screen: role, text, description, tag, state, bounds, actions",
+   "description": "The semantic UI tree of one fleet app's current screen: role, text, description, tag, state, bounds, actions. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method app_ui_tree. Params: app (string, required): Fleet app: applicationId, alias or a substring of it; max_nodes (integer); phone (string): Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fleet app: applicationId, alias or a substring of it"
+     },
+     "max_nodes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1500
+     },
+     "phone": {
+      "type": "string",
+      "description": "Which phone: samsung-a37, samsung-s21-plus. Omit for the one seen most recently."
+     }
+    },
+    "required": [
+     "app"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "phone android app own screen screenshot ui tree remote control",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_peers",
+    "method": "app_ui_tree",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_peers#app_ui_tree",
+    "peers.app_ui_tree"
+   ]
+  },
+  {
    "name": "phone.apps.list",
    "group": "phone.apps",
    "domain": "phone",
@@ -13593,8 +13775,8 @@
    "domain": "phone",
    "access": "write",
    "readonly_group": false,
-   "summary": "Inject an input event at shell privilege: tap, swipe, keyevent or text.",
-   "description": "Inject an input event at shell privilege: tap, swipe, keyevent or text. This is what pull-to-refresh-over-ssh needs and app-level APIs can never do. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method input. Params: gesture (string enum tap|swipe|keyevent|text, required); args (string, required): tap: 'x y' · swipe: 'x1 y1 x2 y2 [ms]' · keyevent: 'KEYCODE_HOME' · text: the string; phone (string): Which phone to dial: samsung-a37, samsung-s21-plus (alias, or its id e.g. samsung-a37). Omit for the phone seen online most recently.; route (string enum mesh|ssh|auto): mesh = the phone's own MCP over the mesh only (never ssh); ssh = the SSH doors only; auto (default) = mesh first, ssh only when the mesh route is unavailable. A refused bearer (401) is reported, not retried over ssh.",
+   "summary": "Inject input on the phone: tap, swipe, longpress, keyevent or text.",
+   "description": "Inject input on the phone: tap, swipe, longpress, keyevent or text. The phone uses its Cloud C3 accessibility service (no adb; keys BACK, HOME, APP_SWITCH), else the shell door when ADB is armed. Coordinates are screen pixels. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method input. Params: gesture (string enum tap|swipe|longpress|keyevent|text, required); args (string, required): tap: 'x y' · swipe: 'x1 y1 x2 y2 [ms]' · longpress: 'x y [ms]' (mesh only) · keyevent: 'KEYCODE_HOME' · text: the string; phone (string): Which phone to dial: samsung-a37, samsung-s21-plus (alias, or its id e.g. samsung-a37). Omit for the phone seen online most recently.; route (string enum mesh|ssh|auto): mesh = the phone's own MCP over the mesh only (never ssh); ssh = the SSH doors only; auto (default) = mesh first, ssh only when the mesh route is unavailable. A refused bearer (401) is reported, not retried over ssh.",
    "input_schema": {
     "type": "object",
     "properties": {
@@ -13603,6 +13785,7 @@
       "enum": [
        "tap",
        "swipe",
+       "longpress",
        "keyevent",
        "text"
       ]
@@ -13610,7 +13793,7 @@
      "args": {
       "type": "string",
       "maxLength": 120,
-      "description": "tap: 'x y' · swipe: 'x1 y1 x2 y2 [ms]' · keyevent: 'KEYCODE_HOME' · text: the string"
+      "description": "tap: 'x y' · swipe: 'x1 y1 x2 y2 [ms]' · longpress: 'x y [ms]' (mesh only) · keyevent: 'KEYCODE_HOME' · text: the string"
      },
      "phone": {
       "type": "string",
@@ -13810,11 +13993,30 @@
    "domain": "phone",
    "access": "read",
    "readonly_group": false,
-   "summary": "Screenshot the device at shell privilege.",
-   "description": "Screenshot the device at shell privilege. Saves to /sdcard/Download/ and returns the path (pull it over ssh/scp). Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method screencap. Params: phone (string): Which phone to dial: samsung-a37, samsung-s21-plus (alias, or its id e.g. samsung-a37). Omit for the phone seen online most recently.; route (string enum mesh|ssh|auto): mesh = the phone's own MCP over the mesh only (never ssh); ssh = the SSH doors only; auto (default) = mesh first, ssh only when the mesh route is unavailable. A refused bearer (401) is reported, not retried over ssh.",
+   "summary": "Screenshot the phone.",
+   "description": "Screenshot the phone. Over the mesh with its Cloud C3 accessibility service on: the image itself (no adb). Otherwise the shell door: saves to /sdcard/Download/ and returns the path. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method screencap. Params: scale (number): Image scale (default 0.5); quality (integer): JPEG quality (default 70); format (string enum jpeg|png); phone (string): Which phone to dial: samsung-a37, samsung-s21-plus (alias, or its id e.g. samsung-a37). Omit for the phone seen online most recently.; route (string enum mesh|ssh|auto): mesh = the phone's own MCP over the mesh only (never ssh); ssh = the SSH doors only; auto (default) = mesh first, ssh only when the mesh route is unavailable. A refused bearer (401) is reported, not retried over ssh.",
    "input_schema": {
     "type": "object",
     "properties": {
+     "scale": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1,
+      "description": "Image scale (default 0.5)"
+     },
+     "quality": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 100,
+      "description": "JPEG quality (default 70)"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "jpeg",
+       "png"
+      ]
+     },
      "phone": {
       "type": "string",
       "description": "Which phone to dial: samsung-a37, samsung-s21-plus (alias, or its id e.g. samsung-a37). Omit for the phone seen online most recently."
