@@ -70,6 +70,14 @@ jobs:
           path: _cloud-infra
           sparse-checkout: 1_cloud-configs/dist
 
+      # #2098 infra-ai_am-api/sot-copy compares its vendored am.mjs and schema with the SoT in _git-repos-master. It reads them
+      # from this authenticated checkout: an anonymous raw.githubusercontent.com fetch from a shared runner IP gets HTTP 429.
+      - uses: actions/checkout@v4
+        with:
+          repository: diegonmarcos/_git-repos-master
+          path: _git-repos-master
+          sparse-checkout: 0_claude-sot/agents-memory
+
       # The committed src/build-*.json and src/_cloud-data-consolidated.json are symlinks to ../../../1_cloud-configs/dist (link-builds
       # layout: 1_cloud-configs beside the repo checkout). Point that path at the dist fetched above so a tester that READS them (the
       # #2201 alert catalogue generator reads the alert layout and the declared mesh peers) sees the same data as on a workstation.
@@ -79,4 +87,5 @@ jobs:
       - name: Discover and execute every declared per-service tester
         env:
           MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
+          AM_SOT_DIR: ${{ github.workspace }}/_git-repos-master/0_claude-sot/agents-memory
         run: bash .github/scripts/run-service-tests.sh
