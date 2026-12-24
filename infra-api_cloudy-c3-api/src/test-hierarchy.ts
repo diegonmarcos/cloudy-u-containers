@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "89697bf88dec3ad5d27d554a3a07e115c98dd40d2039f6a548c11c9ead96191a";
+const HIERARCHY_SHA256 = "8191f4cc2e27f097ea4ddb7e881f6ec019fab779683a71db2bf3394a5aa66123";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -126,7 +126,7 @@ t("Containers: a project tab is the same data scoped by project; the Filters row
 t("Containers filters and projects: kind by name rule then category, project by override, folder or name prefix, else the default", () => {
   const c = h.containers;
   assert.deepEqual(c.filters.map((f) => f.id), ["mcp", "api", "apps", "db", "repo"]);
-  assert.deepEqual(c.projects.map((p) => p.id), ["pj-unix-superapp", "pj-unix-cloudme", "pj-unix-cloudy", "pj-cg-omniverse", "pj-cg-zirkusverse", "pj-capital-cb", "pj-capital-pm", "pj-capital-finterm", "pj-hardtech-biomed", "pj-hardtech-cad", "pj-hardtech-deepxtech", "pj-wiki-modernsc", "pj-wiki-arcanum", "pj-wiki-projects", "pj-projects-endeavours", "pj-projects-duckpeng", "pj-lecole42-algo", "pj-lecole42-graphic", "pj-lecole42-system", "pj-lecole42-mylibs", "pj-lecole42-curriculum", "pj-lecole42-agentic", "pj-lecole42-datascience", "pj-lecole42-machinelearning", "pj-lecole42-cyberwarfare", "pj-lecole42-dev"]);
+  assert.deepEqual(c.projects.map((p) => p.id), ["pj-unix-webapps", "pj-unix-superapp", "pj-unix-linux", "pj-unix-cloudy", "pj-unix-cloudme", "pj-cg-omniverse", "pj-cg-zirkusverse", "pj-capital-cb", "pj-capital-pm", "pj-capital-finterm", "pj-hardtech-biomed", "pj-hardtech-cad", "pj-hardtech-deepxtech", "pj-wiki-modernsc", "pj-wiki-arcanum", "pj-wiki-projects", "pj-projects-endeavours", "pj-projects-duckpeng", "pj-lecole42-algo", "pj-lecole42-graphic", "pj-lecole42-system", "pj-lecole42-mylibs", "pj-lecole42-curriculum", "pj-lecole42-agentic", "pj-lecole42-datascience", "pj-lecole42-machinelearning", "pj-lecole42-cyberwarfare", "pj-lecole42-dev"]);
   assert.equal(kindOf(c, "cloudy-c3-mcp"), "mcp");
   assert.equal(kindOf(c, "cloudy-c3-api"), "api");
   assert.equal(kindOf(c, "some-postgres"), "db");
@@ -145,9 +145,9 @@ t("Containers filters and projects: kind by name rule then category, project by 
 });
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
-  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "stores", "ops", "configs"]  /* #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab */);
+  assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "agi", "stores", "ops", "configs"]  /* #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab */);
   assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row"]);
-  assert.deepEqual(h.sections[7].children!.map((g) => g.id), ["alerts", "ops_health", "analytics", "obs"]);
+  assert.deepEqual(h.sections.find((s) => s.id === "ops")!.children!.map((g) => g.id), ["alerts", "ops_health", "self_healing", "analytics", "obs"]);
   assert.deepEqual(h.sections.find((s) => s.id === "stores")!.children!.map((g) => g.id), ["tickets", "agents", "workflows", "releases", "deployments"]);
 });
 
