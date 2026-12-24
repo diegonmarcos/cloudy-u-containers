@@ -67,7 +67,7 @@ func (b *Bridge) checkAttachments(cl obj) []any {
 	cid := s(cl["cid"])
 	action := func(id, name, what string, ctx obj) obj {
 		ctx["cid"], ctx["sig"] = cid, b.checkSig(cid, what)
-		return obj{"id": id, "name": name, "integration": obj{"url": b.checkURL("tick"), "context": ctx}}
+		return obj{"id": id, "name": name, "type": "button", "integration": obj{"url": b.checkURL("tick"), "context": ctx}}
 	}
 	acts, done := []any{}, 0
 	for _, x := range list(cl["tasks"]) {

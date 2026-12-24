@@ -74,7 +74,7 @@ func pollAttachments(b *Bridge, poll obj) []any {
 	id := s(poll["poll_id"])
 	acts := []any{}
 	for i, opt := range list(poll["options"]) {
-		acts = append(acts, obj{"id": fmt.Sprintf("opt%d", i), "name": s(opt), "integration": obj{"url": b.Cfg.PollURL,
+		acts = append(acts, obj{"id": fmt.Sprintf("opt%d", i), "name": s(opt), "type": "button", "integration": obj{"url": b.Cfg.PollURL,
 			"context": obj{"poll_id": id, "option": i, "sig": b.pollSig(id, i)}}})
 	}
 	return []any{obj{"fallback": s(poll["question"]), "text": hint, "actions": acts}}
