@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "8191f4cc2e27f097ea4ddb7e881f6ec019fab779683a71db2bf3394a5aa66123";
+const HIERARCHY_SHA256 = "b8dd4cae957cabd130410f3dee46388751531a7fec8376a2ee65b668dd63336b";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -162,7 +162,7 @@ t("#2137 Orch became Stores: the old tree path and the old page ids keep serving
 t("#2168 Stores pins: Workflows | Releases | Deployments with their pages, and every old Stores tree path still serves the page that took its place", () => {
   const st = h.sections.find((s) => s.id === "stores")!;
   assert.deepEqual(st.children!.map((g) => [g.id, g.children!.map((c) => c.id)]), [
-    ["tickets", ["stores_tickets_open", "stores_tickets_all"]],
+    ["tickets", ["stores_tickets_open", "stores_tickets_all", "stores_tickets_owner", "stores_tickets_phone", "stores_tickets_done"]],
     ["agents", ["stores_agents_active", "stores_agents_idle", "stores_agents_history"]],
     ["workflows", ["stores_commits", "stores_workflows", "stores_queues", "stores_builds"]],
     ["releases", ["stores_releases", "stores_images", "stores_bin"]],
