@@ -11,67 +11,91 @@ mail_on:
 steps:
   - name: poll-and-notify
     command: |
-      # Polls the latest GitHub Actions run per repo (outbound HTTPS to
-      # api.github.com — no new inbound exposure) and publishes a formatted
-      # status message to ntfy (a failure to the ci_gha topic, anything else to info_digest) (#2119 Alerts > GHA, was dev_gha-status). WG-only: this runs
-      # inside the dagu container on oci-apps and posts to ntfy over the
-      # WireGuard mesh IP (10.0.0.6), never via a public route.
-      # POSIX sh, not bash: dagu runs this step with the container's /bin/sh,
-      # where the `read -ra … <<<` array split was a syntax error ("line 6:
-      # unexpected redirection") and failed every run.
-      # #2184/#2199: the list used to be cloud,unix,front,vault,tools, the pre-#1244 names. GitHub answers those
-      # with "renamed or transferred", curl -sf returned nothing, the loop skipped every repo silently (no status
-      # ever posted) and the step failed on the last post. A repo that returns no run is now an explicit error
-      # line and fails the run once; the names must be current (test_gha_status_repos.py).
+      # Polls the finished GitHub Actions runs of every repo (outbound HTTPS to api.github.com, no inbound exposure) and publishes
+      # one ntfy message per run: a failure to the ci_gha topic, anything else to info_digest (#2119 Alerts > GHA, was
+      # dev_gha-status). WG-only: this runs inside the dagu container on oci-apps and posts to ntfy over the WireGuard mesh IP
+      # (10.0.0.6), never via a public route. POSIX sh, not bash: dagu runs this step with the container's /bin/sh.
+      # #2184/#2199: a repo that returns no run is an explicit error line and fails the run; the repo names must be current
+      # (test_gha_status_repos.py).
+      # #2243: only the single newest run of each repo was read, so a failure followed by another run within the 10 min poll
+      # was never posted. Now: EVERY failure of the last 24 h is posted once (keyed by run id and attempt), a success of a
+      # workflow with a posted failure resolves it, and the newest finished run is still reported (test_gha_status_feed.py).
       BAD=0
+      STATE="${GHA_STATE_DIR:-/var/lib/dagu/data/gha-posted}"
+      mkdir -p "$STATE"
+      SINCE=$(jq -nr 'now - 86400 | todate')
+      TMP="/tmp/gha.$$"
       for repo in $(printf '%s' "$GH_REPOS" | tr ',' ' '); do
-        # -f made the assignment itself exit 22 under the step's `sh -e` (live run 2026-12-18 15:50Z: the step died
-        # at the first repo with an empty stderr). Capture the HTTP code instead, so the failure is named.
-        HTTP=$(curl -s -o "/tmp/gha.$$" -w '%{http_code}' \
-          -H "Authorization: Bearer $(printenv GITHUB_TOKEN)" \
-          -H "Accept: application/vnd.github+json" \
-          "https://api.github.com/repos/${GH_ORG}/${repo}/actions/runs?per_page=1" || true)
-        RUN=$(cat "/tmp/gha.$$" 2>/dev/null || true); rm -f "/tmp/gha.$$"
-        if [ "$HTTP" != "200" ] || [ -z "$RUN" ]; then echo "ERROR: ${GH_ORG}/${repo}: HTTP ${HTTP:-none} from the GitHub runs API (renamed repo, token without access, or API down)" >&2; BAD=1; continue; fi
+        # newest finished runs, then the failures and time-outs of the last 24 h (a busy repo pushes them off the first page)
+        : > "$TMP.runs"
+        OK=1
+        for QUERY in "status=completed" "status=failure&created=%3E%3D${SINCE}" "status=timed_out&created=%3E%3D${SINCE}"; do
+          # -f made the assignment itself exit 22 under the step's `sh -e` (live run 2026-12-18 15:50Z: the step died
+          # at the first repo with an empty stderr). Capture the HTTP code instead, so the failure is named.
+          HTTP=$(curl -s -o "$TMP.page" -w '%{http_code}' \
+            -H "Authorization: Bearer $(printenv GITHUB_TOKEN)" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GH_ORG}/${repo}/actions/runs?${QUERY}&per_page=100" || true)
+          if [ "$HTTP" != "200" ] || [ ! -s "$TMP.page" ]; then OK=0; break; fi
+          cat "$TMP.page" >> "$TMP.runs"; echo >> "$TMP.runs"
+        done
+        if [ "$OK" != 1 ]; then echo "ERROR: ${GH_ORG}/${repo}: HTTP ${HTTP:-none} from the GitHub runs API (renamed repo, token without access, or API down)" >&2; BAD=1; continue; fi
 
-        WF_NAME=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].name // "unknown"')
-        CONCLUSION=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].conclusion // "in_progress"')
-        STATUS=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].status // "unknown"')
-        HTML_URL=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].html_url // ""')
-        BRANCH=$(printf '%s\n' "$RUN" | jq -r '.workflow_runs[0].head_branch // "?"')
+        touch "$STATE/$repo.posted" "$STATE/$repo.open"
+        # oldest first, so a recovery follows its failure: key, workflow, created, newest-of-repo, conclusion, branch, url, name
+        jq -rs --arg since "$SINCE" '
+          def key: "\(.id // .html_url).\(.run_attempt // 1)";
+          ((.[0].workflow_runs[0] // {}) | key) as $newest
+          | [.[].workflow_runs[]? | select(.status == "completed")]
+          | unique_by([.id, .run_attempt])
+          | sort_by(.updated_at // .created_at)[]
+          | [ key, (.workflow_id // 0), (.created_at // "?"), (if key == $newest then "newest" else "older" end),
+              (.conclusion // "unknown"), (.head_branch // "?"), (.html_url // "?"), (.name // "unknown"),
+              (if (.updated_at // .created_at // $since) >= $since then "recent" else "old" end) ]
+          | @tsv' "$TMP.runs" > "$TMP.tsv"
 
-        [ -z "$HTML_URL" ] || [ "$HTML_URL" = "null" ] && continue
-        # a queued or running run is not an outcome (c3_stores_gha is errors-only): only a finished run is published, a success resolving
-        # the earlier failure.
-        [ "$STATUS" = completed ] || continue
+        while IFS="$(printf '\t')" read -r KEY WF CREATED NEWEST CONCLUSION BRANCH HTML_URL WF_NAME AGE <&3; do
+          grep -qxF "$KEY" "$STATE/$repo.posted" && continue
+          # errors only: ci_gha gets the runs that failed; success, skipped, neutral and cancelled go to the info channel
+          # (tagged from-ci_gha, so Cloud Chat still resolves the earlier failure post).
+          TOPIC=ci_gha
+          case "$CONCLUSION" in
+            success)  PRIORITY=2; TAG="white_check_mark,from-ci_gha"; TOPIC=info_digest ;;
+            skipped|neutral) PRIORITY=2; TAG="fast_forward,from-ci_gha"; TOPIC=info_digest ;;
+            failure)  PRIORITY=4; TAG="x" ;;
+            cancelled) PRIORITY=2; TAG="no_entry_sign,from-ci_gha"; TOPIC=info_digest ;;
+            *)        PRIORITY=3; TAG="hourglass_flowing_sand" ;;
+          esac
+          if [ "$TOPIC" = ci_gha ]; then
+            [ "$AGE" = recent ] || continue
+          else
+            # a success of a workflow whose failure is still open resolves it; otherwise only the newest run is reported
+            FAILED_AT=$(awk -v w="$WF" '$1 == w { print $2 }' "$STATE/$repo.open")
+            RECOVERS=0
+            if [ "$CONCLUSION" = success ] && [ -n "$FAILED_AT" ] && awk -v a="$CREATED" -v b="$FAILED_AT" 'BEGIN { exit !(a > b) }'; then RECOVERS=1; fi
+            [ "$RECOVERS" = 1 ] || [ "$NEWEST" = newest ] || continue
+          fi
 
-        # errors only: ci_gha gets the runs that failed; success, skipped, neutral and cancelled go to the info channel
-        # (tagged from-ci_gha, so Cloud Chat still resolves the earlier failure post).
-        TOPIC=ci_gha
-        case "$CONCLUSION" in
-          success)  PRIORITY=2; TAG="white_check_mark,from-ci_gha"; TOPIC=info_digest ;;
-          skipped|neutral) PRIORITY=2; TAG="fast_forward,from-ci_gha"; TOPIC=info_digest ;;
-          failure)  PRIORITY=4; TAG="x" ;;
-          cancelled) PRIORITY=2; TAG="no_entry_sign,from-ci_gha"; TOPIC=info_digest ;;
-          *)        PRIORITY=3; TAG="hourglass_flowing_sand" ;;
-        esac
+          MSG=$(printf "Repo: %s/%s\nBranch: %s\nStatus: completed (%s)\n\nRun: %s" \
+            "$GH_ORG" "$repo" "$BRANCH" "$CONCLUSION" "$HTML_URL")
 
-        # one post per finished run: the newest run of a repo is polled every 10 min and was re-posted every time
-        SEEN="${GHA_STATE_DIR:-/var/lib/dagu/data/gha-posted}/$repo"
-        [ "$(cat "$SEEN" 2>/dev/null)" = "$HTML_URL $CONCLUSION" ] && continue
-
-        MSG=$(printf "Repo: %s/%s\nBranch: %s\nStatus: %s (%s)\n\nRun: %s" \
-          "$GH_ORG" "$repo" "$BRANCH" "$STATUS" "$CONCLUSION" "$HTML_URL")
-
-        if curl -sf -X POST "$NTFY_URL/$TOPIC" \
-          -H "Title: [${repo}] ${WF_NAME}" \
-          -H "Priority: ${PRIORITY}" \
-          -H "Tags: ${TAG}" \
-          -H "Click: ${HTML_URL}" \
-          -d "$MSG"; then
-          mkdir -p "${SEEN%/*}" && printf '%s\n' "$HTML_URL $CONCLUSION" > "$SEEN"
-        else
-          echo "ERROR: ntfy post for ${repo} failed" >&2; BAD=1
-        fi
+          if curl -sf -o /dev/null -X POST "$NTFY_URL/$TOPIC" \
+            -H "Title: [${repo}] ${WF_NAME}" \
+            -H "Priority: ${PRIORITY}" \
+            -H "Tags: ${TAG}" \
+            -H "Click: ${HTML_URL}" \
+            -d "$MSG"; then
+            printf '%s\n' "$KEY" >> "$STATE/$repo.posted"
+            if [ "$TOPIC" = ci_gha ] || [ "$CONCLUSION" = success ]; then
+              awk -v w="$WF" '$1 != w' "$STATE/$repo.open" > "$TMP.open"
+              [ "$TOPIC" = ci_gha ] && printf '%s %s\n' "$WF" "$CREATED" >> "$TMP.open"
+              cp "$TMP.open" "$STATE/$repo.open"
+            fi
+          else
+            echo "ERROR: ntfy post for ${repo} run ${KEY} failed" >&2; BAD=1
+          fi
+        done 3< "$TMP.tsv"
+        tail -n 2000 "$STATE/$repo.posted" > "$TMP.posted" && cp "$TMP.posted" "$STATE/$repo.posted"
       done
+      rm -f "$TMP.page" "$TMP.runs" "$TMP.tsv" "$TMP.open" "$TMP.posted"
       [ "$BAD" = 0 ]
