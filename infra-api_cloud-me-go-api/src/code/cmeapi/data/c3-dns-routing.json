@@ -78,7 +78,7 @@
     {
       "service": "infra-cloud_cloudflare-worker",
       "name": "cloudflare-worker",
-      "description": "Cloudflare Email Worker — inbound mail forwarder. Parallel legs (Promise.allSettled): Google Workspace (Gmail API) and Maddy (via c3-public-api http-to-smtp; Maddy's durable stalwart_queue feeds Stalwart). Accept if either lands, reject only if both fail; each leg has its own retries and lost-leg log. live.com disaster backup when mail health is unhealthy.",
+      "description": "Cloudflare Email Worker — inbound mail forwarder. Parallel legs (Promise.allSettled): Google Workspace (Gmail API) and Maddy (via c3-public-api http-to-smtp; Maddy's durable stalwart_queue feeds Stalwart). Accept if either lands, reject only if both fail; each leg has its own retries and lost-leg log; the maddy and stalwart legs retry at 1,2,4,8,16 s with jitter inside the 30 s waitUntil limit (#2420). live.com disaster backup when mail health is unhealthy.",
       "category": "cloud",
       "enabled": true,
       "containers": [],
