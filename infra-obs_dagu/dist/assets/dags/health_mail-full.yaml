@@ -74,7 +74,15 @@ steps:
 
       # Alert (red) only on CRITICAL findings — warnings are informational
       # health notes, not failures (consistent with health_cloud-full's gate).
-      if [ "$CRITICAL" = "0" ]; then
+      if [ "$CRITICAL" = "0" ] && [ "$FAILED" != "0" ]; then
+        # #2341 failed checks are never reported as OK: one alert naming each with its cause; the DAG stays green.
+        DEGRADED=$(jq -r '[.. | objects | select(.passed == false and has("name")) | "  \(.severity // "?"): \(.name) — \(.details)"] | unique[]' "$RESULT_JSON" | head -15)
+        curl -s -X POST "$NTFY_URL/infra_mail-health" \
+          -H "Title: Mail Health DEGRADED ($PASSED/$TOTAL passed, $FAILED failed)" \
+          -H "Priority: 3" \
+          -H "Tags: warning,email" \
+          -d "$(printf 'No critical finding.\n%s\n\nDagu: https://workflows.diegonmarcos.com' "$DEGRADED")"
+      elif [ "$CRITICAL" = "0" ]; then
         curl -s -X POST "$NTFY_URL/info_digest" \
           -H "Title: Mail Health OK ($PASSED/$TOTAL passed)" \
           -H "Priority: 2" \

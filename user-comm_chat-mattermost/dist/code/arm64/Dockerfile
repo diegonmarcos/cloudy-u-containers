@@ -29,6 +29,16 @@
 # ╚══════════════════════════════════════════════════════════════════╝
 
 # First stage - Ubuntu with document processing dependencies and curl for downloading
+# ── LOCAL ADDITION (#2339): the Cloud Chat UI plugin (cloud-chat-ui/, built here, no webapp patch) ───────────
+FROM golang:1.25-bookworm AS c3-server
+COPY cloud-chat-ui /p
+RUN /p/build.sh server
+
+FROM node:22-bookworm-slim AS c3-webapp
+COPY cloud-chat-ui /p
+RUN /p/build.sh webapp
+# ── end LOCAL ADDITION ──────────────────────────────────────────────────────────────────────────────────────
+
 FROM ubuntu:noble-20251013@sha256:c35e29c9450151419d9448b0fd75374fec4fff364a27f176fb458d472dfc9e54 AS builder
 # Setting bash as our shell, and enabling pipefail option
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -129,6 +139,12 @@ RUN curl -fSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffm
   && rm -rf /tmp/ffmpeg.tar.xz /tmp/ffmpeg-master-latest-linuxarm64-gpl
 
 # Final stage using distroless for minimal attack surface
+# ── LOCAL ADDITION (#2339): the plugin, unpacked where the server loads it (enabled in compose.nix) ──────────
+COPY --chown=2000:2000 cloud-chat-ui/plugin.json /mattermost/plugins/cloud-chat-ui/plugin.json
+COPY --from=c3-server --chown=2000:2000 /p/server/dist /mattermost/plugins/cloud-chat-ui/server/dist
+COPY --from=c3-webapp --chown=2000:2000 /p/webapp/dist /mattermost/plugins/cloud-chat-ui/webapp/dist
+# ── end LOCAL ADDITION ──────────────────────────────────────────────────────────────────────────────────────
+
 FROM gcr.io/distroless/base-debian12
 
 # Some ENV variables

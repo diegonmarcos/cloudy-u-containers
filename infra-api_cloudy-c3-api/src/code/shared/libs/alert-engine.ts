@@ -11,12 +11,13 @@ import { join } from "node:path";
 import http from "node:http";
 import https from "node:https";
 import type { Catalogue, Channel, Probe } from "./alert-catalogue.js";
-import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, reportTarget, parseCurlLine, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
+import { alertKey, topicFor, redact, headerSafe, PostGate, nextProbe, buildReport, reportTarget, parseCurlLine, shipWindowLeft, shipServiceOf, releaseVerdict, releaseCacheTtlMs, type ShipEvent, type TargetState, type ProbeOutcome, type ProbeState } from "./alert-channels.js";
 import { realProbes } from "../../api/mailLive.js";
 import { LOGS_DIR } from "../../api/routes/publicLogs.js";
 import { getConfig, resolveVmId } from "./config.js";
 import { sshExecAsync } from "./async-ssh.js";
 import { crashCountFromLines } from "./crash-rate.js";
+import { getDeployHistory } from "./db.js";
 
 let _cat: Catalogue | null = null;
 export function catalogue(): Catalogue {
@@ -142,10 +143,10 @@ export function httpProbe(url: string, timeoutMs: number): Promise<{ status: num
 }
 
 const releaseCache = new Map<string, { at: number; assets: Map<string, string> | null; err?: string }>();
-async function releaseAssets(owner: string, repo: string, tag: string, nowMs: number): Promise<{ assets: Map<string, string> | null; err?: string }> {
+async function releaseAssets(owner: string, repo: string, tag: string, nowMs: number, want: string): Promise<{ assets: Map<string, string> | null; err?: string }> {
   const k = `${owner}/${repo}@${tag}`;
   const hit = releaseCache.get(k);
-  if (hit && nowMs - hit.at < 15 * 60_000) return hit;
+  if (hit && nowMs - hit.at < releaseCacheTtlMs(hit.assets?.has(want) ?? true)) return hit;
   try {
     const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`, {
       headers: { Accept: "application/vnd.github+json", "User-Agent": "c3-alert-probe", ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) },
@@ -243,10 +244,12 @@ async function runProbe(p: Probe, nowMs: number, http1: Map<string, Promise<any>
   if (p.kind === "release" && p.url) {
     const m = p.url.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/(.+)$/);
     if (!m) return { ok: null, reason: `release url not a GitHub release asset: ${p.url}` };
-    const r = await releaseAssets(m[1], m[2], m[3], nowMs);
+    const want = decodeURIComponent(m[4]);
+    const r = await releaseAssets(m[1], m[2], m[3], nowMs, want);
     if (!r.assets) return { ok: null, reason: r.err ?? "release not readable" };
-    const at = r.assets.get(decodeURIComponent(m[4]));
-    return at ? { ok: true, reason: null, release_at: at } : { ok: false, reason: `newest release (${m[3]}) has no ${decodeURIComponent(m[4])}` };
+    const v = releaseVerdict(r.assets, want, nowMs, Number(P.ship_window_max_min ?? 10));
+    if (v.ok === null) return { ok: null, reason: `release ${m[3]}: ${want} is being swapped (${v.swapping})` };
+    return v.ok ? { ok: true, reason: null, release_at: v.at } : { ok: false, reason: `newest release (${m[3]}) has no ${want}` };
   }
   if (p.kind === "crash_rate" && p.app) {
     const n = crashCount(p.app, Number(P.crash_rate_window_h ?? 24), nowMs);
@@ -278,6 +281,20 @@ async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Prom
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
 }
 
+/** #2343 the ship-window markers of the last minutes; an unreadable history gives no grace (the probe alerts as usual). */
+function shipEvents(nowMs: number): ShipEvent[] {
+  try { return getDeployHistory({ since: new Date(nowMs - 11 * 60_000).toISOString().replace(/\.\d+Z$/, "Z"), limit: 500 }); }
+  catch (e) { process.stderr.write(`[c3-api] ship windows unreadable, none applied: ${e instanceof Error ? e.message : String(e)}\n`); return []; }
+}
+
+/** A failing target inside its service's declared ship window is unknown (no post, no failure counted); a synthetic failure still fails. */
+export function inShipWindow<T extends { ok: boolean | null; reason: string | null }>(c: Channel, j: T, events: ShipEvent[], nowMs: number, maxMin: number): T {
+  if (j.ok !== false || (forced.get(c.id) ?? 0) > nowMs) return j;
+  const service = shipServiceOf(c, events);
+  const left = service ? shipWindowLeft(events, service, nowMs, maxMin) : 0;
+  return left ? { ...j, ok: null, reason: `ship window of ${service} (${left} min left): ${j.reason}` } : j;
+}
+
 let _probing = false;
 /**
  * One probe run over the catalogue (or one target, for the synthetic test). Returns the incident observations
@@ -298,8 +315,9 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
     const mesh = [...new Set(targets.flatMap((c) => c.probes.filter((p) => p.kind === "http" && p.url && !p.held && isMeshUrl(p.url)).map((p) => effectiveUrl(p))))];
     const meshAll = meshProbes(mesh, Number(P.timeout_ms ?? 10_000));
     for (const u of mesh) http1.set(u, meshAll.then((m) => m.get(u)!));
+    const ships = shipEvents(nowMs);
     await pool(targets, 16, async (c) => {
-      const j = await judge(c, nowMs, http1);
+      const j = inShipWindow(c, await judge(c, nowMs, http1), ships, nowMs, Number(P.ship_window_max_min ?? 10));
       const { next, post } = nextProbe(st.targets[c.id], j.ok, j.reason, nowMs, { down_after: P.down_after, up_after: P.up_after }, c.probes.length > 0 && c.probes.every((p) => p.kind === "http" && p.held === true));
       st.targets[c.id] = next;
       st.outcomes[c.id] = { ...j.o, state: next.state, reason: next.reason };
