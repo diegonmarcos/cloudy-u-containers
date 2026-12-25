@@ -50,8 +50,8 @@ check(r.returncode == 3, "a failed unit fails the step with its code (rc=%d)" % 
 
 # The export must not need a checkout: run the job's own clone flags and archive on a throwaway repo.
 job = open(os.path.join(here, "lib", "git-drive-backup.sh")).read()
-flags = job[job.index("git clone ") + len("git clone "):job.index(" git@github.com:diegonmarcos/'\"$repo\"'")].split()
-check("the clone makes no working-tree checkout", "--no-checkout" in flags)
+flags = job[job.rindex("git clone ") + len("git clone "):job.index(" git@github.com:diegonmarcos/'\"$repo\"'")].split()
+check("--no-checkout" in flags, "the clone makes no working-tree checkout")
 
 
 def export(clone_flags):
@@ -63,6 +63,6 @@ def export(clone_flags):
 
 
 got = export(flags)
-check("the archive holds the files without a checkout (%s)" % got, "d/f" in got and "CHECKED-OUT" not in got)
-check("M checkout restored is proven red", "CHECKED-OUT" in export([f for f in flags if f != "--no-checkout"]))
+check("d/f" in got and "CHECKED-OUT" not in got, "the archive holds the files without a checkout (%s)" % got)
+check("CHECKED-OUT" in export([f for f in flags if f != "--no-checkout"]), "M checkout restored is proven red")
 sys.exit(1 if fails else 0)
