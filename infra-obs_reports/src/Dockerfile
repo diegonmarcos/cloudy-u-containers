@@ -54,19 +54,22 @@ RUN ARCH=$(dpkg --print-architecture) && \
       "https://github.com/getsops/sops/releases/download/v3.9.4/sops-v3.9.4.linux.${ARCH}" && \
     chmod 0755 /usr/local/bin/sops && sops --version
 
-# Install Pikchr (inline SVG diagrams) — pinned fossil tarball → make
-# Source of truth: reports/build-deps.json (URL + sha256 + version hash).
+# Install Pikchr (inline SVG diagrams) — fossil tarball → make
+# Source of truth: reports/build-deps.json (URL + version hash + sha256 of every file that is compiled).
+# The files are pinned, not the tarball: pikchr.org serialises the same check-in differently over time.
+# Only the verified files are copied into the build directory.
 COPY build-deps.json /tmp/build-deps.json
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make jq && \
     URL=$(jq -r .pikchr.url /tmp/build-deps.json) && \
-    SHA=$(jq -r .pikchr.sha256 /tmp/build-deps.json) && \
     DEST=$(jq -r .pikchr.install_path /tmp/build-deps.json) && \
     curl -fsSL "$URL" -o /tmp/pikchr.tar.gz && \
-    echo "$SHA  /tmp/pikchr.tar.gz" | sha256sum -c - && \
-    mkdir -p /tmp/pikchr-src && tar xzf /tmp/pikchr.tar.gz -C /tmp/pikchr-src --strip-components=1 && \
-    (cd /tmp/pikchr-src && make pikchr) && \
-    install -m 0755 /tmp/pikchr-src/pikchr "$DEST" && \
-    rm -rf /tmp/pikchr-src /tmp/pikchr.tar.gz /tmp/build-deps.json && \
+    mkdir -p /tmp/pikchr-src /tmp/pikchr-build && tar xzf /tmp/pikchr.tar.gz -C /tmp/pikchr-src --strip-components=1 && \
+    jq -r '.pikchr.files | to_entries[] | "\(.value)  \(.key)"' /tmp/build-deps.json | (cd /tmp/pikchr-src && sha256sum -c --strict -) && \
+    jq -r '.pikchr.files | keys[] | "/tmp/pikchr-src/" + .' /tmp/build-deps.json > /tmp/pikchr.files && \
+    xargs -a /tmp/pikchr.files cp -t /tmp/pikchr-build && \
+    make -C /tmp/pikchr-build pikchr && \
+    install -m 0755 /tmp/pikchr-build/pikchr "$DEST" && \
+    rm -rf /tmp/pikchr-src /tmp/pikchr-build /tmp/pikchr.files /tmp/pikchr.tar.gz /tmp/build-deps.json && \
     apt-get purge -y gcc libc6-dev make && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
     # NOTE: jq is intentionally NOT purged here — entrypoint.sh needs it at
     # runtime to derive ~/.ssh/config from cloud-data JSON. Earlier builds
