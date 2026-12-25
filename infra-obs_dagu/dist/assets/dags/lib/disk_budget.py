@@ -9,7 +9,7 @@ json-file logs are already hard-capped by the compose defaults; tmpfs is memory,
 usage: python3 - <base64 of one VM block of disk-budget.json>
 Output, one per line:  ALERT|<key>|<priority>|<text>   STOPPED|<container>|<reason>   INFO|<text>
 """
-import base64, json, re, subprocess, sys
+import base64, fcntl, json, os, re, subprocess, sys, time
 
 GIB = 2 ** 30
 # files a deploy ships into the project dir, not data a container grows (same rule as the CI guard)
@@ -18,6 +18,11 @@ SHIPPED = re.compile(r"^/opt/containers/[^/]+/(configs|assets|code|\.secrets)")
 
 JOB_SCRATCH = "/tmp/runner/"
 DF_TIMEOUT = 300  # below the DAG's 15-minute period
+# All the du walks of one run together. 2026-12-25 on the 1 GB VM: the ssh session was dropped while du was still
+# walking, the walk lived on, and every 15 minutes another one started on top of it (four at once, load 12).
+DU_BUDGET = 480
+UNMEASURED = []
+LOCK = "/tmp/disk-budget.lock"
 
 
 def evaluate(decl, m, quiet=None):
@@ -120,8 +125,15 @@ def sh(*args):
     return subprocess.run(args, capture_output=True, text=True, check=True).stdout
 
 
-def du(path):
-    r = subprocess.run(["sudo", "-n", "nice", "-n", "19", "du", "-sxk", path], capture_output=True, text=True)
+def du(path, deadline):
+    left = int(deadline - time.monotonic())
+    if left < 1:
+        UNMEASURED.append(path)
+        return None
+    r = subprocess.run(["sudo", "-n", "timeout", str(left), "nice", "-n", "19", "du", "-sxk", path], capture_output=True, text=True)
+    if r.returncode == 124:
+        UNMEASURED.append(path)
+        return None
     out = r.stdout.split()
     return int(out[0]) * 1024 if out else None  # a file vanishing mid-walk still prints a total
 
@@ -134,7 +146,19 @@ def parse_size(text):
     raise ValueError(text)
 
 
+def only_one(path=LOCK):
+    """One check per VM at a time. Returns the held lock file, or None when another run still has it."""
+    f = os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT, 0o666), "r+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def measure():
+    deadline = time.monotonic() + DU_BUDGET
     ids = sh("docker", "ps", "-aq").split()
     containers, sizes, vol_names = {}, {}, set()
     for c in json.loads(sh("docker", "inspect", *ids)) if ids else []:
@@ -155,9 +179,9 @@ def measure():
                 continue
             mounts.append({"id": vid, "rw": bool(mt.get("RW")), "anonymous": anon})
             if mt.get("RW") and vid not in sizes:
-                sizes[vid] = du(path)
+                sizes[vid] = du(path, deadline)
         upper = (c.get("GraphDriver", {}).get("Data") or {}).get("UpperDir")
-        containers[name] = {"rw": (du(upper) or 0) if upper else 0, "running": c["State"]["Running"], "mounts": mounts,
+        containers[name] = {"rw": (du(upper, deadline) or 0) if upper else 0, "running": c["State"]["Running"], "mounts": mounts,
                             "transient": bool((c.get("HostConfig") or {}).get("AutoRemove"))}
     sizes = {k: v for k, v in sizes.items() if v is not None}
     # `docker system df` had not finished after 20 minutes on the 1 GB VM, and this runs every 15: unbounded copies piled up
@@ -173,7 +197,7 @@ def measure():
         kind, size = row.split("|")
         if kind == "Images" or kind == "Build Cache":
             images += parse_size(size)
-    vol_total = du("/var/lib/docker/volumes") or 0
+    vol_total = du("/var/lib/docker/volumes", deadline) or 0
     binds = sum(v for k, v in sizes.items() if k not in vol_names)
     total = images + vol_total + binds + sum(c["rw"] for c in containers.values())
     stat = sh("df", "-Pk", "/").splitlines()[1].split()
@@ -182,11 +206,17 @@ def measure():
 
 def main():
     decl = json.loads(base64.b64decode(sys.argv[1]))
+    lock = only_one(LOCK)
+    if lock is None:
+        print("BUSY|%s: the previous disk budget check is still running, not started again" % decl["name"])
+        sys.exit(3)
     quiet = []
     m = measure()
     alerts, stops = evaluate(decl, m, quiet)
     if not m["images_measured"]:
         print("INFO|%s: images NOT measured, the docker usage report took over %ds" % (decl["name"], DF_TIMEOUT))
+    if UNMEASURED:
+        print("INFO|%s: %d paths NOT measured within %ds, totals are a lower bound: %s" % (decl["name"], len(UNMEASURED), DU_BUDGET, " ".join(UNMEASURED[:5])))
     if quiet:
         print("INFO|%s: no cap, under %s GiB (not alerted): %s" % (decl["name"], decl.get("undeclared_min_gb", 0.5), " ".join(sorted(quiet))))
     for name, reason in sorted(stops.items()):
