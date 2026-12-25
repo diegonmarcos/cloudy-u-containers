@@ -271,7 +271,9 @@ def scenarios(dagu, stub_port, script):
         posts.clear()
         f.start("long", "l2")
         rc, out = f.hold("sweep")
-        r["sweep_leaves_live"] = rc == 0 and f.record("long", "l2").get("status") == 1
+        # the ledger too: the live run's own next write can hide a record the sweep appended
+        r["sweep_leaves_live"] = rc == 0 and f.record("long", "l2").get("status") == 1 \
+            and "l2" not in [x["runId"] for x in f.lines("interrupted.jsonl")]
         f.kill_container()
         f.add_change_record("long", "l2")
         left = f.record("long", "l2").get("status")
