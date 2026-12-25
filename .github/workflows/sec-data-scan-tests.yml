@@ -1,0 +1,28 @@
+name: sec-data repository scan tests
+
+# #2370 the cargo tests of the repository secret scan (infra-obs_reports, crate cloud-sec-data): planted fake credentials
+# in the tree, in history and under z_archive must be found, allow entries stay narrow. No other workflow runs them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infra-obs_reports/src/src/cloud-sec-data-report/**'
+      - 'infra-obs_reports/src/src/reports-common/**'
+      - '.github/workflows/sec-data-scan-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: cargo test (repository scan)
+        working-directory: infra-obs_reports/src/src
+        run: cargo test --locked -p cloud-sec-data repo_scan 2>&1 | tee test.log; test "${PIPESTATUS[0]}" = 0
+      - name: the planted z_archive credential test ran
+        working-directory: infra-obs_reports/src/src
+        run: grep -q 'a_planted_secret_in_z_archive_is_found ... ok' test.log
