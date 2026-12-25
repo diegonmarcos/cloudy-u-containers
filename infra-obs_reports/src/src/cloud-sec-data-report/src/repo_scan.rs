@@ -804,6 +804,23 @@ mod tests {
         assert!(!checks.iter().any(|c| c.name.contains("git-failed")));
     }
 
+    /// #2370: archived folders are public content. A planted fake credential under z_archive/ is found.
+    #[tokio::test]
+    async fn a_planted_secret_in_z_archive_is_found() {
+        let dir = repo_with(&[]);
+        std::fs::create_dir_all(dir.path().join("z_archive/notes")).unwrap();
+        std::fs::write(dir.path().join("z_archive/notes/old.ini"), "PassWord = planted0value\n").unwrap();
+        for args in [vec!["add", "z_archive/notes/old.ini"], vec!["commit", "-qm", "plant"]] {
+            let ok = std::process::Command::new("git").arg("-C").arg(dir.path())
+                .args(["-c", "user.email=t@example.com", "-c", "user.name=t"]).args(&args).status().unwrap().success();
+            assert!(ok, "git {args:?}");
+        }
+        let checks = run(&config(dir.path().to_str().unwrap())).await;
+        let pw = found(&checks, ":pw");
+        assert!(pw.iter().any(|c| c.name.contains(":hist:")), "history finding");
+        assert!(pw.iter().any(|c| !c.name.contains(":hist:")), "tree finding");
+    }
+
     fn repo_with(files: &[(&str, &[u8])]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let git = |args: &[&str]| {
