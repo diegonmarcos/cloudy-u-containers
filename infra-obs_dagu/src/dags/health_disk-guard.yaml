@@ -17,6 +17,9 @@
 # 30 minutes (335 posts in 7 days, 2026-12-07..14) and never said when a disk recovered.
 # Thresholds are declared in lib/disk-budget.json so they are reviewed in source; the guard test
 # test_health_disk-guard.py proves each one red by mutation.
+# #2365 safe to start again: a run a redeploy interrupts is re-run once (lib/deploy-hold.sh).
+labels:
+  - idempotent
 schedule: "*/15 * * * *"
 env:
   - SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
