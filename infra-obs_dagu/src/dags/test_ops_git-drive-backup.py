@@ -47,4 +47,22 @@ check("--pipe" not in calls and "--scope" not in calls, "the unit is not tied to
 check("journal-line" in r.stdout, "the unit's journal reaches the step log")
 r, _ = run(3)
 check(r.returncode == 3, "a failed unit fails the step with its code (rc=%d)" % r.returncode)
+
+# The export must not need a checkout: run the job's own clone flags and archive on a throwaway repo.
+job = open(os.path.join(here, "lib", "git-drive-backup.sh")).read()
+flags = job[job.index("git clone ") + len("git clone "):job.index(" git@github.com:diegonmarcos/'\"$repo\"'")].split()
+check("the clone makes no working-tree checkout", "--no-checkout" in flags)
+
+
+def export(clone_flags):
+    with tempfile.TemporaryDirectory() as t:
+        script = ("set -e; cd %s; git init -q -b main s; cd s; mkdir d; echo hi > d/f; git add d/f; "
+                  "git -c user.email=a@b -c user.name=a commit -qm x; cd ..; git clone %s file://%s/s r; cd r; "
+                  "[ -e d/f ] && echo CHECKED-OUT; git rev-parse HEAD >/dev/null; git archive --format=tar HEAD | tar -t") % (t, " ".join(clone_flags), t)
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60).stdout.split()
+
+
+got = export(flags)
+check("the archive holds the files without a checkout (%s)" % got, "d/f" in got and "CHECKED-OUT" not in got)
+check("M checkout restored is proven red", "CHECKED-OUT" in export([f for f in flags if f != "--no-checkout"]))
 sys.exit(1 if fails else 0)
