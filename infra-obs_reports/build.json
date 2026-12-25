@@ -19,6 +19,11 @@
    "cwd": "src",
    "_doc": "#2244 the security scan's declared repo list resolves to at least 5 checkouts on the volume it mounts, and the image has git; mutants red."
   },
+  "repo-scan-allow": {
+      "cmd": "python3 test-repo-scan-allow.py",
+      "cwd": "src",
+      "_doc": "#2360 the triaged false positives: every allow entry is narrow (repo, rule, exact paths, fingerprints of the matched strings, a reason), no detection rule is weakened, real-looking tokens still alert in allow-listed files; mutants red."
+    },
   "fleet-reach-mirror": {
       "cmd": "bash test-fleet-reach-mirror.sh",
       "cwd": "src"
