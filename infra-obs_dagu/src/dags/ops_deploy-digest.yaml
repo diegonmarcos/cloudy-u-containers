@@ -36,7 +36,7 @@ steps:
       ACTIONS=""
       for h in $HOSTS; do ACTIONS="${ACTIONS}  ssh $h 'docker ps --format \"table {{.Names}}\t{{.Status}}\"'\n"; done
       MSG=$(echo -e "Deploy Digest (24h): $TOTAL total restarts\n\n${REPORT}Action:\n${ACTIONS}\nDagu: https://workflows.diegonmarcos.com")
-      curl -s -X POST "$NTFY_URL/info_digest" \
+      curl -s -X POST "$NTFY_URL/alert_resolve" \
         -H "Title: Daily Deploy Digest ($TOTAL restarts)" \
         -H "Priority: 2" \
         -H "Tags: rocket" \

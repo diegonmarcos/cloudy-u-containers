@@ -6,7 +6,7 @@
   U  a publish to an undeclared topic is refused
   M  planted mutants are caught
 Run: python3 -I test-ntfy-fanout.py"""
-import importlib.util, json, os, sys, types
+import importlib.util, json, os, re, sys, types
 for name in ("requests", "websocket", "PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont"):
     sys.modules[name] = types.ModuleType(name)
 for name in ("Image", "ImageDraw", "ImageFont"):
@@ -32,7 +32,7 @@ PEERS = [c["name"][len("c3-infra-host-"):] for c in CAT["channels"] if c["name"]
 INFO = R["errors_only"]["info_topic"]
 FEEDS = R["ntfy_fanout"]["feeds"]
 # the message classes: each legacy topic but the digest topic (never an error) and the SuperApp's own app channel (not a c3 topic)
-CLASSES = {t: c for t, c in R["topic_channels"].items() if t != INFO and not c.startswith("c3-svc-")}
+CLASSES = {t: c for t, c in R["topic_channels"].items() if not c.startswith("c3-svc-")}
 err = lambda t: {"title": f"{t} check FAILED", "message": "unit x.service FAILED", "priority": 4, "tags": ["x"]}
 good = lambda t: {"title": f"{t} all OK", "message": "fine", "priority": 2, "tags": ["white_check_mark"]}
 
@@ -53,9 +53,9 @@ def run(mod):
         if t not in FEEDS:
             check(f"E a success on {t} is not copied", copy(t, good(t)) == [])
             check(f"E a recovery on {t} is not copied", copy(t, {"title": "x recovered", "message": "", "priority": 3}) == [])
-    check("E a digest is never copied", copy(INFO, err("x")) == [] and copy(INFO, dict(good("x"), tags=["white_check_mark", "from-ci_gha"])) == [])
     check("E a commit push reaches the commits feed", copy("dev_commits", {"title": "push", "message": "1 commit", "priority": 2}) == ["c3-stores-1-src-commits"])
-    check("E a deploy success reaches the deploy results feed", copy("deploy_ship", good("Ship")) == ["c3-stores-3-deploy-ship"])
+    check("E only the commits feed is copied when it is not an error", FEEDS == ["dev_commits"] and copy("deploy_ship", good("Ship")) == [])
+    check("E a report of the control topic is never copied", copy("alert_resolve", dict(err("x"), tags=["from-sec_audit"])) == [] and copy("alert_resolve", err("x")) == [] and copy("info_digest", dict(err("x"), tags=["from-sec_audit"])) == [])
     check("E a copy of a copy is refused", copy("c3-network-dns", err("x")) == [])
     check("E a host message reaches its host channel", copy("health_resources", {"title": f"[{PEERS[0]}] Disk full", "message": "disk 99%", "priority": 4}) == [f"c3-infra-host-{PEERS[0]}"])
     try:
@@ -71,6 +71,48 @@ def run(mod):
     check("P title, priority, tags and click travel with the copy", sent and sent[0]["title"] == "z check FAILED" and sent[0]["priority"] == 4 and sent[0]["tags"] == ["x"] and sent[0]["click"] == "https://x.test/r")
     return bad
 
+# ── #2398 message-class parity: each class either still posts (an error) or posts nowhere and stays readable at its source ──────────
+ERRORS = [("ci_gha", "workflow failed", "x", 4), ("ci_dagu", "[Dagu FAIL] dag", "exit 1", 4), ("deploy_ship", "[repo] Ship", "Deploy result: failure", 4),
+          ("deploy_containers", "[oci-apps] pull-up FAILED", "exit=1", 4), ("ops_backups", "Offsite DB backup FAILED", "x", 5), ("ops_reports", "Cron/Timer Failures", "x", 4),
+          ("infra_mail-health", "Mail Health FAILED", "x", 5), ("sec_tls", "TLS Certificate Expiring", "x", 4), ("health_containers", "Container Health Issues", "DOWN", 4),
+          ("health_mesh", "Mesh Health FAILED", "x", 5), ("health_report_cloud-sec-data-report", "repo scan finding", "1 unresolved", 3), ("info_digest", "Git Sync FAILED", "x", 4)]
+QUIET = [("run success / skipped / cancelled", "ci_gha", "GitHub Actions run history"), ("Ship / deploy success", "deploy_ship", "GitHub Actions run history"),
+         ("Dagu recovery or all-good run", "health_dns", "Dagu run history"), ("health report ready / OK", "health_report_cloud-mail-health-full", "report pages"),
+         ("daily summary, digest, capacity, auth report", "ops_reports", "Dagu run history"), ("probe / host recovery", "health_resources", "the board (GET /alerts/channels, /alerts/open)"),
+         ("pull request, release, issue, star, fork", "dev_releases", "GitHub"), ("sub-threshold journal warning, unit lint", "logs_journal", "journalctl on the host")]
+for t, title, body, prio in ERRORS:
+    msg = {"title": title, "message": body, "priority": prio, "tags": []}
+    f = load("br", "ntfy-bridge.py").NtfyFanout(MMP, R, PEERS, lambda b: None)
+    ch = f.handle(t, msg)
+    print(("ok   " if ch else "FAIL ") + f"parity error {t}: still posts to {ch}")
+    ch or sys.exit(1)
+for name, t, source in QUIET:
+    msg = {"title": name, "message": "fine", "priority": 2, "tags": ["white_check_mark", "from-" + t]}
+    f = load("br", "ntfy-bridge.py").NtfyFanout(MMP, R, PEERS, lambda b: None)
+    hooks = []
+    MMP.Router(dict(R, chat_tree={}), lambda *a, **k: types.SimpleNamespace(ok=True, json=lambda: {"id": "c"}), lambda ch, text, hook=None: hooks.append(ch),
+               lambda: "t", lambda: set(PEERS)).handle("alert_resolve", msg)
+    ok = f.handle("alert_resolve", msg) == [] and hooks == [] and source
+    print(("ok   " if ok else "FAIL ") + f"parity quiet {name}: posts nowhere, readable in {source}")
+    ok or sys.exit(1)
+
+def noisy(texts):
+    """Publisher posts of priority 1-2 addressed to anything but the control topic (the commits feed excepted)."""
+    out = []
+    for name, src in texts.items():
+        for m in re.finditer(r'\$NTFY_URL/([A-Za-z0-9_-]+)"((?:[^\n]*\\\n)*[^\n]*)', src):
+            if m.group(1) != "alert_resolve" and re.search(r"Priority: [12]\b", m.group(0)):
+                out.append(f"{name}: {m.group(1)}")
+    return out
+DAGS = os.path.join(HERE, "..", "..", "..", "infra-obs_dagu", "src", "dags")
+TEXTS = {n: open(os.path.join(DAGS, n)).read() for n in sorted(os.listdir(DAGS)) if n.endswith(".yaml")}
+left = noisy(TEXTS)
+print(("FAIL " if left else "ok   ") + f"publishers: no priority 1-2 post to a channel in {len(TEXTS)} DAGs {left}")
+left and sys.exit(1)
+planted = noisy(dict(TEXTS, planted='curl -X POST "$NTFY_URL/ops_reports" \\\n -H "Priority: 2" -d x'))
+print("ok   mutant caught: a success published to a channel" if planted else "FAIL mutant survived: a success published to a channel")
+planted or sys.exit(1)
+
 fails = run(load("br", "ntfy-bridge.py"))
 for x in fails:
     print("FAIL " + x)
@@ -78,7 +120,7 @@ print(f"{'FAIL' if fails else 'ok  '} parity and rules: {len(CLASSES)} message c
 for name, old, new in (
     ("a success post into an error channel", 'and self.rules.classify(msg, self.routing, topic) != "post":', "and False:"),
     ("a publish to an undeclared topic", "if channel not in self.declared():", "if False:"),
-    ("digests copied", 'or topic == eo.get("info_topic")', ""),
+    ("reports copied", "or self.rules.info_origin(topic, msg, self.routing)[1]", ""),
     ("a class dropped", "if n in declared]", "if n in declared and 'dns' not in n]"),
     ("no dedup", "now - self._seen.get(key, -window) < window", "False"),
 ):

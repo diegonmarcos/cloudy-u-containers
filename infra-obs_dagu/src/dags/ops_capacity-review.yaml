@@ -27,7 +27,7 @@ steps:
       ADV=$(JEV_TRACK=capacity sh "$JEV_ASK" ops_report kind=capacity report="$(printf '%s' "$MSG" | head -c 3000)")
       case "$ADV" in *"not confident"*) ADV="" ;; *attention=yes*) PRIO=3; MSG="$MSG$(printf '\n\n')$ADV" ;; esac
       # errors only: the periodic report goes to the info channel; a report that flags something (P3+) stays in ops_reports
-      TOPIC=info_digest; TAGS="bar_chart,from-ops_reports"; [ "$PRIO" -ge 3 ] && { TOPIC=ops_reports; TAGS="bar_chart"; }
+      TOPIC=alert_resolve; TAGS="bar_chart,from-ops_reports"; [ "$PRIO" -ge 3 ] && { TOPIC=ops_reports; TAGS="bar_chart"; }
       curl -s -X POST "$NTFY_URL/$TOPIC" \
         -H "Title: Weekly Capacity Review" \
         -H "Priority: $PRIO" \

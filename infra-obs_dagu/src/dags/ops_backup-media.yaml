@@ -60,7 +60,7 @@ steps:
       - backup-media
     command: |
       MSG="Weekly media backup → OCI S3 (Archive)\nBucket: cloud-backups-media\nDagu: https://workflows.diegonmarcos.com"
-      curl -s -X POST "$NTFY_URL/info_digest" \
+      curl -s -X POST "$NTFY_URL/alert_resolve" \
         -H "Title: Weekly Media Backup OK" \
         -H "Priority: 2" \
         -H "Tags: floppy_disk,white_check_mark,from-ops_backups" \

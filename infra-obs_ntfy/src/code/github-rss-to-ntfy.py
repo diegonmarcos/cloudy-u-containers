@@ -20,12 +20,12 @@ CHECK_INTERVAL = 300  # 5 minutes
 
 # Topic routing based on event type
 TOPIC_COMMITS = 'dev_commits'
-TOPIC_PRS = 'dev_pull-requests'
-TOPIC_OTHER = 'dev_releases'
+TOPIC_PRS = 'alert_resolve'
+TOPIC_OTHER = 'alert_resolve'
 # #2119 Alerts > "Repos Commits": every push/branch event is copied here as well (dev_commits stays the trigger topic of the Dagu sync DAGs)
 TOPIC_REPOS_COMMITS = 'ci_repos-commits'
 # errors only: a push is not an error, so that copy is published to the info topic tagged from-ci_repos-commits
-TOPIC_INFO = 'info_digest'
+TOPIC_INFO = 'alert_resolve'
 
 # GitHub feeds to monitor
 GITHUB_FEEDS = [
@@ -92,7 +92,7 @@ def send_ntfy(topic, title, message, priority='default', tags=None, click=None, 
         with urllib.request.urlopen(req, timeout=10) as resp:
             ok = resp.status == 200
         # Also publish to universal inbox
-        if ok and mirror_all and topic != 'all':
+        if ok and mirror_all and topic == TOPIC_COMMITS:
             all_req = urllib.request.Request(
                 f'{NTFY_URL}/all',
                 data=data,

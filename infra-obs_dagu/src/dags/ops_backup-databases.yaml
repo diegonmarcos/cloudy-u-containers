@@ -580,7 +580,7 @@ steps:
       COUNT=$(ssh $SSH_OPTS "$COLLECT_USER@$COLLECT_IP" "ls /var/backups/collected/*$(date +%Y%m%d)* 2>/dev/null | wc -l")
       SIZE=$(ssh $SSH_OPTS "$COLLECT_USER@$COLLECT_IP" "du -sh /var/backups/collected/ 2>/dev/null | awk '{print \$1}'" || echo "N/A")
       MSG="DB backup → OCI S3: $COUNT dumps ($SIZE)\nBucket: cloud-backups-db\nDagu: https://workflows.diegonmarcos.com"
-      curl -s -X POST "$NTFY_URL/info_digest" \
+      curl -s -X POST "$NTFY_URL/alert_resolve" \
         -H "Title: Daily DB Backup OK ($COUNT dumps)" \
         -H "Priority: 2" \
         -H "Tags: floppy_disk,white_check_mark,from-ops_backups" \

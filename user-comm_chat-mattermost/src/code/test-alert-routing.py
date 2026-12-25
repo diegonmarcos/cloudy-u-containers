@@ -137,7 +137,7 @@ for tg in ("from-ci_gha", "from-health_targets", "from-ci_repos-commits"):
     r.handle("info_digest", dict(m("w", "Status: completed (success)", 2), tags=["white_check_mark", tg]))
 r.handle("info_digest", m("Weekly Capacity Review", "Disk: 40%", 2))
 check("I successes on the info topic post nothing to any channel", hooks == [])
-check("I the info topic is declared as a layout topic and as the router's info_topic", R["errors_only"]["info_topic"] == "info_digest" and R["topic_channels"]["info_digest"])
+check("I the info topic is declared as a layout topic and as the router's info_topic", R["errors_only"]["info_topic"] == "alert_resolve" and R["errors_only"]["legacy_info_topics"] == ["info_digest"] and "alert_resolve" not in R["topic_channels"])
 check("A a priority-4 event on a feed topic still posts (an actual failure is never hidden)", cl("dev_commits", m("[PUSH] webhook failing", "x", 4)) == "post")
 check("A a tier-1 restart ATTEMPT is dropped; the CIRCUIT OPEN after the third attempt is the error", cl("health_resources", m("[web-server] Tier-1 restart: x", "Attempt 1/3 - x was not running.", 4)) == "drop" and cl("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: x", "failed to stay up", 5)) == "post")
 check("A sshd connection-reset journal noise is dropped, a failed unit is not", cl("logs_journal", m("[services-server] unknown (err)", "Dec 19 13:15:00 sshd[70985]: error: send_error: write: Connection reset by peer", 3)) == "drop" and cl("logs_journal", m("[arm-server-1] disk-watchdog (err)", "systemd[1]: Failed to start disk-watchdog.service", 3)) == "post")
@@ -397,7 +397,8 @@ def declared_since_freeze(r):
     successes and recoveries (mirrored into the engines reports channel) and the commits feed exempt from errors-only (#2243)."""
     r = copy.deepcopy(r)
     r["topic_channels"]["info_digest"] = r["topic_channels"]["ops_reports"]  # the frozen name of that channel
-    r["errors_only"]["info_topic"] = "info_digest"
+    for k in ("info_topic", "_doc_info_topic", "legacy_info_topics"):      # #2398 the control topic; info_digest carries errors only
+        r["errors_only"][k] = B["alert_routing"]["errors_only"][k]
     r["errors_only"]["exempt_topics"] = ["dev_commits"]
     r["errors_only"]["info_topics"].remove("dev_commits")
     r["errors_only"]["_doc_exempt"] = B["alert_routing"]["errors_only"]["_doc_exempt"]
@@ -481,26 +482,27 @@ check("G red on mutant: the source is not declared", "the channel does not name 
 check("G red on mutant: ci_gha routed elsewhere", "ci_gha does not route to the channel" in mutated(lambda c: c["alert_routing"]["topic_channels"].update(ci_gha="c3-stores-4-run-dagu")))
 check("G red on mutant: repeat failures de-duplicated by title again", "a second failed run of one workflow does not post" in mutated(lambda c: c["alert_routing"]["errors_only"].pop("dedup_exempt_topics")))
 
-# S #2348 what a publisher sends to the info topic is a report: it posts to the report channel only, never to the alert channel of its
-# from- topic, even when its body carries words like FAILED; the same words published to the alert topic itself still alert
-REPORT = R["topic_channels"]["info_digest"]
+# S #2398 (was #2348) what a publisher sends to the control topic, or tags from-<topic> on the legacy info topic, is a report: it is
+# never a post in any channel, even when its body carries words like FAILED; the same words on the alert topic itself still alert
 def sent(topic, msg, router_mod=mmp):
     hooks = []
     router_mod.Router(dict(R, chat_tree=TREE), API([]), lambda ch, text, hook=None: hooks.append(ch), lambda: "t", lambda: IDS).handle(topic, msg)
     return hooks
 CASES = [("Daily Connection Report", "Failed password for root: 40", "sec_connections"), ("Auth log analysis", "FAILED: 12 logins", "sec_audit")]
 for title, body, src in CASES:
-    got = sent("info_digest", m(title, body, 3, ["from-" + src]))
-    check("S the %s report goes to the report channel, not to %s: %s" % (title, src, got), got == [REPORT])
+    for bus in ("alert_resolve", "info_digest"):
+        got = sent(bus, m(title, body, 3, ["from-" + src]))
+        check("S the %s report on %s posts nowhere: %s" % (title, bus, got), got == [])
     real = sent(src, m(title, body, 3, []))
     check("S the same published to %s itself still alerts: %s" % (src, real), real == [R["topic_channels"][src]])
-check("S a low-priority all-good report posts nowhere", sent("info_digest", m("Daily Connection Report", "0 logins", 2, ["from-sec_connections"])) == [])
+check("S an untagged message of the control topic posts nowhere", sent("alert_resolve", m("Git Sync FAILED", "x", 5)) == [])
+check("S an error published to info_digest itself is still an error of that channel", sent("info_digest", m("Git Sync FAILED", "x", 5)) == [R["topic_channels"]["info_digest"]])
 import types
 src_text = open(os.path.join(HERE, "mm-provision.py")).read()
-broken = src_text.replace('if report and action == "post" and not channel:', "if False:")
+broken = src_text.replace(' or (report and action != "resolve")', "")
 assert broken != src_text
 mutant = types.ModuleType("mm_mutant"); mutant.__file__ = os.path.join(HERE, "mm-provision.py")
 exec(compile(broken, "mm_mutant", "exec"), mutant.__dict__)
-check("S red on mutant: without the report rule the report mirrors into the alert channel", sent("info_digest", m(CASES[0][0], CASES[0][1], 3, ["from-sec_connections"]), mutant) == [R["topic_channels"]["sec_connections"]])
+check("S red on mutant: without the report rule a report posts", sent("alert_resolve", m(CASES[0][0], CASES[0][1], 3, ["from-sec_connections"]), mutant) == [R["topic_channels"]["sec_connections"]])
 
 print("FAILED" if fails else "PASS", len(fails)); sys.exit(1 if fails else 0)

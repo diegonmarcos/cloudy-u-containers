@@ -199,7 +199,7 @@ def rules(script, stop=False):
         (w.t / d / "fullchain.pem").write_text(pair[0])
         (w.t / d / "privkey.pem").write_text(pair[1])
     w.run()
-    rule("renewed certificate resolves the alert", w, w.rc == 0 and any(l.startswith("info_digest|") for l in w.log("ntfy.log")[-1:]))
+    rule("renewed certificate resolves the alert", w, w.rc == 0 and any(l.startswith("alert_resolve|") for l in w.log("ntfy.log")[-1:]))
 
     w = World(script=script)
     (w.t / "served" / STALWART[0]).unlink()

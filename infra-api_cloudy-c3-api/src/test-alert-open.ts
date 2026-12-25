@@ -16,7 +16,7 @@ const t = (name: string, fn: () => void) => { fn(); n++; console.log("ok   " + n
 
 const chat = JSON.parse(readFileSync(join(here, "..", "..", "user-comm_chat-mattermost", "build.json"), "utf8")).alert_routing;
 t("P1 the errors-only regex sets equal the chat router's", () => {
-  for (const k of ["resolve_title", "ok_tags", "informational_title", "open_body", "subject_strip", "noise_body", "info_topic"]) assert.deepEqual((m.ROUTING as any)[k], chat.errors_only[k], k);
+  for (const k of ["resolve_title", "ok_tags", "informational_title", "open_body", "subject_strip", "noise_body", "info_topic", "legacy_info_topics"]) assert.deepEqual((m.ROUTING as any)[k], chat.errors_only[k], k);
   // the router posts its exempt feeds (#2243 commits); a feed post is still never an OPEN alert, so both lists are feeds here
   assert.deepEqual([...m.ROUTING.info_topics].sort(), [...chat.errors_only.info_topics, ...chat.errors_only.exempt_topics].sort(), "info_topics");
   assert.equal(m.ROUTING.drop_priority_max, chat.errors_only.drop_priority_max); assert.equal(m.ROUTING.info_topics_page_priority, chat.errors_only.info_topics_page_priority);

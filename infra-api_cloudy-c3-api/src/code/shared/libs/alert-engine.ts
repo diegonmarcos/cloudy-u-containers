@@ -77,7 +77,8 @@ async function publish(topic: string, title: string, body: string, priority: num
 /** One post to a channel: redacted, de-duplicated and rate-limited; returns what happened (never throws). */
 export async function postToChannel(c: Channel | undefined, p: PostIn, nowMs = Date.now()): Promise<{ posted: boolean; why: string }> {
   if (!c) return { posted: false, why: "no channel" };
-  const topic = channelTopic(c);
+  // #2398 a channel carries errors only: a recovery or an informational event (priority <= 2) goes to the control topic, which is no channel
+  const topic = (p.priority ?? 3) <= 2 ? (cfg().info_topic || "alert_resolve") : channelTopic(c);
   if (!topic) return { posted: false, why: "no topic key held by this API (ALERT_TOPIC_KEY)" };
   const d = gate.decide(c.id, `${p.kind} ${p.title}`, nowMs);
   if (!d.post) return { posted: false, why: d.why };
@@ -339,7 +340,7 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
     const every = Number(P.report_every_min ?? 60) * 60_000;
     if (!opts.only && (opts.report || nowMs - st.last_report >= every)) {
       const rep = buildReport(Object.values(st.outcomes).filter((o) => channelById(o.id)), new Date(nowMs).toISOString(), Number(P.tls_warn_days ?? 14));
-      const to = reportTarget(rep, cfg().health_report_topic || "health_targets", cfg().info_topic || "info_digest");
+      const to = reportTarget(rep, cfg().health_report_topic || "health_targets", cfg().info_topic || "alert_resolve");
       if (await publish(to.topic, rep.title, rep.body, rep.priority, to.tags)) { st.last_report = nowMs; posts.push("report posted"); }
     }
     saveState();
@@ -460,7 +461,7 @@ export async function channelMessages(id: string, since = "168h", limit = 200) {
 }
 
 // ── #2201 GET /alerts/open: the open alerts per Cloud C3 channel (alert-open.ts folds the channels' ntfy topics through the router's errors-only rules) ──
-import { openByChannel, type ChannelOpen, type Msg } from "./alert-open.js";
+import { openByChannel, ROUTING, type ChannelOpen, type Msg } from "./alert-open.js";
 let _open: { at: number; key: string; out: unknown } | null = null;
 const OPEN_FLOOR_MS = 60_000;
 export async function openAlerts(nowMs = Date.now(), since = "168h", only?: string) {
@@ -468,7 +469,7 @@ export async function openAlerts(nowMs = Date.now(), since = "168h", only?: stri
   if (_open && _open.key === key && nowMs - _open.at < OPEN_FLOOR_MS) return _open.out;
   const all = catalogue().channels.filter((c) => c.kind === "c3-channel");
   const chans = all.map((c) => ({ id: c.id, name: c.name, group: c.group, label: c.label, aliases: c.aliases ?? [] }));
-  const topics = [...new Set(chans.flatMap((c) => c.aliases))];
+  const topics = [...new Set([...chans.flatMap((c) => c.aliases), ROUTING.info_topic])];    // the control topic carries the recoveries
   const msgs: Msg[] = [];
   let reason: string | null = null;
   if (nowMs < _blockedUntil) reason = `ntfy HTTP 429 (back-off, next read in ${Math.ceil((_blockedUntil - nowMs) / 1000)}s)`;

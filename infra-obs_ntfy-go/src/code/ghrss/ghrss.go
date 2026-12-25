@@ -19,13 +19,13 @@ import (
 // Topic routing by event type.
 const (
 	TopicCommits = "dev_commits"
-	TopicPRs     = "dev_pull-requests"
-	TopicOther   = "dev_releases"
+	TopicPRs     = "alert_resolve"
+	TopicOther   = "alert_resolve"
 	// TopicReposCommits is the Alerts > "Repos Commits" channel (#2119): every push/branch event is copied there as well;
 	// dev_commits stays the trigger topic of the Dagu sync DAGs (infra-obs_dagu triggers.json).
 	TopicReposCommits = "ci_repos-commits"
 	// TopicInfo: the alert topics carry errors only, so that copy is published here, tagged from-<TopicReposCommits>.
-	TopicInfo = "info_digest"
+	TopicInfo = "alert_resolve"
 )
 
 // Feed is one monitored feed.
@@ -340,7 +340,7 @@ func LoadSeen(path string) map[string]float64 {
 
 func (b *Bridge) send(n Notification) bool {
 	ok := b.Pub.Publish(ntfyc.Message{Topic: n.Topic, Title: n.Title, Body: n.Body, Priority: "default", Tags: n.Tags, Click: n.Click}, 10*time.Second)
-	if ok && n.Topic != "all" {
+	if ok && n.Topic == TopicCommits {
 		// Universal inbox copy, as the Python sender makes it (silent, failure ignored). A dry-run publisher records it
 		// as a mirror, not as a second publish.
 		mm := ntfyc.Message{Topic: "all", Title: n.Title, Body: n.Body, Priority: "default", Tags: append(append([]string{}, n.Tags...), n.Topic), Click: n.Click}

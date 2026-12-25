@@ -105,7 +105,7 @@ func TestCyclePublishesOnceAndMirrorsToAll(t *testing.T) {
 	}
 }
 
-// TestCycleLogLineMatchesPython drives a whole cycle: the Python bridge prints "Sent [other] -> dev_releases: <title[:50]>..."
+// TestCycleLogLineMatchesPython drives a whole cycle: the Python bridge prints "Sent [other] -> alert_resolve: <title[:50]>..."
 // (event type lowercase) and the dry-run shows ONE publish line per event, the topic=all copy apart as a mirror.
 func TestCycleLogLineMatchesPython(t *testing.T) {
 	feed := `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>diegonmarcos did something unclassified</title><link href="https://github.com/o/r"/></entry></feed>`
@@ -116,7 +116,7 @@ func TestCycleLogLineMatchesPython(t *testing.T) {
 	b := &Bridge{Feeds: []Feed{{Name: "f", URL: srv.URL, Icon: "octocat"}}, Pub: &ntfyc.DryRun{Logf: logf}, Logf: logf, Seen: map[string]float64{}}
 	b.Cycle()
 	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, "Sent [other] -> dev_releases: diegonmarcos did something unclassified...") || strings.Contains(joined, "[OTHER]") && strings.Contains(joined, "Sent [[OTHER]") {
+	if !strings.Contains(joined, "Sent [other] -> alert_resolve: diegonmarcos did something unclassified...") || strings.Contains(joined, "[OTHER]") && strings.Contains(joined, "Sent [[OTHER]") {
 		t.Fatalf("log line differs from Python:\n%s", joined)
 	}
 	if strings.Count(joined, "dry-run publish topic=") != 1 || strings.Contains(joined, "dry-run publish topic=all") || !strings.Contains(joined, "dry-run mirror topic=all") {

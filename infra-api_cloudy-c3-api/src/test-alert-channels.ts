@@ -462,6 +462,7 @@ coreSuite(chM, catM);
     const e = src("./code/shared/libs/alert-engine.ts");
     assert.match(e, /const d = gate\.decide\(/); assert.match(e, /const body = redact\(/);
     assert.match(e, /if \(post === "down"\)/); assert.match(e, /else if \(post === "recovered"\)/);
+    assert.match(e, /const topic = \(p\.priority \?\? 3\) <= 2 \? \(cfg\(\)\.info_topic \|\| "alert_resolve"\) : channelTopic\(c\);/, "#2398 a channel carries errors only: a recovery is never posted to it");
     assert.ok(!/publish\(topic, [^)]*p\.message[^)]*\)/.test(e), "never publishes an unredacted message");
     // #2119 mesh URLs are probed with curl over ssh on the declared probe VM (the API container cannot reach the mesh names);
     // the probe VM not answering is unknown, never down; the state file is v2 (the false downs of the first deploy never post "recovered")

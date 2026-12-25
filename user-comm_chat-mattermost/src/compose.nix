@@ -50,7 +50,8 @@ let
   # same file Cloud C3 > Obsv > Alerts reads through GET /alerts/channels), not from a second copy of the ntfy topic list. The
   # catalogue also carries the per-app / per-website channels, which mm-provision.py reads from alert_channels_url at run time.
   alertCatalogue = builtins.fromJSON (builtins.readFile ../../infra-api_cloudy-c3-api/src/code/api/alert-channels.json);
-  topicsCsv  = builtins.concatStringsSep "," (map (c: c.topic) (builtins.filter (c: c.section == "infra" && (c ? topic)) alertCatalogue.channels));
+  # #2398 plus the control topic (a recovery closes the open error there); it is in no channel list
+  topicsCsv  = builtins.concatStringsSep "," (map (c: c.topic) (builtins.filter (c: c.section == "infra" && (c ? topic)) alertCatalogue.channels)) + "," + buildJson.alert_routing.errors_only.info_topic;
   # claude-superset-api: OpenAI-compat sidecar on the same host (localhost:3117).
   # Declared in build.json#agents so the URL/model are data-driven.
   # agentsLlmBackends is used both as an env-var override attempt on the mattermost
