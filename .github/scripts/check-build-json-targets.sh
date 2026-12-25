@@ -247,8 +247,8 @@ echo "── every live service's src/build-*.json resolves in cloud-infra dist 
 # API call rather than a second checkout. cloud-infra is public, so the
 # workflow's own GITHUB_TOKEN reads it; no cross-repo secret.
 DISTLIST="$TMP/dist.txt"
-if ! gh api "repos/$INFRA_REPO/contents/$DIST_PATH" \
-       --jq '.[] | select(.type == "file") | .name' 2>/dev/null \
+if ! python3 "$REPO_ROOT/_shared/lint/cloud_ci_fetch.py" "https://api.github.com/repos/$INFRA_REPO/contents/$DIST_PATH" \
+     | jq -r '.[] | select(.type == "file") | .name' \
      | grep '^build-.*\.json$' | sort > "$DISTLIST"; then
     # Not a skip. A guard that could not read the listing verified nothing, and
     # must never be the reason a run is green (#368).

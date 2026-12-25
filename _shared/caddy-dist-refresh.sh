@@ -13,7 +13,7 @@ set -euo pipefail
 cmd=${1:-decide}; repo=${2:-.}
 BASE=${CADDY_DECL_BASE:-https://raw.githubusercontent.com/diegonmarcos/cloudy-t-infra/main/1_cloud-configs/dist}
 fetch() { # fetch <local-override> <name>
-  if [ -n "$1" ]; then cat "$1"; else curl -fsS --max-time 60 "$BASE/$2"; fi
+  if [ -n "$1" ]; then cat "$1"; else python3 "$(dirname "$0")/lint/cloud_ci_fetch.py" "$BASE/$2"; fi
 }
 case "$cmd" in
   decide)

@@ -20,7 +20,7 @@ const a = process.argv.slice(2);
 const li = a.indexOf('--android');
 const local = li >= 0 ? resolve(a[li + 1]) : process.env.CLOUD_U_ANDROID || '';
 const read = (n) => local ? readFileSync(join(local, APP, 'data', n), 'utf8')
-  : execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/diegonmarcos/cloudy-u-android/contents/${APP}/data/${n}?ref=main`]).toString('utf8');
+  : execFileSync('python3', [fileURLToPath(new URL('../../../_shared/lint/cloud_ci_fetch.py', import.meta.url)), '-H', 'Accept: application/vnd.github.raw', `https://api.github.com/repos/diegonmarcos/cloudy-u-android/contents/${APP}/data/${n}?ref=main`]).toString('utf8');
 const decl = () => ({ sources: JSON.parse(read('sources.json')), dashboards: JSON.parse(read('dashboards.json')), centralBanks: JSON.parse(read('central-banks.json')), universe: JSON.parse(read('universe.json')), declarationSha: 'x' });
 
 let fails = 0;

@@ -195,7 +195,7 @@ const pick = (f) => Object.fromEntries(OPTS.filter((k) => f[k] !== undefined).ma
 
 function readAndroid(rel, local) {
   if (local) return readFileSync(join(local, rel), 'utf8');
-  return execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/diegonmarcos/cloudy-u-android/contents/${rel}?ref=main`], { maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
+  return execFileSync('python3', [fileURLToPath(new URL('../../../_shared/lint/cloud_ci_fetch.py', import.meta.url)), '-H', 'Accept: application/vnd.github.raw', `https://api.github.com/repos/diegonmarcos/cloudy-u-android/contents/${rel}?ref=main`], { maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
