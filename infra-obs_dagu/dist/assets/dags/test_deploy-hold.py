@@ -8,6 +8,7 @@ Dagu release the Dockerfile pins (downloaded here; runs in CI) with the real bas
   - a run left "running" by an earlier container is not waited for;
   - #2381 such a run (server and run killed outright) is recorded "interrupted by deploy" by `sweep` before the server
     starts, with no ci_dagu post; a live run is not touched; the container starts with the sweep;
+  - #2425 the sweep reads a status log that ends in a change record;
   - a real failure still posts to ci_dagu.
 Every rule is red under a mutant of the script.
 Run: python3 src/dags/test_deploy-hold.py   (exit 0 = pass)"""
@@ -150,8 +151,37 @@ class Fleet:
         files = sorted(self.t.glob(f"runs/{name}/**/*_{run_id}/**/status.jsonl"))
         if not files:
             return {}
-        last = files[-1].read_text().strip().splitlines()
-        return json.loads(last[-1][last[-1].find("{"):]) if last and "{" in last[-1] else {}
+        rec = {}
+        for line in files[-1].read_text().splitlines():
+            change = line.startswith("~")
+            try:
+                new = json.loads(line[18:] if change else line)
+            except ValueError:  # still being written
+                continue
+            if not change:
+                rec = new
+                continue
+            rec = dict(new["top"], **{k: v for k, v in rec.items() if k == "nodes" or k.startswith("on")})
+            for k, v in new["nodes"].items():
+                if k.isdigit():
+                    rec["nodes"][int(k)] = v
+                else:
+                    rec[k] = v
+        return rec
+
+    def add_change_record(self, name, run_id):
+        """end the status log with a change record, as Dagu 2.31 may leave it; CRC-64 ECMA of the line it builds on"""
+        f = sorted(self.t.glob(f"runs/{name}/**/*_{run_id}/**/status.jsonl"))[-1]
+        data = f.read_bytes()
+        data = data[:data.rfind(b"\n") + 1]
+        crc = 2 ** 64 - 1
+        for byte in data.splitlines()[-1]:
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc >> 1) ^ (0xC96C5795D7870F42 if crc & 1 else 0)
+        top = {k: v for k, v in self.record(name, run_id).items() if k != "nodes" and not k.startswith("on")}
+        body = json.dumps({"top": top, "nodes": {}}, separators=(",", ":"))
+        f.write_bytes(data + f"~{crc ^ (2 ** 64 - 1):016x} {body}\n".encode())
 
     def status(self, name, run_id):
         return self.get(f"/dag-runs/{name}/{run_id}")["dagRunDetails"]["status"]
@@ -243,6 +273,7 @@ def scenarios(dagu, stub_port, script):
         rc, out = f.hold("sweep")
         r["sweep_leaves_live"] = rc == 0 and f.record("long", "l2").get("status") == 1
         f.kill_container()
+        f.add_change_record("long", "l2")
         left = f.record("long", "l2").get("status")
         rc, out = f.hold("sweep")
         print(out)
@@ -269,12 +300,13 @@ def mutate(old, new):
 
 
 MUTANTS = {
-    "no wait": (mutate("_deadline=$(( $(date +%s) + $1 ))", "return 0"), "waits"),
+    "no wait": (mutate("_deadline=$(( $(date +%s) + $1 + 1 ))", "return 0"), "waits"),
     "no bound": (mutate('if [ "$_left" -le 0 ]; then', 'if [ "$_left" -le -30 ]; then'), "bounded"),
     "runs not stopped": (mutate('curl -sf -m 30 -X POST "$API/dag-runs/$_dag/$_id/stop" >/dev/null 2>&1 ||', "false ||"), "recorded"),
     "every run re-run": (mutate("index($l)' >/dev/null && _again=true", "true' >/dev/null && _again=true"), "marks_idempotent_only"),
     "re-run of a re-run": (mutate("rerun-*) ;;", "never-*) ;;"), "marks_idempotent_only"),
     "stale run not recorded": (mutate("""        printf '%s\\n' "$_new" >> "$_f"\n        jq -cn""", "        jq -cn"), "sweeps_stale"),
+    "change record read as the record": (mutate("$c.top + ", "$c + "), "sweeps_stale"),
     "sweep takes live runs": (mutate('is_live "$_id" "$_pid" && continue', ':'), "sweep_leaves_live"),
     "no liveness check": (mutate('is_live "$(printf', 'true "$(printf'), "ignores_stale"),
 }
