@@ -916,7 +916,8 @@
         "measured_on": "2026-12-23"
       },
       "exempt_volumes": [
-        "gitea_gitea_http"
+        "gitea_gitea_http",
+        "/home/ubuntu/.cache/git-drive-backup/work"
       ],
       "ship_burst": {
         "per_runner_gb": 4,
