@@ -205,9 +205,7 @@ pub async fn embeddings(State(st): State<Arc<AppState>>, headers: HeaderMap, bod
         }
         // An OpenRouter embedding model: the same order as chat (switch, rules, redaction, budget, key, upstream, ledger).
         st.switches.check_external(&service)?;
-        if model_name.ends_with(":free") && !st.cfg.free_allowed(&service) {
-            return Err(ApiError::ModelNotAllowed(model_name.clone()));
-        }
+        crate::chat::check_model(&st, &service, &model_name)?;
         let policy = st.cfg.policy(&service);
         let mut sess = Session::new();
         let mut red: Vec<String> = Vec::with_capacity(inputs.len());

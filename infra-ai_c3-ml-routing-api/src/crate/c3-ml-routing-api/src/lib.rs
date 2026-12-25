@@ -9,6 +9,7 @@ pub mod chat;
 pub mod classifiers;
 pub mod config;
 pub mod embed;
+pub mod emulate;
 pub mod errors;
 pub mod keys;
 pub mod ledger;

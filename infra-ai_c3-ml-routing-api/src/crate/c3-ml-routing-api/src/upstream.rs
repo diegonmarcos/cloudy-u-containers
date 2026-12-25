@@ -79,7 +79,8 @@ impl Upstream {
         let cat = self.catalogue().await.ok()?;
         let m = cat["data"].as_array()?.iter().find(|m| m["id"].as_str() == Some(model))?;
         let f = |k: &str| m["pricing"][k].as_str().and_then(|s| s.parse::<f64>().ok()).or_else(|| m["pricing"][k].as_f64());
-        Some((f("prompt")?, f("completion")?))
+        // #2390: router models are priced -1 ("varies"); a negative price would estimate under every cap.
+        Some((f("prompt")?, f("completion")?)).filter(|(p, c)| *p >= 0.0 && *c >= 0.0)
     }
 }
 
