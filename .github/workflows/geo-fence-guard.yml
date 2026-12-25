@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   geo-fence:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # playwright 1.52 has no chromium build for 26.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
