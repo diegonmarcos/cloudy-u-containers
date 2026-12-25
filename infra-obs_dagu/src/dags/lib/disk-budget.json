@@ -864,6 +864,7 @@
       "binds": {
         "/home/ubuntu/.config/gcloud": 0.25,
         "/opt/containers/cloudy-apps-communication-mcp/data": 0.25,
+        "/home/ubuntu/.cache/git-drive-backup/work": 4,
         "/opt/containers/gha-runner/work-oci-apps-arm64": 0.25,
         "/opt/containers/gha-runner/work-oci-apps-arm64-cgc": 0.25,
         "/opt/containers/gha-runner/work-oci-apps-arm64-data": 0.25,
