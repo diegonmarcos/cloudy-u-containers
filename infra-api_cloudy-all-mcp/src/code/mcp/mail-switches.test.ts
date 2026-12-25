@@ -40,6 +40,25 @@ async function assertRefusesPaid(policy: Policy) {
   assert.equal(s.puts().length, 0, "nothing is written");
 }
 
+test("every switch attempt is audited, reads are not, and no other argument reaches the line", async () => {
+  const lines: string[] = [];
+  const s = service(state());
+  const deps = { meshDirect: true, bearer: BEARER, fetch: s.f, audit: (l: string) => void lines.push(l) };
+  await mailSwitches({}, deps);
+  assert.equal(lines.length, 0, "a read is not a change");
+  await mailSwitches({ module: "search_graph", on: false }, deps);
+  await mailSwitches({ module: "search_graph", on: false }, deps);
+  await mailSwitches({ module: "folders_tier2", on: true }, deps);
+  await mailSwitches({ module: BEARER, on: BEARER, bearer: BEARER }, deps);
+  assert.deepEqual(lines.map((l) => JSON.parse(l.slice(l.indexOf("{")))), [
+    { module: "search_graph", on: false, outcome: "changed" },
+    { module: "search_graph", on: false, outcome: "unchanged" },
+    { module: "folders_tier2", on: true, outcome: "refused_or_failed" },
+    { module: null, on: null, outcome: "refused_or_failed" },
+  ]);
+  assert.ok(!lines.join("").includes(BEARER));
+});
+
 test("ON for folders_tier2 is refused", () => assertRefusesPaid(POLICY));
 
 test("mutant: a policy that allows ON for folders_tier2 fails the check", async () => {

@@ -34,6 +34,8 @@ export interface SwitchDeps {
   fetch?: typeof fetch;
   policy?: Policy;
   baseUrl?: string;
+  /** where the audit line of a switch attempt goes (default: the router's stderr, i.e. its container log) */
+  audit?: (line: string) => void;
 }
 
 async function getJson(f: typeof fetch, url: string): Promise<any> {
@@ -66,7 +68,24 @@ async function paidEmbedding(f: typeof fetch, baseUrl: string, module: string, p
   return null;
 }
 
+/** Every attempt to change a switch, refused ones included, leaves one line in the router log. Only the validated
+ *  module and value are written: never another argument, which could carry a credential. */
 export async function mailSwitches(args: Record<string, unknown>, deps: SwitchDeps): Promise<unknown> {
+  const result: any = await applySwitch(args, deps);
+  if (Object.keys(args).length) {
+    const policy = deps.policy ?? POLICY;
+    const line = {
+      module: policy.modules.includes(args.module as string) ? args.module : null,
+      on: typeof args.on === "boolean" ? args.on : null,
+      outcome: result?.isError ? "refused_or_failed" : result?.changed ? "changed" : "unchanged",
+    };
+    const audit = deps.audit ?? ((l: string) => void process.stderr.write(`${l}\n`));
+    audit(`[cloudy-all-mcp] audit mail.intel.switches ${JSON.stringify(line)}`);
+  }
+  return result;
+}
+
+async function applySwitch(args: Record<string, unknown>, deps: SwitchDeps): Promise<unknown> {
   const policy = deps.policy ?? POLICY;
   const f = deps.fetch ?? fetch;
   const base = deps.baseUrl ?? MAIL_INTEL_URL;
