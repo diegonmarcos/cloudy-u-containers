@@ -57,6 +57,7 @@
       }
     }
   },
+  "du_timeout_s": 25,
   "data_roots": ["/opt/containers", "/var/lib/docker/volumes", "/var/log", "/home"],
   "ship": {
     "repo": "diegonmarcos/cloudy-t-infra",

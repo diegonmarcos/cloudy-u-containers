@@ -188,6 +188,7 @@ const CHECKS: Record<string, (core: any) => Promise<void>> = {
     const script = log.ssh.find((x) => x.includes("@@DOCKER"))!;
     assert.ok(script.startsWith("PATH=/usr/bin:/bin:$PATH\n"), script);
     assert.ok(script.includes('sudo -n test -d "$r"'), script);
+    assert.ok(DECL.du_timeout_s <= 30 && script.includes(') > "$t/$i" & done'), "the du runs are parallel and short: an MCP call ends at 60 s");
     assert.equal(r.df[0].mount, "/");
     assert.deepEqual(r.largest_dirs["/var/log"], [{ path: "/var/log/journal", bytes: 300 }]);
   },
@@ -218,7 +219,7 @@ const MUTANTS: [string, string, string, string][] = [
   ["dispatch defaults to real", "ship.dispatch is a dry run by default", "const dry = a.dry_run !== false, vm", "const dry = a.dry_run === true, vm"],
   ["drift forgets the declared side", "drift against the fixture", "live.filter((c) => !d.containers.has(c.name))", "live.filter(() => false)"],
   ["reserve of the whole disk", "runner preflight is the Ship's formula", "c.SHIP_OS_RESERVE_GB * 1024;", "0;"],
-  ["busybox df and du", "the disk report uses the system df and du and sees root-only roots", "`${SYSTEM_PATH}\necho @@DF", "`echo @@DF"],
+  ["busybox df and du", "the disk report uses the system df and du and sees root-only roots", "`${SYSTEM_PATH}\nt=$(mktemp", "`t=$(mktemp"],
   ["no audit on success", "every call leaves one audit line with caller, target and result", 'deps.audit(tool, scrub(target, env), "ok", caller);', ""],
 ];
 
