@@ -4,7 +4,7 @@
 Agents load ONE MCP server, the router `cloudy-all-mcp` (c3-pvt path `/cloudy-all-mcp/mcp`). Its tool list is fixed: `search_tools`, `describe_tool`, `call_tool`, `list_servers`.
 Loop: `search_tools {query:"grant gcp iam role"}` -> `describe_tool {name:"gcp.iam.grant_role"}` -> `call_tool {name:"gcp.iam.grant_role", args:{...}}`. Raw backend tools stay callable as `call_tool {name:"<server>/<tool>", args:{...}}`.
 
-Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
+Tools: 621 in 121 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
 
 ## Servers
 
@@ -57,6 +57,9 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 | drive.sync | 3 | no | read 3 |
 | finops | 5 | yes | read 5 |
 | fleet.caddy | 1 | no | write 1 |
+| fleet.containers | 1 | no | read 1 |
+| fleet.disk | 1 | no | read 1 |
+| fleet.docker | 2 | no | read 1, write 1 |
 | fleet.mesh | 3 | no | write 1, read 2 |
 | fleet.service | 3 | no | write 3 |
 | fleet.vm | 12 | no | read 5, write 5, admin 2 |
@@ -64,6 +67,7 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 | gcp | 1 | no | admin 1 |
 | gcp.finops | 5 | yes | read 5 |
 | gcp.iam | 4 | no | read 2, admin 2 |
+| gitea | 1 | no | write 1 |
 | github | 1 | no | admin 1 |
 | github.actions | 12 | no | read 9, write 3 |
 | github.ghcr | 1 | no | admin 1 |
@@ -77,6 +81,7 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 | mail.admin | 2 | no | read 2 |
 | mail.debug | 3 | no | read 3 |
 | mail.intel | 1 | no | write 1 |
+| mail.oci | 1 | no | write 1 |
 | mail.ops | 1 | no | write 1 |
 | mail.resend | 7 | no | read 5, write 2 |
 | mail.stalwart | 3 | no | read 3 |
@@ -92,6 +97,7 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 | plugin | 4 | no | write 2, read 2 |
 | sec | 7 | yes | read 7 |
 | secrets | 3 | no | admin 2, read 1 |
+| ship | 1 | no | write 1 |
 | store | 1 | no | read 1 |
 | store.config | 2 | no | read 1, write 1 |
 | store.download | 1 | no | write 1 |
@@ -350,6 +356,16 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 ### fleet.caddy
 
 - **fleet.caddy.cert_repair** [write] Repair a caddy restart loop caused by 'tls: private key does not match public key'. ASYNC (the full openssl scan takes minutes on a small VM): the first call starts a detached, nice'd scan on the host and returns immediately (status: running, 'scan started'); call again ~2 min later. A scan result younger than 10 min is returned (status: complete) instead; older results are stale and never used. The scan checks every caddy/certificates/<issuer>/<name> .crt against its .key and skips dirs unchanged since the last good scan. dry_run=false acts on the fresh result: re-checks and moves ONLY the mismatched dirs to /data/caddy/bad-cert-<name>-<ts>, restarts the container (async) and returns. all_mesh=true instead quarantines the whole certificates/mesh dir immediately (no scan). dry_run (default true) changes nothing. Caddy re-issues the moved certs on start. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method caddy_cert_repair. Params: vm (string): VM ID or SSH alias (default gcp-proxy); container (string): Caddy container name (default caddy); dry_run (boolean): Report only: no move, no restart (default true); all_mesh (boolean): Quarantine the whole certificates/mesh dir instead of only mismatched certs (default false).
+### fleet.containers
+
+- **fleet.containers.drift** [read] Declared containers of a VM against docker ps -a: live-not-declared, declared-not-live and stopped. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method vm_containers_drift. Params: vm (string, required): VM ID or SSH alias.
+### fleet.disk
+
+- **fleet.disk.report** [read] Disk report of a VM: df, docker system df, the largest directories under the declared data roots, and the Ship's runner disk preflight verdict. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method vm_disk_report. Params: vm (string, required): VM ID or SSH alias.
+### fleet.docker
+
+- **fleet.docker.images** [read] Every Docker image on a VM with tags, size, creation time and the running and stopped containers that use it. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method docker_images. Params: vm (string, required): VM ID or SSH alias.
+- **fleet.docker.prune** [write] Remove the images no running container uses (keep=running) or no declared service uses (keep=declared), dry run by default. Images of a running container are never removed; images of a stopped declared service only with include_stopped_declared; declared job and on-demand images are kept. Reports bytes freed. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method docker_prune. Params: vm (string, required): VM ID or SSH alias; dry_run (boolean, default true): List only, remove nothing; keep (string enum running\|declared, default "running"): Which images survive; include_stopped_declared (boolean, default false): Also remove images of declared services whose container is stopped.
 ### fleet.mesh
 
 - **fleet.mesh.call** [write] Run one of a mesh peer's tools: MCP first, the peer's API second, sshd last; the answer names the route that served it. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_peers method mesh_call. Params: peer (string, required); tool (string, required): e.g. endpoints_mesh, endpoints_public, ipc_index, app_logs; args (object); route (string enum mcp\|api\|sshd): force one route (default: try all in order).
@@ -395,6 +411,9 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 ### gcp
 
 - **gcp.run_cli** [admin] Google Cloud CLI proxy — instances, disks, billing, firewall, IAM. Moved out of obs (was infra_obs vps_gcloud): it is the working GCP ADMIN path and can change project IAM. Param `command` = a preset (iam, projects, billing, firewall, tf-plan, tf-apply, ...) or raw gcloud args, e.g. "projects get-iam-policy my-project". For role changes prefer gcp.iam.grant_role / gcp.iam.revoke_role. Access: ADMIN / WRITE (changes credentials, IAM, repos or secrets, or runs an arbitrary command). Runs as: the fleet's live gcloud credential on cloud-infra-mcp (project IAM admin; it restored lost IAM roles on 2026-12-14). Raw args run without a shell. Backend: cloudy-c3-mcp tool infra_obs method vps_gcloud. Params: command (string): Preset command or raw CLI args. Presets: instances, disks, billing, projects, iam, firewall, snapshots, networks, regions, auth, tf-plan, tf-apply, tf-drift, tf-state, tf-output, gpu-quota. Omit for help.
+### gitea
+
+- **gitea.tokens** [write] Gitea access tokens of a user: list names, scopes and dates, or delete exactly the named ones (dry run by default). Token values are never returned. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method repo_gitea_tokens. Params: action (string enum list\|delete, required): list or delete; user (string): Gitea user; default the admin user; name (array of string): Token names to delete (delete only); dry_run (boolean, default true): delete only: report what would be deleted.
 ### github.actions
 
 - **github.actions.artifact_download** [read] GHA: download ONE artifact of a run and return its files (read-only; audited). Artifacts over 4 MiB are refused. Text files come back inline, binary as base64, up to 256 KiB per file and 512 KiB total; the rest are listed by name and size. Use 'path' to fetch one file from a larger artifact. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method workflows_gha_artifact_download. Params: runId (string, required): Run database ID; name (string, required): Artifact name (from devops.workflows.gha_artifacts); path (string): Return only this file inside the artifact; repo (string): owner/repo (default: the cloud-infra repo).
@@ -496,6 +515,9 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 - **mail.list_folders** [read] List all IMAP folders with message counts. Access: READ-ONLY (changes nothing). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_list_folders. Params: server (string enum maddy\|stalwart, default "maddy"): Mail server; account (string enum me\|noreply\|admin, default "me"): Account.
 - **mail.list_messages** [read] List messages in a folder (subject, from, date, flags, uid). Access: READ-ONLY (changes nothing). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_list_messages. Params: server (string enum maddy\|stalwart, default "maddy"): Mail server; account (string enum me\|noreply\|admin, default "me"): Account; folder (string, default "INBOX"): IMAP folder name; limit (number, default 20): Number of messages to return; page (number, default 1): Page number (1-based).
 - **mail.move** [write] Move a message to another folder. Access: WRITE (changes fleet or app state). Runs as: the mail service accounts held by cloudy-apps-communication-mcp (me, noreply, admin on Maddy/Stalwart; the Resend API key) and its Mattermost bot user. Backend: cloudy-apps-communication-mcp tool mail method mail_move. Params: server (string enum maddy\|stalwart, default "maddy"): Mail server; account (string enum me\|noreply\|admin, default "me"): Account; folder (string, default "INBOX"): Source folder; uid (number, required): Message UID; destination (string, required): Destination folder name.
+### mail.oci
+
+- **mail.oci.suppressions** [write] OCI Email Delivery suppression list: list it, or remove one address (dry run by default). Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method mail_oci_suppressions. Params: action (string enum list\|remove, required): list or remove; address (string): Email address: filters list, required for remove; dry_run (boolean, default true): remove only: report what would be removed.
 ### mail.ops
 
 - **mail.ops.post_hoc** [write] Run a maddy post-hoc maintenance subcommand on oci-mail. 'apply-rules' is the INBOX -> category-folder distributor that the filtering system depends on; it COPIES (never moves) and is idempotent via the $distributed keyword, so re-running is always safe. Defaults to dry_run — pass dry_run:false to actually write. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method mail_post_hoc. Params: subcommand (string enum apply-rules\|integrity-check\|integrity-fix\|dedupe\|cleanup-mailboxes\|reseed-inbox-archive\|all, required): post-hoc subcommand to run; dry_run (boolean, default true): Preview without writing. Always dry-run first on a large backlog.
@@ -638,6 +660,9 @@ Tools: 614 in 115 groups. Access: read = changes nothing; write = changes fleet/
 - **secrets.delete** [admin] Delete a GitHub Actions secret. Irreversible — any workflow reading it starts resolving it to the empty string on the next run. Access: ADMIN / WRITE (changes credentials, IAM, repos or secrets, or runs an arbitrary command). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method secrets_delete. Params: repo (string, required): owner/repo, e.g. diegonmarcos/cloud-infra-desktop; name (string, required): Secret name to delete.
 - **secrets.list** [read] List GitHub Actions secret NAMES for a repo (values are never retrievable — GitHub stores them write-only). Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method secrets_list. Params: repo (string, required): owner/repo, e.g. diegonmarcos/cloud-infra-desktop.
 - **secrets.set** [admin] Create or update a GitHub Actions secret. Overwrites silently if the name already exists. The value is passed via stdin, never argv, so it cannot leak through the process table. Access: ADMIN / WRITE (changes credentials, IAM, repos or secrets, or runs an arbitrary command). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method secrets_set. Params: repo (string, required): owner/repo, e.g. diegonmarcos/cloud-infra-desktop; name (string, required): Secret name, e.g. BITWARDEN_PACKAGES_TOKEN; value (string, required): Secret value — written to stdin, not logged.
+### ship
+
+- **ship.dispatch** [write] Dispatch the cloudy-t-infra Ship for named services and return the run id (dry run by default). Auth-plane services are refused unless owner_approved_auth_plane is true. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method workflows_ship_dispatch. Params: services (string, required): Comma-separated service dirs or names, or all; vm (string, default "all"): Target VM or all; hosted (boolean, default false): Run the deploy legs on GitHub-hosted runners; dry_run (boolean, default true): Validate and show the dispatch, start nothing; owner_approved_auth_plane (boolean, default false): Set only with the owner's explicit approval to ship an auth-plane service.
 ### store.config
 
 - **store.config.get** [read] [read] The daemon's effective settings on a host (poll interval, predownload, size cap, minimum free disk) as it reported them, plus the declared overrides in the VM's build.json protection block. Access: READ-ONLY (changes nothing). Runs as: the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates. Backend: c3-stores tool store.config.get. Params: host (string, required): Host name as declared in the fleet (e.g. oci-apps, oci-analytics).

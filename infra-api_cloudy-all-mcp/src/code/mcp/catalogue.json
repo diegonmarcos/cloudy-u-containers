@@ -369,6 +369,28 @@
     "write": 1
    }
   },
+  "fleet.containers": {
+   "count": 1,
+   "readonly": false,
+   "access": {
+    "read": 1
+   }
+  },
+  "fleet.disk": {
+   "count": 1,
+   "readonly": false,
+   "access": {
+    "read": 1
+   }
+  },
+  "fleet.docker": {
+   "count": 2,
+   "readonly": false,
+   "access": {
+    "read": 1,
+    "write": 1
+   }
+  },
   "fleet.mesh": {
    "count": 3,
    "readonly": false,
@@ -420,6 +442,13 @@
    "readonly": false,
    "access": {
     "admin": 1
+   }
+  },
+  "gitea": {
+   "count": 1,
+   "readonly": false,
+   "access": {
+    "write": 1
    }
   },
   "github.actions": {
@@ -511,6 +540,13 @@
    }
   },
   "mail.intel": {
+   "count": 1,
+   "readonly": false,
+   "access": {
+    "write": 1
+   }
+  },
+  "mail.oci": {
    "count": 1,
    "readonly": false,
    "access": {
@@ -626,6 +662,13 @@
    "access": {
     "admin": 2,
     "read": 1
+   }
+  },
+  "ship": {
+   "count": 1,
+   "readonly": false,
+   "access": {
+    "write": 1
    }
   },
   "store.config": {
@@ -7228,6 +7271,161 @@
    ]
   },
   {
+   "name": "fleet.containers.drift",
+   "group": "fleet.containers",
+   "domain": "fleet",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Declared containers of a VM against docker ps -a: live-not-declared, declared-not-live and stopped",
+   "description": "Declared containers of a VM against docker ps -a: live-not-declared, declared-not-live and stopped. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method vm_containers_drift. Params: vm (string, required): VM ID or SSH alias.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "vm": {
+      "type": "string",
+      "minLength": 1,
+      "description": "VM ID or SSH alias"
+     }
+    },
+    "required": [
+     "vm"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "declared live containers drift undeclared stopped",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "vm_containers_drift",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#vm_containers_drift",
+    "devops.vm.containers_drift"
+   ]
+  },
+  {
+   "name": "fleet.disk.report",
+   "group": "fleet.disk",
+   "domain": "fleet",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Disk report of a VM: df, docker system df, the largest directories under the declared data roots, and the Ship's runner disk preflight verdict",
+   "description": "Disk report of a VM: df, docker system df, the largest directories under the declared data roots, and the Ship's runner disk preflight verdict. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method vm_disk_report. Params: vm (string, required): VM ID or SSH alias.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "vm": {
+      "type": "string",
+      "minLength": 1,
+      "description": "VM ID or SSH alias"
+     }
+    },
+    "required": [
+     "vm"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "disk df docker system df largest directories ship runner preflight",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "vm_disk_report",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#vm_disk_report",
+    "devops.vm.disk_report"
+   ]
+  },
+  {
+   "name": "fleet.docker.images",
+   "group": "fleet.docker",
+   "domain": "fleet",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Every Docker image on a VM with tags, size, creation time and the running and stopped containers that use it",
+   "description": "Every Docker image on a VM with tags, size, creation time and the running and stopped containers that use it. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method docker_images. Params: vm (string, required): VM ID or SSH alias.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "vm": {
+      "type": "string",
+      "minLength": 1,
+      "description": "VM ID or SSH alias"
+     }
+    },
+    "required": [
+     "vm"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "docker image list size containers using disk audit",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "docker_images",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#docker_images",
+    "devops.docker.images"
+   ]
+  },
+  {
+   "name": "fleet.docker.prune",
+   "group": "fleet.docker",
+   "domain": "fleet",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Remove the images no running container uses (keep=running) or no declared service uses (keep=declared), dry run by default.",
+   "description": "Remove the images no running container uses (keep=running) or no declared service uses (keep=declared), dry run by default. Images of a running container are never removed; images of a stopped declared service only with include_stopped_declared; declared job and on-demand images are kept. Reports bytes freed. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method docker_prune. Params: vm (string, required): VM ID or SSH alias; dry_run (boolean, default true): List only, remove nothing; keep (string enum running|declared, default \"running\"): Which images survive; include_stopped_declared (boolean, default false): Also remove images of declared services whose container is stopped.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "vm": {
+      "type": "string",
+      "minLength": 1,
+      "description": "VM ID or SSH alias"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "default": true,
+      "description": "List only, remove nothing"
+     },
+     "keep": {
+      "type": "string",
+      "enum": [
+       "running",
+       "declared"
+      ],
+      "default": "running",
+      "description": "Which images survive"
+     },
+     "include_stopped_declared": {
+      "type": "boolean",
+      "default": false,
+      "description": "Also remove images of declared services whose container is stopped"
+     }
+    },
+    "required": [
+     "vm"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "docker image prune all unused free disk space",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "docker_prune",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#docker_prune",
+    "devops.docker.prune"
+   ]
+  },
+  {
    "name": "fleet.mesh.call",
    "group": "fleet.mesh",
    "domain": "fleet",
@@ -8391,6 +8589,61 @@
    "legacy": [
     "cloudy-c3-mcp/infra_obs#vps_gcloud",
     "obs.debug.vps_gcloud"
+   ]
+  },
+  {
+   "name": "gitea.tokens",
+   "group": "gitea",
+   "domain": "gitea",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Gitea access tokens of a user: list names, scopes and dates, or delete exactly the named ones (dry run by default).",
+   "description": "Gitea access tokens of a user: list names, scopes and dates, or delete exactly the named ones (dry run by default). Token values are never returned. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method repo_gitea_tokens. Params: action (string enum list|delete, required): list or delete; user (string): Gitea user; default the admin user; name (array of string): Token names to delete (delete only); dry_run (boolean, default true): delete only: report what would be deleted.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "delete"
+      ],
+      "description": "list or delete"
+     },
+     "user": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Gitea user; default the admin user"
+     },
+     "name": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "Token names to delete (delete only)"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "default": true,
+      "description": "delete only: report what would be deleted"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "gitea access token admin list delete",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "repo_gitea_tokens",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#repo_gitea_tokens",
+    "devops.repo.gitea_tokens"
    ]
   },
   {
@@ -11103,6 +11356,53 @@
    },
    "legacy": [
     "cloudy-apps-communication-mcp/mail#mail_move"
+   ]
+  },
+  {
+   "name": "mail.oci.suppressions",
+   "group": "mail.oci",
+   "domain": "mail",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "OCI Email Delivery suppression list: list it, or remove one address (dry run by default)",
+   "description": "OCI Email Delivery suppression list: list it, or remove one address (dry run by default). Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method mail_oci_suppressions. Params: action (string enum list|remove, required): list or remove; address (string): Email address: filters list, required for remove; dry_run (boolean, default true): remove only: report what would be removed.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "remove"
+      ],
+      "description": "list or remove"
+     },
+     "address": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Email address: filters list, required for remove"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "default": true,
+      "description": "remove only: report what would be removed"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "oci email delivery suppression bounce unsuppress",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "mail_oci_suppressions",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#mail_oci_suppressions",
+    "devops.mail.oci_suppressions"
    ]
   },
   {
@@ -15214,6 +15514,61 @@
    "legacy": [
     "cloudy-c3-mcp/infra_devops#secrets_set",
     "devops.secrets.set"
+   ]
+  },
+  {
+   "name": "ship.dispatch",
+   "group": "ship",
+   "domain": "ship",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "Dispatch the cloudy-t-infra Ship for named services and return the run id (dry run by default).",
+   "description": "Dispatch the cloudy-t-infra Ship for named services and return the run id (dry run by default). Auth-plane services are refused unless owner_approved_auth_plane is true. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method workflows_ship_dispatch. Params: services (string, required): Comma-separated service dirs or names, or all; vm (string, default \"all\"): Target VM or all; hosted (boolean, default false): Run the deploy legs on GitHub-hosted runners; dry_run (boolean, default true): Validate and show the dispatch, start nothing; owner_approved_auth_plane (boolean, default false): Set only with the owner's explicit approval to ship an auth-plane service.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "services": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Comma-separated service dirs or names, or all"
+     },
+     "vm": {
+      "type": "string",
+      "minLength": 1,
+      "default": "all",
+      "description": "Target VM or all"
+     },
+     "hosted": {
+      "type": "boolean",
+      "default": false,
+      "description": "Run the deploy legs on GitHub-hosted runners"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "default": true,
+      "description": "Validate and show the dispatch, start nothing"
+     },
+     "owner_approved_auth_plane": {
+      "type": "boolean",
+      "default": false,
+      "description": "Set only with the owner's explicit approval to ship an auth-plane service"
+     }
+    },
+    "required": [
+     "services"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "ship deploy dispatch run id hosted fallback auth plane ci",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "workflows_ship_dispatch",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#workflows_ship_dispatch",
+    "devops.workflows.ship_dispatch"
    ]
   },
   {
