@@ -43,6 +43,9 @@ in
       env_file = [ ".secrets" ];
       environment = [
         "DAGU_HOST=${svc.dagu.ip}"
+        # #2259 Dagu 2.22+ refuses (HTTP 400) a request whose Host it does not know while auth.mode is none. These are the
+        # names the edge and the mesh use; IP literals and single-label names are always accepted.
+        "DAGU_ALLOWED_HOSTS=${buildJson.domain},.mesh.diegonmarcos.com"
         "DAGU_DAGS_DIR=/var/lib/dagu/dags"
         "DAGU_BASE_CONFIG=/var/lib/dagu/base.yaml"
         # #2197 #2201: run history and step logs on the dagu_data volume. The default (~/.local/share/dagu) is inside the

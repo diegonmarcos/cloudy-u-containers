@@ -1,11 +1,11 @@
 shell: /bin/bash
 
 smtp:
-  # #2258: maddy's mesh-only STARTTLS submission listener. Dagu 2.5.0 cannot speak implicit TLS (:465 ended every mail
-  # with "mail sending timeout after 30s"). The host is maddy's mesh name, never its IP or mail.diegonmarcos.com (which
+  # #2258: maddy's mesh-only STARTTLS submission listener. Dagu's notification mailer has no implicit-TLS mode (still so in 2.31.1:
+  # STARTTLS only; :465 ended every mail with "mail sending timeout after 30s"). The host is maddy's mesh name, never its IP or mail.diegonmarcos.com (which
   # is the webmail here): the name must resolve to maddy and be a SAN on its cert. No skip-verify, no plaintext.
   # The password is maddy's own no-reply secret, imported by build.json secrets_from (one source, no second copy).
-  # Dagu 2.5.0 expands smtp fields from DAG env and `secrets:` only, never from the container environment: a bare
+  # Dagu expands smtp fields from DAG env and `secrets:` only, never from the container environment: a bare
   # $VAR here was sent literally (maddy: 535 Invalid credentials). The `secrets:` entry below is what defines it.
   # Guard: src/dags/test_smtp-submission.py.
   host: maddy.mesh.diegonmarcos.com
@@ -23,23 +23,15 @@ mail_on:
   failure: false
   success: false
 
-error_mail:
-  from: no-reply@diegonmarcos.com
-  to:
-    - me@diegonmarcos.com
-  prefix: "[Dagu FAIL]"
-  attach_logs: true
-
-info_mail:
-  from: no-reply@diegonmarcos.com
-  to:
-    - me@diegonmarcos.com
-  prefix: "[Dagu OK]"
+# #2259 no error_mail / info_mail on purpose: Dagu sends a status mail only when its mail block exists, and the failure
+# mail is sent by lib/mail-failure.sh (failure handler below). Dagu 2.31.1's own mailer wraps base64, so with an
+# error_mail block here every opted-in failure would be mailed twice. `mail_on` above stays the opt-in the script reads.
+# Guard: src/dags/test_dagu-engine.py.
 
 # #2119 Alerts > Dagu: every DAG run that fails posts one message to the ci_dagu channel (WG mesh address of ntfy on oci-apps,
 # never a public route). The handler never fails the run: a missing ntfy is not a second incident.
-# #2258 then the failure mail of a DAG that opts in (mail_on.failure), sent by lib/mail-failure.sh because Dagu 2.5.0's
-# own mailer writes unwrapped base64 that maddy refuses. Its exit status is the handler's: a lost mail shows as a failed
+# #2258 then the failure mail of a DAG that opts in (mail_on.failure), sent by lib/mail-failure.sh (written when Dagu 2.5.0's
+# own mailer wrote unwrapped base64 that maddy refuses). Its exit status is the handler's: a lost mail shows as a failed
 # handler in Dagu, after ntfy has already posted.
 handler_on:
   failure:
