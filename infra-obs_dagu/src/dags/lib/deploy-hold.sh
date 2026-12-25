@@ -28,10 +28,9 @@ API_WAIT=${DEPLOY_HOLD_API_WAIT:-120}
 say() { echo "[run-hold] $*"; }
 
 is_live() { # <runId> <pid or empty>; its variables are its own: callers keep theirs
-    for _proc in /proc/[0-9]*/cmdline; do
-        _cmd=$(cat "$_proc" 2>/dev/null | tr '\0' ' ')
-        case "$_cmd " in *"--run-id=$1 "*) return 0 ;; esac
-    done
+    # one pass over every command line, one argument per line; the id reaches awk in its environment, so that awk's own
+    # command line never looks like the run
+    cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' | id="$1" awk 'BEGIN { w = "--run-id=" ENVIRON["id"] } $0 == w { f = 1 } END { exit !f }' && return 0
     [ -n "$2" ] || return 1
     _cmd=$(cat "/proc/$2/cmdline" 2>/dev/null | tr '\0' ' ')
     case "$_cmd" in *--run-id=*) return 1 ;; *dagu\ start\ *) return 0 ;; esac

@@ -177,6 +177,8 @@ def scenarios(dagu, stub_port, script):
         t0 = time.time()
         rc, out = f.hold("wait", "4", "1")
         r["bounded"] = rc == 0 and 4 <= time.time() - t0 < 30 and "bound of 4s passed" in out
+        if not r["bounded"]:
+            print(f"bounded: rc={rc} after {time.time() - t0:.1f}s\n{out[-2000:]}")
         rc, out = f.hold("interrupt")
         print(out)
         time.sleep(3)  # a failure handler would have posted by now
