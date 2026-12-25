@@ -94,6 +94,36 @@ export const CSS = `
 .c3-check{width:14px;color:var(--button-bg);font-weight:700}
 .c3-poll .c3-vote{background:var(--button-bg);color:var(--button-color);border-radius:4px;padding:4px 14px;font-weight:600}
 .c3-poll .c3-add{color:var(--link-color);font-weight:600;padding:4px 0}
+/* #2082 the group rail and the All feed */
+body.c3-railed #app-content{padding-left:76px}
+.c3-rail{position:fixed;width:76px;z-index:4;overflow-y:auto;background:var(--c3-side);color:var(--c3-text);display:flex;flex-direction:column;align-items:stretch;font-size:10px;border-right:1px solid var(--c3-line)}
+.c3-rail-name{text-align:center;padding:6px 4px;font-weight:700;color:var(--c3-muted)}
+.c3-rail button{position:relative;background:none;border:0;color:inherit;padding:6px 3px;margin:2px 4px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:3px;flex:none}
+.c3-rail button.c3-on{background:var(--c3-active);color:#fff}.c3-rail .g{font-size:17px}.c3-rail .d{position:absolute;top:6px;left:12px;width:9px;height:9px;border-radius:5px;background:var(--c3-mention)}.c3-rail .c3-pill{position:absolute;top:4px;left:8px}
+.c3-feed{position:fixed;z-index:4;display:flex;flex-direction:column;background:var(--center-channel-bg);color:var(--center-channel-color)}
+.c3-feed-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:8px 12px}.c3-fp{padding:6px 0}.c3-fp>button{background:none;border:0;padding:0;font-size:11px;color:inherit;opacity:.75;text-align:left}.c3-feed-hint{text-align:center;opacity:.64;margin:8px}
+/* #2405 the full pages */
+.c3-page{position:fixed;inset:0;z-index:1040;display:flex;flex-direction:column;background:var(--c3-side);color:var(--c3-text);font-size:13px}
+@media (min-width:769px){.c3-page{left:auto;width:420px;box-shadow:-8px 0 32px rgba(0,0,0,.45)}}
+.c3-page button,.c3-servers-icon{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.c3-ph{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--c3-line);color:var(--c3-bright)}
+.c3-pb{flex:1;overflow-y:auto;padding:8px 12px 24px}
+.c3-pb h3{color:var(--c3-bright);font-size:13px;margin:16px 0 6px;display:flex;justify-content:space-between}
+.c3-pb .c3-kv{margin:0 0 8px}.c3-pb .c3-kvrow{cursor:default}
+.c3-page .c3-srow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 0;border-bottom:1px solid var(--c3-line)}
+.c3-srow>span:nth-child(2){flex:1;min-width:0}.c3-srow b,.c3-srow i{display:block}.c3-srow i,.c3-tag{font-style:normal;font-size:10.5px;color:var(--c3-muted)}
+.c3-dot{width:9px;height:9px;border-radius:5px;flex:none;background:#6e6f72}.c3-dot.c3-up{background:var(--c3-ok)}.c3-dot.c3-down{background:var(--c3-err)}
+.c3-page .c3-primary{display:inline-block;background:var(--c3-active);color:#fff;border-radius:6px;padding:6px 14px;margin:8px 8px 0 0}
+.c3-field{display:block;margin-top:8px;font-size:11px;color:var(--c3-muted)}.c3-field input,.c3-field select{display:block;width:100%;margin-top:2px;background:var(--c3-side2);color:var(--c3-bright);border:1px solid var(--c3-line);border-radius:6px;padding:6px 8px;font-size:13px}
+.c3-check-row{display:flex;gap:8px;align-items:center;margin-top:10px}.c3-err{color:var(--c3-err);margin-top:6px}
+.c3-me{display:flex;gap:10px;align-items:center;margin-bottom:8px}.c3-me img{width:44px;height:44px;border-radius:8px}.c3-me b,.c3-me i{display:block}.c3-me b{color:var(--c3-bright);font-size:15px}
+.c3-page .c3-item{display:block;width:100%;text-align:left;padding:8px 0;border-bottom:1px solid var(--c3-line)}
+.c3-page .c3-btns{padding:0}.c3-page .c3-btns button{flex:1;border:1px solid var(--c3-line);border-radius:6px;padding:4px 0}
+.c3-page .c3-bar{display:grid;grid-template-columns:minmax(90px,40%) 1fr 34px;gap:8px;align-items:center;width:100%;text-align:left;padding:3px 0}
+.c3-bar .l{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;color:var(--c3-bright)}.c3-bar.c3-child .l{font-weight:400;color:var(--c3-text);padding-left:12px}
+.c3-bar .t{height:9px}.c3-bar .t span{display:block;height:9px;border-radius:0 4px 4px 0;background:var(--c3-info)}.c3-bar .n{text-align:right;font-variant-numeric:tabular-nums}
+.c3-table{width:100%;font-size:12px}.c3-table td,.c3-table th{padding:3px 6px;border-bottom:1px solid var(--c3-line);text-align:left}
+.c3-totals{display:flex;justify-content:space-between;align-items:center}
 /* the poll and check list components replace the bridge's button attachment */
 .post:has(.c3-poll) .attachment__list,.post:has(.c3-poll) .attachment{display:none!important}
 `;

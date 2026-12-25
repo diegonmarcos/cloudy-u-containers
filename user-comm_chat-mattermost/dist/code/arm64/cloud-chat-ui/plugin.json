@@ -2,7 +2,7 @@
   "id": "cloud-chat-ui",
   "name": "Cloud Chat UI",
   "description": "The approved Cloud Chat design in the web client: folder tree sidebar, context menus, channel details, polls and check lists (#2339).",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "min_server_version": "11.0.0",
   "server": {
     "executables": {
