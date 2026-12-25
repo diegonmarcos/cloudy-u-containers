@@ -66,6 +66,9 @@ do_wait() { # <max> <poll>
     done
 }
 
+# the newest record of a status log: a plain JSON line once the run ended, journal-framed ("~<checksum> {...}") before
+last_record() { tail -n 1 "$1" | sed 's/^[^{]*//'; }
+
 status_file() { # <dag> <runId> -> the status log of the newest attempt
     find "$RUNS_DIR/$1" -path "*_$2/*" -name status.jsonl 2>/dev/null | sort | tail -n 1
 }
@@ -81,19 +84,18 @@ do_interrupt() {
         _f=$(status_file "$_dag" "$_id")
         _end=$(( $(date +%s) + STOP_WAIT ))
         while :; do
-            _st=$( [ -n "$_f" ] && tail -n 1 "$_f" | jq -r .status )
+            _st=$( [ -n "$_f" ] && last_record "$_f" | jq -r .status )
             # the record is final once the run has left "running" and its process is gone
             if [ "${_st:-1}" != 1 ] && ! is_live "$_id" ""; then break; fi
             [ "$(date +%s)" -lt "$_end" ] || break
             sleep 1
         done
         case "${_st:-1}" in
-            1|3) ;;
+            3) _new=$(last_record "$_f" | jq -c --arg e "$REASON" '.error = $e') && printf '%s\n' "$_new" >> "$_f" ;;
+            # still running: Dagu is writing the record, so only the ledger takes it
+            1) say "$_dag $_id did not stop within ${STOP_WAIT}s" ;;
             *) say "$_dag $_id ended on its own (status $_st): left as it is"; continue ;;
         esac
-        if [ -n "$_f" ]; then
-            _new=$(tail -n 1 "$_f" | jq -c --arg e "$REASON" '.status = 3 | .error = $e') && printf '%s\n' "$_new" >> "$_f"
-        fi
         _again=false
         case "$_id" in
             rerun-*) ;;

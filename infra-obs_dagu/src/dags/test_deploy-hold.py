@@ -124,7 +124,8 @@ class Fleet:
         files = sorted(self.t.glob(f"runs/{name}/**/*_{run_id}/**/status.jsonl"))
         if not files:
             return {}
-        return json.loads(files[-1].read_text().strip().splitlines()[-1])
+        last = files[-1].read_text().strip().splitlines()
+        return json.loads(last[-1][last[-1].find("{"):]) if last and "{" in last[-1] else {}
 
     def status(self, name, run_id):
         return self.get(f"/dag-runs/{name}/{run_id}")["dagRunDetails"]["status"]
