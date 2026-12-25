@@ -169,8 +169,7 @@ function Stats({store}: {store: any}) {
     const groups = unreadGroups(categoriesOf(state), treeOf(prefs), movesFromPreferences(prefs));
     const max = Math.max(1, ...groups.map((g) => g.count));
     const open = (id: string) => {
-        closeAll();
-        openChannel(store, id);
+        closeAll(() => openChannel(store, id));
     };
     const openGroup = (g: UnreadGroup) => {
         const collapsed = parseCollapsed(prefs.find((p) => p.name === PREF_COLLAPSED)?.value);
@@ -179,9 +178,10 @@ function Stats({store}: {store: any}) {
         if (g.kind === 'folder') {
             savePref(store, PREF_CATEGORY, PREF_COLLAPSED, JSON.stringify([...collapsed].sort()));
         }
-        closeAll();
-        store.dispatch({type: 'OPEN_LHS'});
-        setTimeout(() => document.querySelector(g.kind === 'folder' ? `[data-testid="tree_folder.${g.id}"]` : `[data-category="${g.id}"]`)?.scrollIntoView({block: 'start'}), 300);
+        closeAll(() => {
+            store.dispatch({type: 'OPEN_LHS'});
+            setTimeout(() => document.querySelector(g.kind === 'folder' ? `[data-testid="tree_folder.${g.id}"]` : `[data-category="${g.id}"]`)?.scrollIntoView({block: 'start'}), 300);
+        });
     };
     const bar = (key: string, label: string, count: number, onClick: () => void, child?: boolean) => (
         <button type='button' key={key} className={`c3-bar${child ? ' c3-child' : ''}`} data-testid={`stats.${key}`} data-count={count} onClick={onClick}>
