@@ -129,6 +129,10 @@
    "category": "OPS/Dagu jobs",
    "group": "ops"
   },
+  "ops_private-repo-jobs.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "ops"
+  },
   "ops_scrappers-scrape.yaml": {
    "category": "OPS/Dagu jobs",
    "group": "ops"
