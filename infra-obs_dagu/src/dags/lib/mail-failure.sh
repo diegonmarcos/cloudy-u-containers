@@ -5,7 +5,7 @@
 # (RFC 2045 says 76). maddy refuses any line over 4000 ("smtp: too long a line in input stream"), so every native
 # failure mail was lost, and raising maddy's limit would only push the >998-octet lines to the next hop (and break
 # DKIM if it rewraps). Decision: deliver from here. Dagu 2.31.1 wraps (#2259), but its mailer still tries SASL LOGIN
-# first (#2269), so this stays and base.yaml has no error_mail block.
+# first and cannot fall back to PLAIN (#2269), so this stays and base.yaml has no smtp and no error_mail block.
 #
 # Same intent as Dagu's error_mail: only for a DAG that opts in with `mail_on: failure: true`, from
 # no-reply@ to me@, subject "[Dagu FAIL] <dag> (<status>)", the run's log files attached.

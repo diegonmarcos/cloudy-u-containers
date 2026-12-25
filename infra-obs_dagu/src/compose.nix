@@ -23,7 +23,7 @@ let
     "GITEA_TOKEN"
     "GITHUB_TOKEN"
     "HTTP_TO_SMTP_PROXY_API_KEY"
-    "MADDY_NOREPLY_PASSWORD" # #2258 base.yaml smtp login: expanded from the run's env, so it must pass through like a step var
+    "MADDY_NOREPLY_PASSWORD" # #2258 lib/mail-failure.sh smtp login: it must pass through like a step var
     "NOREPLY_PASSWORD"
     "BACKUP_S3_ACCESS_KEY"
     "BACKUP_S3_SECRET_KEY"

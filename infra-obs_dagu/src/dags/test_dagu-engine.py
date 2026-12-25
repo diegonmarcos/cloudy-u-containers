@@ -141,13 +141,12 @@ def run_fixture(dagu, restore_error_mail=False, fixture=FIXTURE, drop_chain=Fals
             (t / name).write_text(body)
             (t / name).chmod(0o755)
         smtp = Smtp()
-        base = BASE.replace("host: maddy.mesh.diegonmarcos.com", "host: 127.0.0.1") \
-            .replace('port: "587"', f'port: "{smtp.port}"') \
-            .replace("/var/lib/dagu/dags/lib/", f"{t}/dags/lib/")
+        base = BASE.replace("/var/lib/dagu/dags/lib/", f"{t}/dags/lib/")
         if drop_chain:
             base = base.replace("\ntype: chain\n", "\n")
         if restore_error_mail:
-            base = base.replace("handler_on:", "error_mail:\n  from: a@example.com\n  to: b@example.com\nhandler_on:")
+            base = base.replace("handler_on:", f'smtp:\n  host: 127.0.0.1\n  port: "{smtp.port}"\nerror_mail:\n'
+                                "  from: a@example.com\n  to: b@example.com\nhandler_on:")
         env = env_for(t, base, {
             "PATH": f"{t}/bin:{os.environ['PATH']}", "FAKE_DIR": str(t / "fake"), "MAIL_FAILURE_CURL": str(t / "bin/mailcurl"),
             "MADDY_NOREPLY_PASSWORD": "probe-password", "GITHUB_TOKEN": "probe-token",
@@ -272,7 +271,7 @@ with tempfile.TemporaryDirectory() as tmp:
     mrec, _, _ = run_fixture(new, fixture=CHAIN, drop_chain=True)
     check(mrec["out"].get("order") != "first\nsecond", "mutant without base `type: chain` is red (steps run in parallel)")
     _, mhits, _ = run_fixture(new, restore_error_mail=True)
-    check(mhits > 0, "mutant error_mail restored is red (Dagu would mail a second copy)")
+    check(mhits > 0, "mutant smtp + error_mail restored is red (Dagu would open its own SMTP connection)")
 
     ok = {BUILD["domain"]: 200, BUILD["dns"]: 200, "127.0.0.1": 200, "evil.example.org": 400, "root": 200, "bridge_start": 200}
     res = serve(new)

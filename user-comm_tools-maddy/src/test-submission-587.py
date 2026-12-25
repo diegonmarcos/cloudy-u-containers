@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The mesh-only :587 submission listener (Dagu failure mails). A real maddy (the image's version) serves the rendered
-template on loopback: STARTTLS is offered, AUTH is neither offered nor accepted before TLS, 587 offers PLAIN and LOGIN
-after TLS (LOGIN for Dagu 2.5.0, #2258), 465 offers PLAIN and never LOGIN. Both endpoints import the one
-submission_pipeline snippet. The declared :587 bind is the mesh address alone. Mutants (`insecure_auth yes` in the
-shared pipeline; `sasl_login yes` on 465; `sasl_login` dropped from 587) must turn red.
+template on loopback: STARTTLS is offered, AUTH is neither offered nor accepted before TLS, and after it 587 and 465
+offer PLAIN and never LOGIN (#2269: no client needs it). Both endpoints import the one submission_pipeline snippet. The
+declared :587 bind is the mesh address alone. Mutants (`insecure_auth yes` in the shared pipeline; `sasl_login yes` on
+465; `sasl_login yes` back on 587) must turn red.
 Run: python3 src/test-submission-587.py   (docker; or MADDY_BIN=/path/to/maddy)"""
 import json, os, re, shutil, smtplib, socket, ssl, subprocess, sys, tempfile, time
 
@@ -32,7 +32,7 @@ def static():
         fail("465 and 587 must be separate endpoints, one each")
     for port, body in by.items():
         lines = [l.strip() for l in body.splitlines() if l.strip() and not l.strip().startswith("#")]
-        want = (["sasl_login yes"] if port == "587" else []) + ["import submission_pipeline"]
+        want = ["import submission_pipeline"]
         if lines != want:
             fail(f"{port} endpoint must hold exactly {want} (shared pipeline, no drift), has {lines}")
     if TPL.count("(submission_pipeline) {") != 1:
@@ -127,7 +127,7 @@ def probe(tpl):
 def verdict(starttls, early, code, late, implicit):
     if not starttls: return "587 does not offer STARTTLS"
     if early or code < 500: return f"587 takes AUTH before TLS (advertised={early}, reply {code})"
-    if late != {"PLAIN", "LOGIN"}: return f"587 must offer exactly PLAIN and LOGIN after STARTTLS, offers {sorted(late)}"
+    if late != {"PLAIN"}: return f"587 must offer exactly PLAIN after STARTTLS, offers {sorted(late)}"
     if implicit != {"PLAIN"}: return f"465 must offer exactly PLAIN (no LOGIN), offers {sorted(implicit)}"
     return None
 
@@ -139,10 +139,10 @@ if err: fail(err)
 mutants = {
     "insecure_auth in the shared pipeline": TPL.replace("    auth &local_authdb\n", "    auth &local_authdb\n    insecure_auth yes\n", 1),
     "sasl_login on 465": TPL.replace("tls://127.0.0.1:465 {\n", "tls://127.0.0.1:465 {\n    sasl_login yes\n", 1),
-    "sasl_login dropped from 587": TPL.replace("    sasl_login yes\n    import submission_pipeline\n", "    import submission_pipeline\n", 1),
+    "sasl_login back on 587": TPL.replace("submission @LISTEN_587@ {\n", "submission @LISTEN_587@ {\n    sasl_login yes\n", 1),
 }
 for name, mutant in mutants.items():
     assert mutant != TPL, name
     if verdict(*probe(mutant)) is None: fail(f"mutant survived: {name}")
-print(f"ok   587: STARTTLS offered, AUTH refused before TLS ({result[2]}), PLAIN+LOGIN after TLS; 465 PLAIN only; "
+print(f"ok   587: STARTTLS offered, AUTH refused before TLS ({result[2]}), PLAIN only after TLS, as 465; "
       f"one shared pipeline; mesh bind only; {len(mutants)} mutants red")
