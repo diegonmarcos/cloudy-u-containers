@@ -134,7 +134,7 @@ RUN curl -fSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffm
 
 # Final stage using distroless for minimal attack surface
 # ── LOCAL ADDITION (#2339): the plugin as a prepackaged plugin (installed at start, enabled in compose.nix) ─
-COPY --from=c3-pack --chown=2000:2000 /p/out/cloud-chat-ui.tar.gz /mattermost/prepackaged_plugins/cloud-chat-ui.tar.gz
+COPY --from=c3-pack --chown=2000:2000 /p/out/cloud-chat-ui.tar.gz /p/out/cloud-chat-ui.tar.gz.sig /mattermost/prepackaged_plugins/
 # ── end LOCAL ADDITION ──────────────────────────────────────────────────────────────────────────────────────
 
 FROM gcr.io/distroless/base-debian12

@@ -54,7 +54,7 @@ jobs:
         run: |
           url=$(jq -r .docker.build_args.MM_PACKAGE ../../build.json 2>/dev/null || jq -r .docker.build_args.MM_PACKAGE ../build.json)
           curl -fsSL "${url/arm64/amd64}" | tar -xz -C "$RUNNER_TEMP"
-          cp arm64/cloud-chat-ui/out/cloud-chat-ui.tar.gz "$RUNNER_TEMP/mattermost/prepackaged_plugins/"
+          cp arm64/cloud-chat-ui/out/cloud-chat-ui.tar.gz arm64/cloud-chat-ui/out/cloud-chat-ui.tar.gz.sig "$RUNNER_TEMP/mattermost/prepackaged_plugins/"
           (cd "$RUNNER_TEMP/mattermost" && nohup bin/mattermost server > "$RUNNER_TEMP/mm.log" 2>&1 &)
           for i in $(seq 60); do curl -fs localhost:8065/api/v4/system/ping && break; sleep 2; done
           curl -fs localhost:8065/api/v4/system/ping
