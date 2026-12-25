@@ -133,8 +133,9 @@ RUN curl -fSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffm
   && rm -rf /tmp/ffmpeg.tar.xz /tmp/ffmpeg-master-latest-linuxarm64-gpl
 
 # Final stage using distroless for minimal attack surface
-# ── LOCAL ADDITION (#2339): the plugin as a prepackaged plugin (installed at start, enabled in compose.nix) ─
-COPY --from=c3-pack --chown=2000:2000 /p/out/cloud-chat-ui.tar.gz /p/out/cloud-chat-ui.tar.gz.sig /mattermost/prepackaged_plugins/
+# ── LOCAL ADDITION (#2339): the plugin bundle and the entrypoint that puts it in the file store at start ─────
+COPY --from=c3-pack --chown=2000:2000 /p/out/cloud-chat-ui.tar.gz /mattermost/c3/cloud-chat-ui.tar.gz
+COPY --from=c3-pack --chown=2000:2000 /p/server/dist-seed/seed /mattermost/c3/seed
 # ── end LOCAL ADDITION ──────────────────────────────────────────────────────────────────────────────────────
 
 FROM gcr.io/distroless/base-debian12
@@ -186,6 +187,8 @@ HEALTHCHECK --interval=30s --timeout=10s \
 
 # Configure entrypoint and command with proper permissions
 WORKDIR /mattermost
+# LOCAL ADDITION (#2339)
+ENTRYPOINT ["/mattermost/c3/seed"]
 CMD ["/mattermost/bin/mattermost"]
 
 EXPOSE 8065 8067 8074 8075
