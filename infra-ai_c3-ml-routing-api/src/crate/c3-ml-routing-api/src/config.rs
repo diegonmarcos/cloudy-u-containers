@@ -107,6 +107,16 @@ pub struct ServiceDecl {
     pub media: String,
     #[serde(default)]
     pub free_models: Option<bool>,
+    /// #2390: every external call of this service goes to a `:free` model, whatever the caller asks and whatever the
+    /// caps say (a runtime budget override cannot open it).
+    #[serde(default)]
+    pub free_only: bool,
+    /// #2390: the `:free` chat model that answers this service's Decisions calls (no free Decisions model exists).
+    #[serde(default)]
+    pub decisions_model: Option<String>,
+    /// #2390: X-C3-Purpose values whose answers act on their own; refused until the free model is validated for them.
+    #[serde(default)]
+    pub refused_purposes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -144,6 +154,12 @@ impl Config {
             if s.media != "allow" && s.media != "block" {
                 return Err(format!("service {id}: media must be allow or block"));
             }
+            if s.decisions_model.as_deref().is_some_and(|m| !m.ends_with(":free")) {
+                return Err(format!("service {id}: decisions_model must be a :free model"));
+            }
+            if s.free_only && s.free_models != Some(true) {
+                return Err(format!("service {id}: free_only needs free_models true"));
+            }
         }
         if self.lanes.interactive == 0 || self.lanes.bulk == 0 {
             return Err("lanes: both lanes need at least one permit".into());
@@ -176,6 +192,10 @@ impl Config {
 
     pub fn media_allowed(&self, id: &str) -> bool {
         self.service(id).map(|s| s.media == "allow").unwrap_or(self.media.default == "allow")
+    }
+
+    pub fn free_only(&self, id: &str) -> bool {
+        self.service(id).map(|s| s.free_only).unwrap_or(false)
     }
 
     pub fn free_allowed(&self, id: &str) -> bool {

@@ -57,6 +57,11 @@
     "cookie_expire": "12h",
     "cookie_expire_seconds": 43200,
     "rd_domain": "diegonmarcos.com",
+    "session_origins": [
+      "https://cloud.diegonmarcos.com",
+      "https://auth.diegonmarcos.com",
+      "https://account.diegonmarcos.com"
+    ],
     "providers": [
       {
         "id": "google",

@@ -65,7 +65,8 @@ jobs:
           set -e
           need() { n=$(grep -cE "^test $1.* ok$" test.log || true); echo "$1: $n (need >= $2)"; [ "$n" -ge "$2" ]; }
           need 'g1_' 2
-          need 'g2_' 13
+          need 'g2_' 15
+          need 'g2_jev_lane_reaches_no_paid_model' 1
           need 'g3_' 2
           need 'every_route_case_holds' 1
           need 'same_rows_and_options_reproduce' 1
@@ -83,6 +84,22 @@ jobs:
           need 'tokenizer_self_check_failure_refuses_e5_small' 1
           need 'a_missing_local_model_answers_not_installed' 1
           need 'bench_ab_' 2
+      # #2390 mutation proof: with the free_only rule removed Jev's lane reaches a paid model, and the test must fail
+      # on exactly that (a build error does not count).
+      - name: a mutant that lets Jev's lane reach a paid model goes red
+        shell: bash
+        run: |
+          set -eu
+          f=c3-ml-routing-api/src/chat.rs
+          cp "$f" /tmp/chat.rs.orig
+          sed -i 's/|| (!free \&\& st.cfg.free_only(service))/|| false/' "$f"
+          ! cmp -s "$f" /tmp/chat.rs.orig
+          rc=0
+          cargo test --locked -p c3-ml-routing-api --test gateway g2_jev_lane_reaches_no_paid_model > mutant.log 2>&1 || rc=$?
+          cp /tmp/chat.rs.orig "$f"
+          grep -E 'paid model on|panicked|test result' mutant.log || true
+          test "$rc" != 0
+          grep -q 'paid model on /v1/chat/completions' mutant.log
       - name: release build of the shipped binary (same command as the image)
         run: cargo build --release --locked --bin c3-ml-routing-api && ls -l target/release/c3-ml-routing-api
 

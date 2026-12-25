@@ -230,7 +230,8 @@ type resp struct {
 }
 
 var compared = []string{"Content-Type", "Content-Length", "Cache-Control", "X-Content-Type-Options", "Location", "Set-Cookie",
-	"X-Auth-Request-Email", "Content-Security-Policy", "Connection"}
+	"X-Auth-Request-Email", "Content-Security-Policy", "Connection",
+	"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Vary"}
 
 func (s *side) do(t *testing.T, st step, vars map[string]string) resp {
 	sub := func(x string) string {

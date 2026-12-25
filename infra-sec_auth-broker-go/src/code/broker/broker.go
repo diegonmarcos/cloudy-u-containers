@@ -71,6 +71,7 @@ type Broker struct {
 	id               string
 	cookieName       string
 	cookieDomain     string
+	origins          []string
 	ttl              int64
 	rdDomain         string
 	emails           []string
@@ -246,6 +247,7 @@ func New(cfg Config) (*Broker, error) {
 		return nil, err
 	}
 	b.rdDomain = b.ab.str("rd_domain", "diegonmarcos.com")
+	b.origins = b.ab.strs("session_origins")
 	for _, e := range b.ab.strs("allowed_emails") {
 		b.emails = append(b.emails, strings.ToLower(fleetauth.PyStrip(e)))
 	}
@@ -434,6 +436,52 @@ func (b *Broker) checkCookie(value string) (fleetauth.Value, bool) {
 	}
 	sub, ok := d.O.Get("sub")
 	return sub, ok
+}
+
+// claims is {login, provider, expires} of the first valid session whose identity is still allowlisted, else nil.
+func (b *Broker) claims(cookieHeader string) *fleetauth.Object {
+	for _, part := range strings.Split(cookieHeader, ";") {
+		k, v, _ := strings.Cut(fleetauth.PyStrip(part), "=")
+		if k != b.cookieName {
+			continue
+		}
+		if _, ok := b.checkCookie(v); !ok {
+			continue
+		}
+		raw, err := b64d(strings.Split(v, ".")[1])
+		if err != nil {
+			continue
+		}
+		d, err := fleetauth.ParseJSON(raw)
+		if err != nil || d.K != fleetauth.Obj {
+			continue
+		}
+		sv, _ := d.O.Get("sub")
+		sub := strings.ToLower(fleetauth.PyStr(sv))
+		login := ""
+		for _, a := range b.gh {
+			if strings.ToLower(a.email) == sub {
+				login = a.login
+				break
+			}
+		}
+		for _, e := range b.emails {
+			if login == "" && e == sub {
+				login = sub
+			}
+		}
+		if login == "" {
+			continue
+		}
+		provider := ""
+		if p, ok := d.O.Get("p"); ok {
+			provider = fleetauth.PyStr(p)
+		}
+		ev, _ := d.O.Get("exp")
+		exp, _ := fleetauth.PyInt(ev)
+		return obj("login", login, "provider", provider, "expires", exp.Int64())
+	}
+	return nil
 }
 
 // sessionEmail is the first valid session cookie's sub, as text, when it is truthy.

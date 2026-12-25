@@ -35,6 +35,7 @@ async fn fake_upstream() -> (String, Arc<Seen>) {
         Json(json!({ "data": [
             { "id": "test/cheap", "pricing": { "prompt": "0.000001", "completion": "0.000002" } },
             { "id": "test/free:free", "pricing": { "prompt": "0", "completion": "0" } },
+            { "id": "test/router", "pricing": { "prompt": "-1", "completion": "-1" } },
             { "id": "test/midstream-error", "pricing": { "prompt": "0.000001", "completion": "0.000002" } },
             { "id": "mistralai/mistral-small-3.2-24b-instruct", "pricing": { "prompt": "0.0000001", "completion": "0.0000003" } }
         ]}))
@@ -48,7 +49,11 @@ async fn fake_upstream() -> (String, Arc<Seen>) {
             Value::Array(p) => p.iter().filter_map(|x| x["text"].as_str()).collect::<Vec<_>>().join(" "),
             _ => String::new(),
         };
-        let reply = format!("You said: {said}");
+        // #2390: a decision request (the gateway's emulation) is answered with probabilities.
+        let reply = match serde_json::from_str::<Value>(&said) {
+            Ok(v) if v.get("questions").is_some() => json!({ "answers": { "q": { "noul": 0.91 } } }).to_string(),
+            _ => format!("You said: {said}"),
+        };
         if b["stream"] == json!(true) {
             let mut out = String::from(": OPENROUTER PROCESSING\n\n");
             let chars: Vec<char> = reply.chars().collect();
@@ -594,6 +599,71 @@ async fn g2_decisions_redacts_state_and_ledgers_cost() {
     assert_eq!(row["cost_usd"], 0.0004);
     assert_eq!(row["cost_source"], "actual");
     assert_eq!(row["purpose"], "decisions");
+}
+
+/// #2390: Jev's lane (the real build.json entry) never reaches a paid model, even with its caps raised at runtime.
+#[tokio::test(flavor = "multi_thread")]
+async fn g2_jev_lane_reaches_no_paid_model() {
+    let g = start().await;
+    g.put_key().await;
+    let bj: Value = serde_json::from_str(&std::fs::read_to_string(repo_root().join("infra-ai_c3-ml-routing-api/build.json")).unwrap()).unwrap();
+    let gw = &bj["runtime"]["gateway"];
+    assert_eq!(gw["budgets"]["services"]["jev-sidecar"], json!({ "daily_usd": 0, "monthly_usd": 0 }));
+    let lane = gw["services"]["jev-sidecar"]["decisions_model"].as_str().unwrap().to_string();
+    assert!(lane.ends_with(":free"), "{lane}");
+    let (s, _) = g
+        .admin(reqwest::Method::PUT, "/v1/admin/budgets", Some(json!({ "global": { "daily_usd": 1.0, "monthly_usd": 5.0 }, "services": { "jev-sidecar": { "daily_usd": 1.0, "monthly_usd": 5.0 } } })))
+        .await;
+    assert_eq!(s, 200);
+    for (path, body) in [
+        ("/v1/chat/completions", chat_body("test/cheap", "hi", false)),
+        ("/v1/chat/completions", chat_body("test/router", "hi", false)),
+        ("/v1/embeddings", json!({ "model": "test/cheap", "input": "hi" })),
+    ] {
+        let (s, _, v) = g.post(path, "jev-sidecar", body).await;
+        assert_eq!((s, v["error"]["type"].as_str()), (403, Some("model_not_allowed")), "paid model on {path}: {v}");
+    }
+    assert!(g.seen.calls.lock().unwrap().is_empty(), "no paid request left the gateway");
+
+    // The pinned paid Decisions model is answered by the lane's free chat model, at 0 USD.
+    let ask = json!({ "model": "typesafe/jev-1.13", "state": { "from": "ana@example.com" }, "questions": { "q": { "type": "noul", "instructions": "x" } } });
+    let (s, _, v) = g.post("/v1/decisions", "jev-sidecar", ask.clone()).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["answers"]["q"]["noul"], 0.91);
+    assert_eq!(v["model"], json!(lane));
+    let seen = g.seen.calls.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].0, "chat", "never the paid Decisions endpoint");
+    assert_eq!(seen[0].1["model"], json!(lane));
+    assert_eq!(seen[0].1["provider"]["max_price"], json!({ "prompt": 0, "completion": 0 }));
+    assert!(!seen[0].1.to_string().contains("ana@example.com"), "masked before it left");
+    assert_eq!(g.last_row()["cost_usd"], 0.00002, "the ledger keeps what upstream billed");
+
+    // Fields that could route or bill elsewhere are dropped.
+    let mut body = chat_body("test/free:free", "hi", false);
+    body["models"] = json!(["test/cheap"]);
+    body["plugins"] = json!([{ "id": "web" }]);
+    body["provider"] = json!({ "max_price": { "prompt": 100 } });
+    let (s, _, v) = g.post("/v1/chat/completions", "jev-sidecar", body).await;
+    assert_eq!(s, 200, "{v}");
+    let sent = g.chat_calls().last().unwrap().1.clone();
+    assert!(sent.get("models").is_none() && sent.get("plugins").is_none(), "{sent}");
+    assert_eq!(sent["provider"]["max_price"], json!({ "prompt": 0, "completion": 0 }));
+
+    // The two uses that approve a tool call on their own get no opinion, with a type no caller falls through on.
+    for purpose in ["jev-gate:claude_permission", "jev-gate:goose_pretool"] {
+        let r = g.http.post(format!("{}/v1/decisions", g.url)).header("X-C3-Service", "jev-sidecar").header("X-C3-Purpose", purpose).json(&ask).send().await.unwrap();
+        assert_eq!(r.status().as_u16(), 403);
+        assert_eq!(r.json::<Value>().await.unwrap()["error"]["type"], "model_not_allowed");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn g2_a_router_price_does_not_slip_under_the_cap() {
+    let g = start().await;
+    g.put_key().await;
+    let (s, _, v) = g.post("/v1/chat/completions", "relay-search-chat", chat_body("test/router", "hi", false)).await;
+    assert_eq!((s, v["error"]["type"].as_str()), (402, Some("over_budget")), "{v}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

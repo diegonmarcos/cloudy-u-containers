@@ -63,6 +63,7 @@
       MAIL_DOMAIN    = buildJson.domain;
       OCI_RELAY_HOST = buildJson.oci_relay.host;
       OCI_RELAY_PORT = buildJson.oci_relay.port;
+      LIST_UNSUBSCRIBE_URL = buildJson.oci_relay.list_unsubscribe_url;
       STALWART_RELAY_HOST = buildJson.stalwart_relay.host;
       STALWART_RELAY_PORT = toString buildJson.stalwart_relay.port;
     };
@@ -140,6 +141,7 @@
           ./mail-sieve-subset-delivery-time.sh
           ./mail-sieve-subset-delivery-shadow.sh
           ./mail-sieve-subset-post-hoc.sh
+          ./mail-list-unsubscribe.sh
           # A file on disk, compiled by derive-mail-rules.ts and committed like
           # the rest of dist/. Consumed by the subset scripts at
           # /data/mail-rules.json; filename stable so mounts need no change.

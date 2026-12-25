@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -144,6 +145,51 @@ func (b *Broker) doGet(w http.ResponseWriter, r *http.Request) {
 		} else {
 			b.text(w, 401)
 		}
+		return
+	}
+	crossSite := fleetauth.Hdr(r, "Sec-Fetch-Site") == "cross-site"
+	if op == "/session" {
+		o := fleetauth.Hdr(r, "Origin")
+		var extra []hdr
+		if o != "" {
+			if !slices.Contains(b.origins, o) {
+				b.json(w, 403, obj("error", "forbidden"))
+				return
+			}
+			extra = append(extra, hdr{"Access-Control-Allow-Origin", o}, hdr{"Access-Control-Allow-Credentials", "true"})
+		}
+		extra = append(extra, hdr{"Vary", "Origin"})
+		if c := b.claims(fleetauth.Latin1ToStr(r.Header.Get("Cookie"))); c != nil {
+			b.json(w, 200, c, extra...)
+		} else {
+			b.json(w, 401, obj("error", "unauthorized"), extra...)
+		}
+		return
+	}
+	if op == "/session.js" {
+		ref := fleetauth.Hdr(r, "Referer")
+		if crossSite || !slices.ContainsFunc(b.origins, func(o string) bool { return strings.HasPrefix(ref, o+"/") }) {
+			b.text(w, 403)
+			return
+		}
+		who := "null"
+		if c := b.claims(fleetauth.Latin1ToStr(r.Header.Get("Cookie"))); c != nil {
+			who = fleetauth.DumpJSON(fleetauth.ObjV(c))
+		}
+		b.send(w, 200, "window.__fleetSession("+who+");\n", "application/javascript; charset=utf-8")
+		return
+	}
+	if op == "/logout" {
+		if crossSite {
+			b.text(w, 403)
+			return
+		}
+		_, q := fleetauth.ParseQS(u.Query)
+		rd := fleetauth.S("")
+		if v := q["rd"]; len(v) > 0 {
+			rd = fleetauth.S(v[0])
+		}
+		b.text(w, 302, hdr{"Location", b.safeRD(rd)}, hdr{"Set-Cookie", b.setCookie("", 0)})
 		return
 	}
 	if op == "/cf-auth" {

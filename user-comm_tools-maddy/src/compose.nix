@@ -46,6 +46,8 @@ in
         # Config + startup script (rendered by engine into dist/configs/)
         "./configs/maddy.conf.tpl:/etc/maddy/maddy.conf.tpl:ro"
         "./configs/init.sh:/etc/maddy/init.sh:ro"
+        # #2379 check.command on the submission pipeline, run with /bin/sh
+        "./assets/mail-list-unsubscribe.sh:/etc/maddy/mail-list-unsubscribe.sh:ro"
         # Wildcard cert from Caddy, pushed out-of-band to the VM
         "./tls:/data/tls:ro"
         # DKIM keys: init.sh writes from DKIM_PRIVATE_KEY_B64 secret into the

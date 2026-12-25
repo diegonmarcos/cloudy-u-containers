@@ -144,8 +144,14 @@ async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<
     call.model = model.clone();
     body["model"] = json!(model);
     st.switches.check_external(&call.service)?;
-    if model.ends_with(":free") && !st.cfg.free_allowed(&call.service) {
-        return Err(ApiError::ModelNotAllowed(model));
+    check_model(st, &call.service, &model)?;
+    let free_only = st.cfg.free_only(&call.service);
+    if free_only {
+        // #2390: request fields that can route to, or bill, something else than `model`.
+        let o = body.as_object_mut().unwrap();
+        for k in ["models", "route", "plugins", "web_search_options", "provider"] {
+            o.remove(k);
+        }
     }
     let c3 = body.as_object_mut().unwrap().remove("c3");
     let known = known_entities(c3.as_ref());
@@ -176,6 +182,9 @@ async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<
         *provider = json!({});
     }
     provider["data_collection"] = json!("deny");
+    if free_only {
+        provider["max_price"] = json!({ "prompt": 0, "completion": 0 });
+    }
     body["usage"] = json!({ "include": true });
 
     let resp = st
@@ -416,6 +425,15 @@ impl SseRewriter {
     }
 }
 
+/// The model rules of every external call: `:free` needs the service's opt-in, and a free_only service gets nothing else.
+pub fn check_model(st: &AppState, service: &str, model: &str) -> Result<(), ApiError> {
+    let free = model.ends_with(":free");
+    if (free && !st.cfg.free_allowed(service)) || (!free && st.cfg.free_only(service)) {
+        return Err(ApiError::ModelNotAllowed(model.to_string()));
+    }
+    Ok(())
+}
+
 pub async fn decisions(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Bytes) -> Response {
     let t0 = Instant::now();
     let rid = request_id();
@@ -439,12 +457,22 @@ async fn decisions_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Re
     if !body.is_object() {
         return Err(ApiError::BadRequest("the body is a JSON object".into()));
     }
-    let model = st.cfg.alias(body.get("model").and_then(|m| m.as_str()).unwrap_or("typesafe/jev-1.13"));
+    let mut model = st.cfg.alias(body.get("model").and_then(|m| m.as_str()).unwrap_or("typesafe/jev-1.13"));
+    let decl = st.cfg.service(&call.service).cloned();
+    let free_only = st.cfg.free_only(&call.service);
+    if free_only && !model.ends_with(":free") {
+        // #2390: the caller pins a paid Decisions model; this service's lane answers with its declared free one.
+        if let Some(m) = decl.as_ref().and_then(|d| d.decisions_model.clone()) {
+            model = m;
+        }
+    }
     call.model = model.clone();
     body["model"] = json!(model);
     st.switches.check_external(&call.service)?;
-    if model.ends_with(":free") && !st.cfg.free_allowed(&call.service) {
-        return Err(ApiError::ModelNotAllowed(model));
+    check_model(st, &call.service, &model)?;
+    if decl.as_ref().is_some_and(|d| d.refused_purposes.contains(&call.purpose)) {
+        // Not a fall-through type: a caller gets no opinion here and never tries a paid road of its own.
+        return Err(ApiError::ModelNotAllowed(format!("{model} (not validated for {})", call.purpose)));
     }
     let c3 = body.as_object_mut().unwrap().remove("c3");
     let known = known_entities(c3.as_ref());
@@ -457,7 +485,7 @@ async fn decisions_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Re
     if policy == Policy::Block && sess.count > 0 {
         return Err(ApiError::BlockedPii(sess.count));
     }
-    let estimate = st.cfg.upstream.decisions_est_call_cost_usd;
+    let estimate = if free_only { 0.0 } else { st.cfg.upstream.decisions_est_call_cost_usd };
     let reservation = st.budgets.reserve(&st.ledger, &call.service, &model, estimate)?;
     let key = st.keys.get("openrouter").ok_or_else(|| ApiError::NoKey("OpenRouter".into()))?;
     let provider = body.as_object_mut().unwrap().entry("provider").or_insert_with(|| json!({}));
@@ -465,10 +493,16 @@ async fn decisions_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Re
         *provider = json!({});
     }
     provider["data_collection"] = json!("deny");
+    let questions = body.get("questions").cloned().unwrap_or(Value::Null);
+    let (path, body) = if free_only {
+        ("/v1/chat/completions", crate::emulate::request(&model, body.get("state").unwrap_or(&Value::Null), &questions))
+    } else {
+        ("/alpha/decisions", body)
+    };
     let resp = st
         .upstream
         .http
-        .post(st.upstream.url("/alpha/decisions"))
+        .post(st.upstream.url(path))
         .bearer_auth(key.as_str())
         .header("X-Title", "C3 ML Routing")
         .json(&body)
@@ -480,6 +514,9 @@ async fn decisions_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Re
         return Err(upstream_error(st, resp).await);
     }
     let mut v: Value = resp.json().await.map_err(|_| ApiError::UpstreamError { status: 200, message: "answer is not JSON".into() })?;
+    if free_only {
+        v = crate::emulate::answer(&v, &model, &questions).ok_or_else(|| ApiError::UpstreamError { status: 200, message: "the free model gave no usable answers".into() })?;
+    }
     if policy == Policy::Reversible {
         redact::restore_all(&mut v, &st.redactor, &sess);
     }
