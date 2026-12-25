@@ -1,0 +1,1 @@
+{"name": "cloud-chat-ui-e2e", "private": true, "devDependencies": {"@playwright/test": "1.49.1"}}
