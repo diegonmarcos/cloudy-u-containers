@@ -183,6 +183,11 @@ def scenarios(dagu, stub_port, script):
         recs = {k: f.record(n, k) for n, k in (("long", "l1"), ("idem", "i1"), ("idemlong", "rerun-old"))}
         r["recorded"] = all(v.get("status") == 3 and v.get("error") == "interrupted by deploy" for v in recs.values()) \
             and f.status("long", "l1") == 3
+        if not r["recorded"]:
+            for n, k in (("long", "l1"), ("idem", "i1"), ("idemlong", "rerun-old")):
+                v = recs[k]
+                print(f"{n} {k}: file status={v.get('status')} error={v.get('error')!r} api status={f.status(n, k)} "
+                      f"files={[str(x.relative_to(f.t)) for x in sorted(f.t.glob(f'runs/{n}/**/*_{k}/**/status.jsonl'))]}")
         r["no_post"] = not posts
         ledger = {x["runId"]: x for x in f.lines("interrupted.jsonl")}
         r["ledger"] = set(ledger) == {"l1", "i1", "rerun-old"} and all(x["recordedAs"] == "interrupted by deploy" for x in ledger.values())

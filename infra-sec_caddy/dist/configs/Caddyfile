@@ -5445,6 +5445,22 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
+  # Cloud Search (#2371), published from cloudy-h-webapps-mob WebApps-Static/cloud-search
+  search.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+
+
+    rewrite * /cloud-search{uri}
+reverse_proxy https://diegonmarcos.github.io {
+  header_up Host diegonmarcos.github.io
+  header_up X-Real-IP {http.request.remote.host}
+}
+
+      import edge_errors
+  }
+
 
   # ════════════════════════════════════════════════════════════
   # PATH-BASED ROUTES (from path_routes[])
