@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: cargo test (repository scan)
         working-directory: infra-obs_reports/src/src
-        run: cargo test --locked -p cloud-sec-data repo_scan 2>&1 | tee test.log; test "${PIPESTATUS[0]}" = 0
+        run: cargo test -p cloud-sec-data repo_scan 2>&1 | tee test.log; test "${PIPESTATUS[0]}" = 0
       - name: the planted z_archive credential test ran
         working-directory: infra-obs_reports/src/src
         run: grep -q 'a_planted_secret_in_z_archive_is_found ... ok' test.log
