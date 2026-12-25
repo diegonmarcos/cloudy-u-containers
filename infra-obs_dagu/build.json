@@ -146,6 +146,9 @@
     "dag-secret-text": {
       "cmd": "python3 src/dags/test_dag-secret-text.py"
     },
+    "security_tls-expiry": {
+      "cmd": "python3 src/dags/test_security_tls-expiry.py"
+    },
     "dag-keys": {
       "cmd": "python3 src/dags/test_dag-keys.py"
     },
