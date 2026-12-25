@@ -12,20 +12,11 @@ shell: /bin/bash
 # graph, which ran every multi-step DAG without `depends` in parallel. Guard: src/dags/test_dagu-engine.py.
 type: chain
 
-smtp:
-  # #2258: maddy's mesh-only STARTTLS submission listener. Dagu's notification mailer has no implicit-TLS mode (still so in 2.31.1:
-  # STARTTLS only; :465 ended every mail with "mail sending timeout after 30s"). The host is maddy's mesh name, never its IP or mail.diegonmarcos.com (which
-  # is the webmail here): the name must resolve to maddy and be a SAN on its cert. No skip-verify, no plaintext.
-  # The password is maddy's own no-reply secret, imported by build.json secrets_from (one source, no second copy).
-  # Dagu expands smtp fields from DAG env and `secrets:` only, never from the container environment: a bare
-  # $VAR here was sent literally (maddy: 535 Invalid credentials). The `secrets:` entry below is what defines it.
-  # Guard: src/dags/test_smtp-submission.py.
-  host: maddy.mesh.diegonmarcos.com
-  port: "587"
-  username: "no-reply@diegonmarcos.com"
-  password: "$MADDY_NOREPLY_PASSWORD"
+# #2269 no smtp block on purpose: Dagu sends no mail itself. Its mailer (still so in 2.31.1) tries SASL LOGIN first and
+# retries PLAIN on the connection it already closed, and maddy offers PLAIN only. The failure mail is sent by
+# lib/mail-failure.sh (curl, AUTH PLAIN) from the handler below. Guard: src/dags/test_smtp-submission.py.
 
-# #2258 the smtp password above, read from the container env (compose env_file, passed through by DAGU_ENV_PASSTHROUGH).
+# #2258 maddy's no-reply password (lib/mail-failure.sh logs in with it), read from the container env (compose env_file, passed through by DAGU_ENV_PASSTHROUGH).
 secrets:
   - name: MADDY_NOREPLY_PASSWORD
     provider: env

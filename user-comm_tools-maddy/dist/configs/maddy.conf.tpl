@@ -167,12 +167,12 @@ smtp tcp://10.0.0.3:25 tcp://10.1.0.3:25 {
 # oci-mail (HM workflow currently blocked). Once /etc/hosts hijack is gone,
 # the loopback duplicates are no longer needed and can be dropped. Tracker:
 # pair-removal with etc-hosts-clean activation (see commits 8048d87da/ffce1b537).
-# 587 (2026-12-23): STARTTLS submission for clients that cannot speak implicit TLS (Dagu 2.5.0 hung 30 s on 465 and no
-# failure mail left). Bound to the mesh address only (build.json extra_ports[port=587].bind). Both endpoints import ONE
-# snippet (submission_pipeline), so auth, limits and routing cannot drift. Maddy offers no AUTH before STARTTLS
-# (insecure_auth stays off). 587 alone adds SASL LOGIN (#2258): Dagu 2.5.0 tries LOGIN first and its PLAIN fallback
-# reuses the connection it closed; LOGIN over TLS carries the same secret as PLAIN. Remove it once Dagu is fixed
-# (follow-up ticket). 465 stays PLAIN-only. Guard: src/test-submission-587.py.
+# 587 (2026-12-23): STARTTLS submission for clients that cannot use implicit TLS (Dagu's failure mail,
+# infra-obs_dagu lib/mail-failure.sh). Bound to the mesh address only (build.json extra_ports[port=587].bind). Both
+# endpoints import ONE snippet (submission_pipeline), so auth, limits and routing cannot drift. Maddy offers no AUTH
+# before STARTTLS (insecure_auth stays off). Both offer SASL PLAIN only: the LOGIN added on 587 for Dagu's own mailer
+# (#2258) went with it (#2269; Dagu 2.31.1 still tries LOGIN first and cannot fall back, so base.yaml has no smtp
+# block). Guard: src/test-submission-587.py.
 (submission_pipeline) {
     limits {
         all rate 50 1s
@@ -216,7 +216,6 @@ submission tls://10.0.0.3:465 tls://10.1.0.3:465 tls://127.0.0.1:465 {
 }
 
 submission tcp://10.0.0.3:587 {
-    sasl_login yes
     import submission_pipeline
 }
 
