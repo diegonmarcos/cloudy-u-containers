@@ -1,3 +1,15 @@
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║                                                                  ║
+// ║   GENERATED FILE — DO NOT EDIT                                   ║
+// ║                                                                  ║
+// ║   Source : user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/src/lib/model.ts
+// ║   Engine : 1_cicd/src/scripts/cloud-ship-container-engine.sh
+// ║   Rebuild: ./9_others/build.sh
+// ║                                                                  ║
+// ║   Manual edits will be overwritten on next build.                ║
+// ║                                                                  ║
+// ╚══════════════════════════════════════════════════════════════════╝
+
 // The webapp's redux state as the sidebar's categories (what the RN app reads from its database). Pure: state in, data out.
 
 import {isHiddenPurpose} from './rows';

@@ -1,3 +1,15 @@
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║                                                                  ║
+// ║   GENERATED FILE — DO NOT EDIT                                   ║
+// ║                                                                  ║
+// ║   Source : user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/src/ui/menu.tsx
+// ║   Engine : 1_cicd/src/scripts/cloud-ship-container-engine.sh
+// ║   Rebuild: ./9_others/build.sh
+// ║                                                                  ║
+// ║   Manual edits will be overwritten on next build.                ║
+// ║                                                                  ║
+// ╚══════════════════════════════════════════════════════════════════╝
+
 // The one menu of the sidebar (channel row, folder, category header): the mock's sheet at the bottom on a phone, at the pointer on
 // desktop. A press that starts outside it, Esc and Back close it; the row underneath never receives that press.
 

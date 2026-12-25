@@ -1,3 +1,15 @@
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║                                                                  ║
+// ║   GENERATED FILE — DO NOT EDIT                                   ║
+// ║                                                                  ║
+// ║   Source : user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/src/ui/sidebar.tsx
+// ║   Engine : 1_cicd/src/scripts/cloud-ship-container-engine.sh
+// ║   Rebuild: ./9_others/build.sh
+// ║                                                                  ║
+// ║   Manual edits will be overwritten on next build.                ║
+// ║                                                                  ║
+// ╚══════════════════════════════════════════════════════════════════╝
+
 // The dense sidebar of the approved mock: header totals, toolbar, filter chips, column heads, the folder tree with unlimited nesting
 // among Favorites / custom categories / direct messages, the sync footer and the phone tab bar.
 

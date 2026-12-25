@@ -1,4 +1,17 @@
 #!/bin/sh
+
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║                                                                  ║
+# ║   GENERATED FILE — DO NOT EDIT                                   ║
+# ║                                                                  ║
+# ║   Source : user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/build.sh
+# ║   Engine : 1_cicd/src/scripts/cloud-ship-container-engine.sh
+# ║   Rebuild: ./9_others/build.sh
+# ║                                                                  ║
+# ║   Manual edits will be overwritten on next build.                ║
+# ║                                                                  ║
+# ╚══════════════════════════════════════════════════════════════════╝
+
 # Builds the plugin bundle (run inside the image build stage and in CI): out/cloud-chat-ui.tar.gz and out/cloud-chat-ui/.
 # $1 = what to build: all (default), server (needs go) or webapp (needs node).
 set -eu

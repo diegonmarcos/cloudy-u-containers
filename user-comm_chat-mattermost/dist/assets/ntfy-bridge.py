@@ -362,6 +362,89 @@ def format_message(msg):
 
 _admin_headers = {}
 _router = None
+_provision = None
+_fanout = None
+
+
+def load_provision():
+    """mm-provision.py beside this file (classify, route_channels, host_channel: the routing rules, never a second copy)."""
+    global _provision
+    if _provision is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mm_provision", os.path.join(os.path.dirname(os.path.abspath(__file__)), "mm-provision.py"))
+        _provision = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_provision)
+    return _provision
+
+
+class NtfyFanout:
+    """#2398 the one publisher of the declared c3-* ntfy topics (Cloud C3 > Obsv > Alerts reads them). Every publisher keeps posting
+    to its legacy topic (untouched); each message that arrives there is copied to the c3 channel(s) alert_routing already files it
+    under. Error channels carry errors only: a success, a recovery or a digest is never copied; alert_routing.ntfy_fanout.feeds
+    names the topics that are a feed of their own (commits, deploy results), copied as they are."""
+
+    def __init__(self, rules, routing, peers, send, clock=time.time):
+        self.rules, self.routing, self.peers, self.send, self.clock = rules, routing, set(peers), send, clock
+        self._seen = {}
+
+    def declared(self):
+        """Every c3 topic the routing declares (app and website channels keep their own keyed topics, so c3-svc-* is not one)."""
+        names = set((self.routing.get("topic_channels") or {}).values()) | {self.routing.get("page_channel") or ""}
+        names |= {self.rules.host_channel(p, self.routing) for p in self.peers}
+        return {n for n in names if n.startswith("c3-") and not n.startswith("c3-svc-")}
+
+    def targets(self, topic, msg):
+        eo = self.routing.get("errors_only") or {}
+        cfg = self.routing.get("ntfy_fanout") or {}
+        if not cfg or topic.startswith("c3-") or topic == eo.get("info_topic"):    # off / a copy of a copy / a digest or success report
+            return []
+        if topic not in (cfg.get("feeds") or []) and self.rules.classify(msg, self.routing, topic) != "post":
+            return []
+        declared = self.declared()
+        return [n for n in self.rules.route_channels(topic, msg, self.routing, self.peers) if n in declared]
+
+    def publish(self, channel, msg):
+        """One message to one declared c3 topic; an undeclared name is refused."""
+        if channel not in self.declared():
+            raise ValueError(f"{channel} is not a declared c3 channel")
+        body = {"topic": channel, "message": (msg.get("message") or "")[:3800]}
+        body.update({k: msg[k] for k in ("title", "priority", "tags", "click") if msg.get(k)})
+        self.send(body)
+
+    def handle(self, topic, msg):
+        """Copies the message; returns the channels it reached. The same open error title is copied once per errors_only.dedup_s
+        (as in Cloud Chat); a recovery on the topic forgets it, so the next failure is copied again."""
+        eo = self.routing.get("errors_only") or {}
+        if topic != eo.get("info_topic") and self.rules.classify(msg, self.routing, topic) == "resolve":
+            mine = set(self.rules.route_channels(topic, msg, self.routing, self.peers))
+            self._seen = {k: v for k, v in self._seen.items() if k[0] not in mine}
+        every = topic in (eo.get("dedup_exempt_topics") or []) or topic in ((self.routing.get("ntfy_fanout") or {}).get("feeds") or [])
+        window, now, did = int(eo.get("dedup_s", 0) or 0), self.clock(), []
+        for name in self.targets(topic, msg):
+            key = (name, (msg.get("title") or "").strip())
+            if not every and window > 0 and key[1] and now - self._seen.get(key, -window) < window:
+                continue
+            try:
+                self.publish(name, msg)
+            except Exception as e:
+                log.error("c3 copy to %s failed: %s", name, e)
+                continue
+            self._seen[key] = now
+            did.append(name)
+        return did
+
+
+def ntfy_fanout():
+    """The fan-out of the running bridge; None when no routing declares it."""
+    global _fanout
+    if _fanout is None:
+        routing = json.loads(os.environ.get("MM_ALERT_ROUTING") or "{}")
+        if not routing.get("ntfy_fanout"):
+            return None
+        peers = {p["id"] for p in json.loads(os.environ.get("MM_MESH_PEERS") or "[]")}
+        send = lambda body: requests.post(NTFY_URL, json=body, timeout=10).raise_for_status()
+        _fanout = NtfyFanout(load_provision(), routing, peers, send)
+    return _fanout
 
 
 def alert_router(webhook_url):
@@ -369,10 +452,7 @@ def alert_router(webhook_url):
     resolves the original error post. None when no routing is declared (the bridge then mirrors every message as before)."""
     global _router
     if _router is None and os.environ.get("MM_ALERT_ROUTING", "").strip() not in ("", "{}"):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("mm_provision", os.path.join(os.path.dirname(os.path.abspath(__file__)), "mm-provision.py"))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        mod = load_provision()
         peers = {p["id"] for p in json.loads(os.environ.get("MM_MESH_PEERS") or "[]")}
         post = lambda channel, text, hook=None: requests.post(hook or webhook_url, json={"channel": channel, "text": text, "username": "ntfy"}, timeout=10)
         _router = mod.Router(json.loads(os.environ["MM_ALERT_ROUTING"]), lambda m, path, **kw: mm_api(m, path, _admin_headers, **kw),
@@ -399,6 +479,12 @@ def subscribe_and_bridge(webhook_url):
                 continue
             topic = msg.get("topic", "unknown")
             log.info("Received [%s]: %s", topic, msg.get("message", "")[:80])
+            try:
+                fanout = ntfy_fanout()
+                if fanout is not None:
+                    fanout.handle(topic, msg)
+            except Exception as e:
+                log.error("c3 copy of %s failed: %s", topic, e)
             try:
                 router = alert_router(webhook_url)
                 if router is not None:

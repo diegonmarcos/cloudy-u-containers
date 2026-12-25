@@ -1,3 +1,15 @@
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║                                                                  ║
+// ║   GENERATED FILE — DO NOT EDIT                                   ║
+// ║                                                                  ║
+// ║   Source : user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/server/seed/main.go
+// ║   Engine : 1_cicd/src/scripts/cloud-ship-container-engine.sh
+// ║   Rebuild: ./9_others/build.sh
+// ║                                                                  ║
+// ║   Manual edits will be overwritten on next build.                ║
+// ║                                                                  ║
+// ╚══════════════════════════════════════════════════════════════════╝
+
 // Command seed is the image's entrypoint (#2339): it puts the plugin bundle into the file store, then becomes the server.
 // The server installs every bundle of the file store at start and removes anything else found in its plugins directory; a
 // prepackaged bundle must be signed by a key it trusts, an unsigned one in the file store loads when signatures are off.

@@ -101,6 +101,29 @@ m["sizes"].update({"tmp_vol": G, "/opt/containers/p/assets/dags": G})
 check("B13 tmpfs volumes declared exempt and shipped project files need no cap",
       not [k for k, _, _ in db.evaluate(dict(DECL, exempt_volumes=["tmp_vol"]), m)[0] if k.startswith("undeclared-/") or k == "undeclared-tmp_vol"])
 
+# host-job work directories (#2399): measured with no container mounting them
+JD = "/home/u/.cache/job/work"
+capped = dict(DECL, job_dirs={JD: 10})
+
+
+def keys(decl, path, gib, mod=db):
+    return [k for k, _, _ in run(mod, decl=decl, sizes={path: int(gib * G)})[0]]
+
+
+def job_dir(mod=db):
+    m = measured()
+    m["sizes"][JD] = 11 * G
+    return [k for k, _, _ in mod.evaluate(capped, m)[0]]
+
+
+check("B16 a declared job directory under its cap is quiet", run(decl=capped, sizes={JD: int(5.71 * G)}) == ([], []))
+check("B17 a declared job directory over its cap alerts with nothing mounting it", "volume-" + JD in job_dir())
+m = measured()
+m["containers"]["epic_pike"] = {"rw": 0, "running": True, "mounts": [mt(JD)], "transient": True}
+m["sizes"][JD] = 6 * G
+check("B18 the same size in an undeclared directory alerts", "undeclared-" + JD in [k for k, _, _ in db.evaluate(DECL, m)[0]])
+check("B19 mounted by the job container, the declared directory under cap is quiet", db.evaluate(capped, m) == ([], {}))
+
 # mutants of the decision code: each must break the behaviour above
 SRC = open(os.path.join(here, "lib", "disk_budget.py")).read()
 
@@ -119,6 +142,8 @@ mutant("size threshold ignored", 'meaningful = decl.get("undeclared_min_gb", 0.5
 mutant("uncapped never alerted", 'meaningful = decl.get("undeclared_min_gb", 0.5) * GIB', "meaningful = 10 ** 18", lambda m: "undeclared-va" in run(m, decl=dict(DECL, volumes={"vb": 5}))[0])
 mutant("volume cap ignored", "if used <= caps[vid] * GIB:", "if True:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
 mutant("rw cap ignored", 'if c["running"] and used > cap * GIB:', "if False:", lambda m: run(m, rw={"b": 2 * G})[1] == ["b"])
+mutant("job directory cap dropped", "    caps.update(jobs)\n", "", lambda m: "volume-" + JD in job_dir(m))
+mutant("job directory only seen when mounted", "            users.setdefault(vid, [])", "            pass", lambda m: "volume-" + JD in job_dir(m))
 mutant("observers stopped too", "elif name not in ignore:", "else:", lambda m: run(m, sizes={"va": 6 * G})[1] == ["a"])
 mutant("floor alert back", '    images_cap = sum(', '    if m["free"] < decl["floor_free_gb"] * GIB:\n        alerts.append(("floor", 5, "low"))\n    images_cap = sum(', lambda m: run(m, free=11 * G)[0] == [])
 mutant("baseline ignored", 'if pend and m["total_used"]', 'if False and m["total_used"]', lambda m: "baseline" in run(m, decl=pend, total_used=31 * G)[0])
@@ -154,7 +179,7 @@ def main_under_a_held_lock(take=db.only_one):
     keep = db.LOCK, db.only_one, db.measure, db.sys.argv
     ran = []
 
-    def measure():
+    def measure(job_dirs=()):
         ran.append(1)
         raise SystemExit(0)
 
@@ -255,7 +280,7 @@ def main_twice(decl, src=SRC, alerts=()):
     d = tempfile.mkdtemp()
     ran = []
     ns.update(LOCK=os.path.join(d, "lock"), STAMP=os.path.join(d, "stamp"), evaluate=lambda *_: (list(alerts), {}),
-              measure=lambda: (ran.append(1), {"images_measured": True})[1])
+              measure=lambda job_dirs=(): (ran.append(1), {"images_measured": True})[1])
     keep, ns["sys"].argv = ns["sys"].argv, ["-", base64.b64encode(json.dumps(decl).encode()).decode()]
     try:
         ns["main"](); ns["main"]()

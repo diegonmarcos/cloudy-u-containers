@@ -35,6 +35,8 @@ def evaluate(decl, m, quiet=None):
     alerts, stops = [], {}
     caps = dict(decl.get("volumes", {}))
     caps.update(decl.get("binds", {}))
+    jobs = decl.get("job_dirs", {})  # work directories of host jobs: capped, also while no container mounts them
+    caps.update(jobs)
     never = set(decl.get("never_stop", []))
     ignore = set(decl.get("observers", []))
     owner, rw_caps = {}, {}
@@ -86,6 +88,10 @@ def evaluate(decl, m, quiet=None):
                 alerts.append(("oversize-" + name, 4, "%s: job container %s over the ship burst budget: %s" % (decl["name"], name, reason)))
             else:  # nothing declares it, so nothing says it may be stopped
                 alerts.append(("oversize-" + name, 4, "%s: undeclared %s: %s" % (decl["name"], name, reason)))
+
+    for vid in jobs:
+        if vid in m["sizes"]:
+            users.setdefault(vid, [])
 
     for vid, names in sorted(users.items()):
         used = m["sizes"].get(vid)
@@ -159,7 +165,7 @@ def only_one(path=LOCK):
     return f
 
 
-def measure():
+def measure(job_dirs=()):
     deadline = time.monotonic() + DU_BUDGET
     ids = sh("docker", "ps", "-aq").split()
     containers, sizes, vol_names = {}, {}, set()
@@ -185,6 +191,9 @@ def measure():
         upper = (c.get("GraphDriver", {}).get("Data") or {}).get("UpperDir")
         containers[name] = {"rw": (du(upper, deadline) or 0) if upper else 0, "running": c["State"]["Running"], "mounts": mounts,
                             "transient": bool((c.get("HostConfig") or {}).get("AutoRemove"))}
+    for path in job_dirs:
+        if path not in sizes and os.path.isdir(path):
+            sizes[path] = du(path, deadline)
     sizes = {k: v for k, v in sizes.items() if v is not None}
     # `docker system df` had not finished after 20 minutes on the 1 GB VM, and this runs every 15: unbounded copies piled up
     # and starved the nightly prune. Over the bound, images are not counted this run (no images alert, budget is a lower
@@ -222,7 +231,7 @@ def main():
             print("SKIP|%s: last check without alerts %d min ago, the next full one after %d min" % (decl["name"], age, every))
             return
     quiet = []
-    m = measure()
+    m = measure(decl.get("job_dirs", {}))
     alerts, stops = evaluate(decl, m, quiet)
     if not m["images_measured"]:
         print("INFO|%s: images NOT measured, the docker usage report took over %ds" % (decl["name"], DF_TIMEOUT))

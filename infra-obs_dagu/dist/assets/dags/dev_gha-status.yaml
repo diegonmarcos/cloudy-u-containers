@@ -10,6 +10,9 @@ env:
   # and still alerts). ALWAYS: every run is a proof leg.
   - PROOF_DISPATCH: "*-mutation.yml *proof*.yml"
   - PROOF_ALWAYS: "background-apps-1965.yml"
+  # #2398 the Ship and deploy workflows (repo/file): each finished run of the last hour also posts its result to deploy_ship, the deploy
+  # results feed (user-comm_chat-mattermost build.json#alert_routing.ntfy_fanout carries it to c3-stores-3-deploy-ship).
+  - DEPLOY_WORKFLOWS: "cloudy-t-infra/ship.yml cloudy-t-infra/ship-home-manager.yml cloudy-t-infra/ship-terraform.yml cloudy-t-infra/ship-wrangler.yml cloudy-t-infra/ship-cgc-db-seed.yml cloudy-t-infra/ship-reports.yml"
 mail_on:
   failure: false
   success: false
@@ -29,6 +32,7 @@ steps:
       STATE="${GHA_STATE_DIR:-/var/lib/dagu/data/gha-posted}"
       mkdir -p "$STATE"
       SINCE=$(jq -nr 'now - 86400 | todate')
+      DEPLOY_SINCE=$(jq -nr 'now - 3600 | todate')
       TMP="/tmp/gha.$$"
       for repo in $(printf '%s' "$GH_REPOS" | tr ',' ' '); do
         # newest finished runs, then the failures and time-outs of the last 24 h (a busy repo pushes them off the first page)
@@ -46,9 +50,9 @@ steps:
         done
         if [ "$OK" != 1 ]; then echo "ERROR: ${GH_ORG}/${repo}: HTTP ${HTTP:-none} from the GitHub runs API (renamed repo, token without access, or API down)" >&2; BAD=1; continue; fi
 
-        touch "$STATE/$repo.posted" "$STATE/$repo.open"
+        touch "$STATE/$repo.posted" "$STATE/$repo.open" "$STATE/$repo.deployed"
         # oldest first, so a recovery follows its failure: key, workflow, created, newest-of-repo, conclusion, branch, url, name
-        jq -rs --arg since "$SINCE" '
+        jq -rs --arg since "$SINCE" --arg deploy_since "$DEPLOY_SINCE" '
           def key: "\(.id // .html_url).\(.run_attempt // 1)";
           ((.[0].workflow_runs[0] // {}) | key) as $newest
           | [.[].workflow_runs[]? | select(.status == "completed")]
@@ -57,10 +61,29 @@ steps:
           | [ key, (.workflow_id // 0), (.created_at // "?"), (if key == $newest then "newest" else "older" end),
               (.conclusion // "unknown"), (.head_branch // "?"), (.html_url // "?"), (.name // "unknown"),
               (if (.updated_at // .created_at // $since) >= $since then "recent" else "old" end),
-              ((.path // "?") | sub(".*/"; "") | sub("@.*"; "")), (.event // "?") ]
+              ((.path // "?") | sub(".*/"; "") | sub("@.*"; "")), (.event // "?"),
+              (if (.updated_at // .created_at // "") >= $deploy_since then "fresh" else "stale" end) ]
           | @tsv' "$TMP.runs" > "$TMP.tsv"
 
-        while IFS="$(printf '\t')" read -r KEY WF CREATED NEWEST CONCLUSION BRANCH HTML_URL WF_NAME AGE FILE EVENT <&3; do
+        while IFS="$(printf '\t')" read -r KEY WF CREATED NEWEST CONCLUSION BRANCH HTML_URL WF_NAME AGE FILE EVENT FRESH <&3; do
+          # #2398 a Ship / deploy result (success or failure) goes to deploy_ship, whatever else the run posts below
+          DEPLOY=0
+          set -f
+          for g in $DEPLOY_WORKFLOWS; do [ "$g" = "$repo/$FILE" ] && DEPLOY=1; done
+          set +f
+          case "$CONCLUSION" in success) DPRIO=2; DTAG="white_check_mark,rocket" ;; failure|timed_out) DPRIO=4; DTAG="x,rocket" ;; *) DEPLOY=0 ;; esac
+          if [ "$DEPLOY" = 1 ] && [ "$FRESH" = fresh ] && ! grep -qxF "$KEY" "$STATE/$repo.deployed"; then
+            if curl -sf -o /dev/null -X POST "$NTFY_URL/deploy_ship" \
+              -H "Title: [${repo}] ${WF_NAME}" \
+              -H "Priority: ${DPRIO}" \
+              -H "Tags: ${DTAG}" \
+              -H "Click: ${HTML_URL}" \
+              -d "$(printf "Repo: %s/%s\nBranch: %s\nDeploy result: %s\n\nRun: %s" "$GH_ORG" "$repo" "$BRANCH" "$CONCLUSION" "$HTML_URL")"; then
+              printf '%s\n' "$KEY" >> "$STATE/$repo.deployed"
+            else
+              echo "ERROR: ntfy deploy post for ${repo} run ${KEY} failed" >&2; BAD=1
+            fi
+          fi
           grep -qxF "$KEY" "$STATE/$repo.posted" && continue
           # errors only: ci_gha gets the runs that failed; success, skipped, neutral and cancelled go to the info channel
           # (tagged from-ci_gha, so Cloud Chat still resolves the earlier failure post).
@@ -109,6 +132,7 @@ steps:
           fi
         done 3< "$TMP.tsv"
         tail -n 2000 "$STATE/$repo.posted" > "$TMP.posted" && cp "$TMP.posted" "$STATE/$repo.posted"
+        tail -n 500 "$STATE/$repo.deployed" > "$TMP.posted" && cp "$TMP.posted" "$STATE/$repo.deployed"
       done
       rm -f "$TMP.page" "$TMP.runs" "$TMP.tsv" "$TMP.open" "$TMP.posted"
       [ "$BAD" = 0 ]

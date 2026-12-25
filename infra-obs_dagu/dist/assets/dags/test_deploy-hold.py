@@ -6,6 +6,8 @@ Dagu release the Dockerfile pins (downloaded here; runs in CI) with the real bas
     posted to ci_dagu;
   - a run of a DAG labelled `idempotent` is started once more, and an interrupted re-run is not started again;
   - a run left "running" by an earlier container is not waited for;
+  - #2381 such a run (server and run killed outright) is recorded "interrupted by deploy" by `sweep` before the server
+    starts, with no ci_dagu post; a live run is not touched; the container starts with the sweep;
   - a real failure still posts to ci_dagu.
 Every rule is red under a mutant of the script.
 Run: python3 src/dags/test_deploy-hold.py   (exit 0 = pass)"""
@@ -98,13 +100,37 @@ class Fleet:
                     "DAGU_AUTH_MODE": "none", "MADDY_NOREPLY_PASSWORD": "probe"})
         self.env = dict(env, DEPLOY_HOLD_STATE=str(t / "state"), DEPLOY_HOLD_STOP_WAIT="40", DEPLOY_HOLD_API_WAIT="30")
         self.log = open(t / "server.log", "w")
-        self.p = subprocess.Popen([dagu, "start-all"], env=env, stdout=self.log, stderr=self.log, start_new_session=True)
+        self.dagu, self.server_env = dagu, env
+        self.serve()
+
+    def serve(self):
+        self.p = subprocess.Popen([self.dagu, "start-all"], env=self.server_env, stdout=self.log, stderr=self.log,
+                                  start_new_session=True)
         for _ in range(90):
             try:
                 self.get("/dag-runs?limit=1")
                 break
             except OSError:
                 time.sleep(1)
+
+    def kill_container(self):
+        """what `down` leaves behind: the server and every process under it gone at once"""
+        parents = {}
+        for d in pathlib.Path("/proc").iterdir():
+            if d.name.isdigit():
+                try:
+                    parents[int(d.name)] = int((d / "stat").read_text().rsplit(")", 1)[1].split()[1])
+                except OSError:
+                    pass
+        tree = [self.p.pid]
+        for pid in tree:
+            tree += [c for c, pp in parents.items() if pp == pid]
+        for pid in tree:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        self.p.wait(30)
 
     def get(self, path):
         with urllib.request.urlopen(self.api + path, timeout=10) as r:
@@ -212,6 +238,23 @@ def scenarios(dagu, stub_port, script):
             time.sleep(0.5)
         r["real_failure_posts"] = f.record("boom", "b1").get("status") == 2 and [p for p, _ in posts] == ["/ci_dagu"]
 
+        posts.clear()
+        f.start("long", "l2")
+        rc, out = f.hold("sweep")
+        r["sweep_leaves_live"] = rc == 0 and f.record("long", "l2").get("status") == 1
+        f.kill_container()
+        left = f.record("long", "l2").get("status")
+        rc, out = f.hold("sweep")
+        print(out)
+        rec = f.record("long", "l2")
+        f.serve()
+        time.sleep(8)  # a failure handler would have posted by now
+        r["sweeps_stale"] = left == 1 and rc == 0 and rec.get("status") == 3 and rec.get("error") == "interrupted by deploy" \
+            and f.status("long", "l2") == 3 and not any(x.get("status") == 1 for x in rec.get("nodes", [])) \
+            and not posts and "l2" in [x["runId"] for x in f.lines("interrupted.jsonl")]
+        if not r["sweeps_stale"]:
+            print(f"left={left} rc={rc} record={rec.get('status')} {rec.get('error')!r} posts={posts}")
+
         f.env["DEPLOY_HOLD_API"] = f"http://127.0.0.1:{stub_port}"
         rc, out = f.hold("wait", "4", "1")
         r["ignores_stale"] = "no DAG run in flight" in out
@@ -231,6 +274,8 @@ MUTANTS = {
     "runs not stopped": (mutate('curl -sf -m 30 -X POST "$API/dag-runs/$_dag/$_id/stop" >/dev/null 2>&1 ||', "false ||"), "recorded"),
     "every run re-run": (mutate("index($l)' >/dev/null && _again=true", "true' >/dev/null && _again=true"), "marks_idempotent_only"),
     "re-run of a re-run": (mutate("rerun-*) ;;", "never-*) ;;"), "marks_idempotent_only"),
+    "stale run not recorded": (mutate("""        printf '%s\\n' "$_new" >> "$_f"\n        jq -cn""", "        jq -cn"), "sweeps_stale"),
+    "sweep takes live runs": (mutate('is_live "$_id" "$_pid" && continue', ':'), "sweep_leaves_live"),
     "no liveness check": (mutate('is_live "$(printf', 'true "$(printf'), "ignores_stale"),
 }
 
@@ -238,6 +283,9 @@ hold = BUILD["deploy"]["run_hold"]
 check(hold["container"] == BUILD["containers"]["app"]["container_name"] and hold["max_wait_seconds"] == 1800
       and (SVC / "src/dags" / hold["script"].removeprefix("/var/lib/dagu/dags/")).is_file(),
       "build.json declares the hold: the dagu container, the script that exists, a 30 minute bound")
+
+ENTRY = 'entrypoint = [ "sh" "-c" "sh /var/lib/dagu/dags/lib/deploy-hold.sh sweep; exec dagu start-all" ];'
+check(ENTRY in (SVC / "src/compose.nix").read_text(), "compose.nix starts the server only after the sweep")
 
 stub = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
 threading.Thread(target=stub.serve_forever, daemon=True).start()

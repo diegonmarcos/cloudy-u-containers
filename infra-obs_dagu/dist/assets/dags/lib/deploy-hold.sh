@@ -10,6 +10,9 @@
 #                                       its record "interrupted by deploy" and add it to the ledger.
 #   rerun                               after `up`: start once more each interrupted run whose DAG carries the label
 #                                       `idempotent`. A run that was itself such a re-run is not started again.
+#   sweep                       #2381 at container start, before the server (compose.nix entrypoint): a run still recorded
+#                               "running" with no process was killed with an earlier container; record it "aborted",
+#                               "interrupted by deploy", and add it to the ledger. No API call, so no handler runs; no re-run.
 # A run that ends failed or succeeded on its own is never touched: its own handler alerts as always.
 # A run is live when a process of this container carries its run id (or, for `dagu start` by hand, is its recorded
 # pid): the API also lists runs left "running" by an earlier container, which nothing would ever finish.
@@ -130,9 +133,35 @@ do_rerun() {
     rm -f "$STATE/rerun.taken"
 }
 
+do_sweep() {
+    [ -d "$RUNS_DIR" ] || return 0
+    mkdir -p "$STATE" || return 1
+    # the newest attempt of every run: attempt directories sort by their start time
+    find "$RUNS_DIR" -name status.jsonl 2>/dev/null | sort \
+        | awk '{ d = $0; sub(/\/[^\/]*\/status\.jsonl$/, "", d); last[d] = $0 } END { for (d in last) print last[d] }' \
+        | while IFS= read -r _f; do
+        _rec=$(last_record "$_f")
+        case "$_rec" in *'"status":1'*) ;; *) continue ;; esac
+        [ "$(printf '%s' "$_rec" | jq -r .status)" = 1 ] || continue
+        _id=$(printf '%s' "$_rec" | jq -r .dagRunId)
+        _pid=$(printf '%s' "$_rec" | jq -r '.pid // empty')
+        is_live "$_id" "$_pid" && continue
+        _dag=$(printf '%s' "$_rec" | jq -r .name)
+        _new=$(printf '%s' "$_rec" | jq -c --arg e "$REASON" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '.status = 3 | .error = $e | .finishedAt = $at | .nodes |= ((. // []) | map(if .status == 1 then .status = 3 | .finishedAt = $at else . end))') || continue
+        # a record cut off mid-write has no newline: start on a fresh line
+        [ -z "$(tail -c 1 "$_f")" ] || echo >> "$_f"
+        printf '%s\n' "$_new" >> "$_f"
+        jq -cn --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg d "$_dag" --arg i "$_id" --arg w "$REASON" \
+            '{at: $at, dag: $d, runId: $i, recordedAs: $w, rerun: false}' >> "$STATE/interrupted.jsonl"
+        say "INTERRUPTED before this container started: $_dag $_id (recorded, not a failure)"
+    done
+}
+
 case "${1:-}" in
+    sweep) do_sweep ;;
     wait) do_wait "$2" "$3" ;;
     interrupt) do_interrupt ;;
     rerun) do_rerun ;;
-    *) echo "usage: deploy-hold.sh wait <max_s> <poll_s> | interrupt | rerun" >&2; exit 64 ;;
+    *) echo "usage: deploy-hold.sh wait <max_s> <poll_s> | interrupt | rerun | sweep" >&2; exit 64 ;;
 esac

@@ -229,6 +229,19 @@ for e in json.loads(raw):
         > "${HOME}/git/_dispatch/${n}.sh" && chmod 755 "${HOME}/git/_dispatch/${n}.sh"
     fi
   done
+  # #2380 the clones above are left alone once they exist, so bring them up to origin/main on every boot (fast-forward only,
+  # a dirty checkout is refused). The runner's own checkout goes first: it carries the script the rest is done with.
+  local runner=cloud-u-containers
+  if [ "$(git -C "${runner}" symbolic-ref -q --short HEAD)" = main ] \
+    && [ -z "$(git -C "${runner}" status --porcelain --ignore-submodules=all 2>&1)" ]; then
+    git -C "${runner}" fetch -q origin main && git -C "${runner}" merge -q --ff-only origin/main \
+      || echo "[bootstrap] WARN: ${runner} could not be fast-forwarded" >&2
+  else
+    echo "[bootstrap] WARN: ${runner} is dirty or off main: not fast-forwarded" >&2
+  fi
+  if [ -f "${runner}/_dispatch/ff-shared.sh" ]; then
+    sh "${runner}/_dispatch/ff-shared.sh" "${HOME}/git" >&2 || echo "[bootstrap] WARN: a shared checkout is NOT current" >&2
+  fi
   echo "[bootstrap] done" >&2
 }
 

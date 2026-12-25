@@ -36,8 +36,6 @@ services:
       retries: 3
     deploy:
       resources:
-        limits:
-          pids: 256
         reservations:
           memory: 48M
     logging:
@@ -47,6 +45,7 @@ services:
         max-file: "3"
     security_opt:
       - no-new-privileges:true
+    pids_limit: 256
     mem_limit: 80M
 volumes:
   alerts-data:
