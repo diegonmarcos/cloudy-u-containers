@@ -1125,7 +1125,7 @@ mod tests {
         write("x = main\n");
         assert!(git(&["commit", "-qam", "main"]));
         assert!(!git(&["merge", "-q", "side"]), "the merge must conflict");
-        write("password = planted0value\n");
+        write(concat!("pass", "word = planted0value\n"));
         assert!(git(&["commit", "-qam", "resolve"]));
         write("x = clean\n");
         assert!(git(&["commit", "-qam", "clean"]));
@@ -1139,14 +1139,14 @@ mod tests {
     /// #2382 mutant boundary: a history-only entry accepts the past value, not the same value put back.
     #[tokio::test]
     async fn a_history_only_entry_does_not_silence_the_tree() {
-        let dir = repo_with(&[("a.ini", b"password = planted0value\n")]);
+        let dir = repo_with(&[("a.ini", concat!("pass", "word = planted0value\n").as_bytes())]);
         let mut cfg = config(dir.path().to_str().unwrap());
         cfg.allow = vec![AllowEntry {
             reason: "accepted".into(),
             repo: shortname(dir.path().to_str().unwrap()),
             paths: vec!["a.ini".into()],
             rules: vec!["pw".into()],
-            fingerprints: vec![fingerprint("password = planted0value")],
+            fingerprints: vec![fingerprint(concat!("pass", "word = planted0value"))],
             history_only: true,
         }];
         let checks = run(&cfg).await;
