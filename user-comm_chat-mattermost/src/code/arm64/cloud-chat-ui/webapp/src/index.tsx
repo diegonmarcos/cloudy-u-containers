@@ -21,6 +21,9 @@ class Plugin {
         const details = (id: string | null) => {
             setDetailsChannel(id);
             store.dispatch(rhs.showRHSPlugin);
+            if (window.innerWidth <= 768) {
+                store.dispatch({type: 'CLOSE_LHS'}); // a phone shows the panel as a full page
+            }
         };
         registry.registerLeftSidebarHeaderComponent(makeSidebar(details));
         registry.registerRootComponent(MenuRoot);

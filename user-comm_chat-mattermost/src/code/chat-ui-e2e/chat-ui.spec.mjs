@@ -176,6 +176,8 @@ test.describe('phone', () => {
         await press(row(page, 'c3-stores-2-build-gha'));
         await item(page, 'details').click();
         await expect(page.getByTestId('c3-details')).toBeInViewport();
+        await expect(page.getByTestId('c3-sidebar')).not.toBeInViewport();
+        await page.waitForTimeout(600);
         await expect(page.getByTestId('channel_info.c3.name')).toContainText('c3-stores-2-build-gha');
         await shot(page, 'phone-4-details');
     });
