@@ -28,8 +28,10 @@
           container_name = config.container_name;
           cpuLimit = "0.1";
           memReservation = resources.mem_reservation;
-          # mkService emits no ceiling by itself (memLimit is inert there).
-          extraYaml = "    mem_limit: ${resources.mem_limit}";
+          # mkService emits no ceiling by itself (memLimit is inert there). Compose refuses a top-level mem_limit beside
+          # deploy.resources.limits, so the pids guard is top-level too (pidsLimit = 0 drops the limits block).
+          pidsLimit = 0;
+          extraYaml = "    pids_limit: 256\n    mem_limit: ${resources.mem_limit}";
           ports = ["${toString config.port}:5000"];
           volumes = ["alerts-data:/data"];
           environment = [
