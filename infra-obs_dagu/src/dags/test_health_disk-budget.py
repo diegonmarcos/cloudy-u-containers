@@ -123,6 +123,59 @@ mutant("observers stopped too", "elif name not in ignore:", "else:", lambda m: r
 mutant("floor alert back", '    images_cap = sum(', '    if m["free"] < decl["floor_free_gb"] * GIB:\n        alerts.append(("floor", 5, "low"))\n    images_cap = sum(', lambda m: run(m, free=11 * G)[0] == [])
 mutant("baseline ignored", 'if pend and m["total_used"]', 'if False and m["total_used"]', lambda m: "baseline" in run(m, decl=pend, total_used=31 * G)[0])
 
+# one check per VM, and no du walk outlives its share of the period
+lp = os.path.join(tempfile.mkdtemp(), "lock")
+held = db.only_one(lp)
+check("L1 a second check of the same VM does not start while one runs", held is not None and db.only_one(lp) is None)
+held.close()
+check("L2 the next one starts once it ended", db.only_one(lp) is not None)
+calls = []
+
+
+class Fake:
+    def __init__(self, rc, out):
+        self.returncode, self.stdout = rc, out
+
+
+real_run = db.subprocess.run
+db.subprocess.run = lambda args, **kw: (calls.append(args), Fake(124, ""))[1]
+db.UNMEASURED.clear()
+got = db.du("/x", db.time.monotonic() + 100)
+check("L3 du runs under timeout and a cut walk is named, not counted as zero silently",
+      got is None and calls[-1][2] == "timeout" and 90 <= int(calls[-1][3]) <= 100 and db.UNMEASURED == ["/x"])
+n = len(calls)
+check("L4 past the deadline no further walk starts", db.du("/y", db.time.monotonic() - 1) is None and len(calls) == n and db.UNMEASURED == ["/x", "/y"])
+db.subprocess.run = real_run
+check("L5 the budget of all walks is under the 15 minute period with the docker report's", db.DU_BUDGET + db.DF_TIMEOUT < 900)
+
+
+def main_under_a_held_lock(take=db.only_one):
+    """main() while another run holds the lock -> (exit code, whether it measured)."""
+    keep = db.LOCK, db.only_one, db.measure, db.sys.argv
+    ran = []
+
+    def measure():
+        ran.append(1)
+        raise SystemExit(0)
+
+    db.LOCK, db.only_one, db.measure = lp, take, measure
+    db.sys.argv = ["-", base64.b64encode(json.dumps(DECL).encode()).decode()]
+    other = keep[1](lp + ".held")
+    db.LOCK = lp + ".held"
+    try:
+        db.main()
+        code = 0
+    except SystemExit as e:
+        code = e.code
+    finally:
+        db.LOCK, db.only_one, db.measure, db.sys.argv = keep
+        other.close()
+    return code, bool(ran)
+
+
+check("L6 main does not measure while another run holds the lock", main_under_a_held_lock() == (3, False))
+check("M lock ignored is proven red", main_under_a_held_lock(lambda path: True) == (0, True))
+
 # the DAG: every non-held VM of the real declaration is checked, alerts are posted, a failed check is never silent
 doc = yaml.safe_load(open(os.path.join(here, "health_disk-guard.yaml")))
 step = [x for x in doc["steps"] if x["name"] == "enforce-disk-caps"][0]
