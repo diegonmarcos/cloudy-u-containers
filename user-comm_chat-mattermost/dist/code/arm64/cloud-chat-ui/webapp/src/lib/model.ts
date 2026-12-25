@@ -100,7 +100,7 @@ export function categoriesOf(state: any): CategoryData[] {
             const muted = m.notify_props?.mark_unread === 'mention';
             const {unread, mentions} = unreadOf(state, cid, crt);
             const isUnread = mentions > 0 || (unread > 0 && !muted);
-            data.sortedChannels.push({id: c.id, name: c.name, displayName: displayName(state, c), type: c.type, createAt: c.create_at});
+            data.sortedChannels.push({id: c.id, name: c.name, displayName: displayName(state, c), type: c.type, createAt: c.create_at, purpose: c.purpose});
             if (isUnread) {
                 data.unreadIds.add(cid);
                 data.unreadCounts!.set(cid, unread);
