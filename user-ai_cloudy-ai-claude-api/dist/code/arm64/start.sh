@@ -143,8 +143,8 @@ bootstrap_repos() {
   fi
 
   # Flatten the declaration to TSV so the loop below stays a shell loop:
-  #   repo <TAB> dir <TAB> submodules(1|0) <TAB> renamed_from (space-separated)
-  # No field may be empty: tab is IFS whitespace, so `read` collapses an empty
+  #   repo <TAB> dir <TAB> submodules(1|0) <TAB> sparse_exclude (space-separated, - if none) <TAB> renamed_from (space-separated)
+  # No field before the last may be empty: tab is IFS whitespace, so `read` collapses an empty
   # field and shifts every later one left.
   local plan
   if ! plan="$(printf '%s' "${BRIDGE_BOOTSTRAP_REPOS:-}" | python3 -c '
@@ -153,7 +153,7 @@ raw = sys.stdin.read().strip()
 if not raw:
     sys.exit("BRIDGE_BOOTSTRAP_REPOS is empty")
 for e in json.loads(raw):
-    print("\t".join([e["repo"], e.get("dir") or e["repo"], "1" if e.get("submodules") else "0", " ".join(e.get("renamed_from") or [])]))
+    print("\t".join([e["repo"], e.get("dir") or e["repo"], "1" if e.get("submodules") else "0", " ".join(e.get("sparse_exclude") or []) or "-", " ".join(e.get("renamed_from") or [])]))
 ' 2>&1)"; then
     # Absence must be LOUD. A silent skip here leaves every agent with an empty
     # ~/git and nothing anywhere says why.
@@ -165,7 +165,24 @@ for e in json.loads(raw):
     return 0
   fi
 
-  printf '%s\n' "${plan}" | while IFS="$(printf '\t')" read -r repo dir subs olds; do
+  # #2423 the declared sparse_exclude directories stay out of the working tree (the objects stay in .git). Runs for a new
+  # clone and for an existing checkout on every boot; under the lock every git write in a shared checkout takes.
+  sparse_apply() {
+    local co="$1" d lock=""
+    local -a out=() pat=('/*')
+    read -r -a out <<< "$2"
+    for d in "${out[@]}"; do pat+=("!/${d}/"); done
+    command -v flock >/dev/null 2>&1 && lock="flock -w 600 ${co}/.git/agents.lock"
+    # shellcheck disable=SC2086
+    ${lock} git -C "${co}" sparse-checkout set --no-cone "${pat[@]}" \
+      || echo "[bootstrap] ERROR: ${co} sparse-checkout failed" >&2
+    for d in "${out[@]}"; do
+      [ -e "${co}/${d}" ] && echo "[bootstrap] ERROR: ${co}/${d} is still present (declared sparse_exclude; local changes or untracked files?)" >&2
+    done
+    return 0
+  }
+
+  printf '%s\n' "${plan}" | while IFS="$(printf '\t')" read -r repo dir subs sparse olds; do
     [ -n "${repo}" ] || continue
     # An upstream RENAME (`renamed_from`, e.g. ffront -> front): the checkout under
     # the old name is MOVED to the declared dir and its remotes repointed, so the
@@ -197,6 +214,7 @@ for e in json.loads(raw):
       fi
       # origin IS Gitea now; the separate push-disabled `gitea` remote is redundant.
       git -C "${dir}" remote remove gitea 2>/dev/null || true
+      [ "${sparse}" = - ] || sparse_apply "${dir}" "${sparse}"
       echo "[bootstrap] ${dir} already present; leaving it alone" >&2
       continue
     fi
@@ -206,8 +224,14 @@ for e in json.loads(raw):
     # pin github.com URLs; the insteadOf rule routes them to Gitea like every other URL.
     extra=""
     [ "${subs}" = 1 ] && extra="--recurse-submodules"
+    # a sparse repo is cloned without a checkout, so the excluded directories never touch the disk
+    [ "${sparse}" = - ] || extra="${extra} --no-checkout"
     # shellcheck disable=SC2086
     if git clone ${extra} "${base}/${repo}.git" "${dir}"; then
+      if [ "${sparse}" != - ]; then
+        sparse_apply "${dir}" "${sparse}"
+        git -C "${dir}" checkout -q || echo "[bootstrap] ERROR: ${dir} checkout failed" >&2
+      fi
       # Belt and braces: --recurse-submodules can fail without failing the
       # clone, leaving a_solutions empty. Re-run it explicitly and say so.
       if [ "${subs}" = 1 ]; then
