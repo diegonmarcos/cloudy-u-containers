@@ -31,6 +31,7 @@ import { registerPeersVersionTools } from "./tools/peers-versions.js";
 import { registerPeersWebviewTools } from "./tools/peers-webview.js";
 import { registerPeersAppTools } from "./tools/peers-app.js";
 import { registerBacklogTools } from "./tools/backlog.js";
+import { registerFleetMaintTools } from "./tools/fleet-maint.js";
 // Resources
 import { registerResources } from "./resources/index.js";
 
@@ -63,6 +64,7 @@ export function buildRegistry(): ToolRegistry {
   registerPeersVersionTools(s); // #2309 installed vs published per app
   registerPeersAppTools(s); // #2300 one fleet app's own screen, through the phone's mesh MCP
   registerPeersWebviewTools(s); // #2261 the phone's WebView agent engines, through its own mesh MCP
+  registerFleetMaintTools(s); // #2404 image audit/prune, drift, disk report, OCI suppressions, Gitea tokens, Ship dispatch
   return reg;
 }
 

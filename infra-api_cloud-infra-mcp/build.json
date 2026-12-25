@@ -61,6 +61,9 @@
   "health": {
     "path": "/mcp"
   },
+  "secrets_from": [
+    {"service": "infra-dat_gitea", "keys": {"GITEA_ADMIN_USER": "GITEA_ADMIN_USER", "GITEA_ADMIN_PASSWORD": "GITEA_ADMIN_PASSWORD"}, "_doc": "#2404 gitea.tokens lists and deletes access tokens through the Gitea admin API; one copy of the credential, in Gitea's own secrets."}
+  ],
   "env_config": {
     "mattermost_url": "http://mattermost.mesh.diegonmarcos.com",
     "chat_publish_url": "http://mattermost-bots.mesh.diegonmarcos.com:8887",
@@ -114,7 +117,7 @@
   "mcp": {
     "transport": "streamable-http",
     "endpoint_path": "/mcp",
-    "tools_count": 196,
+    "tools_count": 203,
     "resources_count": 0,
     "prompts_count": 0,
     "display_name": "C3 Infra MCP",
@@ -219,6 +222,10 @@
     ]
   },
   "tests": {
+    "fleet-maint": {
+      "cmd": "node --experimental-strip-types --no-warnings test-fleet-maint.mts",
+      "cwd": "src/code"
+    },
     "c3-tree": {
       "cmd": "node --experimental-strip-types test-c3-tree.mts",
       "cwd": "src/code"
