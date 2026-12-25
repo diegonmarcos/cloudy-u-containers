@@ -24,6 +24,8 @@
       "ready_log": "serving initial configuration",
       "ready_timeout_seconds": 240,
       "drain_seconds": 20,
+      "max_memory_pressure": 30,
+      "pressure_wait_seconds": 600,
       "sysctls": [
         "net.ipv4.tcp_migrate_req=1"
       ],
