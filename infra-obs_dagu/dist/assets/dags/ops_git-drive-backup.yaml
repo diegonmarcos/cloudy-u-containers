@@ -22,7 +22,10 @@ steps:
       # #2225 the run takes over an hour and every dagu redeploy kills this container and its ssh session.
       # It therefore runs as a transient unit on oci-apps: it outlives the session, and the fixed unit
       # name refuses a second copy while one is still running.
-      $SSH -o ServerAliveInterval=60 "$OCI_APPS" 'since=$(date "+%Y-%m-%d %H:%M:%S")
-        sudo systemd-run --unit=git-drive-backup --uid=ubuntu --setenv=HOME=/home/ubuntu --wait --collect --quiet \
-          /bin/bash /var/tmp/git-drive-backup/git-drive-backup.sh
-        rc=$?; sudo journalctl -u git-drive-backup --since "$since" -o cat --no-pager | tail -n 300; exit $rc'
+      # The login shell of ubuntu on oci-apps is fish: POSIX text must be fed to bash, never to the login shell.
+      $SSH -o ServerAliveInterval=60 "$OCI_APPS" bash -s <<'REMOTE'
+      since=$(date "+%Y-%m-%d %H:%M:%S")
+      sudo systemd-run --unit=git-drive-backup --uid=ubuntu --setenv=HOME=/home/ubuntu --wait --collect --quiet \
+        /bin/bash /var/tmp/git-drive-backup/git-drive-backup.sh
+      rc=$?; sudo journalctl -u git-drive-backup --since "$since" -o cat --no-pager | tail -n 300; exit $rc
+      REMOTE
