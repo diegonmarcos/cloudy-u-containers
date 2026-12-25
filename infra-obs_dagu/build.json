@@ -130,6 +130,7 @@
     }
   ],
   "tests": {
+    "ops_private-repo-jobs": {"cmd": "python3 src/dags/test_ops_private-repo-jobs.py", "_doc": "#2437 the private-repo jobs off GitHub Actions: backlog build, test, commit and push as the former workflow did; nothing pushed on red; mutants red."},
     "deploy-hold": {"cmd": "python3 src/dags/test_deploy-hold.py", "_doc": "#2365 lib/deploy-hold.sh against the pinned Dagu server: a redeploy waits for runs in flight, past the bound records them interrupted by deploy with no ci_dagu post, re-runs an idempotent one once, a real failure still posts; #2381 runs killed with an earlier container are recorded interrupted at start; mutants red."},
     "dagu-engine": {"cmd": "python3 src/dags/test_dagu-engine.py", "_doc": "#2259 downloads the Dockerfile's pinned Dagu release: validates every DAG, runs a failing fixture (one ntfy post, one mail, no native mail, same step behaviour as 2.5.0) and the server's Host allow-list; mutants red."},
     "health_mail-suppression": {"cmd": "python3 src/dags/test_health_mail-suppression.py", "_doc": "#2315 OCI suppression list watch: one priority-5 alert while a fleet-domain address is suppressed, an unreadable list fails; each rule red by a mutant."},
