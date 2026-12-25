@@ -55,7 +55,7 @@ live_runs() {
 names() { printf '%s\n' "$1" | jq -r '"\(.name) \(.dagRunId)"' | tr '\n' ';'; }
 
 do_wait() { # <max> <poll>
-    _deadline=$(( $(date +%s) + $1 ))
+    _deadline=$(( $(date +%s) + $1 + 1 )) # whole seconds: never end before the bound
     while :; do
         _live=$(live_runs) || { say "cannot read the Dagu API at $API: not waiting"; return 1; }
         [ -n "$_live" ] || { say "no DAG run in flight"; return 0; }
@@ -69,8 +69,18 @@ do_wait() { # <max> <poll>
     done
 }
 
-# the newest record of a status log: a plain JSON line once the run ended, journal-framed ("~<checksum> {...}") before
-last_record() { tail -n 1 "$1" | sed 's/^[^{]*//'; }
+# the newest record of a status log. A line is a full JSON record, or a change record "~<checksum> {top, nodes}" on the
+# lines before it: every run-level field under "top", only the changed nodes under "nodes" (step index or handler name)
+last_record() {
+    jq -Rnc 'reduce inputs as $l (null;
+        if $l[0:1] == "~" then ($l[18:] | fromjson? // null) as $c
+            | if . == null or $c == null then . else
+                $c.top + with_entries(select(.key | IN("nodes", "onInit", "onExit", "onSuccess", "onFailure", "onAbort", "onWait")))
+                | reduce ($c.nodes | to_entries[]) as $n (.;
+                    if $n.key | test("^[0-9]+$") then .nodes[$n.key | tonumber] = $n.value else .[$n.key] = $n.value end)
+              end
+        else ($l | fromjson?) // . end) | select(. != null)' "$1"
+}
 
 status_file() { # <dag> <runId> -> the status log of the newest attempt
     find "$RUNS_DIR/$1" -path "*_$2/*" -name status.jsonl 2>/dev/null | sort | tail -n 1
@@ -140,8 +150,9 @@ do_sweep() {
     find "$RUNS_DIR" -name status.jsonl 2>/dev/null | sort \
         | awk '{ d = $0; sub(/\/[^\/]*\/status\.jsonl$/, "", d); last[d] = $0 } END { for (d in last) print last[d] }' \
         | while IFS= read -r _f; do
+        # cheap look first, most runs have ended (two lines: the last may be cut off)
+        case "$(tail -n 2 "$_f")" in *'"status":1'*) ;; *) continue ;; esac
         _rec=$(last_record "$_f")
-        case "$_rec" in *'"status":1'*) ;; *) continue ;; esac
         [ "$(printf '%s' "$_rec" | jq -r .status)" = 1 ] || continue
         _id=$(printf '%s' "$_rec" | jq -r .dagRunId)
         _pid=$(printf '%s' "$_rec" | jq -r '.pid // empty')
