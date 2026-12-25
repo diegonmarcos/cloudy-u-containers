@@ -194,7 +194,7 @@ route @m_smtps_diegonmarcos_com {
   # makes this run BEFORE forward_auth, so a denied client never reaches Authelia.
   (geo_fence) {
     @geo_denied {
-      not client_ip 10.0.0.0/24 10.1.0.0/24 fd0c:1d00::/64 127.0.0.0/8 ::1/128
+      not client_ip 10.0.0.0/24 10.1.0.0/24 fd0c:1d00::/64 fd0c:1d01::/64 127.0.0.0/8 ::1/128
       not maxmind_geolocation {
         db_path /usr/share/GeoIP/country.mmdb
         allow_countries AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB GG JE IM CH AD AL AX BA FO GI MC MD ME MK RS SJ SM UA VA XK US
@@ -871,7 +871,7 @@ reverse_proxy https://diegonmarcos.github.io {
 # gh-pages: Cloud Search (#2371), published from cloudy-h-webapps-mob WebApps-Static/cloud-search
 search.diegonmarcos.com {
 import security
-  import geo_fence
+
   
         @gh_static path_regexp gh_static `(?i)\.(svg|png|jpe?g|gif|webp|avif|ico|css|js|mjs|map|woff2?|ttf|otf|json|webmanifest|mp4|webm)$`
 header @gh_static {

@@ -102,6 +102,14 @@ else:
         sys.exit(1)
 
 # Propagate to live workers (same pattern as apply-mta-routes.py).
+# #2379 ReloadTlsCertificates is what makes stalwart serve the stored certificate without a restart (the call the
+# Dagu certificate sync of #2331 uses). Refused: exit 3, and activate.sh falls back to a restart.
+rr = jmap([["x:Action/set", {"accountId": acct, "create": {"a": {"@type": "ReloadTlsCertificates"}}}, "0"]])
+c = (rr.get("methodResponses") or [[None, {}]])[0][1]
+if not c.get("created"):
+    print(f"  [tls] FAIL ReloadTlsCertificates: {c.get('notCreated') or rr}")
+    sys.exit(3)
+print("  [tls] ReloadTlsCertificates: dispatched")
 for variant in ("ReloadSettings", "InvalidateCaches"):
     rr = jmap([["x:Action/set",
         {"accountId": acct, "create": {"a": {"@type": variant}}}, "0"]])

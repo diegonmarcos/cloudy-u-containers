@@ -186,13 +186,16 @@ smtp tcp://10.0.0.3:25 tcp://10.1.0.3:25 {
                 prepare_email &local_rewrites
                 user_to_email identity
             }
+            # #2379 our own HTTPS List-Unsubscribe on every local sender's mail, so the OCI relay adds none of its
+            # own. The one place it is added; the relay's signature is computed after it.
+            command /bin/sh /etc/maddy/mail-list-unsubscribe.sh https://diegonmarcos.com/?fleet-mail=stays-subscribed
         }
 
-        # Maddy signs DKIM (selector: default), OCI relay adds second signature (oci-mrs-202604)
+        # #2379 maddy does not sign: the OCI relay signs every message with d=$(primary_domain)
+        # s=oci-mrs-202604, which carries DMARC alignment. Maddy's own s=default signature never verified (it used a
+        # key it had generated, not the published one, and the private key in the secret is invalid: p*q != n, maddy
+        # refuses to load it). Signing here again needs a new key pair and its DNS record first.
         default_destination {
-            modify {
-                dkim $(primary_domain) $(local_domains) default
-            }
             deliver_to &remote_queue
         }
     }
