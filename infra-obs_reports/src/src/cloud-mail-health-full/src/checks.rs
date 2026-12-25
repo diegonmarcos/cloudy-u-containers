@@ -1,34 +1,13 @@
+use crate::probe::{retry, BACKOFF};
 use reqwest::Client;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::Duration;
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 use trust_dns_resolver::config::{NameServerConfig, Protocol, ResolverConfig, ResolverOpts};
 use trust_dns_resolver::TokioAsyncResolver;
 
-pub const TCP_TIMEOUT: Duration = Duration::from_secs(3);
 pub const HTTP_TIMEOUT: Duration = Duration::from_secs(8);
 pub const HICKORY_IP: &str = "10.0.0.1";
-
-/// Native TCP port check
-pub async fn tcp(ip: &str, port: u16) -> bool {
-    let addr = format!("{}:{}", ip, port);
-    match addr.parse::<std::net::SocketAddr>() {
-        Ok(sa) => timeout(TCP_TIMEOUT, TcpStream::connect(sa))
-            .await
-            .map(|r| r.is_ok())
-            .unwrap_or(false),
-        Err(_) => match tokio::net::lookup_host(&addr).await {
-            Ok(mut addrs) => match addrs.next() {
-                Some(sa) => timeout(TCP_TIMEOUT, TcpStream::connect(sa))
-                    .await
-                    .map(|r| r.is_ok())
-                    .unwrap_or(false),
-                None => false,
-            },
-            Err(_) => false,
-        },
-    }
-}
 
 /// How often a throttled probe asks again.
 pub const THROTTLE_RETRIES: u32 = 2;
@@ -64,16 +43,38 @@ pub async fn send_unthrottled(
     timeout(HTTP_TIMEOUT, req.send()).await
 }
 
+/// GET until the endpoint answers: a transport error, a timeout or a gateway status (502/503/504) is asked again
+/// (#2446). `Err` is the last status seen (0 = none) and every try.
+pub async fn get_retrying(client: &Client, url: &str) -> Result<reqwest::Response, (u16, String)> {
+    let last = AtomicU16::new(0);
+    let probe = retry(url, &BACKOFF, || {
+        let last = &last;
+        async move {
+            match send_unthrottled(client.get(url)).await {
+                Ok(Ok(r)) => {
+                    let code = r.status().as_u16();
+                    last.store(code, Ordering::SeqCst);
+                    if matches!(code, 502..=504) { Err(format!("HTTP {}", code)) } else { Ok(r) }
+                }
+                Ok(Err(e)) => Err(format!("err: {}", e)),
+                Err(_) => Err("timeout".to_string()),
+            }
+        }
+    })
+    .await;
+    let log = probe.log();
+    probe.result.ok_or_else(|| (last.load(Ordering::SeqCst), format!("GET {} failed on every try — {}", url, log)))
+}
+
 /// Native HTTP GET with reqwest
 pub async fn http_get(client: &Client, url: &str) -> (bool, u16, String) {
-    match send_unthrottled(client.get(url)).await {
-        Ok(Ok(resp)) => {
+    match get_retrying(client, url).await {
+        Ok(resp) => {
             let code = resp.status().as_u16();
-            let ok = code >= 200 && code < 500 && code != 502;
+            let ok = code >= 200 && code < 500;
             (ok, code, code.to_string())
         }
-        Ok(Err(e)) => (false, 0, format!("err: {}", e)),
-        Err(_) => (false, 0, "timeout".to_string()),
+        Err((code, why)) => (false, code, why),
     }
 }
 
@@ -103,38 +104,53 @@ pub fn public_resolver() -> TokioAsyncResolver {
     TokioAsyncResolver::tokio(rc, opts)
 }
 
-/// DNS A record lookup
-pub async fn dns_resolve(resolver: &TokioAsyncResolver, name: &str) -> Option<String> {
-    match timeout(Duration::from_secs(3), resolver.lookup_ip(name)).await {
-        Ok(Ok(lookup)) => lookup.iter().next().map(|ip| ip.to_string()),
-        _ => None,
-    }
-}
-
-/// DNS TXT lookup
-pub async fn dns_txt(resolver: &TokioAsyncResolver, name: &str) -> Option<String> {
-    match timeout(Duration::from_secs(5), resolver.txt_lookup(name)).await {
-        Ok(Ok(lookup)) => {
-            let txts: Vec<String> = lookup.iter().map(|r| r.to_string()).collect();
-            if txts.is_empty() {
-                None
-            } else {
-                Some(txts.join(" "))
-            }
+/// DNS A record lookup; `Err` names the lookup and every try.
+pub async fn dns_resolve(resolver: &TokioAsyncResolver, name: &str) -> Result<String, String> {
+    let probe = retry(name, &BACKOFF, || async move {
+        match timeout(Duration::from_secs(3), resolver.lookup_ip(name)).await {
+            Ok(Ok(lookup)) => lookup.iter().next().map(|ip| ip.to_string()).ok_or_else(|| "empty answer".to_string()),
+            Ok(Err(e)) => Err(e.to_string()),
+            Err(_) => Err("timeout".to_string()),
         }
-        _ => None,
-    }
+    })
+    .await;
+    let log = probe.log();
+    probe.result.ok_or_else(|| format!("A {} unresolved — {}", name, log))
 }
 
-/// DNS MX lookup
-pub async fn dns_mx(resolver: &TokioAsyncResolver, name: &str) -> Vec<(String, String)> {
-    match timeout(Duration::from_secs(5), resolver.mx_lookup(name)).await {
-        Ok(Ok(lookup)) => lookup
-            .iter()
-            .map(|mx| (mx.preference().to_string(), mx.exchange().to_string()))
-            .collect(),
-        _ => vec![],
-    }
+/// DNS TXT lookup; `Err` names the lookup and every try.
+pub async fn dns_txt(resolver: &TokioAsyncResolver, name: &str) -> Result<String, String> {
+    let probe = retry(name, &BACKOFF, || async move {
+        match timeout(Duration::from_secs(5), resolver.txt_lookup(name)).await {
+            Ok(Ok(lookup)) => {
+                let txts: Vec<String> = lookup.iter().map(|r| r.to_string()).collect();
+                if txts.is_empty() { Err("empty answer".to_string()) } else { Ok(txts.join(" ")) }
+            }
+            Ok(Err(e)) => Err(e.to_string()),
+            Err(_) => Err("timeout".to_string()),
+        }
+    })
+    .await;
+    let log = probe.log();
+    probe.result.ok_or_else(|| format!("TXT {} unresolved — {}", name, log))
+}
+
+/// DNS MX lookup; `Err` names the lookup and every try.
+pub async fn dns_mx(resolver: &TokioAsyncResolver, name: &str) -> Result<Vec<(String, String)>, String> {
+    let probe = retry(name, &BACKOFF, || async move {
+        match timeout(Duration::from_secs(5), resolver.mx_lookup(name)).await {
+            Ok(Ok(lookup)) => {
+                let mx: Vec<(String, String)> =
+                    lookup.iter().map(|mx| (mx.preference().to_string(), mx.exchange().to_string())).collect();
+                if mx.is_empty() { Err("empty answer".to_string()) } else { Ok(mx) }
+            }
+            Ok(Err(e)) => Err(e.to_string()),
+            Err(_) => Err("timeout".to_string()),
+        }
+    })
+    .await;
+    let log = probe.log();
+    probe.result.ok_or_else(|| format!("MX {} unresolved — {}", name, log))
 }
 
 /// Build standard HTTP client (no auth)
@@ -182,6 +198,25 @@ pub async fn openssl_connect_wg(
 }
 
 async fn openssl_connect_inner(
+    addr: &str,
+    port: u16,
+    sni: &str,
+    starttls: Option<&str>,
+) -> (bool, String) {
+    let address = format!("{}:{}", addr, port);
+    let probe = retry(&address, &BACKOFF, || async move {
+        let (ok, detail) = openssl_once(addr, port, sni, starttls).await;
+        if ok { Ok(detail) } else { Err(detail) }
+    })
+    .await;
+    let log = probe.log();
+    match probe.result {
+        Some(detail) => (true, detail),
+        None => (false, format!("tls {} (SNI {}) failed on every try — {}", address, sni, log)),
+    }
+}
+
+async fn openssl_once(
     addr: &str,
     port: u16,
     sni: &str,

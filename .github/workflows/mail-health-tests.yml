@@ -36,3 +36,5 @@ jobs:
           workspaces: infra-obs_reports/src/src
       - name: cargo test -p cloud-mail-health-full
         run: cargo test -p cloud-mail-health-full -- --nocapture
+      - name: "#2446 mutants of the liveness retry (each must be red)"
+        run: bash cloud-mail-health-full/test-probe-mutants.sh

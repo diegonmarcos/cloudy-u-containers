@@ -1,5 +1,6 @@
 use crate::checks::*;
 use crate::constants::*;
+use crate::probe::{self, port_check, tcp_probe};
 use crate::ssh;
 use crate::types::*;
 use reports_common::disk_reserve::DiskAlert;
@@ -25,40 +26,28 @@ pub async fn path_checker() -> Vec<Check> {
 
     // ── OUTBOUND PATH ──────────────────────────────────────────
     // Step 1: Maddy SMTPS :465 (submission)
-    let t = Instant::now();
-    let ok = tcp(MAIL_WG_IP, 465).await;
-    checks.push(Check {
-        name: "OUT→1 Maddy :465 (SMTPS)".into(),
-        passed: ok,
-        details: format!("tcp {}:465 {}", MAIL_WG_IP, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("Maddy not accepting submissions".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        "OUT→1 Maddy :465 (SMTPS)",
+        &tcp_probe(MAIL_WG_IP, 465).await,
+        "Maddy not accepting submissions",
+        Severity::Critical,
+    ));
 
     // Step 2: OCI relay :587 (STARTTLS)
-    let t = Instant::now();
-    let ok = tcp(OCI_RELAY_HOST, OCI_RELAY_PORT).await;
-    checks.push(Check {
-        name: "OUT→2 OCI relay :587".into(),
-        passed: ok,
-        details: format!("tcp {}:{} {}", OCI_RELAY_HOST, OCI_RELAY_PORT, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("OCI SMTP relay unreachable".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        "OUT→2 OCI relay :587",
+        &tcp_probe(OCI_RELAY_HOST, OCI_RELAY_PORT).await,
+        "OCI SMTP relay unreachable",
+        Severity::Critical,
+    ));
 
     // Step 3: AWS relay :587 (fallback)
-    let t = Instant::now();
-    let ok = tcp(AWS_RELAY_HOST, AWS_RELAY_PORT).await;
-    checks.push(Check {
-        name: "OUT→3 AWS relay :587 (fallback)".into(),
-        passed: ok,
-        details: format!("tcp {}:{} {}", AWS_RELAY_HOST, AWS_RELAY_PORT, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("AWS SMTP relay unreachable".into()) },
-        severity: if ok { Severity::Info } else { Severity::Warning },
-    });
+    checks.push(port_check(
+        "OUT→3 AWS relay :587 (fallback)",
+        &tcp_probe(AWS_RELAY_HOST, AWS_RELAY_PORT).await,
+        "AWS SMTP relay unreachable",
+        Severity::Warning,
+    ));
 
     // ── INBOUND PATH ───────────────────────────────────────────
     // Step 1: Cloudflare MX records
@@ -71,17 +60,15 @@ pub async fn path_checker() -> Vec<Check> {
     // dev or CF outage). See dig +short MX diegonmarcos.com @1.1.1.1.
     let t = Instant::now();
     let resolver = hickory_resolver();
-    let mx_ok = match public_resolver().mx_lookup(BASE_DOMAIN).await {
-        Ok(mx) => !mx.iter().next().is_none(),
-        Err(_) => match resolver.mx_lookup(BASE_DOMAIN).await {
-            Ok(mx) => !mx.iter().next().is_none(),
-            Err(_) => false,
-        },
+    let mx = match dns_mx(&public_resolver(), BASE_DOMAIN).await {
+        Ok(_) => Ok(()),
+        Err(public) => dns_mx(&resolver, BASE_DOMAIN).await.map(|_| ()).map_err(|hickory| format!("1.1.1.1: {}; {}: {}", public, HICKORY_IP, hickory)),
     };
+    let mx_ok = mx.is_ok();
     checks.push(Check {
         name: "IN→1 Cloudflare MX".into(),
         passed: mx_ok,
-        details: if mx_ok { "MX records present (1.1.1.1)".into() } else { "no MX records".into() },
+        details: match &mx { Ok(()) => "MX records present (1.1.1.1)".into(), Err(why) => format!("no MX records — {}", why) },
         duration_ms: t.elapsed().as_millis() as u64,
         error: if mx_ok { None } else { Some("MX DNS missing".into()) },
         severity: if mx_ok { Severity::Info } else { Severity::Critical },
@@ -103,14 +90,12 @@ pub async fn path_checker() -> Vec<Check> {
 
     // Step 3: Caddy → Hickory DNS resolves the bridge's mesh name
     let t = Instant::now();
-    let dns_ok = match resolver.lookup_ip(format!("{}.", MAIL_BRIDGE_DNS).as_str()).await {
-        Ok(ips) => ips.iter().next().is_some(),
-        Err(_) => false,
-    };
+    let bridge = dns_resolve(&resolver, &format!("{}.", MAIL_BRIDGE_DNS)).await;
+    let dns_ok = bridge.is_ok();
     checks.push(Check {
         name: format!("IN→3 Hickory DNS {}", MAIL_BRIDGE_DNS),
         passed: dns_ok,
-        details: if dns_ok { format!("→ {}", MAIL_BRIDGE_WG_IP) } else { "NXDOMAIN".into() },
+        details: match &bridge { Ok(_) => format!("→ {}", MAIL_BRIDGE_WG_IP), Err(why) => format!("{}: {}", HICKORY_IP, why) },
         duration_ms: t.elapsed().as_millis() as u64,
         error: if dns_ok { None } else { Some(format!("Hickory DNS not resolving {}", MAIL_BRIDGE_DNS)) },
         severity: if dns_ok { Severity::Info } else { Severity::Critical },
@@ -118,56 +103,40 @@ pub async fn path_checker() -> Vec<Check> {
 
     // Step 4 (#2063): the mail bridge the CF Worker posts to — c3-public-api on oci-apps (via WG), reached by
     // the hub Caddy at /pub/mail/http-to-smtp. The old gcp-proxy bridge (:8090) is decommissioned and retired.
-    let t = Instant::now();
-    let ok = tcp(MAIL_BRIDGE_WG_IP, MAIL_BRIDGE_PORT).await;
-    checks.push(Check {
-        name: format!("IN→4 c3-public-api mail bridge :{} (oci-apps)", MAIL_BRIDGE_PORT),
-        passed: ok,
-        details: format!("tcp {}:{} {}", MAIL_BRIDGE_WG_IP, MAIL_BRIDGE_PORT, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("c3-public-api mail bridge not reachable on oci-apps".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        format!("IN→4 c3-public-api mail bridge :{} (oci-apps)", MAIL_BRIDGE_PORT),
+        &tcp_probe(MAIL_BRIDGE_WG_IP, MAIL_BRIDGE_PORT).await,
+        "c3-public-api mail bridge not reachable on oci-apps",
+        Severity::Critical,
+    ));
 
     // Step 4h (#2057): the hub Caddy's own :443 over the mesh. Every public name caddy-public does not
     // terminate (jmap., mail., api., webmail.) and auth./sso. are relayed to this listener; on
     // 2026-12-06 the container stayed "running" while this connect timed out for hours. The public
     // "Caddy (gcp-proxy)" check dials the apex, which caddy-public on oci-analytics serves itself, so
     // it cannot tell the hub apart. Additive: no other check changes.
-    let t = Instant::now();
-    let ok = tcp(PROXY_WG_IP, 443).await;
-    checks.push(Check {
-        name: "IN→4h Hub Caddy :443 (gcp-proxy, mesh)".into(),
-        passed: ok,
-        details: format!("tcp {}:443 {}", PROXY_WG_IP, if ok { "OPEN" } else { "CLOSED/TIMEOUT" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("hub Caddy :443 not accepting: every edge passthrough and auth. are down".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        "IN→4h Hub Caddy :443 (gcp-proxy, mesh)",
+        &tcp_probe(PROXY_WG_IP, 443).await,
+        "hub Caddy :443 not accepting: every edge passthrough and auth. are down",
+        Severity::Critical,
+    ));
 
     // Step 5: Maddy SMTP :25 on oci-mail (WG relay from http-to-smtp-proxy-api)
-    let t = Instant::now();
-    let ok = tcp(MAIL_WG_IP, 25).await;
-    checks.push(Check {
-        name: "IN→5 Maddy :25 (oci-mail)".into(),
-        passed: ok,
-        details: format!("tcp {}:25 {}", MAIL_WG_IP, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("Maddy SMTP not listening".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        "IN→5 Maddy :25 (oci-mail)",
+        &tcp_probe(MAIL_WG_IP, 25).await,
+        "Maddy SMTP not listening",
+        Severity::Critical,
+    ));
 
     // Step 6: Maddy IMAP :993 — the local_mailboxes leg of the dual-write.
-    let t = Instant::now();
-    let ok = tcp(MAIL_WG_IP, 993).await;
-    checks.push(Check {
-        name: "IN→6 Maddy IMAP :993 (local store)".into(),
-        passed: ok,
-        details: format!("tcp {}:993 {}", MAIL_WG_IP, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("Maddy IMAP not accessible".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        "IN→6 Maddy IMAP :993 (local store)",
+        &tcp_probe(MAIL_WG_IP, 993).await,
+        "Maddy IMAP not accessible",
+        Severity::Critical,
+    ));
 
     // Steps 7-8: the second leg. maddy.conf's local_routing pipeline ends in
     // `deliver_to &local_mailboxes` AND `deliver_to &stalwart_queue`, and
@@ -175,27 +144,19 @@ pub async fn path_checker() -> Vec<Check> {
     // tcp://10.0.0.3:2025 }`. Until now the inbound trace stopped at step 6, so
     // it declared inbound healthy while describing only the store the user does
     // not read. These two steps carry it to the actual destination.
-    let t = Instant::now();
-    let ok = tcp(STALWART_WG_IP, 2025).await;
-    checks.push(Check {
-        name: "IN→7 stalwart_relay :2025 (dual-write)".into(),
-        passed: ok,
-        details: format!("tcp {}:2025 {}", STALWART_WG_IP, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("Stalwart not accepting maddy's mirror — mail queues on disk".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        "IN→7 stalwart_relay :2025 (dual-write)",
+        &tcp_probe(STALWART_WG_IP, 2025).await,
+        "Stalwart not accepting maddy's mirror — mail queues on disk",
+        Severity::Critical,
+    ));
 
-    let t = Instant::now();
-    let ok = tcp(STALWART_WG_IP, 2993).await;
-    checks.push(Check {
-        name: "IN→8 Stalwart IMAPS :2993 (user store)".into(),
-        passed: ok,
-        details: format!("tcp {}:2993 {}", STALWART_WG_IP, if ok { "OPEN" } else { "CLOSED" }),
-        duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("user-facing store unreachable".into()) },
-        severity: if ok { Severity::Info } else { Severity::Critical },
-    });
+    checks.push(port_check(
+        "IN→8 Stalwart IMAPS :2993 (user store)",
+        &tcp_probe(STALWART_WG_IP, 2993).await,
+        "user-facing store unreachable",
+        Severity::Critical,
+    ));
 
     // ── DISCOVERY PATH ─────────────────────────────────────────
     // RFC 8620 §2.2 JMAP autoconfig — every URL in JMAP_DISCOVERY_URLS
@@ -269,10 +230,9 @@ async fn probe_jmap_well_known(
         .danger_accept_invalid_certs(true)
         .build()
         .expect("jmap discovery client build");
-    let resp = match send_unthrottled(client.get(url)).await {
-        Ok(Ok(r)) => r,
-        Ok(Err(e)) => return (false, format!("transport: {}", e)),
-        Err(_) => return (false, "timeout".into()),
+    let resp = match get_retrying(&client, url).await {
+        Ok(r) => r,
+        Err((_, why)) => return (false, why),
     };
     let status = resp.status();
     if !status.is_success() {
@@ -369,14 +329,15 @@ pub async fn phase0_instant_kpis() -> Vec<Check> {
         async {
             let t = Instant::now();
             let resolver = public_resolver();
-            let records = dns_mx(&resolver, BASE_DOMAIN).await;
+            let looked = dns_mx(&resolver, BASE_DOMAIN).await;
+            let records = looked.clone().unwrap_or_default();
             let has_mx = records.iter().any(|(_, ex)| {
                 ex.contains("cloudflare") || ex.contains("mx")
             });
             let detail = if let Some(first) = records.first() {
                 format!("{} {}", first.0, first.1)
             } else {
-                "NONE".to_string()
+                format!("NONE — {}", looked.err().unwrap_or_default())
             };
             Check {
                 name: "MX record".into(),
@@ -393,10 +354,11 @@ pub async fn phase0_instant_kpis() -> Vec<Check> {
             let resolver = public_resolver();
             let txt = dns_txt(&resolver, &format!("{}._domainkey.{}", DKIM_SELECTOR, BASE_DOMAIN)).await;
             let has_dkim = txt.as_ref().map(|s| s.contains("DKIM1")).unwrap_or(false);
+            let why = txt.err().unwrap_or_else(|| "DKIM TXT record missing".into());
             Check {
                 name: "DKIM record".into(),
                 passed: has_dkim,
-                details: if has_dkim { "present".into() } else { "MISSING".into() },
+                details: if has_dkim { "present".into() } else { format!("MISSING — {}", why) },
                 duration_ms: t.elapsed().as_millis() as u64,
                 error: if has_dkim { None } else { Some("DKIM TXT record missing".into()) },
                 severity: Severity::Critical,
@@ -472,31 +434,9 @@ pub async fn phase0_instant_kpis() -> Vec<Check> {
             }
         },
         // IMAP direct connectivity (WG → Maddy :993)
-        async {
-            let t = Instant::now();
-            let ok = tcp(MAIL_WG_IP, 993).await;
-            Check {
-                name: "IMAP direct (WG)".into(),
-                passed: ok,
-                details: format!("{}:993 {}", MAIL_WG_IP, if ok { "OK" } else { "FAIL" }),
-                duration_ms: t.elapsed().as_millis() as u64,
-                error: if ok { None } else { Some("Maddy IMAP unreachable via WG".into()) },
-                severity: if ok { Severity::Info } else { Severity::Critical },
-            }
-        },
+        async { port_check("IMAP direct (WG)", &tcp_probe(MAIL_WG_IP, 993).await, "Maddy IMAP unreachable via WG", Severity::Critical) },
         // SMTP direct connectivity (WG → Maddy :25)
-        async {
-            let t = Instant::now();
-            let ok = tcp(MAIL_WG_IP, 25).await;
-            Check {
-                name: "SMTP direct (WG)".into(),
-                passed: ok,
-                details: format!("{}:25 {}", MAIL_WG_IP, if ok { "OK" } else { "FAIL" }),
-                duration_ms: t.elapsed().as_millis() as u64,
-                error: if ok { None } else { Some("Maddy SMTP unreachable via WG".into()) },
-                severity: if ok { Severity::Info } else { Severity::Critical },
-            }
-        },
+        async { port_check("SMTP direct (WG)", &tcp_probe(MAIL_WG_IP, 25).await, "Maddy SMTP unreachable via WG", Severity::Critical) },
     );
 
     // TLS port checks over WG. Gate on a TCP connect first so we can tell
@@ -504,13 +444,14 @@ pub async fn phase0_instant_kpis() -> Vec<Check> {
     // failed" (Critical).
     async fn tls_wg_check(port: u16, name: &str, starttls: Option<&str>) -> Check {
         let t = Instant::now();
-        if !tcp(MAIL_WG_IP, port).await {
+        let listening = tcp_probe(MAIL_WG_IP, port).await;
+        if !listening.ok() {
             return Check {
                 name: name.to_string(),
                 passed: false,
                 details: format!(
-                    "WG port not listening: tcp {}:{} refused/timeout (check interface binding)",
-                    MAIL_WG_IP, port
+                    "WG port not listening (check interface binding): {}",
+                    listening.detail()
                 ),
                 duration_ms: t.elapsed().as_millis() as u64,
                 error: Some(format!("tcp {}:{} closed", MAIL_WG_IP, port)),
@@ -617,11 +558,12 @@ pub async fn preflight(
     let (wg_mail, wg_apps, wg_proxy) = tokio::join!(
         async {
             let t = Instant::now();
-            let ok = tcp(MAIL_WG_IP, 22).await;
+            let p = tcp_probe(MAIL_WG_IP, 22).await;
+            let ok = p.ok();
             Check {
                 name: "WG oci-mail".into(),
                 passed: ok,
-                details: if ok { format!("{}:22 OK", MAIL_WG_IP) } else { "WG DOWN".into() },
+                details: if ok { format!("{}:22 OK", MAIL_WG_IP) } else { format!("WG DOWN: {}", p.detail()) },
                 duration_ms: t.elapsed().as_millis() as u64,
                 error: if ok { None } else { Some("WG DOWN".into()) },
                 severity: Severity::Critical,
@@ -629,11 +571,12 @@ pub async fn preflight(
         },
         async {
             let t = Instant::now();
-            let ok = tcp(APPS_WG_IP, 22).await;
+            let p = tcp_probe(APPS_WG_IP, 22).await;
+            let ok = p.ok();
             Check {
                 name: "WG oci-apps".into(),
                 passed: ok,
-                details: if ok { format!("{}:22 OK", APPS_WG_IP) } else { "WG DOWN".into() },
+                details: if ok { format!("{}:22 OK", APPS_WG_IP) } else { format!("WG DOWN: {}", p.detail()) },
                 duration_ms: t.elapsed().as_millis() as u64,
                 error: if ok { None } else { Some("WG DOWN".into()) },
                 severity: Severity::Critical,
@@ -641,11 +584,12 @@ pub async fn preflight(
         },
         async {
             let t = Instant::now();
-            let ok = tcp(PROXY_WG_IP, 22).await;
+            let p = tcp_probe(PROXY_WG_IP, 22).await;
+            let ok = p.ok();
             Check {
                 name: "WG gcp-proxy".into(),
                 passed: ok,
-                details: if ok { format!("{}:22 OK", PROXY_WG_IP) } else { "WG DOWN".into() },
+                details: if ok { format!("{}:22 OK", PROXY_WG_IP) } else { format!("WG DOWN: {}", p.detail()) },
                 duration_ms: t.elapsed().as_millis() as u64,
                 error: if ok { None } else { Some("WG DOWN".into()) },
                 severity: Severity::Critical,
@@ -984,8 +928,8 @@ pub async fn network_checks(
     futs.push(Box::pin(async {
         let t = Instant::now();
         let resolver = hickory_resolver();
-        let (tls_ok, _) = openssl_connect("diegonmarcos.com", 443, None).await;
-        let dns_ip = dns_resolve(&resolver, "caddy.mesh.diegonmarcos.com").await;
+        let (tls_ok, tls_detail) = openssl_connect("diegonmarcos.com", 443, None).await;
+        let dns_ip = dns_resolve(&resolver, "caddy.mesh.diegonmarcos.com").await.ok();
         let ok = tls_ok;
         let detail = if ok {
             format!(
@@ -993,7 +937,7 @@ pub async fn network_checks(
                 dns_ip.as_deref().unwrap_or("no DNS")
             )
         } else {
-            "Caddy DOWN".into()
+            format!("Caddy DOWN: {}", tls_detail)
         };
         Check {
             name: "Caddy (gcp-proxy)".into(),
@@ -1015,7 +959,8 @@ pub async fn network_checks(
             format!("maddy.mesh.diegonmarcos.com -> {}", MAIL_WG_IP)
         } else {
             format!(
-                "FAIL: {}",
+                "FAIL: maddy.mesh.diegonmarcos.com @{} -> {} (3 tries)",
+                HICKORY_IP,
                 ip.as_deref().unwrap_or("no response")
             )
         };
@@ -1053,17 +998,22 @@ pub async fn network_checks(
             // stdout and both checks read FAIL even though the ports are
             // serving fine. Mirrors the pattern in ssh::ssh_batch_mail().
             let script = format!(
-                r#"r993=$(echo Q | timeout 3 openssl s_client -connect localhost:993 -servername {} 2>&1)
-r465=$(echo Q | timeout 3 openssl s_client -connect localhost:465 -servername {} 2>&1)
-echo "993:$(echo "$r993" | grep -c CONNECTED)"
-echo "465:$(echo "$r465" | grep -c CONNECTED)"
-echo "$r993" | grep "Not After" | head -1"#,
-                MAIL_DOMAIN, MAIL_DOMAIN
+                r#"{probe}dial993() {{ echo Q | timeout 8 openssl s_client -connect localhost:993 -servername {sni}; }}
+dial465() {{ echo Q | timeout 8 openssl s_client -connect localhost:465 -servername {sni}; }}
+echo "===t993==="
+probe localhost:993 CONNECTED "CONNECTED|Not After" dial993
+echo "===t465==="
+probe localhost:465 CONNECTED "CONNECTED|Not After" dial465
+true"#,
+                probe = probe::PROBE_SH,
+                sni = MAIL_DOMAIN
             );
             let cmd = format!("bash -c '{}'", script.replace('\'', "'\\''"));
-            let out = ssh::ssh_exec(MAIL_ALIAS, &cmd, 12).await.unwrap_or_default();
-            let p993 = out.contains("993:1");
-            let p465 = out.contains("465:1");
+            let out = ssh::ssh_exec(MAIL_ALIAS, &cmd, 100).await.unwrap_or_else(|e| format!("ssh: {}", e));
+            let s993 = ssh::parse_section(&out, "t993");
+            let s465 = ssh::parse_section(&out, "t465");
+            let p993 = probe::answered(&s993, "CONNECTED");
+            let p465 = probe::answered(&s465, "CONNECTED");
             let expiry = out.lines().find(|l| l.contains("Not After")).map(|l| l.trim().to_string());
             let mut cert_info = String::new();
             if let Some(exp) = &expiry {
@@ -1076,8 +1026,8 @@ echo "$r993" | grep "Not After" | head -1"#,
             let detail = format!(
                 "{}{}",
                 [
-                    if p993 { "993 OK" } else { "993 FAIL" },
-                    if p465 { "465 OK" } else { "465 FAIL" },
+                    if p993 { "993 OK".to_string() } else { format!("993 FAIL on oci-mail: {}", if s993.is_empty() { &out } else { &s993 }) },
+                    if p465 { "465 OK".to_string() } else { format!("465 FAIL on oci-mail: {}", if s465.is_empty() { &out } else { &s465 }) },
                 ]
                 .join(" "),
                 cert_info
@@ -1105,8 +1055,8 @@ echo "$r993" | grep "Not After" | head -1"#,
         futs.push(Box::pin(async move {
             let t = Instant::now();
             let (ok, detail) = match &proxy_val {
-                Some(val) if val.contains("1") => (true, format!("{} forwarding OK", port)),
-                Some(_) => (false, "FAIL".into()),
+                Some(val) if probe::answered(val, "CONNECTED") => (true, format!("{} forwarding OK", port)),
+                Some(val) => (false, format!("FAIL: {}", val)),
                 None => (false, "no proxy data".into()),
             };
             Check {
@@ -1154,10 +1104,10 @@ echo "$r993" | grep "Not After" | head -1"#,
         let smtp25 = mail_data.as_ref().map(|d| d.smtp25.clone());
         futs.push(Box::pin(async move {
             let (ok, detail) = match &smtp25 {
-                Some(s) if s.contains("220") => {
+                Some(s) if probe::answered(s, "220") => {
                     (true, s.lines().next().unwrap_or("").to_string())
                 }
-                Some(_) => (false, "no banner".into()),
+                Some(s) => (false, format!("no banner: {}", s)),
                 None => (false, "no data".into()),
             };
             Check {
@@ -1485,14 +1435,15 @@ pub async fn dns_auth() -> Vec<Check> {
         async {
             let t = Instant::now();
             let resolver = public_resolver();
-            let records = dns_mx(&resolver, BASE_DOMAIN).await;
+            let looked = dns_mx(&resolver, BASE_DOMAIN).await;
+            let records = looked.clone().unwrap_or_default();
             let has_mx = records
                 .iter()
                 .any(|(_, ex)| ex.contains("mx") || ex.contains("cloudflare"));
             let detail = if let Some(first) = records.first() {
                 format!("{} {}", first.0, first.1)
             } else {
-                "no MX".into()
+                format!("no MX — {}", looked.err().unwrap_or_default())
             };
             Check {
                 name: "MX".into(),
@@ -1509,10 +1460,11 @@ pub async fn dns_auth() -> Vec<Check> {
             let resolver = public_resolver();
             let txt = dns_txt(&resolver, &format!("{}._domainkey.{}", DKIM_SELECTOR, BASE_DOMAIN)).await;
             let ok = txt.as_ref().map(|s| s.contains("v=DKIM1")).unwrap_or(false);
+            let why = txt.err().unwrap_or_else(|| "no v=DKIM1 record".into());
             Check {
                 name: "DKIM".into(),
                 passed: ok,
-                details: if ok { "present".into() } else { "missing".into() },
+                details: if ok { "present".into() } else { format!("missing — {}", why) },
                 duration_ms: t.elapsed().as_millis() as u64,
                 error: if ok { None } else { Some("DKIM missing".into()) },
                 severity: Severity::Critical,
@@ -1523,6 +1475,8 @@ pub async fn dns_auth() -> Vec<Check> {
             let t = Instant::now();
             let resolver = public_resolver();
             let txt = dns_txt(&resolver, BASE_DOMAIN).await;
+            let missing = match &txt { Ok(_) => "missing".to_string(), Err(why) => format!("missing — {}", why) };
+            let txt = txt.ok();
             let has_spf = txt.as_ref().map(|s| s.contains("v=spf1")).unwrap_or(false);
             let detail = txt
                 .as_ref()
@@ -1534,7 +1488,7 @@ pub async fn dns_auth() -> Vec<Check> {
                 .or_else(|| txt.as_ref().and_then(|s| {
                     if s.contains("spf1") { Some(s.clone()) } else { None }
                 }))
-                .unwrap_or_else(|| "missing".into());
+                .unwrap_or(missing);
             Check {
                 name: "SPF".into(),
                 passed: has_spf,
@@ -1549,11 +1503,13 @@ pub async fn dns_auth() -> Vec<Check> {
             let t = Instant::now();
             let resolver = public_resolver();
             let txt = dns_txt(&resolver, &format!("_dmarc.{}", BASE_DOMAIN)).await;
+            let missing = match &txt { Ok(_) => "missing".to_string(), Err(why) => format!("missing — {}", why) };
+            let txt = txt.ok();
             let has_dmarc = txt.as_ref().map(|s| s.contains("v=DMARC1")).unwrap_or(false);
             let detail = txt
                 .as_ref()
                 .map(|s| s.lines().next().unwrap_or("").trim().to_string())
-                .unwrap_or_else(|| "missing".into());
+                .unwrap_or(missing);
             Check {
                 name: "DMARC".into(),
                 passed: has_dmarc,
@@ -1595,11 +1551,11 @@ pub fn mail_internals(mail_data: &Option<RemoteData>) -> Vec<Check> {
     // SSH sections (dovecotUser and imapCap) that ran the *identical* command.
     // One probe reported as two independent signals inflates the pass count and
     // hides the fact that nothing was watching the other store at all.
-    let maddy_imap_ok = data.imap_cap.contains("IMAP4") || data.imap_cap.contains("OK");
+    let maddy_imap_ok = probe::answered(&data.imap_cap, "* OK");
     checks.push(Check {
         name: "Maddy IMAP :993".into(),
         passed: maddy_imap_ok,
-        details: if maddy_imap_ok { "IMAP4rev1 responding".into() } else { "not responding".into() },
+        details: if maddy_imap_ok { "IMAP4rev1 responding".into() } else { format!("not responding: {}", data.imap_cap) },
         duration_ms: 0,
         error: if maddy_imap_ok { None } else { Some("maddy IMAP not responding".into()) },
         severity: if maddy_imap_ok { Severity::Info } else { Severity::Critical },
@@ -1609,14 +1565,14 @@ pub fn mail_internals(mail_data: &Option<RemoteData>) -> Vec<Check> {
     // written by the `deliver_to &stalwart_queue` leg. The two legs are not
     // atomic (maddy.conf documents this at length), so maddy answering on 993
     // says nothing about whether the user can see their mail.
-    let stalwart_imap_ok = data.stalwart_imap.contains("IMAP4") || data.stalwart_imap.contains("OK");
+    let stalwart_imap_ok = probe::answered(&data.stalwart_imap, "* OK");
     checks.push(Check {
         name: "Stalwart IMAP :2993".into(),
         passed: stalwart_imap_ok,
         details: if stalwart_imap_ok {
             "IMAP4rev2 responding (user-facing store)".into()
         } else {
-            "not responding — user cannot read mail".into()
+            format!("not responding — user cannot read mail: {}", data.stalwart_imap)
         },
         duration_ms: 0,
         error: if stalwart_imap_ok { None } else { Some("stalwart IMAP not responding".into()) },

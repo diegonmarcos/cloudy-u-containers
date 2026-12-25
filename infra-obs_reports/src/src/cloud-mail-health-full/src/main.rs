@@ -17,6 +17,7 @@ mod constants;
 mod decl;
 mod output;
 mod phases;
+mod probe;
 mod ssh;
 mod template;
 mod types;

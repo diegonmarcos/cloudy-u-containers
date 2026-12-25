@@ -410,13 +410,19 @@ echo "===restarts==="
 # http-to-smtp-proxy-api dropped from the filter: it runs on gcp-proxy, never on
 # oci-mail, so the filter never matched it and only widened the docker ps scan.
 timeout $T docker inspect --format '{{.Name}}\t{{.RestartCount}}' $(timeout $T docker ps -aq --filter name=maddy --filter name=stalwart 2>/dev/null) 2>/dev/null | tr -d '/'
+# #2446 liveness banners: three tries each (probe, crate::probe::PROBE_SH). LOGOUT makes the server close, so an
+# answered dial returns at once instead of waiting out its timeout.
+dial_imap() { printf "a001 CAPABILITY\r\na002 LOGOUT\r\n" | timeout 8 openssl s_client -connect "$IMAP" -quiet; }
+dial_smtp() { echo QUIT | timeout 8 nc -w8 10.0.0.3 25; }
 echo "===imapCap==="
-echo "a001 CAPABILITY" | timeout $T openssl s_client -connect localhost:993 -quiet 2>/dev/null | head -3
+IMAP=localhost:993
+probe $IMAP "^\* OK" "^\*" dial_imap
 echo "===stalwartImap==="
 # Stalwart's IMAPS, the store the user actually reads. Must be dialled on the
 # WG IP, not localhost: stalwart is published through docker-proxy, which binds
 # only the oci-apps wg0/wg-public addresses (10.0.0.6, 10.1.0.4, #1821) — there is no loopback listener on 2993.
-echo "a001 CAPABILITY" | timeout $T openssl s_client -connect 10.0.0.6:2993 -quiet 2>/dev/null | head -3
+IMAP=10.0.0.6:2993
+probe $IMAP "^\* OK" "^\*" dial_imap
 echo "===stalwartQueueDepth==="
 # The dual-write backlog. `maddy queue list` (used here until 2026-09-09) is not
 # a maddy subcommand at all — `maddy --help` offers only verify-config, run,
@@ -438,7 +444,7 @@ echo "===smtp25==="
 # slow-banner problem on the 1-vCPU Ampere VM; the banner was never slow, the
 # port was simply not there. Kept at 8s anyway because SPF evaluation genuinely
 # can delay it under load.
-echo QUIT | timeout 8 nc -w8 10.0.0.3 25 2>&1 | head -1
+probe 10.0.0.3:25 "^220" "^220" dial_smtp
 echo "===webmailInternal==="
 # cloud-webmail lives on oci-apps (10.0.0.6:3000), NOT here — this probed
 # localhost:8888 (the retired SnappyMail/Maddy-debug port) and so returned
@@ -488,8 +494,10 @@ cat /etc/resolv.conf 2>/dev/null || true
 
     eprintln!("[mail-health] SSH batch oci-mail: connecting...");
     // Wrap in bash -c to avoid fish shell syntax errors
-    let bash_script = format!("bash -c '{}'", script.trim().replace('\'', "'\\''"));
-    let output = match ssh_exec(MAIL_ALIAS, &bash_script, 45).await {
+    let script = format!("{}{}", crate::probe::PROBE_SH, script.trim());
+    let bash_script = format!("bash -c '{}'", script.replace('\'', "'\\''"));
+    // room for every probe to use all its tries, so a down port is reported as that and not as a dead SSH batch
+    let output = match ssh_exec(MAIL_ALIAS, &bash_script, 180).await {
         Ok(o) => o,
         Err(e) => {
             eprintln!("[mail-health] SSH batch oci-mail FAILED: {}", e);
@@ -617,10 +625,12 @@ echo "===stalwartBanRegistry==="
 /// Batch SSH to the auth-plane host (oci-apps since #2124; was gcp-proxy) -- Caddy L4 + Authelia
 pub async fn ssh_batch_proxy() -> Result<RemoteDataProxy, String> {
     let script = format!(
-        r#"echo "===caddyL4_993==="
-echo Q | timeout 8 openssl s_client -connect {mail_wg}:993 -servername {mail_domain} 2>&1 | grep -c CONNECTED
+        r#"{probe}dial993() {{ echo Q | timeout 8 openssl s_client -connect {mail_wg}:993 -servername {mail_domain}; }}
+dial465() {{ echo Q | timeout 8 openssl s_client -connect {mail_wg}:465 -servername {mail_domain}; }}
+echo "===caddyL4_993==="
+probe {mail_wg}:993 CONNECTED CONNECTED dial993
 echo "===caddyL4_465==="
-echo Q | timeout 8 openssl s_client -connect {mail_wg}:465 -servername {mail_domain} 2>&1 | grep -c CONNECTED
+probe {mail_wg}:465 CONNECTED CONNECTED dial465
 # No 587 probe: nothing binds 587 on oci-mail by design (submission goes through
 # http-to-smtp-proxy-api on gcp-proxy, which speaks :25 over WG). network_checks
 # never read the result, so this only spent 8s per run timing out on a closed port.
@@ -628,13 +638,16 @@ echo "===autheliaHealth==="
 # Authelia publishes on its host's WG IP (oci-apps 10.0.0.6:9091 since #2124), not localhost.
 # Probing localhost:9091 always returned FAIL.
 curl -skf http://{proxy_wg}:9091/api/health 2>/dev/null || curl -skf http://authelia.mesh.diegonmarcos.com:9091/api/health 2>/dev/null || echo "FAIL""#,
+        probe = crate::probe::PROBE_SH,
         mail_wg = MAIL_WG_IP,
         mail_domain = MAIL_DOMAIN,
         proxy_wg = AUTH_PLANE_WG_IP,
     );
 
     eprintln!("[mail-health] SSH batch gcp-proxy: connecting...");
-    let output = match ssh_exec(AUTH_PLANE_ALIAS, &script, 60).await {
+    // bash, not the login shell (fish on oci-apps): the script defines functions
+    let script = format!("bash -c '{}'", script.replace('\'', "'\\''"));
+    let output = match ssh_exec(AUTH_PLANE_ALIAS, &script, 150).await {
         Ok(o) => o,
         Err(e) => {
             eprintln!("[mail-health] SSH batch gcp-proxy FAILED: {}", e);
