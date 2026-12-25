@@ -46,6 +46,9 @@ if "Git Sync FAILED" not in posts or " b " not in posts or "complete" in posts: 
 if "Syncing c" not in log: fail("the repos after the broken one were not synced")
 rc, posts, log = run(STEPS["pull-repos"], STEPS["notify"], "none")
 if rc != (0, 0) or "FAILED" in posts or "complete" not in posts: fail(f"all synced: success, got {rc} {posts}")
+if "/info_digest" not in posts or "/ops " in posts + " " or "/ops_backups" in posts: fail("#2348 a success goes to info_digest only: " + posts)
+if "from-ops_backups" not in posts: fail("#2348 the success must still resolve the FAILED post: " + posts)
+if "/ops_backups" not in run(STEPS["pull-repos"], STEPS["notify"], "b")[1]: fail("#2348 a failed sync must still alert")
 mutant = STEPS["pull-repos"].replace('echo "$DIR" >> "$FAILED_LIST"; ', "")
 assert mutant != STEPS["pull-repos"]
 if run(mutant, STEPS["notify"], "b")[0] != (0, 0): fail("mutant not reproducing the swallowed failure")

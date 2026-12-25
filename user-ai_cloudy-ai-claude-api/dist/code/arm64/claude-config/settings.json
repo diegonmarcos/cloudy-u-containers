@@ -32,6 +32,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "\"$HOME\"/.claude/hooks/a-context-inject-memory.sh",
             "timeout": 5
           },
@@ -49,6 +54,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "\"$HOME\"/.claude/hooks/b-context-inject-prompt.sh",
             "timeout": 3
           },
@@ -61,6 +71,61 @@
             "type": "command",
             "command": "python3 /app/jev-gate/jev_gate.py claude",
             "timeout": 25
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "timeout": 5
           }
         ]
       }

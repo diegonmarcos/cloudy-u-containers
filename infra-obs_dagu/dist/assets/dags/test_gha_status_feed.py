@@ -32,6 +32,9 @@ def run(i, wf, conclusion, minutes_ago):
     return {"id": i, "run_attempt": 1, "workflow_id": wf, "name": "wf %d" % wf, "status": "completed", "conclusion": conclusion,
             "head_branch": "main", "html_url": "https://github.test/run/%d" % i, "created_at": t, "updated_at": t}
 
+def proof(i, wf, conclusion, path, event):
+    return dict(run(i, wf, conclusion, i % 50), path=".github/workflows/" + path, event=event)
+
 def poll(d, runs):
     json.dump(runs, open(d + "/runs.json", "w"))
     open(d + "/posts", "w").close()
@@ -58,6 +61,25 @@ with tempfile.TemporaryDirectory() as d:
     check("F nothing is posted twice", got == [] and p.returncode == 0, got)
     p, got, posts = poll(d, [run(7, 2, "success", 0), run(6, 1, "success", 0.5)] + first)
     check("R a later success of the failed workflow resolves it", ("info_digest", "6") in got and any("from-ci_gha" in h for x in posts for h in x["heads"]), got)
+    env_line = lambda n: yaml.safe_load(open(os.path.join(HERE, "dev_gha-status.yaml")))["env"]
+    declared = {k: v for item in env_line(0) for k, v in item.items()}
+    os.environ["PROOF_DISPATCH"], os.environ["PROOF_ALWAYS"] = declared["PROOF_DISPATCH"], declared["PROOF_ALWAYS"]
+    proofs = [proof(20, 9, "failure", "profile-2326-mutation.yml", "workflow_dispatch"), proof(21, 10, "failure", "background-apps-1965.yml", "push"),
+              proof(22, 11, "failure", "webview-proof.yml", "workflow_dispatch"), proof(23, 12, "failure", "wiki-1984-mutation.yml", "push"),
+              proof(24, 13, "failure", "ship-cloud-wallet.yml", "workflow_dispatch")]
+    p, got, posts = poll(d, proofs)
+    check("P #2348 a proof failure never posts to an alert topic", p.returncode == 0 and sorted(g for g in got if g[0] == "info_digest") == [("info_digest", i) for i in ("20", "21", "22")], got)
+    check("P a real failure (a push guard, a dispatched ship) still posts to ci_gha", sorted(g for g in got if g[0] == "ci_gha") == [("ci_gha", "23"), ("ci_gha", "24")], got)
+    check("P a proof post carries no from- tag", not any("from-" in h for x in posts if x["topic"] == "info_digest" for h in x["heads"]), posts)
+    saved = STEP
+    for name, old, new in (("no proof rule", "then TOPIC=info_digest; PRIORITY=2; TAG=\"test_tube,proof\"; fi", "then :; fi"),
+                           ("every mutation is a proof", '[ "$EVENT" = workflow_dispatch ] && ', "")):
+        assert old in saved, name
+        STEP = saved.replace(old, new)
+        import shutil; shutil.rmtree(d + "/state", ignore_errors=True)
+        _, got, _ = poll(d, proofs)
+        check("P mutant caught: " + name, sorted(g for g in got if g[0] == "ci_gha") != [("ci_gha", "23"), ("ci_gha", "24")], got)
+    STEP = saved
     p, got, _ = poll(d, None)
     check("H a repo that does not answer fails the step", p.returncode != 0 and "ERROR: o/cloudy-x" in p.stderr and got == [], p.stderr)
 sys.exit(1 if fails else 0)

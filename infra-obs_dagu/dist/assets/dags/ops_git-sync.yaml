@@ -143,7 +143,9 @@ steps:
         echo "FAIL: not synced: $BAD"
         exit 1
       fi
+      # #2348 a success is a report: the info channel, tagged from-ops_backups so it still resolves an open "Git Sync FAILED"
       curl -sf -d "Central git-sync + prune complete (octocode_repos)" \
         -H "Title: Git Sync" \
-        -H "Tags: arrows_counterclockwise,white_check_mark" \
-        "$NTFY_URL/ops" 2>/dev/null || true
+        -H "Priority: 2" \
+        -H "Tags: arrows_counterclockwise,white_check_mark,from-ops_backups" \
+        "$NTFY_URL/info_digest" 2>/dev/null || true

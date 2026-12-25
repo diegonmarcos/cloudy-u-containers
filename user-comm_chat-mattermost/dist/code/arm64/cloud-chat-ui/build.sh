@@ -15,5 +15,8 @@ case $what in all|pack)
   cp plugin.json out/cloud-chat-ui/
   cp server/dist/plugin-linux-* out/cloud-chat-ui/server/dist/
   cp webapp/dist/main.js out/cloud-chat-ui/webapp/dist/
-  tar -C out -czf out/cloud-chat-ui.tar.gz cloud-chat-ui ;;
+  tar -C out -czf out/cloud-chat-ui.tar.gz cloud-chat-ui
+  # the server refuses a prepackaged bundle with no .sig beside it; compose.nix turns verification off (REQUIREPLUGINSIGNATURE=false),
+  # so this is a placeholder and not a signature
+  echo unsigned > out/cloud-chat-ui.tar.gz.sig ;;
 esac

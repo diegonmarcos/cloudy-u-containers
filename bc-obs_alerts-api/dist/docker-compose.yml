@@ -39,7 +39,7 @@ services:
         limits:
           pids: 256
         reservations:
-          memory: 64M
+          memory: 48M
     logging:
       driver: "json-file"
       options:
@@ -47,5 +47,6 @@ services:
         max-file: "3"
     security_opt:
       - no-new-privileges:true
+    mem_limit: 80M
 volumes:
   alerts-data:
