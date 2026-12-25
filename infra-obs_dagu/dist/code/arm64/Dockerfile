@@ -27,7 +27,7 @@ RUN apk add --no-cache \
 # against a different musl version).
 RUN ARCH=$(uname -m) && \
     case "$ARCH" in x86_64) DA="amd64";; aarch64) DA="arm64";; esac && \
-    curl -sfL "https://github.com/dagucloud/dagu/releases/download/v2.5.0/dagu_2.5.0_linux_${DA}.tar.gz" \
+    curl -sfL "https://github.com/dagucloud/dagu/releases/download/v2.31.1/dagu_2.31.1_linux_${DA}.tar.gz" \
       -o /tmp/dagu.tar.gz && \
     tar -xzf /tmp/dagu.tar.gz -C /usr/local/bin/ dagu && \
     rm /tmp/dagu.tar.gz && \

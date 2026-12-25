@@ -13,7 +13,7 @@
 # token minting. One ssh + one sqlite query. It must keep working on the day
 # everything else is broken, because that is the day it matters.
 #
-# dagu 2.5.0 requires snake_case keys. camelCase (maxActiveRuns) makes the DAG
+# dagu requires snake_case keys. camelCase (maxActiveRuns) makes the DAG
 # silently unparseable: it still lists, with an empty schedule, and never fires.
 schedule: "*/30 * * * *"
 max_active_runs: 1

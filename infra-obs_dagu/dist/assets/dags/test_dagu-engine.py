@@ -14,7 +14,7 @@ import urllib.error, urllib.request
 
 SVC = pathlib.Path(__file__).resolve().parents[2]
 BASELINE = "2.5.0"
-PINNED = "2.31.1"  # the upgrade candidate; the next commit reads it from the Dockerfile
+PINNED = re.search(r"releases/download/v([0-9.]+)/dagu_\1_linux", (SVC / "src/code/Dockerfile").read_text()).group(1)
 BASE = (SVC / "src/templates/base.yaml.tpl").read_text()
 COMPOSE = (SVC / "src/compose.nix").read_text()
 BUILD = json.loads((SVC / "build.json").read_text())
