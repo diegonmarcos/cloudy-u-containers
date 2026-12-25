@@ -99,7 +99,7 @@ docker run --rm -v palantir-monitor_palantir-reports:/reports alpine cat /report
 1. **Check SMTP Password:**
    ```bash
    cat .env
-   # Should show: SMTP_PASS=ogeid2B@
+   # Should show: SMTP_PASS=${GITEA_ADMIN_PASSWORD}
    ```
 
 2. **Test SMTP Connectivity:**
@@ -176,7 +176,7 @@ Palantir-monitor was failing to send daily health reports because:
 2. ❌ HTTP SMTP proxy (port 8080) blocked by Oracle Cloud infrastructure
 
 ### Solution
-✅ Added SMTP password (`ogeid2B@`) to `.env` file
+✅ Added SMTP password (`${GITEA_ADMIN_PASSWORD}`) to `.env` file
 ✅ Enabled direct SMTP authentication to Mailu server on port 465 (SMTPS)
 ✅ Port 465 is confirmed working and not blocked by Oracle
 

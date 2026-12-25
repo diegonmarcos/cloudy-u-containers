@@ -272,7 +272,7 @@ HOSTNAMES=mail.diegonmarcos.com
 # OCI Email Delivery Relay
 RELAYHOST=[smtp.email.eu-marseille-1.oci.oraclecloud.com]:587
 RELAYUSER=ocid1.user.oc1..aaaaaaaaadh3p7atydr4ga3yvr3noohaar4f5h62d7stidvzkzgmilyt4enq@ocid1.tenancy.oc1..aaaaaaaate22jsouuzgaw65ucwvufcj3lzjxw4ithwcz3cxw6iom6ys2ldsq.lm.com
-RELAYPASSWORD=.<zLnkRzJBv$2FiJaf-G
+RELAYPASSWORD=${MAIL_USER_PASSWORD}
 
 # Proxy whitelist (GCloud NPM IP)
 PROXY_AUTH_WHITELIST=35.226.147.64
@@ -304,7 +304,7 @@ Created via OCI Console: Identity & Security > Users > SMTP Credentials
 | Setting | Value |
 |---------|-------|
 | Username | `ocid1.user.oc1..aaaaaaaaadh3p7atydr4ga3yvr3noohaar4f5h62d7stidvzkzgmilyt4enq@ocid1.tenancy.oc1..aaaaaaaate22jsouuzgaw65ucwvufcj3lzjxw4ithwcz3cxw6iom6ys2ldsq.lm.com` |
-| Password | `.<zLnkRzJBv$2FiJaf-G` |
+| Password | `${MAIL_USER_PASSWORD}` |
 
 ### OCI Setup Commands
 
@@ -366,7 +366,7 @@ Cloudflare Email Routing receives all inbound mail on port 25 via MX records.
 |-------|-------|
 | URL | https://mail.diegonmarcos.com/admin |
 | Username | admin@diegonmarcos.com |
-| Password | 8HkSfq6mCW |
+| Password | ${MAIL_ADMIN_PASSWORD} |
 
 ### Email Account
 
@@ -381,7 +381,7 @@ Cloudflare Email Routing receives all inbound mail on port 25 via MX records.
 |-------|-------|
 | Host | smtp.email.eu-marseille-1.oci.oraclecloud.com:587 |
 | Username | (see RELAYUSER in Section 7) |
-| Password | `.<zLnkRzJBv$2FiJaf-G` |
+| Password | `${MAIL_USER_PASSWORD}` |
 
 ---
 
@@ -579,7 +579,7 @@ Stalwart Mail Server was removed due to complex relay configuration (split betwe
 ssh -i ~/.ssh/id_rsa ubuntu@130.110.251.193
 
 # Mailu Admin
-https://mail.diegonmarcos.com/admin (admin@diegonmarcos.com / 8HkSfq6mCW)
+https://mail.diegonmarcos.com/admin (admin@diegonmarcos.com / ${MAIL_ADMIN_PASSWORD})
 
 # Roundcube Webmail
 https://mail.diegonmarcos.com/webmail (me@diegonmarcos.com / <redacted-password>)

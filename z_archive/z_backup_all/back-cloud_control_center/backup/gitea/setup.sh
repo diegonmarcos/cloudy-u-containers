@@ -6,7 +6,7 @@ set -e
 
 GITEA_URL="http://localhost:3000"
 GITEA_USER="diego"
-GITEA_PASS="ogeid2B@"
+GITEA_PASS="${GITEA_ADMIN_PASSWORD}"
 GITHUB_USER="diegonmarcos"
 
 # Wait for Gitea to be ready

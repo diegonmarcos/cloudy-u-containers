@@ -24,4 +24,4 @@ datasources:
     database: photoprism
     user: photoprism
     secureJsonData:
-      password: photoprism_db123
+      password: ${GRAFANA_DB_PASSWORD}
