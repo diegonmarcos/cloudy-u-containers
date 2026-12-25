@@ -1,0 +1,33 @@
+# #2437 private-repo jobs that left GitHub Actions: private data is processed only on the fleet, never in a public workflow.
+# backlog: every 10 minutes, only when cloud-me-pvt-tasks main moved since the last green build. guard: once a day.
+# The work runs in a throwaway node container (lib/private-repo-jobs.sh, fed on stdin); clones live in one named volume.
+schedule: "*/10 * * * *"
+max_active_runs: 1
+labels:
+  - idempotent
+env:
+  - LIB: /var/lib/dagu/dags/lib
+  - STATE: /var/lib/dagu/data/private-repo-jobs
+  - JOB_IMAGE: node:22-alpine
+  - SSH_KEY: /home/dagu/.ssh/vault_id_rsa
+mail_on:
+  failure: true
+  success: false
+type: graph
+steps:
+  - name: backlog-build
+    command: |
+      export GIT_SSH_COMMAND="ssh -i $SSH_KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+      mkdir -p "$STATE"
+      HEAD=$(git ls-remote git@github.com:diegonmarcos/cloud-me-pvt-tasks.git refs/heads/main | cut -f1)
+      [ -n "$HEAD" ] || { echo "cannot read cloud-me-pvt-tasks main"; exit 1; }
+      if [ "$HEAD" = "$(cat "$STATE/backlog.sha" 2>/dev/null)" ]; then echo "unchanged: $HEAD"; exit 0; fi
+      docker run --rm -i -v private-repo-jobs:/work -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s backlog < "$LIB/private-repo-jobs.sh"
+      printf '%s\n' "$HEAD" > "$STATE/backlog.sha"
+  - name: actions-guard
+    command: |
+      mkdir -p "$STATE"
+      TODAY=$(date -u +%F)
+      if [ "$TODAY" = "$(cat "$STATE/guard.day" 2>/dev/null)" ]; then echo "guard already ran today"; exit 0; fi
+      docker run --rm -i -v private-repo-jobs:/work -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s guard < "$LIB/private-repo-jobs.sh"
+      printf '%s\n' "$TODAY" > "$STATE/guard.day"
