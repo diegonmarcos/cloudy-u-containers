@@ -37,8 +37,11 @@ pub fn resolved_nothing(checks: &[Check]) -> bool {
 }
 
 /// The matched line without what matched: a report must not carry the secret it found.
-fn redact(line: &str, patterns: &[(String, Severity, regex::Regex)]) -> String {
+fn redact(line: &str, patterns: &[(String, Severity, regex::Regex)], cells: &[String]) -> String {
     let mut out = line.to_string();
+    for cell in cells {
+        out = out.replace(cell.as_str(), "[redacted]");
+    }
     for (_, _, re) in patterns {
         out = re.replace_all(&out, "[redacted]").into_owned();
     }
@@ -74,6 +77,8 @@ pub struct RepoScanConfig {
     #[serde(default)]
     pub content_patterns: Vec<Pattern>,
     #[serde(default)]
+    pub table_patterns: Vec<TablePattern>,
+    #[serde(default)]
     pub ignore_line_markers: Vec<String>,
     #[serde(default)]
     pub activation_script_patterns_re: Vec<String>,
@@ -95,6 +100,9 @@ pub struct AllowEntry {
     /// First 16 hex digits of sha256(matched string). Empty only for file-name rules.
     #[serde(default)]
     pub fingerprints: Vec<String>,
+    /// #2382 The value is gone from the tree: the entry silences git history only, so putting it back alerts.
+    #[serde(default)]
+    pub history_only: bool,
 }
 
 /// The fingerprint an allow entry lists for one matched string.
@@ -106,8 +114,8 @@ pub fn fingerprint(matched: &str) -> String {
 struct Allowed<'a>(Vec<&'a AllowEntry>);
 
 impl<'a> Allowed<'a> {
-    fn of(cfg: &'a RepoScanConfig, repo: &str) -> Self {
-        Allowed(cfg.allow.iter().filter(|a| a.repo == repo).collect())
+    fn of(cfg: &'a RepoScanConfig, repo: &str, tree: bool) -> Self {
+        Allowed(cfg.allow.iter().filter(|a| a.repo == repo && !(tree && a.history_only)).collect())
     }
     fn entries<'b>(&'b self, path: &'b str, rule: &'b str) -> impl Iterator<Item = &'b &'a AllowEntry> {
         self.0.iter().filter(move |a| a.rules.iter().any(|r| r == rule) && a.paths.iter().any(|p| p == path))
@@ -167,6 +175,7 @@ fn marker_has_secret(rule: &str, line: &str, end: usize, next: Option<&str>) -> 
 /// memchr speed, which one combined set of all of them cannot do (about five times slower on real diffs).
 struct Content {
     rules: Vec<(String, Severity, regex::Regex)>,
+    tables: Vec<TableRule>,
 }
 
 impl Content {
@@ -174,7 +183,67 @@ impl Content {
         let rules = patterns.iter()
             .map(|p| regex::Regex::new(&p.regex).map(|r| (p.id.clone(), sev(&p.severity), r)).map_err(|e| format!("{}: {e}", p.id)))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Content { rules })
+        Ok(Content { rules, tables: Vec::new() })
+    }
+
+    fn with_tables(mut self, patterns: &[TablePattern]) -> Result<Self, String> {
+        for p in patterns {
+            let compile = |r: &str| regex::Regex::new(r).map_err(|e| format!("{}: {e}", p.id));
+            self.tables.push(TableRule {
+                id: p.id.clone(),
+                severity: sev(&p.severity),
+                header: compile(&p.header)?,
+                value: compile(&p.regex)?,
+                exclude: p.exclude.as_deref().map(compile).transpose()?,
+            });
+        }
+        Ok(self)
+    }
+
+    /// #2382 The table rules on one line: a cell under a matching column header, or the cell right after a
+    /// matching label. Returns the rules tripped and every candidate cell, which no preview may carry.
+    /// `columns` carries the header of the table being read; a line that is no table row ends it.
+    fn table_hits<'a>(
+        &'a self,
+        columns: &mut Vec<(usize, usize)>,
+        path: &str,
+        line: &str,
+        next: Option<&str>,
+        allowed: &Allowed,
+    ) -> (Vec<(&'a str, &'a Severity)>, Vec<String>) {
+        let (mut hits, mut secrets) = (Vec::new(), Vec::new());
+        let Some(cells) = table_cells(line) else {
+            columns.clear();
+            return (hits, secrets);
+        };
+        if next.and_then(table_cells).is_some_and(|n| is_separator(&n)) {
+            columns.clear();
+            for (r, rule) in self.tables.iter().enumerate() {
+                columns.extend(cells.iter().enumerate().filter(|(_, c)| rule.header.is_match(c)).map(|(i, _)| (i, r)));
+            }
+            return (hits, secrets);
+        }
+        if is_separator(&cells) {
+            return (hits, secrets);
+        }
+        for (r, rule) in self.tables.iter().enumerate() {
+            let under = columns.iter().filter(|(_, of)| *of == r).map(|(i, _)| *i);
+            let labelled = cells.iter().enumerate().filter(|(_, c)| rule.header.is_match(c)).map(|(i, _)| i + 1);
+            let mut tripped = false;
+            for value in under.chain(labelled).filter_map(|i| cells.get(i)) {
+                if value.is_empty() || rule.header.is_match(value) {
+                    continue;
+                }
+                secrets.push(value.to_string());
+                tripped |= rule.value.is_match(value)
+                    && !rule.exclude.as_ref().is_some_and(|x| x.is_match(value))
+                    && !allowed.matched(path, &rule.id, value);
+            }
+            if tripped {
+                hits.push((rule.id.as_str(), &rule.severity));
+            }
+        }
+        (hits, secrets)
     }
 
     /// The rules this line trips after the allow entries: any one match that is not allowed reports it.
@@ -188,6 +257,40 @@ impl Content {
             })
             .collect()
     }
+}
+
+struct TableRule {
+    id: String,
+    severity: Severity,
+    header: regex::Regex,
+    value: regex::Regex,
+    exclude: Option<regex::Regex>,
+}
+
+/// #2382 A rule over markdown table cells: `header` names the column or label, `regex` is what a value must
+/// look like, `exclude` the placeholders that are no value.
+#[derive(Debug, Deserialize, Clone)]
+pub struct TablePattern {
+    pub id: String,
+    pub severity: String,
+    pub header: String,
+    pub regex: String,
+    #[serde(default)]
+    pub exclude: Option<String>,
+}
+
+/// The cells of a `| a | b |` row without their markdown emphasis.
+fn table_cells(line: &str) -> Option<Vec<&str>> {
+    let row = line.trim().strip_prefix('|')?;
+    let row = row.strip_suffix('|').unwrap_or(row);
+    Some(row.split('|').map(|c| {
+        let c = c.trim().trim_matches('`');
+        c.strip_prefix("**").and_then(|c| c.strip_suffix("**")).unwrap_or(c).trim_matches('`')
+    }).collect())
+}
+
+fn is_separator(cells: &[&str]) -> bool {
+    cells.iter().any(|c| c.contains('-')) && cells.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -291,7 +394,7 @@ pub async fn run(cfg: &RepoScanConfig) -> Vec<Check> {
         checks.push(fail("repo-scan", "no content_patterns configured".into()));
         return checks;
     }
-    let content = match Content::compile(&cfg.content_patterns) {
+    let content = match Content::compile(&cfg.content_patterns).and_then(|c| c.with_tables(&cfg.table_patterns)) {
         Ok(c) => c,
         Err(e) => { checks.push(fail("repo-scan: content_patterns compile", e)); return checks; }
     };
@@ -320,14 +423,14 @@ pub async fn run(cfg: &RepoScanConfig) -> Vec<Check> {
 
         let t = Instant::now();
         let name = shortname(&repo.path);
-        let allowed = Allowed::of(cfg, &name);
+        let allowed = Allowed::of(cfg, &name, false);
 
         // ── Tree scan: every blob of HEAD ────────────────────────
         if repo.scan_tree {
             let tree_findings = scan_tree(
                 &path,
                 &content,
-                &allowed,
+                &Allowed::of(cfg, &name, true),
                 &skip_re,
                 &allowlist_re,
                 &filename_set,
@@ -594,19 +697,21 @@ async fn scan_blobs(
         if data.iter().take(8000).any(|&b| b == 0) { continue; }
         let is_activation = activation_script_re.is_match(path);
         let text = String::from_utf8_lossy(&data);
+        let mut columns = Vec::new();
         let mut lines = text.split('\n').enumerate().peekable();
         while let Some((n, line)) = lines.next() {
             let next = lines.peek().map(|(_, l)| *l);
             // Skip lines that are already-encrypted sops blobs.
             if ignore_markers.iter().any(|m| line.contains(m.as_str())) { continue; }
-            for (id, severity) in content.hits(path, line, next, allowed) {
+            let (cell_hits, cells) = content.table_hits(&mut columns, path, line, next, allowed);
+            for (id, severity) in content.hits(path, line, next, allowed).into_iter().chain(cell_hits) {
                 // Is this an activation script? → auto-elevate any leak to Critical.
                 let (out_id, out_sev) = if is_activation {
                     (format!("activation_script:{id}"), Severity::Critical)
                 } else {
                     (id.to_string(), severity.clone())
                 };
-                let preview = redact(line, &content.rules);
+                let preview = redact(line, &content.rules, &cells);
                 findings.push((out_id.clone(), out_sev, format!("{}:{}  [{}]  {}", path, n + 1, out_id, preview)));
             }
         }
@@ -640,6 +745,8 @@ async fn scan_history(
             "--full-history",
             "-p",
             "--unified=0",
+            // #2382 what only a merge resolution introduced: the combined diff of each merge commit.
+            "--cc",
             &format!("--max-count={}", max_commits),
             "--no-color",
         ])
@@ -672,6 +779,9 @@ async fn scan_history(
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     // The added line waiting for the one after it: (commit, path, content).
     let mut held: Option<(String, String, String)> = None;
+    // Prefix columns of the hunk being read (one per parent), 0 outside a hunk.
+    let mut parents = 0;
+    let mut columns = Vec::new();
 
     loop {
         raw.clear();
@@ -694,19 +804,27 @@ async fn scan_history(
         }
         let line = String::from_utf8_lossy(&raw);
         let line = line.trim_end_matches(['\n', '\r']);
-        let added = line.strip_prefix('+').filter(|_| !line.starts_with("+++"));
+        if line.starts_with("diff ") || line.starts_with("commit ") {
+            parents = 0;
+        } else if line.starts_with("@@") {
+            parents = line.bytes().take_while(|&b| b == b'@').count() - 1;
+        }
+        // Added against every parent; a line one parent already had is scanned in that parent's commit.
+        let added = (parents > 0 && line.len() >= parents && line.as_bytes()[..parents].iter().all(|&b| b == b'+'))
+            .then(|| &line[parents..]);
 
         if let Some((commit, path, text)) = held.take() {
             let is_activation = activation_script_re.is_match(&path);
             let short = &commit[..commit.len().min(8)];
-            for (id, severity) in content.hits(&path, &text, added, allowed) {
+            let (cell_hits, cells) = content.table_hits(&mut columns, &path, &text, added, allowed);
+            for (id, severity) in content.hits(&path, &text, added, allowed).into_iter().chain(cell_hits) {
                 let (out_id, out_sev) = if is_activation {
                     (format!("activation_script:{id}"), Severity::Critical)
                 } else {
                     (id.to_string(), severity.clone())
                 };
                 if seen.insert(format!("{out_id}:{path}:{short}")) {
-                    let preview = redact(&text, &content.rules);
+                    let preview = redact(&text, &content.rules, &cells);
                     findings.push((out_id.clone(), out_sev, format!("commit {short}  {path}  [{out_id}]  {preview}")));
                 }
             }
@@ -714,13 +832,16 @@ async fn scan_history(
         if read == 0 {
             break;
         }
+        if added.is_none() {
+            columns.clear();
+        }
 
         if let Some(rest) = line.strip_prefix("commit ") {
             current_commit = rest.split_whitespace().next().unwrap_or("").to_string();
             commits += 1;
             continue;
         }
-        if let Some(rest) = line.strip_prefix("+++ b/") {
+        if let Some(rest) = line.strip_prefix("+++ b/").filter(|_| parents == 0) {
             current_path = rest.to_string();
             continue;
         }
@@ -859,6 +980,7 @@ mod tests {
                     paths: vec!["t.sh".into()],
                     rules: vec!["gh".into()],
                     fingerprints: vec![fp],
+                    history_only: false,
                 }];
                 run(&cfg).await
             }
@@ -895,6 +1017,7 @@ mod tests {
                 paths: vec!["k.pem.txt".into()],
                 rules: vec!["pem_private_key".into()],
                 fingerprints: vec![fingerprint(&header)],
+                history_only: false,
             }];
             let checks = run(&cfg).await;
             assert_eq!(found(&checks, ":pem_private_key").len(), if reported { 2 } else { 0 }, "{label}");
@@ -931,5 +1054,104 @@ mod tests {
         assert!(!found(&checks, ":history_truncated").is_empty(), "commit cap");
         cfg.history_secs_budget = 0;
         assert!(!found(&run(&cfg).await, ":history_budget_exceeded").is_empty(), "history budget");
+    }
+
+    fn table_config(path: &str) -> RepoScanConfig {
+        let mut cfg = config(path);
+        cfg.table_patterns = vec![TablePattern {
+            id: "table_password".into(),
+            severity: "critical".into(),
+            header: r"(?i)^([a-z]+ )?password$".into(),
+            regex: r"^[^\s$<{]{6,}$".into(),
+            exclude: Some("(?i)^(none|changeit)$".into()),
+        }];
+        cfg
+    }
+
+    /// #2382: a password in a table cell is found in tree and history, under a column header or after a label,
+    /// and never printed. Placeholders, other columns and header-only tables are not findings.
+    #[tokio::test]
+    async fn a_password_in_a_table_cell_is_found_and_not_printed() {
+        for (label, text, reported) in [
+            ("password column", "| User | Password |\n|---|:--:|\n| admin | `planted0value` |\n", true),
+            ("label and value", "intro\n| **Admin Password** | planted0value |\n", true),
+            ("placeholder", "| User | Password |\n|---|---|\n| admin | ${PLANTED_VALUE} |\n", false),
+            ("excluded word", "| Password | changeit |\n", false),
+            ("other column", "| User | Password |\n|---|---|\n| planted0value | none |\n", false),
+            ("header row is no label", "| Password | Description |\n|---|---|\n", false),
+            ("table ended", "| Password |\n|---|\n\ntext\n| planted0value |\n", false),
+        ] {
+            let dir = repo_with(&[("notes.md", text.as_bytes())]);
+            let checks = run(&table_config(dir.path().to_str().unwrap())).await;
+            let hits = found(&checks, ":table_password");
+            assert_eq!(hits.len(), if reported { 2 } else { 0 }, "{label}");
+            assert!(hits.iter().all(|c| !c.details.contains("planted0value")), "{label}: printed");
+        }
+    }
+
+    /// #2382 mutant boundary: an allow entry silences the listed cell only.
+    #[tokio::test]
+    async fn an_allowed_cell_does_not_silence_another() {
+        let text = "| Password |\n|---|\n| listed0value |\n| planted0value |\n";
+        let dir = repo_with(&[("notes.md", text.as_bytes())]);
+        let mut cfg = table_config(dir.path().to_str().unwrap());
+        cfg.allow = vec![AllowEntry {
+            reason: "fixture".into(),
+            repo: shortname(dir.path().to_str().unwrap()),
+            paths: vec!["notes.md".into()],
+            rules: vec!["table_password".into()],
+            fingerprints: vec![fingerprint("listed0value")],
+            history_only: false,
+        }];
+        let checks = run(&cfg).await;
+        let tree: Vec<_> = found(&checks, ":table_password").into_iter().filter(|c| !c.name.contains(":hist:")).collect();
+        assert_eq!(tree.len(), 1);
+        assert!(tree[0].details.starts_with("notes.md:4 "), "{}", tree[0].details);
+    }
+
+    /// #2382: content that exists only in a merge resolution, gone again from the tree, is found in history.
+    #[tokio::test]
+    async fn a_secret_introduced_by_a_merge_resolution_is_found() {
+        let dir = repo_with(&[("a.ini", b"x = base\n")]);
+        let git = |args: &[&str]| {
+            std::process::Command::new("git").arg("-C").arg(dir.path())
+                .args(["-c", "user.email=t@example.com", "-c", "user.name=t"]).args(args).output().unwrap().status.success()
+        };
+        let write = |body: &str| std::fs::write(dir.path().join("a.ini"), body).unwrap();
+        assert!(git(&["checkout", "-qb", "side"]));
+        write("x = side\n");
+        assert!(git(&["commit", "-qam", "side"]));
+        assert!(git(&["checkout", "-q", "-"]));
+        write("x = main\n");
+        assert!(git(&["commit", "-qam", "main"]));
+        assert!(!git(&["merge", "-q", "side"]), "the merge must conflict");
+        write("password = planted0value\n");
+        assert!(git(&["commit", "-qam", "resolve"]));
+        write("x = clean\n");
+        assert!(git(&["commit", "-qam", "clean"]));
+        let checks = run(&config(dir.path().to_str().unwrap())).await;
+        // the resolution is the only commit that added it
+        let pw = found(&checks, ":pw");
+        assert_eq!(pw.len(), 1, "{:?}", pw.iter().map(|c| &c.name).collect::<Vec<_>>());
+        assert!(pw[0].name.contains(":hist:"));
+    }
+
+    /// #2382 mutant boundary: a history-only entry accepts the past value, not the same value put back.
+    #[tokio::test]
+    async fn a_history_only_entry_does_not_silence_the_tree() {
+        let dir = repo_with(&[("a.ini", b"password = planted0value\n")]);
+        let mut cfg = config(dir.path().to_str().unwrap());
+        cfg.allow = vec![AllowEntry {
+            reason: "accepted".into(),
+            repo: shortname(dir.path().to_str().unwrap()),
+            paths: vec!["a.ini".into()],
+            rules: vec!["pw".into()],
+            fingerprints: vec![fingerprint("password = planted0value")],
+            history_only: true,
+        }];
+        let checks = run(&cfg).await;
+        let pw = found(&checks, ":pw");
+        assert_eq!(pw.len(), 1);
+        assert!(!pw[0].name.contains(":hist:"));
     }
 }

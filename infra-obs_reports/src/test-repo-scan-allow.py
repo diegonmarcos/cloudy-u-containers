@@ -13,6 +13,12 @@ CFG = json.loads(DIST.read_text())["repo_scan"]
 MIN_RULES = 64
 RNG = random.Random(2360)
 ENC = "plaintext_secrets_yaml"
+# #2382 table cells the declared table rule must take for a password, and those it must leave alone (header cell, value).
+CELL = "planted0value"
+TABLE_HITS = [("Password", CELL), ("Admin Password", CELL), ("User Password", CELL), ("SMTP_PASSWORD", CELL), ("SMTP_PASS", CELL)]
+TABLE_PASSES = [("Password Needed After", CELL), ("Pass Threshold", CELL), ("Why Password Needed", CELL), ("Username", CELL),
+                ("Password", "${DB_PASSWORD}"), ("Password", "<yours>"), ("Password", "SMTP_PASSWORD"), ("Password", "vault"),
+                ("Password", "see the vault"), ("Password", "********"), ("Password", "secrets.yaml")]
 
 
 def rand(n, alphabet=string.ascii_letters + string.digits):
@@ -41,6 +47,15 @@ def verdict(cfg):
     rules = {p["id"]: re.compile(p["regex"]) for p in cfg["content_patterns"]}
     names = {p["id"] for p in cfg["filename_patterns"]} | {ENC}
     repos = {r["path"].rsplit("/", 1)[-1] for r in cfg["repos"]}
+    tables = cfg.get("table_patterns", [])
+    rules.update({t["id"]: None for t in tables})
+    if not tables:
+        bad.append("no table-cell rule")
+    for label, value in TABLE_HITS + TABLE_PASSES:
+        hit = any(re.search(t["header"], label) and re.search(t["regex"], value)
+                  and not re.search(t.get("exclude", "(?!)"), value) for t in tables)
+        if hit != ((label, value) in TABLE_HITS):
+            bad.append(f"table cell {label!r} / {value!r}: {'missed' if not hit else 'reported'}")
     if len(rules) < MIN_RULES:
         bad.append(f"only {len(rules)} content rules, need {MIN_RULES}")
     for i, a in enumerate(cfg.get("allow", [])):
@@ -56,10 +71,12 @@ def verdict(cfg):
         fps = a.get("fingerprints", [])
         if not fps and not set(a.get("rules", [])) <= names:
             bad.append(f"{at}: a content rule needs fingerprints")
+        if not isinstance(a.get("history_only", False), bool):
+            bad.append(f"{at}: history_only is a flag")
         if any(not re.fullmatch(r"[0-9a-f]{16}", f) for f in fps):
             bad.append(f"{at}: not a fingerprint")
     for rule, token in REAL.items():
-        found = rule in rules and rules[rule].search(token)
+        found = rules.get(rule) and rules[rule].search(token)
         if not found:
             bad.append(f"{rule}: a real-looking token is not detected")
             continue
@@ -98,6 +115,9 @@ MUTANTS = {
     "a directory": mutant(entry(paths=["tests/"])),
     "an unscanned repo": mutant(entry(repo="elsewhere")),
     "a real token allow-listed": mutant(entry(fingerprints=[fingerprint(GH)])),
+    "no table rule": mutant(lambda c: c.pop("table_patterns")),
+    "a table rule narrowed": mutant(lambda c: c["table_patterns"][0].update(header="(?i)^password$")),
+    "a table rule without exclusions": mutant(lambda c: c["table_patterns"][0].pop("exclude")),
     "a detection rule removed": mutant(lambda c: c["content_patterns"].remove(next(p for p in c["content_patterns"] if p["id"] == "aws_access_key"))),
     "a detection rule narrowed": mutant(lambda c: next(p for p in c["content_patterns"] if p["id"] == "github_pat_classic").update(regex="ghp_NEVER")),
 }

@@ -6,6 +6,7 @@ schedule: "0 4 * * 1"   # Mondays 04:00
 type: graph
 env:
   - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
 mail_on:
   failure: true
   success: false
@@ -68,3 +69,52 @@ steps:
           cp -a /var/lib/dagu/data/cloud-source/a_solutions/infra-obs_reports/src/dist/. \
                 /var/lib/dagu/data/cloud-data/y_old/reports/dist/
         '
+
+  # #2382 one alert per unresolved finding class of the repository scan, never one per line. Allow-listed
+  # findings never reach the report, so what alerts is what is unresolved. lib/alert-state.sh posts a class once
+  # per ALERT_REMIND_SECONDS and resolves it when it is gone; nothing is resolved after an incomplete scan.
+  - name: alert-digest
+    depends:
+      - sec-data-scan
+    command: |
+      . "$ALERT_LIB"
+      REPORT=/var/lib/dagu/data/cloud-data/y_old/reports/dist/cloud_sec_data.json
+      TOPIC=health_report_cloud-sec-data-report
+      jq -e '(.repo_checks | length) > 0' "$REPORT" >/dev/null || { echo "no repository scan in $REPORT"; exit 1; }
+      # one line per class: class, priority, body (base64). A body names repositories and files, never a matched line.
+      DIGEST=$(jq -r '
+        def parts: .name | split(":");
+        def class: if (.name | startswith("repo-scan: ")) then "config" elif (parts | length) < 3 then "not-scanned" else parts | last end;
+        def place: parts as $p | class as $c
+          | if $c == "config" then "" elif $c == "not-scanned" then ($p[1] // "")
+            elif ($c | test("^(repo-scan[.]|history_)")) then $p[1]
+            else (.details | split("  ")) as $d
+              | $p[1] + " " + (if ($d[0] | startswith("commit ")) then $d[1] else ($d[0] | sub(":[0-9]+$"; "")) end) end;
+        [.repo_checks[] | select((.passed | not) and .name != "repo-scan: total")]
+        | group_by(class)[]
+        | (map(place) | map(select(. != "")) | unique) as $places
+        | (map(select(.name | contains(":hist:"))) | length) as $hist
+        | [ (.[0] | class),
+            (if any(.[]; .severity == "Critical") then "4" else "3" end),
+            ([ "\(length) unresolved finding(s): \(length - $hist) in the current tree, \($hist) in git history." ]
+              + $places[:10]
+              + (if ($places | length) > 10 then ["+\(($places | length) - 10) more places"] else [] end)
+              + ["Full list: cloud_sec_data.json repo_findings. A triaged finding is accepted in reports-repo-scan.json (reason + fingerprint)."]
+              | join("\n") | @base64) ]
+        | @tsv' "$REPORT") || exit 1
+      TAB=$(printf '\t')
+      printf '%s\n' "$DIGEST" | while IFS="$TAB" read -r class prio body; do
+        [ -n "$class" ] || continue
+        alert_fire "repo-scan.$class" "$TOPIC" "$prio" "Repo scan: $class" "$(printf '%s' "$body" | base64 -d)"
+      done
+      OPEN=$(printf '%s\n' "$DIGEST" | cut -f1)
+      if printf '%s\n' "$OPEN" | grep -qE '^(config|not-scanned|repo-scan[.]git-failed|repo-scan[.]timeout|history_truncated|history_budget_exceeded)$'; then
+        echo "the scan was incomplete: no finding class is resolved by this run"
+      else
+        for f in "$ALERT_STATE_DIR"/repo-scan.*; do
+          [ -e "$f" ] || continue
+          key=${f##*/}
+          printf '%s\n' "$OPEN" | grep -qxF "${key#repo-scan.}" \
+            || alert_clear "$key" "$TOPIC" "Repo scan resolved: ${key#repo-scan.}" "No unresolved ${key#repo-scan.} finding remains."
+        done
+      fi
