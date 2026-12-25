@@ -37,15 +37,15 @@
   },
   "counts": {
     "apps": 61,
-    "websites": 98,
+    "websites": 99,
     "infra": 31,
     "c3": 60,
-    "total": 250,
+    "total": 251,
     "by_kind": {
       "app": 61,
       "web-service": 68,
       "website": 25,
-      "pages": 5,
+      "pages": 6,
       "infra": 31,
       "c3-channel": 60
     }
@@ -5679,6 +5679,37 @@
       "chat_group": "SVC-WEBSITES"
     },
     {
+      "id": "pages:cloud-search",
+      "section": "websites",
+      "kind": "pages",
+      "name": "cloud-search",
+      "label": "search.diegonmarcos.com",
+      "group": "Pages sites",
+      "desc": "Cloud Search (#2371), published from cloudy-h-webapps-mob WebApps-Static/cloud-search",
+      "source": "cloudy-u-containers user-web_front-end/build.json proxy.github_pages_proxies",
+      "topic_key": "pages:cloud-search",
+      "legacy_ids": [],
+      "address": "search.diegonmarcos.com",
+      "probes": [
+        {
+          "kind": "http",
+          "url": "https://search.diegonmarcos.com/"
+        },
+        {
+          "kind": "tls",
+          "host": "search.diegonmarcos.com"
+        }
+      ],
+      "channel": "c3-svc-web-search-diegonmarcos-com",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-WEBSITES"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-WEBSITES"
+    },
+    {
       "id": "infra:dev_commits",
       "section": "infra",
       "kind": "infra",
@@ -6326,6 +6357,7 @@
       "group": "Infra",
       "desc": "Verdict of the fleet-wide host resource check: the check could not run, or it found a fleet-wide breach; per-host and per-provider findings stay in their own channel. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-check-host-resources",
       "topic_key": "c3:c3-infra-check-host-resources",
       "legacy_ids": [],
       "probes": [],
@@ -6347,6 +6379,7 @@
       "group": "Infra",
       "desc": "Verdict of the fleet-wide host uptime check: the check could not run, or it found a fleet-wide breach; per-host and per-provider findings stay in their own channel. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-check-host-uptime",
       "topic_key": "c3:c3-infra-check-host-uptime",
       "legacy_ids": [],
       "probes": [],
@@ -6368,6 +6401,7 @@
       "group": "Infra",
       "desc": "Verdict of the provider billing check (free tier, 0 USD): the check could not run, or it found a fleet-wide breach; per-host and per-provider findings stay in their own channel. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-check-vps-billing",
       "topic_key": "c3:c3-infra-check-vps-billing",
       "legacy_ids": [],
       "probes": [],
@@ -6389,6 +6423,7 @@
       "group": "Infra",
       "desc": "Verdict of the provider quota check: the check could not run, or it found a fleet-wide breach; per-host and per-provider findings stay in their own channel. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-check-vps-quotas",
       "topic_key": "c3:c3-infra-check-vps-quotas",
       "legacy_ids": [],
       "probes": [],
@@ -6410,6 +6445,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer gcp-proxy.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-gcp-proxy",
       "topic_key": "c3:c3-infra-host-gcp-proxy",
       "legacy_ids": [
         "c3:c3_infra_gcp-proxy"
@@ -6433,6 +6469,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer gha-runner.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-gha-runner",
       "topic_key": "c3:c3-infra-host-gha-runner",
       "legacy_ids": [
         "c3:c3_infra_gha-runner"
@@ -6456,6 +6493,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer health-runner.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-health-runner",
       "topic_key": "c3:c3-infra-host-health-runner",
       "legacy_ids": [
         "c3:c3_infra_health-runner"
@@ -6479,6 +6517,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer oci-analytics.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-oci-analytics",
       "topic_key": "c3:c3-infra-host-oci-analytics",
       "legacy_ids": [
         "c3:c3_infra_oci-analytics"
@@ -6502,6 +6541,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer oci-apps.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-oci-apps",
       "topic_key": "c3:c3-infra-host-oci-apps",
       "legacy_ids": [
         "c3:c3_infra_oci-apps"
@@ -6525,6 +6565,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer oci-mail.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-oci-mail",
       "topic_key": "c3:c3-infra-host-oci-mail",
       "legacy_ids": [
         "c3:c3_infra_oci-mail"
@@ -6548,6 +6589,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer samsung-a37.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-samsung-a37",
       "topic_key": "c3:c3-infra-host-samsung-a37",
       "legacy_ids": [
         "c3:c3_infra_samsung-a37"
@@ -6571,6 +6613,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer surface-pro8.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-surface-pro8",
       "topic_key": "c3:c3-infra-host-surface-pro8",
       "legacy_ids": [
         "c3:c3_infra_surface-pro8"
@@ -6594,6 +6637,7 @@
       "group": "Infra",
       "desc": "One channel per declared mesh peer, display 'C3 Infra: <peer>': host-level issues only (OS: systemd, journal, disk, memory, kernel; home-manager / nix switch; container deployment errors; outdated or missing container drift; tier1; peer reachability). Service errors go to their web-/app-/c3_obsv channel. Errors only. Peer termux.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-termux",
       "topic_key": "c3:c3-infra-host-termux",
       "legacy_ids": [
         "c3:c3_infra_termux"
@@ -6617,6 +6661,7 @@
       "group": "Infra",
       "desc": "Host-level issues of the GCP GPU embedding host (not a mesh peer): OS, deploy, drift, reachability. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-gcp-gpu-embed",
       "topic_key": "c3:c3-infra-host-gcp-gpu-embed",
       "legacy_ids": [],
       "probes": [],
@@ -6638,6 +6683,7 @@
       "group": "Infra",
       "desc": "Host-level issues of the vast.ai Ollama host (not a mesh peer): OS, deploy, drift, reachability. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-host-vast-ollama",
       "topic_key": "c3:c3-infra-host-vast-ollama",
       "legacy_ids": [],
       "probes": [],
@@ -6659,6 +6705,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of aws (c_vps/vps_aws): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-aws",
       "topic_key": "c3:c3-infra-vps-aws",
       "legacy_ids": [],
       "probes": [],
@@ -6680,6 +6727,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of cloud-mesh (the cloud mesh (WireGuard hub and its provider accounts)): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-cloud-mesh",
       "topic_key": "c3:c3-infra-vps-cloud-mesh",
       "legacy_ids": [],
       "probes": [],
@@ -6701,6 +6749,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of cloudflare (c_vps/ba-clo_cloudflare): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-cloudflare",
       "topic_key": "c3:c3-infra-vps-cloudflare",
       "legacy_ids": [],
       "probes": [],
@@ -6722,6 +6771,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of gcp (c_vps/vps_gcloud): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-gcp",
       "topic_key": "c3:c3-infra-vps-gcp",
       "legacy_ids": [],
       "probes": [],
@@ -6743,6 +6793,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of github (the GitHub account (Actions, GHCR, Pages)): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-github",
       "topic_key": "c3:c3-infra-vps-github",
       "legacy_ids": [],
       "probes": [],
@@ -6764,6 +6815,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of hetzner (c_vps/vps_hetzner): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-hetzner",
       "topic_key": "c3:c3-infra-vps-hetzner",
       "legacy_ids": [],
       "probes": [],
@@ -6785,6 +6837,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of nvidia (c_vps/vps_nvidia-llm-api): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-nvidia",
       "topic_key": "c3:c3-infra-vps-nvidia",
       "legacy_ids": [],
       "probes": [],
@@ -6806,6 +6859,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of oci (c_vps/vps_oci): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-oci",
       "topic_key": "c3:c3-infra-vps-oci",
       "legacy_ids": [],
       "probes": [],
@@ -6827,6 +6881,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of resend (c_vps/vps_resend): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-resend",
       "topic_key": "c3:c3-infra-vps-resend",
       "legacy_ids": [],
       "probes": [],
@@ -6848,6 +6903,7 @@
       "group": "Infra",
       "desc": "Provider-level errors of vast (c_vps/vps_vast-ai): API auth, free-tier drift, quota, account state. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-infra-vps-vast",
       "topic_key": "c3:c3-infra-vps-vast",
       "legacy_ids": [],
       "probes": [],
@@ -6869,6 +6925,7 @@
       "group": "Network",
       "desc": "Caddy process, config and certificate-reload errors; endpoint probes stay in c3-network-edge. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-network-caddy",
       "topic_key": "c3:c3-network-caddy",
       "legacy_ids": [],
       "probes": [],
@@ -6889,6 +6946,7 @@
       "group": "Network",
       "desc": "DNS resolution.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-network-dns",
       "topic_key": "c3:c3-network-dns",
       "aliases": [
         "health_dns"
@@ -6914,6 +6972,7 @@
       "group": "Network",
       "desc": "Caddy edge: endpoints, routes.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-network-edge",
       "topic_key": "c3:c3-network-edge",
       "aliases": [
         "health_endpoints"
@@ -6939,6 +6998,7 @@
       "group": "Network",
       "desc": "Mesh peers and mesh DNS.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-network-mesh",
       "topic_key": "c3:c3-network-mesh",
       "aliases": [
         "health_mesh"
@@ -6964,6 +7024,7 @@
       "group": "Network",
       "desc": "WireGuard VPN.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-network-vpn",
       "topic_key": "c3:c3-network-vpn",
       "legacy_ids": [
         "c3:c3_network_vpn"
@@ -6986,6 +7047,7 @@
       "group": "Obsv-Health",
       "desc": "The consolidated Containers / Infra / Web health report, posted ONLY when something is down; also the paging stream.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-alerts-critical",
       "topic_key": "c3:c3-obsv-alerts-critical",
       "aliases": [
         "health_containers",
@@ -7015,6 +7077,7 @@
       "group": "Obsv-Health",
       "desc": "Non-paging warnings; page-flagged events and their recoveries stay in c3-obsv-alerts-critical (a recovery resolves its post in place). Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-alerts-warn",
       "topic_key": "c3:c3-obsv-alerts-warn",
       "legacy_ids": [],
       "probes": [],
@@ -7036,6 +7099,7 @@
       "group": "Obsv",
       "desc": "Analytics cost errors. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-analytics-costs",
       "topic_key": "c3:c3-obsv-analytics-costs",
       "legacy_ids": [],
       "probes": [],
@@ -7057,6 +7121,7 @@
       "group": "Obsv",
       "desc": "Analytics metric-threshold errors. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-analytics-metrics",
       "topic_key": "c3:c3-obsv-analytics-metrics",
       "legacy_ids": [],
       "probes": [],
@@ -7078,6 +7143,7 @@
       "group": "Obsv",
       "desc": "Analytics traffic-anomaly errors. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-analytics-traffic",
       "topic_key": "c3:c3-obsv-analytics-traffic",
       "legacy_ids": [],
       "probes": [],
@@ -7099,6 +7165,7 @@
       "group": "Obsv",
       "desc": "The observability pipeline checking itself: an alert rule file that does not load. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-check-alerts-rules",
       "topic_key": "c3:c3-obsv-check-alerts-rules",
       "legacy_ids": [],
       "probes": [],
@@ -7120,6 +7187,7 @@
       "group": "Obsv",
       "desc": "The observability pipeline checking itself: an analytics ingest that stopped. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-check-analytics-ingest",
       "topic_key": "c3:c3-obsv-check-analytics-ingest",
       "legacy_ids": [],
       "probes": [],
@@ -7141,6 +7209,7 @@
       "group": "Obsv",
       "desc": "The observability pipeline checking itself: an engine job that did not run. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-check-engines-jobs",
       "topic_key": "c3:c3-obsv-check-engines-jobs",
       "legacy_ids": [],
       "probes": [],
@@ -7162,6 +7231,7 @@
       "group": "Obsv",
       "desc": "The observability pipeline checking itself: a security scanner that produced nothing. Errors only. #2243 owner full tree 2026-12-23 (4___ASSETS___/2243/channel-tree-full.txt), created in phase B with no producer yet: silence is expected until one is declared.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-check-sec-scanners",
       "topic_key": "c3:c3-obsv-check-sec-scanners",
       "legacy_ids": [],
       "probes": [],
@@ -7183,6 +7253,7 @@
       "group": "Obsv-Engines",
       "desc": "Backups (vault borg, database dumps). Errors only.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-engines-backups",
       "topic_key": "c3:c3-obsv-engines-backups",
       "aliases": [
         "ops_backups"
@@ -7209,6 +7280,7 @@
       "group": "Obsv-Engines",
       "desc": "Engine report channel. Errors only (a clean report is never posted).",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-engines-health-daily",
       "topic_key": "c3:c3-obsv-engines-health-daily",
       "aliases": [
         "health_report_cloud-health-full-daily"
@@ -7235,6 +7307,7 @@
       "group": "Obsv-Engines",
       "desc": "c3-obsv-engines-health-full",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-engines-health-full",
       "topic_key": "c3:c3-obsv-engines-health-full",
       "aliases": [
         "health_report_cloud-health-full-2"
@@ -7261,6 +7334,7 @@
       "group": "Obsv-Engines",
       "desc": "Engine report channel. Errors only (a clean report is never posted).",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-engines-mail-health-full",
       "topic_key": "c3:c3-obsv-engines-mail-health-full",
       "aliases": [
         "health_report_cloud-mail-health-full"
@@ -7287,6 +7361,7 @@
       "group": "Obsv-Engines",
       "desc": "c3-obsv-engines-mail-reconcile",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-engines-mail-reconcile",
       "topic_key": "c3:c3-obsv-engines-mail-reconcile",
       "aliases": [
         "infra_mail-health"
@@ -7313,6 +7388,7 @@
       "group": "Obsv-Engines",
       "desc": "The ops reports and the digest: posted only when something is open, skipped when everything is green.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-engines-ops-reports",
       "topic_key": "c3:c3-obsv-engines-ops-reports",
       "aliases": [
         "ops_reports",
@@ -7340,6 +7416,7 @@
       "group": "Obsv-Sec",
       "desc": "c3-obsv-sec-advisory",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-sec-advisory",
       "topic_key": "c3:c3-obsv-sec-advisory",
       "aliases": [
         "fleet_advisory"
@@ -7366,6 +7443,7 @@
       "group": "Obsv-Sec",
       "desc": "c3-obsv-sec-audit",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-sec-audit",
       "topic_key": "c3:c3-obsv-sec-audit",
       "aliases": [
         "sec_audit"
@@ -7392,6 +7470,7 @@
       "group": "Obsv-Sec",
       "desc": "c3-obsv-sec-connections",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-sec-connections",
       "topic_key": "c3:c3-obsv-sec-connections",
       "aliases": [
         "sec_connections"
@@ -7418,6 +7497,7 @@
       "group": "Obsv-Sec",
       "desc": "c3-obsv-sec-data",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-sec-data",
       "topic_key": "c3:c3-obsv-sec-data",
       "aliases": [
         "health_report_cloud-sec-data-report"
@@ -7444,6 +7524,7 @@
       "group": "Obsv-Sec",
       "desc": "Engine report channel. Errors only (a clean report is never posted).",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-sec-network",
       "topic_key": "c3:c3-obsv-sec-network",
       "aliases": [
         "health_report_cloud-sec-network-report"
@@ -7470,6 +7551,7 @@
       "group": "Obsv-Sec",
       "desc": "c3-obsv-sec-tls",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-sec-tls",
       "topic_key": "c3:c3-obsv-sec-tls",
       "aliases": [
         "sec_tls"
@@ -7496,6 +7578,7 @@
       "group": "Obsv-Sec",
       "desc": "c3-obsv-sec-yara. Producer: none (sauron stack archived 2026-05-07); silence is expected (#2196).",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-obsv-sec-yara",
       "topic_key": "c3:c3-obsv-sec-yara",
       "aliases": [
         "sec_yara"
@@ -7522,6 +7605,7 @@
       "group": "Stores",
       "desc": "Commits (ci_repos-commits + dev_commits).",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-1-src-commits",
       "topic_key": "c3:c3-stores-1-src-commits",
       "aliases": [
         "ci_repos-commits",
@@ -7548,6 +7632,7 @@
       "group": "Stores",
       "desc": "Pull requests.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-1-src-prs",
       "topic_key": "c3:c3-stores-1-src-prs",
       "aliases": [
         "dev_pull-requests"
@@ -7573,6 +7658,7 @@
       "group": "Stores",
       "desc": "Releases and tags.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-1-src-releases",
       "topic_key": "c3:c3-stores-1-src-releases",
       "aliases": [
         "dev_releases"
@@ -7598,6 +7684,7 @@
       "group": "Stores",
       "desc": "GitHub Actions workflow failures.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-2-build-gha",
       "topic_key": "c3:c3-stores-2-build-gha",
       "aliases": [
         "ci_gha"
@@ -7623,6 +7710,7 @@
       "group": "Stores",
       "desc": "GHCR images.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-2-build-ghcr",
       "topic_key": "c3:c3-stores-2-build-ghcr",
       "aliases": [
         "deploy_containers"
@@ -7648,6 +7736,7 @@
       "group": "Stores",
       "desc": "Dagu deploys.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-3-deploy-dagu",
       "topic_key": "c3:c3-stores-3-deploy-dagu",
       "aliases": [
         "deploy_dagu"
@@ -7673,6 +7762,7 @@
       "group": "Stores",
       "desc": "Ship runs and container deploys that failed. Errors only.",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-3-deploy-ship",
       "topic_key": "c3:c3-stores-3-deploy-ship",
       "aliases": [
         "deploy_ship"
@@ -7698,6 +7788,7 @@
       "group": "Stores",
       "desc": "Dagu job failures (also the unrouted sink, tagged unrouted).",
       "source": "cloudy-t-infra notify-policy.json#alert_layout.channels",
+      "topic": "c3-stores-4-run-dagu",
       "topic_key": "c3:c3-stores-4-run-dagu",
       "aliases": [
         "ci_dagu"

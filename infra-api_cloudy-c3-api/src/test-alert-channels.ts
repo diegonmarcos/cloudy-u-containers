@@ -83,6 +83,7 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.deepEqual(g("c3-infra-host-oci-mail").legacy_ids, ["c3:c3_infra_oci-mail"], "a host channel's former id, per peer (host-<peer> was never a catalogue id)");
     assert.deepEqual(g("c3-obsv-engines-digest").legacy_ids, [], "#2243 legacy_ids is on every row, empty when never renamed");
     assert.ok(c3.every((x) => x.id === `c3:${x.name}` && x.topic_key === `c3:${x.name}` && x.kind === "c3-channel" && x.probes.length === 0), "id, topic_key, kind, no probe");
+    assert.ok(c3.every((x) => x.topic === x.name), "#2398 the ntfy topic of a c3 channel is its declared name");
     assert.equal(k.counts.c3, 8);
     assert.equal(m.buildCatalogue(FIX as any).counts.c3, 0, "without the layout there is no c3 channel");
   });

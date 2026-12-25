@@ -3,7 +3,7 @@
 // (gen-alert-channels.ts) passes the fleet declarations in, the route and the probe engine read the emitted
 // api/alert-channels.json. No import, so `node` runs it as it is (test-alert-channels.ts).
 //
-// Topics: infra channels keep their registry topic; app / website / web-service channels carry no topic here, only
+// Topics: infra channels keep their registry topic, c3 layout channels have their own name as topic (#2398); app / website / web-service channels carry no topic here, only
 // `topic_key` (= the channel id): cloudy-c3-api derives the unguessable topic from it with its server-held key
 // (alert-channels.ts topicFor), so no repo ever holds one.
 
@@ -322,7 +322,8 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
   for (const l of layoutChannels(inp.layout, inp.peers)) {
     push({
       id: `c3:${l.name}`, section: "c3", kind: "c3-channel", name: l.name, label: l.label, group: c3Group(l.name), desc: l.desc,
-      source: "cloudy-t-infra notify-policy.json#alert_layout.channels", topic_key: `c3:${l.name}`, ...(l.aliases.length ? { aliases: l.aliases } : {}),
+      // #2398 the ntfy topic IS the declared channel name (ntfy-bridge.py copies each legacy topic's errors to it); a keyed topic had no publisher
+      source: "cloudy-t-infra notify-policy.json#alert_layout.channels", topic: l.name, topic_key: `c3:${l.name}`, ...(l.aliases.length ? { aliases: l.aliases } : {}),
       legacy_ids: l.legacy_ids, probes: [],
     });
   }

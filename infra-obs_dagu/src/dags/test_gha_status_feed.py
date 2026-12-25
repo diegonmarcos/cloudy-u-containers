@@ -71,6 +71,35 @@ with tempfile.TemporaryDirectory() as d:
     check("P #2348 a proof failure never posts to an alert topic", p.returncode == 0 and sorted(g for g in got if g[0] == "info_digest") == [("info_digest", i) for i in ("20", "21", "22")], got)
     check("P a real failure (a push guard, a dispatched ship) still posts to ci_gha", sorted(g for g in got if g[0] == "ci_gha") == [("ci_gha", "23"), ("ci_gha", "24")], got)
     check("P a proof post carries no from- tag", not any("from-" in h for x in posts if x["topic"] == "info_digest" for h in x["heads"]), posts)
+    # D #2398 a Ship run posts its result to deploy_ship once; a run older than an hour, a skipped one and a non-deploy workflow do not
+    os.environ["DEPLOY_WORKFLOWS"] = declared["DEPLOY_WORKFLOWS"]
+    dep = lambda i, wf, concl, path, ago: dict(run(i, wf, concl, ago), path=".github/workflows/" + path, event="push")
+    ships = [dep(30, 20, "success", "ship.yml", 5), dep(31, 21, "failure", "ship-home-manager.yml", 6), dep(32, 22, "skipped", "ship.yml", 7),
+             dep(33, 23, "success", "ship.yml", 90), dep(34, 24, "success", "ship-gen-configs.yml", 8)]
+    def ship_poll(runs):
+        import shutil; shutil.rmtree(d + "/state", ignore_errors=True)
+        env = os.environ.copy()
+        os.environ["GH_REPOS_TEST"] = "cloudy-t-infra"
+        json.dump(runs, open(d + "/runs.json", "w")); open(d + "/posts", "w").close()
+        e = dict(env, PATH=d + ":" + env["PATH"], RUNS=d + "/runs.json", POSTS=d + "/posts", GHA_STATE_DIR=d + "/state", NTFY_URL="http://ntfy.test", GH_ORG="o", GH_REPOS="cloudy-t-infra", GITHUB_TOKEN="t")
+        seen = []
+        for _ in range(2):
+            open(d + "/posts", "w").close()
+            p = subprocess.run(["sh", "-e", "-c", STEP], env=e, capture_output=True, text=True)
+            seen.append((p, sorted((x["topic"], x["body"].rsplit("/", 1)[1]) for x in map(json.loads, open(d + "/posts")) if x["topic"] == "deploy_ship")))
+        return seen
+    (p, first_d), (_, again) = ship_poll(ships)
+    want = [("deploy_ship", "30"), ("deploy_ship", "31")]
+    check("D #2398 every fresh Ship result posts to deploy_ship", p.returncode == 0 and first_d == want, (first_d, p.stderr))
+    check("D a deploy result is posted once", again == [], again)
+    saved = STEP
+    for name, old, new in (("deploy results not posted", '"$NTFY_URL/deploy_ship"', '"$NTFY_URL/info_digest"'), ("every workflow is a deploy", "DEPLOY=0\n", "DEPLOY=1\n")):
+        assert old in saved, name
+        STEP = saved.replace(old, new, 1)
+        (_, got_d), _ = ship_poll(ships)
+        check("D mutant caught: " + name, got_d != want, got_d)
+    STEP = saved
+    import shutil; shutil.rmtree(d + "/state", ignore_errors=True)
     saved = STEP
     for name, old, new in (("no proof rule", "then TOPIC=info_digest; PRIORITY=2; TAG=\"test_tube,proof\"; fi", "then :; fi"),
                            ("every mutation is a proof", '[ "$EVENT" = workflow_dispatch ] && ', "")):

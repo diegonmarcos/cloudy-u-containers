@@ -109,6 +109,10 @@
       "_doc": "#2201 a tier1 event (title 'Tier-1 <word>: <service> / <service>') for a service that is not a container declared on its host (deploy.host in the container's build.json, GET declared_containers_url; host aliases web-server = oci-mail through hosts.aliases) becomes ONE config warning in that host's channel and never pages; a declared container still pages. Unreadable declarations: fail open (page as before).",
       "title": "(?i)tier-?1\\s+(?!config)[a-z ]+:\\s*(.+)$"
     },
+    "ntfy_fanout": {
+      "_doc": "#2398 ntfy-bridge.py copies every message of a legacy topic to the ntfy topic named like its c3 channel (the topic Cloud C3 > Obsv > Alerts reads): errors only, never a success, recovery or digest. feeds are not error channels: every message is copied (the commits feed, the deploy results).",
+      "feeds": ["dev_commits", "deploy_ship"]
+    },
     "page_channel": "c3-obsv-alerts-critical",
     "page_title": [
       "CIRCUIT OPEN"
@@ -748,6 +752,7 @@
     "chat-groups-schema": {"cmd": "node test-chat-groups.mjs", "cwd": "src/code"},
     "alert-groups-parity": {"cmd": "python3 -I test-alert-groups.py", "cwd": "src/code"},
     "alert-routing": {"cmd": "python3 -I test-alert-routing.py", "cwd": "src/code"},
+    "ntfy-fanout": {"cmd": "python3 -I test-ntfy-fanout.py", "cwd": "src/code"},
     "provision": {"cmd": "python3 -I test-provision.py", "cwd": "src/code"},
     "chat-id-literal-guard": {"cmd": "node test-chat-id-literal.mjs", "cwd": "src/code"},
     "post-deploy-check": {"cmd": "python3 -I test-post-deploy-check.py", "cwd": "src/code"},
