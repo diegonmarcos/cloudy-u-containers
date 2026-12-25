@@ -10,8 +10,8 @@ env:
   # and still alerts). ALWAYS: every run is a proof leg.
   - PROOF_DISPATCH: "*-mutation.yml *proof*.yml"
   - PROOF_ALWAYS: "background-apps-1965.yml"
-  # #2398 the Ship and deploy workflows (repo/file): each finished run of the last hour also posts its result to deploy_ship, the deploy
-  # results feed (user-comm_chat-mattermost build.json#alert_routing.ntfy_fanout carries it to c3-stores-3-deploy-ship).
+  # #2398 the Ship and deploy workflows (repo/file): each finished run of the last hour posts to deploy_ship when it FAILED; a success is
+  # not pushed (the Actions run history holds it).
   - DEPLOY_WORKFLOWS: "cloudy-t-infra/ship.yml cloudy-t-infra/ship-home-manager.yml cloudy-t-infra/ship-terraform.yml cloudy-t-infra/ship-wrangler.yml cloudy-t-infra/ship-cgc-db-seed.yml cloudy-t-infra/ship-reports.yml"
 mail_on:
   failure: false
@@ -20,7 +20,7 @@ steps:
   - name: poll-and-notify
     command: |
       # Polls the finished GitHub Actions runs of every repo (outbound HTTPS to api.github.com, no inbound exposure) and publishes
-      # one ntfy message per run: a failure to the ci_gha topic, anything else to info_digest (#2119 Alerts > GHA, was
+      # one ntfy message per run: a failure to the ci_gha topic, anything else to alert_resolve (#2119 Alerts > GHA, was
       # dev_gha-status). WG-only: this runs inside the dagu container on oci-apps and posts to ntfy over the WireGuard mesh IP
       # (10.0.0.6), never via a public route. POSIX sh, not bash: dagu runs this step with the container's /bin/sh.
       # #2184/#2199: a repo that returns no run is an explicit error line and fails the run; the repo names must be current
@@ -66,17 +66,17 @@ steps:
           | @tsv' "$TMP.runs" > "$TMP.tsv"
 
         while IFS="$(printf '\t')" read -r KEY WF CREATED NEWEST CONCLUSION BRANCH HTML_URL WF_NAME AGE FILE EVENT FRESH <&3; do
-          # #2398 a Ship / deploy result (success or failure) goes to deploy_ship, whatever else the run posts below
+          # #2398 a failed Ship / deploy goes to deploy_ship as well as to ci_gha below
           DEPLOY=0
           set -f
           for g in $DEPLOY_WORKFLOWS; do [ "$g" = "$repo/$FILE" ] && DEPLOY=1; done
           set +f
-          case "$CONCLUSION" in success) DPRIO=2; DTAG="white_check_mark,rocket" ;; failure|timed_out) DPRIO=4; DTAG="x,rocket" ;; *) DEPLOY=0 ;; esac
+          case "$CONCLUSION" in failure|timed_out) ;; *) DEPLOY=0 ;; esac
           if [ "$DEPLOY" = 1 ] && [ "$FRESH" = fresh ] && ! grep -qxF "$KEY" "$STATE/$repo.deployed"; then
             if curl -sf -o /dev/null -X POST "$NTFY_URL/deploy_ship" \
               -H "Title: [${repo}] ${WF_NAME}" \
-              -H "Priority: ${DPRIO}" \
-              -H "Tags: ${DTAG}" \
+              -H "Priority: 4" \
+              -H "Tags: x,rocket" \
               -H "Click: ${HTML_URL}" \
               -d "$(printf "Repo: %s/%s\nBranch: %s\nDeploy result: %s\n\nRun: %s" "$GH_ORG" "$repo" "$BRANCH" "$CONCLUSION" "$HTML_URL")"; then
               printf '%s\n' "$KEY" >> "$STATE/$repo.deployed"
@@ -89,10 +89,10 @@ steps:
           # (tagged from-ci_gha, so Cloud Chat still resolves the earlier failure post).
           TOPIC=ci_gha
           case "$CONCLUSION" in
-            success)  PRIORITY=2; TAG="white_check_mark,from-ci_gha"; TOPIC=info_digest ;;
-            skipped|neutral) PRIORITY=2; TAG="fast_forward,from-ci_gha"; TOPIC=info_digest ;;
+            success)  PRIORITY=2; TAG="white_check_mark,from-ci_gha"; TOPIC=alert_resolve ;;
+            skipped|neutral) PRIORITY=2; TAG="fast_forward,from-ci_gha"; TOPIC=alert_resolve ;;
             failure)  PRIORITY=4; TAG="x" ;;
-            cancelled) PRIORITY=2; TAG="no_entry_sign,from-ci_gha"; TOPIC=info_digest ;;
+            cancelled) PRIORITY=2; TAG="no_entry_sign,from-ci_gha"; TOPIC=alert_resolve ;;
             *)        PRIORITY=3; TAG="hourglass_flowing_sand" ;;
           esac
           PROOF=0
@@ -101,7 +101,7 @@ steps:
           [ "$EVENT" = workflow_dispatch ] && for g in $PROOF_DISPATCH; do case "$FILE" in $g) PROOF=1 ;; esac; done
           set +f
           # #2348 a proof's result is a report: the info channel, with no from- tag, so it neither posts to nor resolves an alert channel
-          if [ "$PROOF" = 1 ]; then TOPIC=info_digest; PRIORITY=2; TAG="test_tube,proof"; fi
+          if [ "$PROOF" = 1 ]; then TOPIC=alert_resolve; PRIORITY=2; TAG="test_tube,proof"; fi
           if [ "$PROOF" = 1 ] || [ "$TOPIC" = ci_gha ]; then
             [ "$AGE" = recent ] || continue
           else

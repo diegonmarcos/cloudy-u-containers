@@ -96,7 +96,7 @@ def scenarios(step):
         r["stays_open"] = posts == []
         back = {"vault": {"runs": [run(6, "success", 4, 1)]}}
         p, posts = poll(back)
-        r["resolves"] = [(x["topic"], x["heads"]["Title"]) for x in posts] == [("info_digest", "[vault] GitHub Actions runs again")]
+        r["resolves"] = [(x["topic"], x["heads"]["Title"]) for x in posts] == [("alert_resolve", "[vault] GitHub Actions runs again")]
         p, posts = poll(back)
         r["resolves_once"] = posts == []
         p, posts = poll({"vault": {"runs": [], "http": "403"}})
@@ -124,7 +124,7 @@ for name, old, new, rule in (
         ("every failed run is a refusal", "add // 0' \"$TMP/body\")\" = 0 ] || continue", "add // 0' \"$TMP/body\")\" -ge 0 ] || continue", "one_alert"),
         ("no dedup", 'if [ "$(sed -n 2p "$STATE/$repo" 2>/dev/null)" != "$REASON" ]; then', "if true; then", "once"),
         ("a failed post is ignored", 'echo "ERROR: ntfy post for ${NAMES} failed" >&2; BAD=1', ":", "failed_post_fails"),
-        ("never resolves", "if curl -sf -o /dev/null -X POST \"$NTFY_URL/info_digest\"", "if false \"$NTFY_URL/info_digest\"", "resolves"),
+        ("never resolves", "if curl -sf -o /dev/null -X POST \"$NTFY_URL/alert_resolve\"", "if false \"$NTFY_URL/alert_resolve\"", "resolves"),
         ("unreadable repo ignored", 'from the runs API" >&2; BAD=1; continue ;;', 'from the runs API" >&2; continue ;;', "unreadable_fails")):
     check(not scenarios(mutate(old, new))[rule], "mutant '%s' is red (%s)" % (name, rule))
 print("FAILED" if fails else "PASS")

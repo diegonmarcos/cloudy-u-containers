@@ -396,7 +396,7 @@ class NtfyFanout:
     def targets(self, topic, msg):
         eo = self.routing.get("errors_only") or {}
         cfg = self.routing.get("ntfy_fanout") or {}
-        if not cfg or topic.startswith("c3-") or topic == eo.get("info_topic"):    # off / a copy of a copy / a digest or success report
+        if not cfg or topic.startswith("c3-") or self.rules.info_origin(topic, msg, self.routing)[1]:    # off / a copy of a copy / a report
             return []
         if topic not in (cfg.get("feeds") or []) and self.rules.classify(msg, self.routing, topic) != "post":
             return []
@@ -415,8 +415,9 @@ class NtfyFanout:
         """Copies the message; returns the channels it reached. The same open error title is copied once per errors_only.dedup_s
         (as in Cloud Chat); a recovery on the topic forgets it, so the next failure is copied again."""
         eo = self.routing.get("errors_only") or {}
-        if topic != eo.get("info_topic") and self.rules.classify(msg, self.routing, topic) == "resolve":
-            mine = set(self.rules.route_channels(topic, msg, self.routing, self.peers))
+        origin = self.rules.info_origin(topic, msg, self.routing)[0]
+        if self.rules.classify(msg, self.routing, origin) == "resolve":
+            mine = set(self.rules.route_channels(origin, msg, self.routing, self.peers))
             self._seen = {k: v for k, v in self._seen.items() if k[0] not in mine}
         every = topic in (eo.get("dedup_exempt_topics") or []) or topic in ((self.routing.get("ntfy_fanout") or {}).get("feeds") or [])
         window, now, did = int(eo.get("dedup_s", 0) or 0), self.clock(), []

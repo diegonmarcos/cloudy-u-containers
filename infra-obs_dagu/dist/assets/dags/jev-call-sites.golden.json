@@ -40,7 +40,7 @@
  ],
  "security_auth-events": [
   [
-   "http://10.0.0.6:8090/info_digest|Title: Daily Connection Report|Priority: 2|Tags: key,shield,from-sec_connections|-e Daily Connection Report (Oct 20, journal, last 24 h):",
+   "http://10.0.0.6:8090/alert_resolve|Title: Daily Connection Report|Priority: 2|Tags: key,shield,from-sec_connections|-e Daily Connection Report (Oct 20, journal, last 24 h):",
    "",
    "gcp-proxy (10.0.0.1):",
    "  SSH accepted: COLLECTOR BLIND (unparsable collector output) | failed: unknown",
@@ -100,7 +100,7 @@
  ],
  "ops_capacity-review": [
   [
-   "http://10.0.0.6:8090/info_digest|Title: Weekly Capacity Review|Priority: 2|Tags: bar_chart,from-ops_reports|-e Weekly Capacity Review:",
+   "http://10.0.0.6:8090/alert_resolve|Title: Weekly Capacity Review|Priority: 2|Tags: bar_chart,from-ops_reports|-e Weekly Capacity Review:",
    "",
    "gcp-proxy (10.0.0.1):",
    "  Disk: ",

@@ -148,4 +148,4 @@ steps:
         -H "Title: Git Sync" \
         -H "Priority: 2" \
         -H "Tags: arrows_counterclockwise,white_check_mark,from-ops_backups" \
-        "$NTFY_URL/info_digest" 2>/dev/null || true
+        "$NTFY_URL/alert_resolve" 2>/dev/null || true

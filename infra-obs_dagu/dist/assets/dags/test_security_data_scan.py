@@ -72,8 +72,8 @@ def verdict(mutate=None):
     if posts != [TOPIC + "|3"]:
         bad.append(f"a missing repository must resolve nothing: {posts}")
     posts = run([check_("repo-scan: total", "0 findings", "Info", True)], state, mutate)[1]
-    if posts != ["info_digest|2"] * 4 or os.listdir(state):
-        bad.append(f"a clean scan must resolve every class on info_digest: {posts}")
+    if posts != ["alert_resolve|2"] * 4 or os.listdir(state):
+        bad.append(f"a clean scan must resolve every class on alert_resolve: {posts}")
     if run([], tempfile.mkdtemp(), mutate)[0] == 0:
         bad.append("a report without a repository scan passed")
     return bad

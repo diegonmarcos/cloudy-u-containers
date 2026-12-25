@@ -2153,6 +2153,29 @@
         ]
       }
     ],
+    "report_routing": {
+      "_comment": "#2348 the ONE rule set for what is not an error. reports: each is published to info_topic (never an alert topic); when the errors-only router posts one at all it goes to report_channel, never to the alert channel of its from- topic. proof_workflows: a run of a dispatch_only file started by hand, and every run of an always file, is a proof; its result never posts to an alert topic (a push run of a mutation guard is a real guard and still alerts). retired_dags: one-off DAGs that must have no definition. Consumers: cloudy-u-containers dev_gha-status.yaml (PROOF_DISPATCH, PROOF_ALWAYS), mm-provision.py Router, the ops DAGs; parity: 9_others/test/test_alert_layout.sh.",
+      "info_topic": "info_digest",
+      "report_channel": "c3-obsv-engines-ops-reports",
+      "reports": [
+        "health-agent.slow",
+        "ops.git_sync_ok",
+        "ops.docker_prune",
+        "cicd.deploy_digest"
+      ],
+      "proof_workflows": {
+        "dispatch_only": [
+          "*-mutation.yml",
+          "*proof*.yml"
+        ],
+        "always": [
+          "background-apps-1965.yml"
+        ]
+      },
+      "retired_dags": [
+        "mail-2258-proof"
+      ]
+    },
     "errors_only": {
       "_comment": "2026-12-19 owner: channels get a post ONLY for an error. drop_when_clean = an all-good or informational message is never posted unless something it reports is open; resolve_in_place = a recovery never makes a new post, it threads under and marks the original error post [RESOLVED]. Applied by user-comm_chat-mattermost build.json#alert_routing (mm-provision.py / ntfy-bridge.py).",
       "applies_to": "every channel",

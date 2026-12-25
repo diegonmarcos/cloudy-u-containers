@@ -88,7 +88,7 @@ steps:
         -H "Title: Docker Prune" \
         -H "Priority: 2" \
         -H "Tags: broom" \
-        "$NTFY_URL/info_digest" 2>/dev/null || true
+        "$NTFY_URL/alert_resolve" 2>/dev/null || true
 
       if [ -n "$UNREACHABLE" ]; then
         echo "UNREACHABLE (not pruned):$UNREACHABLE"

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Errors only: a success, recovery or routine report never posts to an alert topic; it goes to info_digest (tagged from-<topic>,
+"""Errors only: a success, recovery or routine report never posts to an alert topic; it goes to alert_resolve (tagged from-<topic>,
 so the Cloud Chat router still resolves the error post). A failure stays in its alert topic.
-  S  every DAG: a curl post that is priority 2 or tagged white_check_mark goes to info_digest
-  G  dev_gha-status run with a stubbed GitHub API: success / cancelled / skipped -> info_digest, failure / timed_out -> ci_gha,
+  S  every DAG: a curl post that is priority 2 or tagged white_check_mark goes to alert_resolve
+  G  dev_gha-status run with a stubbed GitHub API: success / cancelled / skipped -> alert_resolve, failure / timed_out -> ci_gha,
      the same finished run is posted once
-  L  alert_clear (lib/alert-state.sh) posts to info_digest tagged from-<topic>; alert_fire stays in the alert topic
-  P  weekly capacity and connection reports: priority 2 -> info_digest, priority 3 (flags something) stays
+  L  alert_clear (lib/alert-state.sh) posts to alert_resolve tagged from-<topic>; alert_fire stays in the alert topic
+  P  weekly capacity and connection reports: priority 2 -> alert_resolve, priority 3 (flags something) stays
 Each is run again against a planted mutation and must turn red.   Run: python3 src/dags/test_errors_only_routing.py"""
 import json, os, re, subprocess, sys, tempfile
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-INFO = "info_digest"
+INFO = "alert_resolve"
 ALERT = re.compile(r"^(ci_|health_|sec_|infra_|ops_backups$|ops_reports$|logs_journal$|fleet_advisory$)")
 DAGS = {f: open(os.path.join(HERE, f)).read() for f in sorted(os.listdir(HERE)) if f.endswith(".yaml")}
 LIB = open(os.path.join(HERE, "lib", "alert-state.sh")).read()
@@ -71,8 +71,8 @@ def gha(src, runs, times=2):
 
 def gha_check(src):
     got = gha(src, {"a": "success", "b": "failure", "c": "cancelled", "e": "timed_out", "f": "skipped"})
-    want = sorted(["info_digest|white_check_mark,from-ci_gha", "ci_gha|x", "info_digest|no_entry_sign,from-ci_gha",
-                   "ci_gha|hourglass_flowing_sand", "info_digest|fast_forward,from-ci_gha"])
+    want = sorted(["alert_resolve|white_check_mark,from-ci_gha", "ci_gha|x", "alert_resolve|no_entry_sign,from-ci_gha",
+                   "ci_gha|hourglass_flowing_sand", "alert_resolve|fast_forward,from-ci_gha"])
     return [] if sorted(got) == want else [f"gha posts {got}"]
 
 
@@ -84,15 +84,15 @@ def lib_check(lib):
         env.pop("ALERT_INFO_TOPIC", None)
         subprocess.run(["sh", "-ec", f". {d}/lib.sh; alert_fire k health_dns 4 T b; alert_clear k health_dns OK fine"], env=env, check=True, capture_output=True)
         got = open(f"{d}/posts").read().split()
-    return [] if got == ["health_dns|warning", "info_digest|white_check_mark,from-health_dns"] else [f"lib posts {got}"]
+    return [] if got == ["health_dns|warning", "alert_resolve|white_check_mark,from-health_dns"] else [f"lib posts {got}"]
 
 
 def prio_check(dags):
     bad = []
     for f, origin in (("ops_capacity-review.yaml", "ops_reports"), ("security_auth-events.yaml", "sec_connections")):
-        m = re.search(r"^\s*(TOPIC=info_digest; .*)$", dags[f], re.M)
+        m = re.search(r"^\s*(TOPIC=alert_resolve; .*)$", dags[f], re.M)
         if not m or '"$NTFY_URL/$TOPIC"' not in dags[f]: bad.append(f"{f}: no priority topic choice"); continue
-        for prio, want in (("2", "info_digest"), ("3", origin)):
+        for prio, want in (("2", "alert_resolve"), ("3", origin)):
             got = subprocess.run(["sh", "-ec", f"PRIO={prio}; {m.group(1)}\necho $TOPIC"], capture_output=True, text=True).stdout.strip()
             if got != want: bad.append(f"{f}: priority {prio} -> {got!r}, want {want}")
     return bad
@@ -110,11 +110,11 @@ def mutate(src, old, new):
 
 
 MUT = [
-    ("a mail OK post returns to the alert topic", static, {**DAGS, "health_mail-full.yaml": mutate(DAGS["health_mail-full.yaml"], '$NTFY_URL/info_digest"', '$NTFY_URL/infra_mail-health"')}),
-    ("a successful run posts to ci_gha", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'TOPIC=info_digest ;;\n            skipped', 'TOPIC=ci_gha ;;\n            skipped')),
+    ("a mail OK post returns to the alert topic", static, {**DAGS, "health_mail-full.yaml": mutate(DAGS["health_mail-full.yaml"], '$NTFY_URL/alert_resolve"', '$NTFY_URL/infra_mail-health"')}),
+    ("a successful run posts to ci_gha", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'TOPIC=alert_resolve ;;\n            skipped', 'TOPIC=ci_gha ;;\n            skipped')),
     ("the same run is re-posted", gha_check, mutate(DAGS["dev_gha-status.yaml"], '&& continue\n', '&& :\n')),
-    ("a recovery returns to the alert topic", lib_check, mutate(LIB, '"${ALERT_INFO_TOPIC:-info_digest}" "$3"', '"$2" "$3"')),
-    ("the clean report returns to the alert topic", prio_check, {**DAGS, "ops_capacity-review.yaml": mutate(DAGS["ops_capacity-review.yaml"], "TOPIC=info_digest;", "TOPIC=ops_reports;")}),
+    ("a recovery returns to the alert topic", lib_check, mutate(LIB, '"${ALERT_INFO_TOPIC:-alert_resolve}" "$3"', '"$2" "$3"')),
+    ("the clean report returns to the alert topic", prio_check, {**DAGS, "ops_capacity-review.yaml": mutate(DAGS["ops_capacity-review.yaml"], "TOPIC=alert_resolve;", "TOPIC=ops_reports;")}),
 ]
 for name, fn, src in MUT:
     check("red on mutant: " + name, bool(fn(src)))

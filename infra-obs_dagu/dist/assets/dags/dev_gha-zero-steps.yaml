@@ -14,7 +14,7 @@ steps:
     command: |
       # Every repo of the owner that is not archived: the failed runs of the last GHA_WINDOW_HOURS hours. A run whose jobs
       # executed no step was refused. One ci_gha post per GitHub reason, naming the repos newly refused for it; a repo is
-      # not posted again until a run of it succeeds after the refusal (then one info_digest post). POSIX sh.
+      # not posted again until a run of it succeeds after the refusal (then one alert_resolve post). POSIX sh.
       # Guard: test_gha_zero_steps.py.
       BAD=0
       STATE="${GHA_STATE_DIR:-/var/lib/dagu/data/gha-refused}"
@@ -75,7 +75,7 @@ steps:
           [ "$HTTP" = 200 ] || { echo "ERROR: ${repo}: HTTP ${HTTP:-none} from the runs API" >&2; BAD=1; continue; }
           LAST=$(jq -r '.workflow_runs[0].created_at // empty' "$TMP/body")
           if [ -n "$LAST" ] && awk -v a="$LAST" -v b="$(sed -n 1p "$STATE/$repo")" 'BEGIN { exit !(a > b) }'; then
-            if curl -sf -o /dev/null -X POST "$NTFY_URL/info_digest" -H "Title: [${repo}] GitHub Actions runs again" \
+            if curl -sf -o /dev/null -X POST "$NTFY_URL/alert_resolve" -H "Title: [${repo}] GitHub Actions runs again" \
               -H "Priority: 2" -H "Tags: white_check_mark,from-ci_gha" -d "A run of ${GH_ORG}/${repo} succeeded after the refusal."; then
               rm -f "${STATE:?}/${repo:?}"
             else
