@@ -247,4 +247,33 @@ r, _, titles = dag("Traceback\n")
 check("D6 a check that did not finish is red and posted", r.returncode == 1 and len(titles) == len(live))
 r, _, _ = dag("ALERT|volume-va|5|over\nINFO|ok\n", cmd.replace('[ "$KIND" = ALERT ] || continue', "continue"))
 check("M ALERT lines dropped is proven red", r.returncode == 0)
+# #2340 "every_minutes": after a check without alerts the full walk waits, the DAG leaves open alerts alone
+def main_twice(decl, src=SRC, alerts=()):
+    """two main() runs -> how many of them measured."""
+    ns = {"__name__": "every"}
+    exec(compile(src, "every", "exec"), ns)
+    d = tempfile.mkdtemp()
+    ran = []
+    ns.update(LOCK=os.path.join(d, "lock"), STAMP=os.path.join(d, "stamp"), evaluate=lambda *_: (list(alerts), {}),
+              measure=lambda: (ran.append(1), {"images_measured": True})[1])
+    keep, ns["sys"].argv = ns["sys"].argv, ["-", base64.b64encode(json.dumps(decl).encode()).decode()]
+    try:
+        ns["main"](); ns["main"]()
+    finally:
+        ns["sys"].argv = keep
+    return len(ran)
+
+
+E = dict(DECL, every_minutes=180)
+check("E1 a clean check is not repeated inside every_minutes", main_twice(E) == 1)
+check("E2 without every_minutes every run measures", main_twice(DECL) == 2)
+check("E3 a check with alerts is repeated on the next run", main_twice(E, alerts=[("k", 4, "t")]) == 2)
+check("M every_minutes ignored is proven red", main_twice(E, SRC.replace('every = decl.get("every_minutes", 0)', "every = 0")) == 2)
+state = tempfile.mkdtemp()
+dag("ALERT|volume-va|5|over\nINFO|ok\n", state=state)
+r, _, titles = dag("SKIP|vm: not now\n", state=state)
+check("E4 a skipped measurement is green, posts nothing and clears nothing", r.returncode == 0 and titles == [] and any("volume-va" in f for f in os.listdir(state)))
+r, _, titles = dag("SKIP|vm: not now\n", cmd.replace("grep -q '^SKIP|'", "grep -q '^NEVER|'"), state=state)
+check("M SKIP handling dropped is proven red", r.returncode == 1)
+check("E5 only the 1 GB hub spaces the walk", [n for n, v in real["vms"].items() if v.get("every_minutes")] == ["oci-analytics"])
 sys.exit(1 if fails else 0)

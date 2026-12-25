@@ -981,6 +981,8 @@
       "os_reserve_gb": 23,
       "alert_burst_mib": 1024,
       "floor_free_gb": 5,
+      "every_minutes": 180,
+      "_every_minutes_doc": "#2340: docker system df and du over the volumes take up to 13 minutes on this 1 GB VM; while the last full check had no alert the next one waits 3 h. The df free-space check still runs every 15 minutes.",
       "mode": "alert",
       "default_rw_gb": 0.25,
       "unmanaged_gb": 1.5,
