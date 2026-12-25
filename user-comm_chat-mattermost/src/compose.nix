@@ -179,7 +179,7 @@ in
           "com.mattermost.mscalendar"                        = { Enable = true; };
           "mattermost-plugin-servicenow"                     = { Enable = true; };
           "com.mattermost.wrangler"                          = { Enable = true; };
-          "cloud-chat-ui"                                    = { Enable = true; };   # #2339, unpacked in the image
+          "cloud-chat-ui"                                    = { Enable = true; };   # #2339, prepackaged in the image
         };
 
         # Disable plugin signature verification. We ship upstream plugin

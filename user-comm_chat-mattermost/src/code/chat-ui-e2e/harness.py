@@ -74,6 +74,9 @@ def serve():
 def seed():
     call("POST", "/users", body={"email": "admin@example.invalid", "username": "admin", "password": PASSWORD}, ok=(201, 400))
     admin, admin_id = login("admin")
+    loaded = [p["id"] for p in call("GET", "/plugins/webapp", admin).json()]
+    if "cloud-chat-ui" not in loaded:
+        raise SystemExit(f"the cloud-chat-ui plugin is not active: {loaded}")
     bob_id = call("POST", "/users", admin, {"email": "bob@example.invalid", "username": "bob", "password": PASSWORD}).json()["id"]
     team = call("POST", "/teams", admin, {"name": "main", "display_name": "Main", "type": "O"}).json()["id"]
     call("POST", f"/teams/{team}/members", admin, {"team_id": team, "user_id": bob_id})
