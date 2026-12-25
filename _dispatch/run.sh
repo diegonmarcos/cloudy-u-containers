@@ -49,6 +49,8 @@
 # copy of this script with one word changed — is the per-ticket-copy defect prep.sh's own
 # header was written to kill. The model is an ARGUMENT, not a new file.
 set -u
+# #2332 a dispatched run is a worker: the c3-infra hooks take the Agent profile (no orchestrator context or stop pushes).
+export C3_PROFILE=agent
 
 ENGINE=$1
 SLOT=$2
