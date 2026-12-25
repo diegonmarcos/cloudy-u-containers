@@ -153,8 +153,8 @@ func TestParityGoogle(t *testing.T) {
 
 // ---- GitHub: device flow, plus the web leg on the same instance ----------------------------------------------
 
-// sessionSteps: /session, /session.js and /logout (#2373) with and without the issued cookie and the declared origin.
-func sessionSteps(prefix string) []step {
+// whoSteps: /session, /session.js and /logout (#2373) with and without the issued cookie and the declared origin.
+func whoSteps(prefix string) []step {
 	get := func(name, path string, want int, h ...string) step {
 		m := map[string]string{}
 		for i := 0; i+1 < len(h); i += 2 {
@@ -203,7 +203,7 @@ func deviceSteps(prefix string, withSecret bool) []step {
 	p.cap = capCookie("session", cookieName)
 	s = append(s, p, poll("poll after success", "{sid_1}", 404))
 	s = append(s, step{name: "auth with the issued cookie", method: "GET", path: prefix + "/auth", hdr: map[string]string{"Cookie": cookieName + "={session}"}, want: 202})
-	s = append(s, sessionSteps(prefix)...)
+	s = append(s, whoSteps(prefix)...)
 	// DC-2: slow_down then a stranger
 	flow("2")
 	p = poll("poll slow down", "{sid_2}", 200)
