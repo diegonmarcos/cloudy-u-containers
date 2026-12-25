@@ -16,7 +16,7 @@ func docJSON(mockURL string, mut func(ab map[string]any)) string {
 		"allowed_emails": []string{"owner@example.org"},
 		"allowed_github": []any{map[string]any{"login": "Owner-User", "id": 4242, "email": "owner@example.org"}},
 		"cookie_name":    cookieName, "cookie_domain": ".example.org", "cookie_expire_seconds": 43200, "rd_domain": "example.org",
-		"session_origins": []string{"https://cloud.example.org"},
+		"session_origins":   []string{"https://cloud.example.org"},
 		"cloudflare_access": map[string]any{"enabled": true, "team_domain": "team.cloudflareaccess.example", "certs_url": mockURL + "/cf/certs", "aud": []string{"aud-tag-1", "aud-tag-2"}},
 		"email_otp": map[string]any{"code_length": 6, "ttl_seconds": 600, "max_attempts": 3, "send_per_address": 3, "send_window_seconds": 600, "send_per_ip": 10,
 			"subject": "Your sign-in code", "resend": map[string]any{"url": mockURL + "/resend", "from": "Sign in <signin@example.org>", "api_key_env": "AB_RESEND_KEY"}},
