@@ -126,6 +126,38 @@ export function nextProbe(prev: TargetState | undefined, ok: boolean | null, rea
   return { next: { ...p, fails, oks: p.state === "down" ? 0 : p.oks, reason: p.state === "down" ? reason ?? p.reason : p.reason, last_check: nowMs }, post: null };
 }
 
+// ── #2343 ship windows and release swaps ────────────────────────────────────────────────────────────────────────
+/** The hard cap of any ship grace, whatever is declared. */
+export const SHIP_WINDOW_CAP_MIN = 10;
+export interface ShipEvent { service: string; step: string; ts: string }
+/** The ship pipeline writes ship-window-start / ship-window-end into the deploy history. A service is inside its window from the newest
+ *  start until its end, for at most min(maxMin, 10) minutes: overdue, ended or never declared means no grace. Returns the minutes left. */
+export function shipWindowLeft(events: ShipEvent[], service: string, nowMs: number, maxMin = SHIP_WINDOW_CAP_MIN): number {
+  const mine = (step: string) => Math.max(...events.filter((e) => e.service === service && e.step === step).map((e) => Date.parse(e.ts)).filter((t) => !Number.isNaN(t)), -Infinity);
+  const start = mine("ship-window-start");
+  if (start === -Infinity || mine("ship-window-end") >= start) return 0;
+  const left = start + Math.min(maxMin, SHIP_WINDOW_CAP_MIN) * 60_000 - nowMs;
+  return left > 0 ? Math.ceil(left / 60_000) : 0;
+}
+/** The declared ship (its service directory) a channel belongs to, among those the events name: by the build.json the channel was generated from, or by name. */
+export function shipServiceOf(c: { name: string; source?: string }, events: ShipEvent[]): string | null {
+  return events.find((e) => e.service === c.name || (c.source ?? "").includes(` ${e.service}/build.json`))?.service ?? null;
+}
+/** A release asset that is absent while the publisher's <name>.swap-N / .old-N twin is at most maxMin old is mid-swap (unknown), else missing. */
+export function releaseVerdict(assets: Map<string, string>, name: string, nowMs: number, maxMin = SHIP_WINDOW_CAP_MIN): { ok: boolean | null; at?: string; swapping?: string } {
+  const at = assets.get(name);
+  if (at) return { ok: true, at };
+  for (const [n, updated] of assets) {
+    if (!(n.startsWith(`${name}.swap-`) || n.startsWith(`${name}.old-`)) || !/-\d+$/.test(n)) continue;
+    // the .old twin keeps the previous publish's time: the .swap upload of the same run is the fresh one
+    if (nowMs - Date.parse(updated) <= Math.min(maxMin, SHIP_WINDOW_CAP_MIN) * 60_000) return { ok: null, swapping: n };
+  }
+  return { ok: false };
+}
+/** How long a release listing is reused: 15 min while it holds the asset asked for, 60 s when it does not, so a gap seen once is read
+ *  again instead of being counted twice from one cached answer (the Wallet DOWN of 2026-12-24 lasted exactly that cache). */
+export function releaseCacheTtlMs(holdsAsset: boolean): number { return holdsAsset ? 15 * 60_000 : 60_000; }
+
 /** curl's exit codes that mean "the name does not resolve" (6) vs. every other failure. */
 export function parseCurlLine(line: string): { url: string; r: { status: number; ms: number } | { error: string; code: string } } | null {
   const m = line.trim().match(/^(\S+) (\d{3}) ([\d.]+) (\d+)$/);

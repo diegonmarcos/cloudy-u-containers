@@ -239,6 +239,34 @@ function coreSuite(m: ChM, cat: CatM, quiet = false): number {
     const k = m.nextProbe(down, null, "dns", T0 + 3 * H, { down_after: 2, up_after: 1 }, false);
     assert.equal(k.next.state, "down");
   });
+  c("S11 #2343 inside a declared ship window a service is graced, at most 10 minutes; before, after its end or overdue it is not", () => {
+    const now = Date.parse("2026-12-25T06:12:00Z"), at = (m: number) => new Date(now - m * 60_000).toISOString();
+    const ev = (step: string, m: number, service = "user-comm_chat-mattermost") => ({ service, step, ts: at(m) });
+    const left = (e: any[], max?: number) => m.shipWindowLeft(e, "user-comm_chat-mattermost", now, max);
+    assert.equal(left([]), 0, "no marker: no grace");
+    assert.equal(left([ev("ship-window-start", 2)]), 8);
+    assert.equal(left([ev("ship-window-start", 11)]), 0, "overdue: the outage is real");
+    assert.equal(left([ev("ship-window-start", 11)], 60), 0, "a declared 60 min is capped at 10");
+    assert.equal(left([ev("ship-window-start", 5)], 4), 0, "a shorter declared window holds");
+    assert.equal(left([ev("ship-window-start", 3), ev("ship-window-end", 1)]), 0, "ended: no grace");
+    assert.equal(left([ev("ship-window-start", 9), ev("ship-window-end", 8), ev("ship-window-start", 1)]), 9, "a new ship opens a new window");
+    assert.equal(left([ev("ship-window-start", 2, "infra-obs_ntfy")]), 0, "another service's ship never graces this one");
+    assert.equal(left([ev("deploy", 2)]), 0, "an ordinary deploy row is not a marker");
+    const chan = { name: "chat-mattermost", source: "cloudy-u-containers user-comm_chat-mattermost/build.json proxy.primary.domain" };
+    assert.equal(m.shipServiceOf(chan, [ev("ship-window-start", 1, "infra-obs_ntfy"), ev("ship-window-start", 1)]), "user-comm_chat-mattermost");
+    assert.equal(m.shipServiceOf({ name: "cloud-wallet", source: "cloudy-u-android ac_cloud-wallet" }, [ev("ship-window-start", 1)]), null);
+  });
+  c("S12 #2343 a release asset mid-swap is unknown; a truly missing or an old leftover twin is down; a gap is not cached for 15 min", () => {
+    const now = Date.parse("2026-12-24T11:45:00Z"), at = (min: number) => new Date(now - min * 60_000).toISOString();
+    const v = (e: Array<[string, string]>) => m.releaseVerdict(new Map(e), "A.apk", now).ok;
+    assert.equal(v([["A.apk", at(60)]]), true);
+    assert.equal(v([]), false, "missing is down");
+    assert.equal(v([["A.apk.swap-12", at(1)], ["A.apk.old-12", at(600)]]), null, "mid-swap");
+    assert.equal(v([["A.apk.old-12", at(600)]]), false, "a leftover of a cancelled run does not hide the outage");
+    assert.equal(v([["A.apk.swap-12", at(11)]]), false, "a swap older than 10 min is not in flight");
+    assert.equal(v([["A.apk.sha256", at(1)], ["B.apk.swap-1", at(1)], ["A.apk.swap-x", at(1)]]), false);
+    assert.equal(m.releaseCacheTtlMs(true), 900_000); assert.equal(m.releaseCacheTtlMs(false), 60_000);
+  });
   c("S1 first good observation: up, no post; steady up: never a post", () => {
     assert.deepEqual(seq([true, true, true, true]).posts, [null, null, null, null]);
   });
@@ -421,6 +449,14 @@ coreSuite(chM, catM);
     const e = src("./code/shared/libs/alert-engine.ts");
     for (const f of ["channel", "path", "chat_project", "chat_group", "address"]) assert.ok(e.includes(`${f}: c.${f} ?? null`), f);
   });
+  ok("W9 #2343 every probe verdict passes the ship window before the state machine; only a failure is graced, a synthetic one never", () => {
+    const e = src("./code/shared/libs/alert-engine.ts");
+    assert.match(e, /const j = inShipWindow\(c, await judge\(c, nowMs, http1\), ships, nowMs/);
+    assert.match(e, /if \(j\.ok !== false \|\| \(forced\.get\(c\.id\) \?\? 0\) > nowMs\) return j;/);
+    assert.match(e, /none applied/);
+    assert.match(e, /releaseVerdict\(r\.assets, want, nowMs/);
+    assert.match(e, /releaseCacheTtlMs\(hit\.assets\?\.has\(want\) \?\? true\)/);
+  });
   ok("W4 every post goes through redact() and the gate; probes post only on a state change", () => {
     const e = src("./code/shared/libs/alert-engine.ts");
     assert.match(e, /const d = gate\.decide\(/); assert.match(e, /const body = redact\(/);
@@ -478,6 +514,13 @@ const MUT: Array<[string, string | RegExp, string, "cat" | "core"]> = [
   [CH_LIB, ".replace(/\\d+/g, \"#\")", "", "core"],
   [CH_LIB, 'exit === 6 ? "name does not resolve"', 'exit === 999 ? "name does not resolve"', "core"],
   [CH_LIB, "if (down.length) lines.push(`DOWN", "if (false) lines.push(`DOWN", "core"],
+  [CH_LIB, "return left > 0 ? Math.ceil(left / 60_000) : 0;", "return Math.max(1, Math.ceil(left / 60_000));", "core"],
+  [CH_LIB, 'Math.min(maxMin, SHIP_WINDOW_CAP_MIN) * 60_000 - nowMs', 'maxMin * 60_000 - nowMs', "core"],
+  [CH_LIB, ' || mine("ship-window-end") >= start', "", "core"],
+  [CH_LIB, "e.service === service && e.step === step", "e.step === step", "core"],
+  [CH_LIB, "return { ok: null, swapping: n };", "return { ok: false };", "core"],
+  [CH_LIB, "if (nowMs - Date.parse(updated) <= Math.min(maxMin, SHIP_WINDOW_CAP_MIN) * 60_000) return", "if (true) return", "core"],
+  [CH_LIB, "return holdsAsset ? 15 * 60_000 : 60_000;", "return 15 * 60_000;", "core"],
 ];
 let caught = 0, i = 0;
 for (const [lib, from, to, kind] of MUT) {

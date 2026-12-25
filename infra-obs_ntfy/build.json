@@ -260,7 +260,7 @@
       { "name": "fleet_advisory", "category": "advisory", "title": "Fleet advisory", "desc": "Fleet-wide advisories (Cloud C3 advisory scope)" },
       { "name": "infra_mail-health", "category": "health", "title": "Mail health", "desc": "Mail stack health checks" }
     ],
-    "probe": { "via_vm": "oci-apps", "every_ticks": 5, "down_after": 2, "up_after": 1, "report_every_min": 60, "timeout_ms": 10000, "tls_warn_days": 14, "crash_rate_window_h": 24, "crash_rate_down": 5, "release_repo": "diegonmarcos/cloudy-u-android" },
+    "probe": { "via_vm": "oci-apps", "every_ticks": 5, "down_after": 2, "up_after": 1, "ship_window_max_min": 10, "report_every_min": 60, "timeout_ms": 10000, "tls_warn_days": 14, "crash_rate_window_h": 24, "crash_rate_down": 5, "release_repo": "diegonmarcos/cloudy-u-android" },
     "post": { "dedup_window_s": 3600, "rate_per_hour": 20, "max_body_chars": 2000 }
   },
   "_profiles_comment": "RSS profile groups \u2014 each profile is a named set of topic categories resolved at build time by the Nix flake into profiles-config.json. Cloud Mail and any RSS reader subscribe to ONE profile URL instead of N individual topic feeds. Categories: 'topics' key = explicit topic list; 'categories' key = all topics whose category field matches. Add a profile = edit here + rebuild; consumers (rss-gateway sidecar + Cloud Mail app) auto-pick up changes.",
