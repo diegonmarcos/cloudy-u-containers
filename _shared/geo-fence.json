@@ -75,7 +75,8 @@
     "matrix.diegonmarcos.com": "Matrix federation protocol endpoint (servers worldwide)",
     "www.diegonmarcos.com": "public read-only HTML (architect ruling 2026-10-22: only sign-in and private access is fenced)",
     "diegonmarcos.com": "public read-only HTML apex (same ruling)",
-    "linktree.diegonmarcos.com": "public read-only HTML (same ruling)"
+    "linktree.diegonmarcos.com": "public read-only HTML (same ruling)",
+    "search.diegonmarcos.com": "public read-only HTML search page (#2371); owner order 2026-12-25: never fenced"
   },
   "edge_terminated": [
     {
