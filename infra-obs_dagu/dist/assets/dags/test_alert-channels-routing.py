@@ -3,7 +3,7 @@
   T  infra-obs_ntfy/build.json declares ci_gha (GHA), ci_dagu (Dagu), ci_repos-commits (Repos Commits); both topic scanners list them
   G  dev_gha-status posts to ci_gha (and nowhere else)
   D  the Dagu base config has a failure handler posting to ci_dagu over the mesh address
-  C  the GitHub bridge (Python and Go) copies a push (tagged from-ci_repos-commits, published to info_digest) and keeps dev_commits (the sync DAGs trigger on it)
+  C  the GitHub bridge (Python and Go) copies a push (tagged from-ci_repos-commits, published to alert_resolve) and keeps dev_commits (the sync DAGs trigger on it)
 Each check is run again against a planted mutation of its source and must turn red.
 Run: python3 src/dags/test_alert-channels-routing.py   (needs yaml)"""
 import json, os, re, sys

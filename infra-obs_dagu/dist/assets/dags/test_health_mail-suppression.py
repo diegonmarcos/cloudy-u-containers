@@ -69,7 +69,7 @@ def verdict(cmd):
         want("unreadable list keeps the alert", run(cmd, d, "", fail=True), False, [])
         want("not a list", run(cmd, d, '{"data":{}}'), False, [])
         want("html answer", run(cmd, d, "<html>"), False, [])
-        want("removed", run(cmd, d, other), True, ["info_digest|2"])
+        want("removed", run(cmd, d, other), True, ["alert_resolve|2"])
         want("alert cannot be published", run(cmd, d, hit, ntfy_down=True), False, [])
     return bad
 

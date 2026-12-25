@@ -1120,6 +1120,16 @@ def classify(msg, routing, topic=None):
     return "post"
 
 
+def info_origin(topic, msg, routing):
+    """(topic, is_report). A message of the control topic (errors_only.info_topic), or a from-<topic> message of a legacy info
+    topic, is the named topic's report: it may only close an open error. Anything else is itself. Pure."""
+    eo = routing.get("errors_only") or {}
+    src = next((str(t)[5:] for t in (msg.get("tags") or []) if str(t).startswith("from-")), None)
+    if topic == eo.get("info_topic") or (topic in (eo.get("legacy_info_topics") or []) and src):
+        return src or topic, True
+    return topic, False
+
+
 def route_channels(topic, msg, routing, peers):
     """Target channel names of one message: the host channels of the peers it is about (split topics), else the topic's layout
     channel (renamed / merged), else the topic's own channel. A page-level message also reaches the page channel. Pure."""
@@ -1278,9 +1288,8 @@ class Router:
         """Returns the list of (action, channel) it did: [] when the message is dropped."""
         # A success or recovery is published to the info topic tagged from-<topic> (the alert topics carry errors only); here it is
         # handled as that topic's message, so it still resolves the original error post in place.
-        report = topic == (self.routing.get("errors_only") or {}).get("info_topic")
-        if report:
-            topic = next((str(t)[5:] for t in (msg.get("tags") or []) if str(t).startswith("from-")), topic)
+        # #2398 such a message only ever closes: it is never a post anywhere
+        topic, report = info_origin(topic, msg, self.routing)
         sp = self.tier1_split(topic, msg)
         if sp:
             keep, host, bad, decl = sp
@@ -1291,15 +1300,10 @@ class Router:
                     did.append(("config-warning", ch))
             return did + (self.handle(topic, keep, channel, hook) if keep else [])
         action = classify(msg, self.routing, topic)
-        if action == "drop":
+        if action == "drop" or (report and action != "resolve"):
             return []
         did = []
         names = [channel] if channel else route_channels(topic, msg, self.routing, self.peers_fn())
-        # #2348 what a publisher sent to the info topic is a report: when it is posted at all it goes to the info topic's own report
-        # channel, never to the alert channel of the from- topic (that one is only for resolving its open error post)
-        eo_info = (self.routing.get("errors_only") or {}).get("info_topic")
-        if report and action == "post" and not channel:
-            names = [(self.routing.get("topic_channels") or {}).get(eo_info) or sanitize_channel(eo_info)]
         eo = self.routing.get("errors_only") or {}
         every = topic in (eo.get("dedup_exempt_topics") or [])    # #2323 each message is its own event (one ci_gha post per failed run)
         for name in names:

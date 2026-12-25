@@ -498,7 +498,7 @@ steps:
       grep '^REPAIRED_OK' "$TMP/repair.log" | cut -f3 | head -15 > "$TMP/repaired_subjects.txt"
 
       if [ "$VERDICT" = ok ]; then
-        curl -s -X POST "$NTFY_URL/info_digest" \
+        curl -s -X POST "$NTFY_URL/alert_resolve" \
           -H "Title: Mail auto-repaired - $SENT message(s) recovered from Gmail" \
           -H "Priority: 3" \
           -H "Tags: email,white_check_mark,from-infra_mail-health" \
@@ -509,7 +509,7 @@ steps:
       fi
 
       if [ "$VERDICT" = partial ]; then
-        curl -s -X POST "$NTFY_URL/info_digest" \
+        curl -s -X POST "$NTFY_URL/alert_resolve" \
           -H "Title: Mail auto-repaired - $SENT recovered, $DEFERRED deferred to next run" \
           -H "Priority: 3" \
           -H "Tags: email,hourglass,from-infra_mail-health" \
@@ -797,7 +797,7 @@ steps:
       echo "stalwart repaired=$SENT deferred=$DEFERRED failed=$RFAILED"
       grep '^REPAIRED_OK' "$TMP/repair.log" | cut -f3 | head -15 > "$TMP/repaired_subjects.txt"
       if [ "$RFAILED" -eq 0 ] && { [ "$SENT" -gt 0 ] || [ "$DEFERRED" -eq 0 ]; }; then
-        curl -s -X POST "$NTFY_URL/info_digest" \
+        curl -s -X POST "$NTFY_URL/alert_resolve" \
           -H "Title: Stalwart auto-repaired - $SENT recovered, $DEFERRED deferred" \
           -H "Priority: 3" -H "Tags: email,white_check_mark,from-infra_mail-health" \
           -d "$(printf '%s message(s) were in Gmail+maddy but missing from Stalwart and were re-injected into Stalwart:2025 (%s deferred to the next run).\n\n%s\n' "$SENT" "$DEFERRED" "$(cat "$TMP/repaired_subjects.txt")")"

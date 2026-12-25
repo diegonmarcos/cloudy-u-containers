@@ -72,7 +72,7 @@ steps:
       ISSUES=$(jq -r '.exec_summary.top_issues[]? | "  \(.severity): \(.message)"' "$RESULT_JSON" | head -15)
 
       if [ "$CRITICAL" = "0" ]; then
-        curl -s -X POST "$NTFY_URL/info_digest" \
+        curl -s -X POST "$NTFY_URL/alert_resolve" \
           -H "Title: Cloud Health OK ($WARNINGS warnings)" \
           -H "Priority: 2" \
           -H "Tags: white_check_mark,cloud,from-infra_cloud-health" \

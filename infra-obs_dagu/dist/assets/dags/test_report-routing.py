@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#2348 reports never go to an alert topic: the ops success and prune reports and the deploy digest publish to info_digest, the
+"""#2348 reports never go to an alert topic: the ops success and prune reports and the deploy digest publish to alert_resolve, the
 digest names the declared VMs (no unfilled placeholder), and the retired proof DAGs have no definition. Each rule is red by a mutant.
 Run: python3 src/dags/test_report-routing.py   (needs yaml)"""
 import os, re, subprocess, sys, tempfile
@@ -34,13 +34,13 @@ def digest(script, restarts):
 
 def digest_ok(script):
     out = [digest(script, n) for n in (2, 0)]
-    return all("http://n/info_digest" in p and "cicd_deploy-digest" not in p and "<user>" not in p and "<ip>" not in p
+    return all("http://n/alert_resolve" in p and "cicd_deploy-digest" not in p and "<user>" not in p and "<ip>" not in p
                and "ssh ubuntu@10.0.0.6 'docker ps" in p for p in out)
 
 
 DIGEST = steps("ops_deploy-digest")["collect-deploys-and-notify"]
-check("the deploy digest posts to info_digest with the declared VMs filled in", digest_ok(DIGEST), digest(DIGEST, 1))
-for label, old, new in (("own topic again", "$NTFY_URL/info_digest", "$NTFY_URL/cicd_deploy-digest"),
+check("the deploy digest posts to alert_resolve with the declared VMs filled in", digest_ok(DIGEST), digest(DIGEST, 1))
+for label, old, new in (("own topic again", "$NTFY_URL/alert_resolve", "$NTFY_URL/cicd_deploy-digest"),
                         ("placeholder back", "Action:\\n${ACTIONS}", "Action:\\n  ssh <user>@<ip>\\n")):
     assert old in DIGEST, label
     check("mutant caught: " + label, not digest_ok(DIGEST.replace(old, new)))
@@ -54,8 +54,8 @@ def report_topics(cmd, title):
 
 for dag, title in (("ops_docker-prune", "Docker Prune"), ("ops_git-sync", "Git Sync")):
     cmd = next(c for c in steps(dag).values() if '-H "Title: %s"' % title in c)
-    check("%s report goes to info_digest" % title, report_topics(cmd, title) == ["info_digest"], report_topics(cmd, title))
-    check("mutant caught: %s to the ops topic" % title, report_topics(cmd.replace("$NTFY_URL/info_digest", "$NTFY_URL/ops"), title) != ["info_digest"])
+    check("%s report goes to alert_resolve" % title, report_topics(cmd, title) == ["alert_resolve"], report_topics(cmd, title))
+    check("mutant caught: %s to the ops topic" % title, report_topics(cmd.replace("$NTFY_URL/alert_resolve", "$NTFY_URL/ops"), title) != ["alert_resolve"])
 
 
 def present(names):

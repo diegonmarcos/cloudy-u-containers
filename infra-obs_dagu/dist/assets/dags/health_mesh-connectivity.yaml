@@ -40,7 +40,7 @@ steps:
         case " $HELD_VMS " in *" $name "*)
           if [ ! -f "/var/lib/dagu/data/mesh-held-$name" ]; then
             : > "/var/lib/dagu/data/mesh-held-$name"
-            curl -s -X POST "$NTFY_URL/info_digest" -H "Title: Mesh peer $name is held" -H "Priority: 2" -H "Tags: pause_button,from-health_mesh" \
+            curl -s -X POST "$NTFY_URL/alert_resolve" -H "Title: Mesh peer $name is held" -H "Priority: 2" -H "Tags: pause_button,from-health_mesh" \
               -d "$name is declared HELD (stopped on purpose): not probed, not paged. Reversible by emptying HELD_VMS." || true
           fi
           continue ;;
@@ -87,7 +87,7 @@ steps:
       fi
       if [ -s "$STATE" ]; then
         : > "$STATE"
-        curl -s -X POST "$NTFY_URL/info_digest" \
+        curl -s -X POST "$NTFY_URL/alert_resolve" \
           -H "Title: Mesh Health recovered" \
           -H "Priority: 3" \
           -H "Tags: white_check_mark,from-health_mesh" \
