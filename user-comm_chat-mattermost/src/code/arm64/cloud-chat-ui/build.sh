@@ -4,16 +4,16 @@
 set -eu
 cd "$(dirname "$0")"
 what=${1:-all}
-if [ "$what" != webapp ]; then
-  (cd server && go mod tidy && for a in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags='-s -w' -o dist/plugin-linux-$a .; done)
-fi
-if [ "$what" != server ]; then
-  (cd webapp && npm install --no-audit --no-fund && npm run build)
-fi
-if [ "$what" = all ] || [ "$what" = pack ]; then
+case $what in all|server)
+  (cd server && go mod tidy && for a in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags='-s -w' -o dist/plugin-linux-$a .; done) ;;
+esac
+case $what in all|webapp)
+  (cd webapp && npm install --no-audit --no-fund && npm run build) ;;
+esac
+case $what in all|pack)
   rm -rf out && mkdir -p out/cloud-chat-ui/server/dist out/cloud-chat-ui/webapp/dist
   cp plugin.json out/cloud-chat-ui/
   cp server/dist/plugin-linux-* out/cloud-chat-ui/server/dist/
   cp webapp/dist/main.js out/cloud-chat-ui/webapp/dist/
-  tar -C out -czf out/cloud-chat-ui.tar.gz cloud-chat-ui
-fi
+  tar -C out -czf out/cloud-chat-ui.tar.gz cloud-chat-ui ;;
+esac

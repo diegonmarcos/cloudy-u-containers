@@ -75,8 +75,8 @@ or removal only — never silent edits to upstream logic):
      docker mounts nothing at that path and the image's content stays
      visible.
 
-  3. (#2339) Stages c3-server / c3-webapp build cloud-chat-ui/ and the builder stage copies it to
-     /mattermost/plugins/cloud-chat-ui/. It uses the plugin API only; no webapp patch. It hides the stock
+  3. (#2339) Stages c3-server / c3-webapp build cloud-chat-ui/ and the builder stage copies its bundle to
+     /mattermost/prepackaged_plugins/ (a plugin only unpacked into /mattermost/plugins is not loaded). It uses the plugin API only; no webapp patch. It hides the stock
      channel list by CSS (#SidebarContainer #sidebar-left), which the chat-ui e2e checks against the pinned
      server version: re-run it on every MM_PACKAGE bump.
 
