@@ -395,20 +395,17 @@ fi
 # ── Step E: TLS certificate (admin scope) ──────────────────────────────
 # Upsert the LE wildcard cert as a JMAP Certificate object so Stalwart
 # serves the real cert instead of the rcgen self-signed one. Idempotent.
-# After storing, restart the container so Stalwart reloads the TLS cert
-# from the JMAP store at startup (ReloadSettings does not reload TLS).
+# #2379 no restart: the helper stores it and hot reloads with JMAP
+# ReloadTlsCertificates. Only a refused reload (exit 3) restarts the container.
 if [ -f "$TLS_DIR/fullchain.pem" ] && [ -f "$TLS_DIR/privkey.pem" ]; then
   echo "[activate] Applying TLS certificate from $TLS_DIR..."
-  CERT_APPLIED=0
-  if python3 "$APPLY_CERT_PY" "$BASE" "$ADMIN_EMAIL:$ADMIN_PW" \
-       "$TLS_DIR/fullchain.pem" "$TLS_DIR/privkey.pem"; then
-    CERT_APPLIED=1
-  else
-    echo "[activate]   apply-tls-cert.py exited $? (non-fatal)"
-  fi
+  CERT_RC=0
+  python3 "$APPLY_CERT_PY" "$BASE" "$ADMIN_EMAIL:$ADMIN_PW" \
+    "$TLS_DIR/fullchain.pem" "$TLS_DIR/privkey.pem" || CERT_RC=$?
+  [ "$CERT_RC" = 0 ] || echo "[activate]   apply-tls-cert.py exited $CERT_RC (non-fatal)"
 
-  if [ "$CERT_APPLIED" = 1 ]; then
-    echo "[activate] Restarting stalwart to reload TLS cert from JMAP store..."
+  if [ "$CERT_RC" = 3 ]; then
+    echo "[activate] Hot reload refused, restarting stalwart to load the TLS cert..."
     docker restart stalwart 2>/dev/null || true
     # Wait for JMAP to come back before exit
     for i in $(seq 1 30); do
