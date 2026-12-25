@@ -37,7 +37,7 @@ function check({ b, compose, fa }) {
   if (!apiDir || JSON.parse(readFileSync(join(apiDir, 'build.json'), 'utf8')).name !== api) e.push('G4 the API container ' + api + ' is not declared in this repo');
   const run = (b.docker?.runtime_extra_run ?? []).join('\n');
   if (!/^[0-9a-f]{40}$/.test(b.finterm?.webapps_ref ?? '') || !run.includes(`cloudy-h-webapps-mob/tar.gz/${b.finterm?.webapps_ref}`)) e.push('G5 the FinTerm web build is not a pinned cloudy-h-webapps-mob commit');
-  if (!run.includes('sites/cloudy-webapps/dist/capital-stack-finterminal/') || !run.includes('sites/cloudy-webapps/dist/_app/')) e.push('G5 the image does not ship the FinTerm pages and their _app bundle');
+  if (!run.includes("'*/WebApps-Static/cloudy-webapps/dist/capital-stack-finterminal/*'") || !run.includes("'*/WebApps-Static/cloudy-webapps/dist/_app/*'")) e.push('G5 the image does not ship the FinTerm pages and their _app bundle');
   if (!run.includes(`s#/cloud-webapps#${b.finterm?.base_path}#g`)) e.push('G5 the pages are not rebased to the base path');
   if (!run.includes(`s#https://${api}.mesh.diegonmarcos.com#/${api}#g`)) e.push('G5 the API base is not the same-origin route of the API container');
   if (/Gated FinTerm web\. Data:/.test(run)) e.push('G5 the placeholder page is still shipped');
@@ -61,6 +61,7 @@ mutant('writable', (d) => { d.compose = d.compose.replace('read_only = true;', '
 mutant('a secret in the static container', (d) => { d.b.containers.app.env_file = true; }, 'G3');
 mutant('an undeclared API', (d) => { d.b.finterm.api_container = 'nope-api'; }, 'G4');
 mutant('an unpinned web build', (d) => { d.b.finterm.webapps_ref = 'main'; }, 'G5');
+mutant('the pre-split sites/ paths', (d) => { d.b.docker.runtime_extra_run = d.b.docker.runtime_extra_run.map((x) => x.replaceAll('WebApps-Static/', 'sites/')); }, 'G5');
 mutant('the API read on the mesh name', (d) => { d.b.docker.runtime_extra_run = d.b.docker.runtime_extra_run.map((x) => x.replace('#/capital-stack-finterm-api#g', '#https://capital-stack-finterm-api.mesh.diegonmarcos.com#g')); }, 'G5');
 mutant('the placeholder is back', (d) => { d.b.docker.runtime_extra_run.push("printf '<p>Gated FinTerm web. Data: /x</p>' > /usr/share/nginx/html/index.html"); }, 'G5');
 console.log(fails ? `${fails} FAILED` : 'ALL GREEN');
