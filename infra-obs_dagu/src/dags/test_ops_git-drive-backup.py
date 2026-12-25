@@ -24,8 +24,12 @@ def run(unit_rc):
             open(p, "w").write("#!/bin/sh\n" + body)
             os.chmod(p, 0o755)
 
-        # ssh runs the remote command locally; tar/mkdir are no-ops; sudo records what it was asked to do.
-        stub("ssh", 'for a; do last=$a; done; exec sh -c "$last"\n')
+        # ssh behaves like the real target: the login shell is fish, so a command line that only POSIX sh
+        # understands (assignments, $?) is refused; `bash -s` reads the script from stdin.
+        stub("ssh", 'for a; do last=$a; prev=$cur; cur=$a; done\n'
+             '[ "$prev $last" = "bash -s" ] && exec bash -s\n'
+             'case "$last" in *=\\$*|*\\$\\?*) echo "fish: Unsupported use of =" >&2; exit 127;; esac\n'
+             'exec sh -c "$last"\n')
         stub("tar", "cat >/dev/null 2>&1 </dev/null; exit 0\n")
         stub("mkdir", "exit 0\n")
         stub("sudo", 'echo "$*" >> %s\n[ "$1" = systemd-run ] && exit %d\necho journal-line\n' % (log, unit_rc))
