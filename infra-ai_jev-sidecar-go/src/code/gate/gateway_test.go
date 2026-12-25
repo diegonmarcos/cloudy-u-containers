@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -166,5 +167,53 @@ func TestGatewayKeyOnlyForTheDirectCallAndTheSwitchBack(t *testing.T) {
 	t.Setenv("JEV_GATE_GATEWAY_URL", gw3.srv.URL)
 	if _, meta := decideOnce(declaredOff); metaStr(meta, "via") != "gateway" || gw3.n() != 1 {
 		t.Fatalf("JEV_GATE_GATEWAY_URL overrides the declared url: %s", pyjson.DumpsDefault(meta))
+	}
+}
+
+// #2344 the fleet sidecar: gateway only. No direct call with or without a key, and every failure carries the gateway's
+// reason, never no_key. The same setup without the flag does go direct, so the assertion discriminates.
+func TestGatewayOnlySidecarNeverGoesDirect(t *testing.T) {
+	t.Setenv("OPENROUTER_API_KEY", "sk-or-v1-unit-test-not-a-key")
+	for want, gwURL := range map[string]func() string{
+		"over_budget":         func() string { return newMock(t, 402, typed("over_budget")).srv.URL },
+		"no_key":              func() string { return newMock(t, 424, typed("no_key")).srv.URL }, // the GATEWAY's provider key
+		"gateway_unreachable": func() string { return "http://127.0.0.1:1/v1/decisions" },
+	} {
+		direct := newMock(t, 200, answered)
+		cfg := gwConfig(t, direct.srv.URL, gwURL())
+		t.Setenv("JEV_GATE_GATEWAY_ONLY", "1")
+		a, meta := decideOnce(cfg)
+		if a != nil || metaStr(meta, "error") != want || metaStr(meta, "via") != "gateway" || direct.n() != 0 {
+			t.Fatalf("%s: %s direct=%d", want, pyjson.DumpsDefault(meta), direct.n())
+		}
+		t.Setenv("JEV_GATE_GATEWAY_ONLY", "")
+		if _, meta = decideOnce(cfg); direct.n() != 1 {
+			t.Fatalf("%s mutant (flag off) must reach the direct host: %s", want, pyjson.DumpsDefault(meta))
+		}
+	}
+	direct, gw := newMock(t, 200, answered), newMock(t, 200, answered)
+	cfg := gwConfig(t, direct.srv.URL, gw.srv.URL)
+	t.Setenv("JEV_GATE_GATEWAY_ONLY", "1")
+	t.Setenv("OPENROUTER_API_KEY", "")
+	if a, meta := decideOnce(cfg); a == nil || direct.n() != 0 {
+		t.Fatalf("keyless opinion through the gateway: %s", pyjson.DumpsDefault(meta))
+	}
+}
+
+// The deployed declaration: gateway only, and no provider key or provider host for this service.
+func TestSidecarDeclarationIsGatewayOnly(t *testing.T) {
+	for _, f := range []string{"../../compose.nix", "../../../build.json"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(f, "compose.nix") && !strings.Contains(string(b), `JEV_GATE_GATEWAY_ONLY = "1";`) {
+			t.Fatal("compose.nix must declare JEV_GATE_GATEWAY_ONLY")
+		}
+		for _, banned := range []string{"OPENROUTER_API_KEY =", "openrouter.ai", "env_file"} {
+			if strings.HasSuffix(f, "compose.nix") && strings.Contains(string(b), banned) {
+				t.Fatalf("%s declares %q", f, banned)
+			}
+		}
 	}
 }

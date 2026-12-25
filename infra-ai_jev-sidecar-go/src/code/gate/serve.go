@@ -33,7 +33,11 @@ func Handler(cfg Config) http.Handler {
 		case http.MethodGet:
 			switch path {
 			case "/health":
-				send(w, 200, pyjson.Obj("ok", true, "uses", GenericUseNames(cfg), "key", HasKey(cfg)))
+				health := pyjson.Obj("ok", true, "uses", GenericUseNames(cfg), "key", HasKey(cfg))
+				if gw := gatewayOf(cfg); gw != nil && gatewayOnly() {
+					health.Set("gateway", gw.url) // #2344: no key is expected; every decision goes here
+				}
+				send(w, 200, health)
 			case "/precision":
 				send(w, 200, PrecisionReport(cfg))
 			default:

@@ -238,6 +238,10 @@ func HasKey(cfg Config) bool { return apiKey(cfg) != "" }
 // gateway.url is the switch back; JEV_GATE_GATEWAY_URL, when set (even empty), overrides it.
 var GatewayFallThrough = []string{"switched_off", "over_budget", "lane_busy", "no_key", "auth_unavailable"}
 
+// #2344: a host that declares JEV_GATE_GATEWAY_ONLY=1 (the fleet sidecar, compose.nix) has no provider key and no direct
+// road: the gateway's answer, typed refusal or unreachability is the outcome, so it can never read as no_key here.
+func gatewayOnly() bool { return os.Getenv("JEV_GATE_GATEWAY_ONLY") == "1" }
+
 type gatewayCfg struct {
 	url, service string
 	fallThrough  []string
@@ -308,6 +312,13 @@ func viaGateway(ctx context.Context, g *gatewayCfg, body, use string, meta *pyjs
 		}
 		why = kind
 	}
+	if gatewayOnly() {
+		if why == "network" {
+			why = "gateway_unreachable"
+		}
+		meta.Set("error", why)
+		return nil, &PyErr{"HTTPError", why}
+	}
 	meta.Set("via", "direct")
 	meta.Set("gateway_fall_through", why)
 	return nil, nil
@@ -319,6 +330,9 @@ func viaGateway(ctx context.Context, g *gatewayCfg, body, use string, meta *pyjs
 func Decide(state any, questions any, cfg Config, budget float64, hasBudget bool, use string) (*pyjson.OMap, *pyjson.OMap) {
 	gw := gatewayOf(cfg)
 	key := apiKey(cfg)
+	if gw == nil && gatewayOnly() {
+		return nil, pyjson.Obj("error", "no_gateway")
+	}
 	if key == "" && gw == nil {
 		return nil, pyjson.Obj("error", "no_key")
 	}

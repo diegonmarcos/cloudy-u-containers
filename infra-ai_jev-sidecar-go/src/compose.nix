@@ -27,6 +27,8 @@ in
         HOME = "/home/appuser";
         JEV_GATE_BIND = "10.0.0.6";
         JEV_GATE_PORT = toString buildJson.ports.app;
+        # #2344: every decision goes through the C3 ML Routing gateway; this service holds no provider key.
+        JEV_GATE_GATEWAY_ONLY = "1";
       };
       healthcheck = {
         # distroless: no shell or curl; the binary probes itself.
