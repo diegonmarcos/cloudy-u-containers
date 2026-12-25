@@ -1,0 +1,10 @@
+{
+  "_doc": "#2340 per VM: the declared container memory ceilings (build.json resources) sum to at most (ram_mib - os_reserve_mib) x 95%. Checked by _shared/test/memory-budget-guard.py. Only VMs listed here are budgeted.",
+  "vms": {
+    "oci-analytics": {
+      "ram_mib": 954,
+      "os_reserve_mib": 400,
+      "_os_reserve_basis": "Measured 2026-12-25: unreclaimable slab, vmalloc, page tables and stacks ~136 MiB; dockerd, containerd and shims ~90-125 MiB; zram store ~85 MiB; host units ~50 MiB."
+    }
+  }
+}

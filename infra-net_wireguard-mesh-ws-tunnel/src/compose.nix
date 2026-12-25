@@ -27,9 +27,12 @@ in
       deploy = {
         # mem_limit is optional in build.json — reading it unconditionally
         # fails eval with "attribute 'mem_limit' missing".
-        resources = if app.resources ? mem_limit
-                    then { limits = { memory = app.resources.mem_limit; }; }
-                    else {};
+        resources = (if app.resources ? mem_limit
+                     then { limits = { memory = app.resources.mem_limit; }; }
+                     else {})
+                 // (if app.resources ? mem_reservation
+                     then { reservations = { memory = app.resources.mem_reservation; }; }
+                     else {});
       };
       logging = {
         driver = "json-file";

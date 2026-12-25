@@ -18,8 +18,8 @@ in
         "./configs/unbound.conf:/etc/unbound/unbound.conf:ro"
       ];
       deploy.resources = {
-        limits       = { memory = "64M"; cpus = "0.5"; };
-        reservations = { memory = "16M"; };
+        limits       = { memory = buildJson.resources.mem_limit; cpus = "0.5"; };
+        reservations = { memory = buildJson.resources.mem_reservation; };
       };
     };
   };

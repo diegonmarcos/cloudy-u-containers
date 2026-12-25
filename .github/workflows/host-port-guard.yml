@@ -5,7 +5,7 @@ name: host-port and disk-budget guard (per deploy host)
 on:
   push:
     branches: [main]
-    paths: ['*/build.json', '*/dist/compose/docker-compose.yml', 'infra-obs_dagu/src/dags/lib/disk-budget.json', '_shared/test/disk-budget-guard.py', '_shared/test/host-port-guard.py', '_shared/test/host-port-clashes.allow', '.github/workflows/host-port-guard.yml']
+    paths: ['*/build.json', '*/dist/compose/docker-compose.yml', 'infra-obs_dagu/src/dags/lib/disk-budget.json', '_shared/test/disk-budget-guard.py', '_shared/memory-budget.json', '_shared/test/memory-budget-guard.py', '*/src/compose.nix', '*/src/flake.nix', '_shared/test/host-port-guard.py', '_shared/test/host-port-clashes.allow', '.github/workflows/host-port-guard.yml']
   workflow_dispatch:
 # #2249 (second half): per VM, images + disk caps + worst-case logs stay within (filesystem - OS) x 95% above the free floor,
 # and every service, writable volume and writable bind has a cap (infra-obs_dagu/src/dags/lib/disk-budget.json).
@@ -26,3 +26,8 @@ jobs:
         run: python3 _shared/test/disk-budget-guard.py
       - name: the disk-budget guard still goes red on planted faults
         run: python3 _shared/test/disk-budget-guard.py --self-test
+      # #2340: per VM, declared container memory limits fit (RAM - OS reserve) x 95%.
+      - name: per VM, memory limits fit the budget
+        run: python3 _shared/test/memory-budget-guard.py
+      - name: the memory-budget guard still goes red on planted faults
+        run: python3 _shared/test/memory-budget-guard.py --self-test

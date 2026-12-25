@@ -35,7 +35,8 @@
     }
   },
   "resources": {
-    "mem_reservation": "32m"
+    "mem_limit": "24M",
+    "mem_reservation": "8M"
   },
   "runtime": {
     "mesh_v4": "10.0.0.4",

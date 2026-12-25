@@ -42,8 +42,8 @@
       # `build.sh ship` (see feedback_no_autorestart memory).
       restart = "no";
       deploy.resources = {
-        limits       = { memory = "128M"; };
-        reservations = { memory = "48M"; };
+        limits       = { memory = buildJson.resources.mem_limit; };
+        reservations = { memory = buildJson.resources.mem_reservation; };
       };
     };
   };

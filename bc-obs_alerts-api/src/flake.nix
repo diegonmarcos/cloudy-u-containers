@@ -14,6 +14,8 @@
     };
 
     title = "Alerts API - Security alert aggregation service";
+    # #2340: the declared memory budget (build.json), never a number here.
+    resources = (builtins.fromJSON (builtins.readFile ../build.json)).resources;
     docker = import ../../_shared/docker.nix;
 
     mkDockerCompose = pkgs: docker.mkCompose pkgs {
@@ -25,7 +27,9 @@
           build = ".";
           container_name = config.container_name;
           cpuLimit = "0.1";
-          memLimit = "64m";
+          memReservation = resources.mem_reservation;
+          # mkService emits no ceiling by itself (memLimit is inert there).
+          extraYaml = "    mem_limit: ${resources.mem_limit}";
           ports = ["${toString config.port}:5000"];
           volumes = ["alerts-data:/data"];
           environment = [

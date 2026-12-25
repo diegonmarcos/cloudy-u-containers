@@ -56,7 +56,7 @@
     }
   },
   "resources": {
-    "mem_limit": "192M",
+    "mem_limit": "24M",
     "mem_reservation": "16M"
   },
   "build": {

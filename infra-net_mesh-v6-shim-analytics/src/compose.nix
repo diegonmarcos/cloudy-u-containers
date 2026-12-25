@@ -30,7 +30,7 @@ in
         start_period = "30s";
       };
       deploy.resources =
-           { limits = { cpus = "0.10"; }; }
+           { limits = { cpus = "0.10"; memory = buildJson.resources.mem_limit; }; }
         // (if buildJson.resources ? mem_reservation then { reservations = { memory = buildJson.resources.mem_reservation; }; } else {});
     };
   };

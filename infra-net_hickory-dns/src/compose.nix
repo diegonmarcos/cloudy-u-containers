@@ -15,9 +15,9 @@ in
       image = binariesImage;
       container_name = app.container_name;
       network_mode = "host";
-      # #1898: critical path (mesh DNS 10.0.0.1): restart on crash/OOM kill, 64M ceiling, no swap.
+      # #1898: critical path (mesh DNS 10.0.0.1): restart on crash/OOM kill, declared ceiling, no swap.
       restart = "unless-stopped";
-      memswap_limit = "64M";
+      memswap_limit = buildJson.resources.mem_limit;
       environment = {
         RUST_LOG = "hickory_dns=info,hickory_server=info";
       };
@@ -26,8 +26,8 @@ in
         "./configs/zones:/etc/zones:ro"
       ];
       deploy.resources = {
-        limits       = { memory = "64M"; cpus = "0.5"; };
-        reservations = { memory = "16M"; };
+        limits       = { memory = buildJson.resources.mem_limit; cpus = "0.5"; };
+        reservations = { memory = buildJson.resources.mem_reservation; };
       };
     };
   };
