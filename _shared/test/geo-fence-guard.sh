@@ -40,6 +40,15 @@ assert re.fullmatch(r"[0-9a-f]{64}", d["db"]["sha256"]), "db.sha256"
 assert d["db"]["url"].startswith("https://"), "db.url"
 for c in ("10.0.0.0/24", "10.1.0.0/24", "127.0.0.0/8"):
     assert c in d["exempt_cidrs"], c + " must be exempt"
+# every declared mesh subnet, IPv4 and IPv6, bypasses the country check (a phone on wg-public
+# over IPv6 was fenced because fd0c:1d01::/64 was missing, 2026-12-25)
+import os
+mp = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "mesh-peers.mirror.json")
+meshes = json.load(open(mp))["meshes"]
+for name, m in meshes.items():
+    for k in ("subnet", "subnet_v6"):
+        if m.get(k):
+            assert m[k] in d["exempt_cidrs"], name + " " + k + " " + m[k] + " must be exempt"
 for h in ("auth.diegonmarcos.com", "account.diegonmarcos.com", "mcp.diegonmarcos.com", "c3-pvt.diegonmarcos.com"):
     assert h not in d["global_hosts"], h + " must be fenced"
 PY
