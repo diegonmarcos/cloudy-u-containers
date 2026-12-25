@@ -29,7 +29,10 @@ const check = (name, cond, detail = "") => {
 const here = process.cwd();                                  // .../src/code
 const build = JSON.parse(readFileSync(join(here, "../../build.json"), "utf8"));
 const compose = readFileSync(join(here, "../compose.nix"), "utf8");
-const start = readFileSync(join(here, "start.sh"), "utf8");
+// M1 (#2442) re-runs this file with a github.com clone planted in start.sh: G4 must turn the run red.
+const MUTANT = process.env.BOOTSTRAP_TEST_MUTANT === "1";
+const start = readFileSync(join(here, "start.sh"), "utf8")
+  + (MUTANT ? "\ngit clone https://github.com/diegonmarcos/x.git\n" : "");
 
 const repos = build?.runtime?.repos;
 
@@ -187,10 +190,6 @@ for (const [old, cur] of Object.entries(RENAMED)) {
     !/both cloud-x and cloud-x exist/.test(r.stderr || ""), (r.stderr || "").slice(-300));
 }
 
-console.log(`\n${pass} PASS, ${fail} FAIL`);
-if (fail > 0) { console.error("NOT GREEN"); process.exit(1); }
-console.log("ALL GREEN");
-
 // ── G: #2134 clone/fetch comes from Gitea, behaviourally ─────────────────────
 {
   const fn = start.match(/^bootstrap_repos\(\) \{[\s\S]*?^\}$/m)?.[0];
@@ -220,3 +219,13 @@ console.log("ALL GREEN");
     existsSync(join(home, "git/_dispatch/prep.sh")) && existsSync(join(home, "git/_dispatch/run.sh")) && existsSync(join(home, "git/_work/orchestrator")),
     JSON.stringify(r.stderr).slice(-200));
 }
+
+if (!MUTANT) {
+  const m = spawnSync(process.execPath, [process.argv[1]], { encoding: "utf8", env: { ...process.env, BOOTSTRAP_TEST_MUTANT: "1" } });
+  check("M1 a failing G check turns the run red", m.status === 1 && /^FAIL G4 /m.test(m.stderr || ""),
+    `status=${m.status} ${(m.stderr || "").slice(-300)}`);
+}
+
+console.log(`\n${pass} PASS, ${fail} FAIL`);
+if (fail > 0) { console.error("NOT GREEN"); process.exit(1); }
+console.log("ALL GREEN");

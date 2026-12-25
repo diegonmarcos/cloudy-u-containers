@@ -129,8 +129,11 @@ t("L9 the answer deadline sits under the Worker's per-attempt abort with a margi
   const start = worker.indexOf("async function deliverViaBridge");
   assert.ok(start > 0, "the Worker's bridge leg deliverViaBridge is found");
   const leg = worker.slice(start, worker.indexOf("async function deliverToGoogle"));
-  const m = /setTimeout\(\(\) => controller\.abort\(\), (\d+)\)/.exec(leg);
-  assert.ok(m, "the Worker's http-to-smtp leg abort is found");
+  // The abort takes the leg's timeoutMs (#2420), which defaults to RETRY.attemptTimeoutMs; retries only shorten it.
+  assert.match(leg, /timeoutMs = RETRY\.attemptTimeoutMs\)/, "the Worker's bridge leg defaults to the declared attempt timeout");
+  assert.match(leg, /setTimeout\(\(\) => controller\.abort\(\), timeoutMs\)/, "the Worker's bridge leg aborts on it");
+  const m = /attemptTimeoutMs: (\d+)/.exec(worker);
+  assert.ok(m, "the Worker's per-attempt abort is declared");
   const abort = Number(m![1]);
   const ok = (deadline: number, workerAbort: number) => deadline >= 20_000 && deadline <= workerAbort - 2_000;
   assert.ok(ok(build.limits.request_timeout_ms, abort), `request_timeout_ms ${build.limits.request_timeout_ms} vs Worker abort ${abort}`);
