@@ -201,6 +201,7 @@
         "nexus.diegonmarcos.com",
         "suite.diegonmarcos.com",
         "maps.diegonmarcos.com",
+        "search.diegonmarcos.com",
         "mta-sts.diegonmarcos.com"
       ],
       "wildcard_redirect_to": "https://diegonmarcos.com/",
