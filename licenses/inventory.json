@@ -56,12 +56,13 @@
   "go": {
    "BSD-3-Clause": 13,
    "MIT": 7,
+   "Apache-2.0": 1,
    "Apache-2.0 AND MIT": 1,
    "ISC": 1,
    "MPL-2.0": 1
   },
   "npm": {
-   "MIT": 85,
+   "MIT": 86,
    "Apache-2.0": 7,
    "ISC": 3,
    "BSD-3-Clause": 2,
@@ -440,6 +441,7 @@
     "infra-api_cloudy-c3-api/src/code/Dockerfile",
     "infra-obs_matomo/dist/code/arm64/Dockerfile",
     "infra-obs_matomo/src/code/Dockerfile",
+    "infra-obs_reports/src/Dockerfile",
     "infra-obs_reports/src/recon/Dockerfile",
     "user-ai_antigravity/dist/code/arm64/Dockerfile",
     "user-ai_antigravity/src/Dockerfile",
@@ -1174,7 +1176,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "crates.io 1.7.1",
+   "licence_source": "crates.io 1.7.2",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:aws-smithy-runtime-api": {
@@ -1186,7 +1188,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "crates.io 1.23.0",
+   "licence_source": "crates.io 1.23.1",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:axum": {
@@ -1435,7 +1437,7 @@
    "version": "5",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "crates.io 8.1.0",
+   "licence_source": "crates.io 8.1.2",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:flate2": {
@@ -1932,7 +1934,7 @@
    "version": "0.46",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "crates.io 0.66.2",
+   "licence_source": "crates.io 0.67.1",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:russh-keys": {
@@ -2121,7 +2123,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "crates.io 2.0.21",
+   "licence_source": "crates.io 2.0.24",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:tiktoken-rs": {
@@ -2154,10 +2156,10 @@
     "user-ai_cloudy-ai-agents-api/dist/code/arm64/vendor/headroom/crates/headroom-core/Cargo.toml",
     "user-ai_cloudy-ai-agents-api/src/code/vendor/headroom/crates/headroom-core/Cargo.toml"
    ],
-   "version": "0.22",
+   "version": "=0.22.2",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "crates.io 1.0.0",
+   "licence_source": "crates.io 1.0.1",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:tokio": {
@@ -2371,7 +2373,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "Apache-2.0 OR MIT",
-   "licence_source": "crates.io 1.29.3",
+   "licence_source": "crates.io 1.30.0",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:walkdir": {
@@ -4619,7 +4621,7 @@
     "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-ai_hermes-agent/src/build.json"
    ],
-   "version": "ghcr.io/diegonmarcos/hermes-agent:latest",
+   "version": "ghcr.io/diegonmarcos/hermes-agent:upstream",
    "scope": "base",
    "licence": "LicenseRef-NoLicenseGranted",
    "licence_source": "licenses/curated.json::docker_licences[ghcr.io/diegonmarcos/]",
@@ -4963,6 +4965,7 @@
     "infra-sec_mcp-oauth-go/src/build.json",
     "user-comm_chat-mattermost-go/build.json",
     "user-comm_chat-mattermost-go/src/build.json",
+    "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
     "user-news_capital-stack-news-gdelt-go-api/build.json",
     "user-news_capital-stack-news-gdelt-go-api/src/build.json"
    ],
@@ -5179,6 +5182,7 @@
     "infra-ops_c3bot-relay/build.json",
     "infra-ops_c3bot-relay/dist/code/arm64/Dockerfile",
     "infra-ops_c3bot-relay/src/build.json",
+    "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
     "user-comm_cloud-webmail/build.json",
     "user-comm_cloud-webmail/src/code/arm64/Dockerfile",
     "user-news_capital-stack-news-gdelt-api/build.json",
@@ -5674,6 +5678,18 @@
    "note": "LICENSE in the module (v2.0.7); used unmodified as a library.",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
+  "go:github.com/mattermost/mattermost/server/public": {
+   "kind": "go",
+   "declared_in": [
+    "user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/server/go.mod"
+   ],
+   "version": "v0.1.21",
+   "scope": "shipped",
+   "licence": "Apache-2.0",
+   "licence_source": "licenses/curated.json::go_licences[github.com/mattermost/mattermost/server/public]",
+   "note": "server/public of the Mattermost repository is Apache-2.0 (its LICENSE.txt); used unmodified by the cloud-chat-ui plugin.",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
+  },
   "go:github.com/mattn/go-isatty": {
    "kind": "go",
    "declared_in": [
@@ -6075,14 +6091,14 @@
   "npm:@playwright/test": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_chat-mattermost/src/code/chat-ui-e2e/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
-   "version": "^1.59.1",
+   "version": "1.49.1",
    "scope": "dev",
    "licence": "Apache-2.0",
    "licence_source": "registry.npmjs.org latest (1.66.1)",
-   "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:@tailwindcss/postcss": {
    "kind": "npm",
@@ -6607,6 +6623,7 @@
    "declared_in": [
     "infra-net_wireguard-mesh/dist/code/arm64/package.json",
     "infra-net_wireguard-mesh/src/code/package.json",
+    "user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^0.20.0",
@@ -6672,7 +6689,7 @@
    "version": "^4.5.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (5.12.1)",
+   "licence_source": "registry.npmjs.org latest (5.12.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:fastify": {
@@ -6740,7 +6757,7 @@
    "version": "^1.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (2.15.1)",
+   "licence_source": "registry.npmjs.org latest (2.15.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:jalaali-js": {
@@ -6754,6 +6771,17 @@
    "licence_source": "registry.npmjs.org latest (2.0.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
+  },
+  "npm:jest": {
+   "kind": "npm",
+   "declared_in": [
+    "user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/package.json"
+   ],
+   "version": "29.7.0",
+   "scope": "dev",
+   "licence": "MIT",
+   "licence_source": "registry.npmjs.org latest (30.5.2)",
+   "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:jsdom": {
    "kind": "npm",
@@ -6788,7 +6816,7 @@
    "version": "^1.8.0",
    "scope": "shipped",
    "licence": "ISC",
-   "licence_source": "registry.npmjs.org latest (1.95.0)",
+   "licence_source": "registry.npmjs.org latest (1.96.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -6802,7 +6830,7 @@
    "version": "^3.7.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.15.8)",
+   "licence_source": "registry.npmjs.org latest (3.15.10)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:next": {
@@ -6825,7 +6853,7 @@
    "version": "^4.13.3",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (4.17.4)",
+   "licence_source": "registry.npmjs.org latest (4.17.5)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "cloud-webmail"
   },
@@ -7257,7 +7285,7 @@
    "version": "agno>=1.0.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 3.3.5 classifiers",
+   "licence_source": "pypi.org 3.3.6 classifiers",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:anthropic": {
@@ -7305,7 +7333,7 @@
    "version": "boto3>=1.28.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.45.7 license",
+   "licence_source": "pypi.org 1.45.8 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:click": {
@@ -7607,7 +7635,7 @@
    "version": "litellm>=1.86.2,<2.0; python_version < '3.14'",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 1.115.0 license_expression",
+   "licence_source": "pypi.org 1.115.1 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:lm-eval": {
@@ -7643,7 +7671,7 @@
    "version": "mcp>=1.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 2.4.0 license",
+   "licence_source": "pypi.org 2.4.1 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:mem0ai": {
@@ -7728,7 +7756,7 @@
    "version": "openai>=2.14.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 3.75.0 license_expression",
+   "licence_source": "pypi.org 3.76.1 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:opentelemetry-api": {
@@ -8086,7 +8114,7 @@
    "version": "strands-agents>=0.1.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.70.0 license",
+   "licence_source": "pypi.org 1.71.0 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:tiktoken": {

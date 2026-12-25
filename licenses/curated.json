@@ -744,6 +744,7 @@
   }
  },
  "go_licences": {
+  "github.com/mattermost/mattermost/server/public": {"licence": "Apache-2.0", "note": "server/public of the Mattermost repository is Apache-2.0 (its LICENSE.txt); used unmodified by the cloud-chat-ui plugin."},
   "github.com/coder/websocket": {
    "licence": "ISC",
    "note": "LICENSE in the module (v1.8.15); used unmodified as a library."
