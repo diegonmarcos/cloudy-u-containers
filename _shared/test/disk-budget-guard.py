@@ -167,7 +167,14 @@ def check(decl, projs):
                 bad.append("%s: %d ship runners but ship_burst declares %s" % (vm, len(ship), burst))
             else:
                 jobs += burst["per_runner_gb"] * burst["runners"] - v.get("job_rw_gb", {}).get("cloud-builder-*", 0)
-        total = images + sum(caps.values()) + rw + jobs + logs
+        # work directories of host jobs: no compose writes them, the runtime measures them by path
+        job_dirs = v.get("job_dirs", {})
+        for src, cap in sorted(job_dirs.items()):
+            if not positive(cap):
+                bad.append("%s: job directory %s has no cap" % (vm, src))
+            if src in v.get("exempt_volumes", []):
+                bad.append("%s: job directory %s is also exempt, its cap would never alert" % (vm, src))
+        total = images + sum(caps.values()) + sum(c for c in job_dirs.values() if positive(c)) + rw + jobs + logs
         budget = (v["fs_gb"] - v["os_reserve_gb"]) * 0.95
         limit = min(budget, v["fs_gb"] - v["os_reserve_gb"] - v["floor_free_gb"])
         line = "%s: images %.1f + volumes/binds %.1f + writable layers %.1f + logs %.1f = %.1f GiB; limit %.1f (95%% rule %.1f, floor %g)" % (
@@ -221,6 +228,11 @@ def self_test(decl, projs):
     expect("floor broken", lambda d, p: mail(d).__setitem__("floor_free_gb", 40), "over budget")
     expect("new writable volume in a compose", lambda d, p: [c["services"]["maddy"]["volumes"].append("new_vol:/x") for n, h, c, pr, r in p if n == "user-comm_tools-maddy"], "which has no cap")
     expect("log cap removed", lambda d, p: [s.pop("logging") for n, h, c, pr, r in p if n == "user-comm_tools-maddy" for s in c["services"].values()], "no log cap")
+    wd = "/home/ubuntu/.cache/git-drive-backup/work"
+    apps = lambda d: d["vms"]["oci-apps"]
+    expect("job directory without a cap", lambda d, p: apps(d)["job_dirs"].__setitem__(wd, 0), "has no cap")
+    expect("job directory also exempt", lambda d, p: apps(d)["exempt_volumes"].append(wd), "also exempt")
+    expect("job directory counted in the budget", lambda d, p: mail(d).__setitem__("job_dirs", {"/x": 500}), "over budget")
     expect("new VM without a budget", lambda d, p: d["vms"].pop("oci-mail"), "declares no budget")
     expect("pending on another VM", lambda d, p: mail(d).__setitem__("pending", {"ticket": 2249, "baseline_gb": 106.7, "measured_gb": 1}), "allowed only for")
     if decl["vms"]["oci-apps"].get("pending"):
