@@ -40,12 +40,17 @@ case "$reason" in
   ok)
     printf '%s' "$ans" | jq -r '"Jev suggests: " + ([.results | to_entries[] | .key + "=" + (if .value.type == "noul" then (if .value.value then "yes" else "no" end) elif .value.type == "choice" then .value.pick else .value.level end) + " (p=" + (.value.p | tostring) + (if .value.confident then "" else ", not confident" end) + ")"] | join(", "))' 2>/dev/null
     ;;
-  no_key|unreachable)
-    stamp="${TMPDIR:-/tmp}/jev-ask-alerted.$(date -u +%Y%m%d)"
+  gateway_unreachable|no_gateway|no_key|over_budget|switched_off|auth_unavailable|unreachable)
+    # #2344: an unreachable gateway is an error; a refusal (cap, switch, gateway key) is a note. One per day per kind.
+    case "$reason" in
+      gateway_unreachable|no_gateway) kind=error; prio=4 ;;
+      *) kind=note; prio=2 ;;
+    esac
+    stamp="${TMPDIR:-/tmp}/jev-ask-alerted.$kind.$(date -u +%Y%m%d)"
     if [ ! -e "$stamp" ]; then
       : > "$stamp" 2>/dev/null
-      curl -s --max-time 5 -X POST "$NTFY/infra_jev" -H "Title: Jev sidecar has no opinion ($reason)" -H "Priority: 2" -H "Tags: robot,warning" \
-        -d "jev-sidecar answered '$reason' for use $use. Alerts are unchanged (no opinion = today's behaviour). If no_key: set OPENROUTER_API_KEY in the jev-sidecar sops secrets and redeploy." >/dev/null 2>&1
+      curl -s --max-time 5 -X POST "$NTFY/infra_jev" -H "Title: Jev sidecar has no opinion ($reason)" -H "Priority: $prio" -H "Tags: robot,warning" \
+        -d "jev-sidecar answered '$reason' for use $use. Alerts are unchanged (no opinion = today's behaviour). Decisions go through the C3 ML Routing gateway: over_budget = set a cap on its OpenRouter page; no_key = its provider key is not set; gateway_unreachable = c3-ml-routing-api did not answer." >/dev/null 2>&1
     fi
     ;;
 esac
