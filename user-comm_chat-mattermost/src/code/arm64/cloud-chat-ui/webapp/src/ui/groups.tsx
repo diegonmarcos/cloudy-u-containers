@@ -137,7 +137,9 @@ export function GroupRail() {
         }
         const measure = () => {
             const r = document.getElementById('app-content')?.getBoundingClientRect();
-            setBox((old: any) => (!r ? null : old && old.left === r.left && old.top === r.top && old.width === r.width && old.height === r.height ? old : {left: r.left, top: r.top, width: r.width, height: r.height}));
+            // the All feed starts under the channel header, which is drawn above it
+            const under = Math.max(r?.top || 0, document.getElementById('channel-header')?.getBoundingClientRect().bottom || 0);
+            setBox((old: any) => (!r ? null : old && old.left === r.left && old.top === r.top && old.width === r.width && old.height === r.height && old.under === under ? old : {left: r.left, top: r.top, width: r.width, height: r.height, under}));
         };
         document.body.classList.add('c3-railed');
         measure();
@@ -179,7 +181,7 @@ export function GroupRail() {
                 <button type='button' data-testid='c3_groups.rail.new_topic' onClick={() => newTopic(store, group)}><span className='g'>{'+'}</span><span>{'New Topic'}</span></button>
             </div>
             {all && (
-                <div className='c3-feed' data-testid='c3_groups.all_feed' style={{left: box.left + RAIL, top: box.top, width: box.width - RAIL, height: box.height}}>
+                <div className='c3-feed' data-testid='c3_groups.all_feed' style={{left: box.left + RAIL, top: box.under, width: box.width - RAIL, height: box.top + box.height - box.under}}>
                     <AllFeed store={store} ids={ids} stamp={Math.max(0, ...ids.map((id) => channels.channels[id]?.last_post_at || 0))}/>
                 </div>
             )}

@@ -22,6 +22,8 @@ test.describe('desktop', () => {
         await expect(feed).toContainText('from the general topic');
         await expect(feed).toContainText('from the alerts topic');
         await expect(feed).toContainText('Pick a topic to write.');
+        // drawn and on top: a post under the channel header would not receive the click
+        await feed.getByText('from the general topic').click({trial: true, timeout: 5000});
         await shot(page, 'desktop-6-group-all');
         await rail.getByTestId('c3_groups.rail.new_topic').click();
         const label = `Deploys ${Date.now() % 100000}`;
