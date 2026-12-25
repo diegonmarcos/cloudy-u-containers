@@ -37,15 +37,15 @@
   },
   "counts": {
     "apps": 61,
-    "websites": 98,
+    "websites": 99,
     "infra": 31,
     "c3": 60,
-    "total": 250,
+    "total": 251,
     "by_kind": {
       "app": 61,
       "web-service": 68,
       "website": 25,
-      "pages": 5,
+      "pages": 6,
       "infra": 31,
       "c3-channel": 60
     }
@@ -5670,6 +5670,37 @@
         }
       ],
       "channel": "c3-svc-web-maps-diegonmarcos-com",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-WEBSITES"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-WEBSITES"
+    },
+    {
+      "id": "pages:cloud-search",
+      "section": "websites",
+      "kind": "pages",
+      "name": "cloud-search",
+      "label": "search.diegonmarcos.com",
+      "group": "Pages sites",
+      "desc": "Cloud Search (#2371), published from cloudy-h-webapps-mob WebApps-Static/cloud-search",
+      "source": "cloudy-u-containers user-web_front-end/build.json proxy.github_pages_proxies",
+      "topic_key": "pages:cloud-search",
+      "legacy_ids": [],
+      "address": "search.diegonmarcos.com",
+      "probes": [
+        {
+          "kind": "http",
+          "url": "https://search.diegonmarcos.com/"
+        },
+        {
+          "kind": "tls",
+          "host": "search.diegonmarcos.com"
+        }
+      ],
+      "channel": "c3-svc-web-search-diegonmarcos-com",
       "path": [
         "C3",
         "C3-SERVICES",
