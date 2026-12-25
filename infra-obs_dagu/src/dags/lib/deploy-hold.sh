@@ -29,11 +29,11 @@ say() { echo "[run-hold] $*"; }
 
 is_live() { # <runId> <pid or empty>
     for _f in /proc/[0-9]*/cmdline; do
-        _c=$(tr '\0' ' ' 2>/dev/null < "$_f") || continue
+        _c=$(cat "$_f" 2>/dev/null | tr '\0' ' ')
         case "$_c " in *"--run-id=$1 "*) return 0 ;; esac
     done
     [ -n "$2" ] || return 1
-    _c=$(tr '\0' ' ' 2>/dev/null < "/proc/$2/cmdline") || return 1
+    _c=$(cat "/proc/$2/cmdline" 2>/dev/null | tr '\0' ' ')
     case "$_c" in *--run-id=*) return 1 ;; *dagu\ start\ *) return 0 ;; esac
     return 1
 }
