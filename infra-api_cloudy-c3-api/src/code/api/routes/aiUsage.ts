@@ -32,7 +32,7 @@ export async function registerAiUsageRoutes(app: FastifyInstance) {
   });
 
   // #2219 GET /agents/sessions?state=active|idle|history: the agent sessions the usage beacon reported (Cloud C3 Stores > Agents)
-  app.get("/agents/sessions", { schema: { tags: ["AI"], summary: "Agent sessions: session id, agent, repo, last activity, state (active within 10 min, idle, history) and ended" } }, async (req, reply) => {
+  app.get("/agents/sessions", { schema: { tags: ["AI"], summary: "Agent sessions with their nested subagents: ids, agent, repo, last activity, state (active within 5 min, idle, history) and counts (#2330)" } }, async (req, reply) => {
     const q = (req.query as { state?: string } | undefined)?.state;
     return reply.send(sessionsView(loadSessions(DIR), Math.floor(Date.now() / 1000), q));
   });

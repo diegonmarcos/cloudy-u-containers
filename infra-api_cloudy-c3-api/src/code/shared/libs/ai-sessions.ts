@@ -1,61 +1,110 @@
-// #2219 Agent sessions for Cloud C3 Stores > Agents (Active | Idle | History): the usage beacon (ai-usage-post.sh, the c3-infra hook) posts to
-// POST /ai/usage/claude with a session_id; this store keeps ONE record per session so GET /agents/sessions can say which agents are alive.
-//   Active  = last activity within ACTIVE_S (10 min)
-//   Idle    = alive but quiet: not ended, last activity within ALIVE_S
-//   History = ended: the poster said so (ended=true), or nothing was heard for ALIVE_S (then `ended_by` is "timeout")
-// Pure and file-backed like ai-usage.ts; no secret is stored: ids, hosts, a repo name and times only.
+// #2219 + #2330 Agent sessions AND their subagents for Cloud C3 Stores > Agents (Active | Idle | History). The plugin's agent tracker (c3-infra hooks/agent-tracker.sh,
+// design: rules/agent-tracker.md) posts to POST /ai/usage/claude; this store keeps ONE record per session with its subagents nested, so GET /agents/sessions can say which
+// agents are alive.
+//   Active  = last activity within ACTIVE_S (5 min)
+//   Idle    = not ended, quiet for ACTIVE_S or more
+//   History = ended: the poster said so (ended=true), or nothing was heard for ALIVE_S (24 h; then `ended_by` is "timeout")
+// Rows older than RETENTION_S (30 days) are dropped. Pure and file-backed like ai-usage.ts; no secret is stored: ids, hosts, names and times only.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const ACTIVE_S = 600;
-export const ALIVE_S = 6 * 3600;
-export const MAX_SESSIONS = 500;
-export const AGENTS = ["claude", "goose", "hermes"] as const;
-export type Agent = typeof AGENTS[number];
+export const ACTIVE_S = 300;
+export const ALIVE_S = 24 * 3600;
+export const RETENTION_S = 30 * 86_400;
+export const MAX_SESSIONS = 2000;
+export const MAX_SUBAGENTS = 300;
 export type SessionState = "active" | "idle" | "history";
+export type Kind = "session" | "external";
 
-export interface SessionRec { session_id: string; agent: Agent; host: string | null; repo: string | null; first_seen: number; last_activity: number; ended: boolean; ended_by: "poster" | null }
+interface Common { first_seen: number; last_activity: number; ended: boolean; ended_at?: number | null; status?: string | null; name?: string | null; model?: string | null; tool?: string | null }
+export interface SubRec extends Common { agent_id: string; agent_type: string | null; repo: string | null; host: string | null }
+export interface SessionRec extends Common { session_id: string; agent: string; host: string | null; repo: string | null; ended_by: "poster" | null; kind?: Kind; subagents?: Record<string, SubRec> }
 export interface SessionStore { sessions: Record<string, SessionRec> }
 
 export function emptySessions(): SessionStore { return { sessions: {} }; }
 
-/** The beacon fields this store reads from a validated sample (ai-usage.ts ClaudeSample plus the optional agent / repo / ended). */
-export interface SessionSample { source: string; host?: string; session_id?: string; agent?: string; repo?: string; ended?: boolean; observed_at: number }
+/** The beacon fields this store reads from a validated sample (ai-usage.ts ClaudeSample). */
+export interface SessionSample { source: string; host?: string; session_id?: string; agent?: string; repo?: string; ended?: boolean; observed_at: number;
+  kind?: "session" | "subagent" | "external"; agent_id?: string; agent_type?: string; name?: string; model?: string; status?: string; tool?: string; started_at?: number }
 
 const key = (s: SessionSample) => s.session_id ?? (s.host ? `host:${s.host}` : "");
 
-/** Fold one beacon sample in. A sample with neither a session id nor a host names no session and is ignored. A later sample of an ended session reopens nothing: ended stays. */
+/** The newest `max` entries by last activity, none older than the retention. */
+function bounded<T extends Common>(m: Record<string, T>, max: number, now: number): Record<string, T> {
+  const keep = Object.entries(m).filter(([, r]) => now - r.last_activity <= RETENTION_S).sort((a, b) => b[1].last_activity - a[1].last_activity).slice(0, max);
+  return keep.length === Object.keys(m).length ? m : Object.fromEntries(keep);
+}
+
+/**
+ * Fold one sample into a row. Posts are sent detached, so they can arrive out of order: an older one never rewinds a newer one, and an ended row is only
+ * reopened by a start (status "started") that is later than its end, which is what a resumed session or subagent sends.
+ */
+function touch<T extends Common>(r: T, s: SessionSample): T {
+  const n: T = { ...r };
+  const newest = s.observed_at >= r.last_activity;
+  if (n.ended && s.ended !== true && s.status === "started" && s.observed_at > (n.ended_at ?? n.last_activity)) { n.ended = false; n.ended_at = null; }
+  n.first_seen = Math.min(r.first_seen, s.started_at ?? r.first_seen);
+  n.last_activity = Math.max(r.last_activity, s.observed_at);
+  if (s.name) n.name = s.name;
+  if (s.model) n.model = s.model;
+  if (newest && s.tool) n.tool = s.tool;
+  if (s.ended === true) { n.ended = true; n.ended_at = s.observed_at; n.status = s.status ?? "ended"; }
+  else if (newest && s.status && !n.ended) n.status = s.status;
+  return n;
+}
+
+/** Fold one beacon sample in. A sample with neither a session id nor a host names no session and is ignored. */
 export function applySession(store: SessionStore, s: SessionSample): SessionStore {
   const k = key(s);
   if (!k) return store;
-  const agent: Agent = (AGENTS as readonly string[]).includes(s.agent ?? "") ? (s.agent as Agent) : "claude";
+  const agent = s.agent || "claude";
+  const fresh = (): SessionRec => ({ session_id: k, agent, host: s.host ?? null, repo: s.repo ?? null, first_seen: s.started_at ?? s.observed_at, last_activity: s.observed_at, ended: false, ended_by: null });
   const prev = store.sessions[k];
-  const rec: SessionRec = prev
-    ? { ...prev, last_activity: Math.max(prev.last_activity, s.observed_at), host: s.host ?? prev.host, repo: s.repo ?? prev.repo, agent: s.agent ? agent : prev.agent }
-    : { session_id: k, agent, host: s.host ?? null, repo: s.repo ?? null, first_seen: s.observed_at, last_activity: s.observed_at, ended: false, ended_by: null };
-  if (s.ended === true) { rec.ended = true; rec.ended_by = "poster"; }
-  const sessions = { ...store.sessions, [k]: rec };
-  const keys = Object.keys(sessions);
-  if (keys.length > MAX_SESSIONS) {
-    keys.sort((a, b) => sessions[a].last_activity - sessions[b].last_activity).slice(0, keys.length - MAX_SESSIONS).forEach((x) => delete sessions[x]);
+  let rec: SessionRec;
+  if (s.kind === "subagent" && s.agent_id) {
+    const p = prev ?? fresh();
+    const subs = p.subagents ?? {};
+    const sub = subs[s.agent_id] ?? { agent_id: s.agent_id, agent_type: null, repo: null, host: null, first_seen: s.started_at ?? s.observed_at, last_activity: s.observed_at, ended: false };
+    const next = { ...touch<SubRec>(sub, s), agent_type: s.agent_type ?? sub.agent_type, repo: s.repo ?? sub.repo, host: s.host ?? sub.host };
+    // a working subagent is its session working: the parent's activity moves, nothing else of the parent does
+    rec = { ...p, last_activity: Math.max(p.last_activity, s.observed_at), subagents: bounded({ ...subs, [s.agent_id]: next }, MAX_SUBAGENTS, s.observed_at) };
+  } else {
+    const p = prev ?? fresh();
+    rec = { ...touch<SessionRec>(p, s), host: s.host ?? p.host, repo: s.repo ?? p.repo, agent: s.agent ? agent : p.agent };
+    if (s.kind) rec.kind = s.kind === "external" ? "external" : "session";
+    rec.ended_by = rec.ended ? "poster" : null;
+    if (s.ended === true && rec.subagents) rec.subagents = Object.fromEntries(Object.entries(rec.subagents).map(([id, a]) => [id, a.ended ? a : { ...a, ended: true, ended_at: s.observed_at, status: "session_ended" }]));
   }
-  return { sessions };
+  return { sessions: bounded({ ...store.sessions, [k]: rec }, MAX_SESSIONS, s.observed_at) };
 }
 
-export function stateOf(r: SessionRec, now: number): SessionState {
+export function stateOf(r: { ended: boolean; last_activity: number }, now: number): SessionState {
   if (r.ended || now - r.last_activity > ALIVE_S) return "history";
-  return now - r.last_activity <= ACTIVE_S ? "active" : "idle";
+  return now - r.last_activity < ACTIVE_S ? "active" : "idle";
 }
 
-/** GET /agents/sessions: every session, newest activity first, with its derived state; `ended` is true for a poster-ended session and for a timed-out one. */
+const STATES: SessionState[] = ["active", "idle", "history"];
+const tally = (rows: { state: SessionState }[]) => ({ active: rows.filter((x) => x.state === "active").length, idle: rows.filter((x) => x.state === "idle").length, history: rows.filter((x) => x.state === "history").length });
+
+/** The derived fields of a row: its state, whether it is over, its age. */
+function derived(r: Common, now: number) {
+  const state = stateOf(r, now);
+  return { first_seen: r.first_seen, started_at: r.first_seen, last_activity: r.last_activity, age_s: Math.max(0, now - r.last_activity), state, ended: state === "history",
+    ended_at: r.ended_at ?? null, status: r.status ?? null, name: r.name ?? null, model: r.model ?? null, tool: r.tool ?? null };
+}
+
+/** GET /agents/sessions: every session, newest activity first, each with its subagents nested; `ended` is true for a poster-ended row and for a timed-out one. */
 export function sessionsView(st: SessionStore, now: number, only?: string) {
-  const all = Object.values(st.sessions).map((r) => {
-    const state = stateOf(r, now);
-    return { session_id: r.session_id, agent: r.agent, host: r.host, repo: r.repo, first_seen: r.first_seen, last_activity: r.last_activity, age_s: Math.max(0, now - r.last_activity),
-      state, ended: state === "history", ended_by: r.ended ? "poster" : state === "history" ? "timeout" : null };
+  const all = Object.values(st.sessions).filter((r) => now - r.last_activity <= RETENTION_S).map((r) => {
+    const subagents = Object.values(r.subagents ?? {}).filter((a) => now - a.last_activity <= RETENTION_S)
+      .map((a) => ({ agent_id: a.agent_id, parent_session_id: r.session_id, agent_type: a.agent_type, repo: a.repo, host: a.host, ...derived(a, now) }))
+      .sort((a, b) => b.last_activity - a.last_activity);
+    const d = derived(r, now);
+    return { session_id: r.session_id, kind: r.kind ?? "session", agent: r.agent, host: r.host, repo: r.repo, ...d, ended_by: r.ended ? "poster" : d.state === "history" ? "timeout" : null,
+      subagent_count: subagents.length, subagents };
   }).sort((a, b) => b.last_activity - a.last_activity);
-  const sessions = only && ["active", "idle", "history"].includes(only) ? all.filter((x) => x.state === only) : all;
-  return { generated_at: now, active_s: ACTIVE_S, alive_s: ALIVE_S, counts: { active: all.filter((x) => x.state === "active").length, idle: all.filter((x) => x.state === "idle").length, history: all.filter((x) => x.state === "history").length }, sessions };
+  const sessions = only && STATES.includes(only as SessionState) ? all.filter((x) => x.state === only || x.subagents.some((a) => a.state === only)) : all;
+  return { generated_at: now, active_s: ACTIVE_S, alive_s: ALIVE_S, retention_s: RETENTION_S, counts: tally(all), subagent_counts: tally(all.flatMap((x) => x.subagents)), sessions };
 }
 
 export function loadSessions(dir: string): SessionStore {

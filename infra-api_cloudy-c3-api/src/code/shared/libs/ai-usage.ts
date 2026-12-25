@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 export interface Window { used_percentage: number; resets_at: number }
 export interface ClaudeSample { source: string; host?: string; session_id?: string; model?: string; agent?: string; repo?: string; ended?: boolean;
+  schema?: 2; kind?: "session" | "subagent" | "external"; parent_session_id?: string; agent_id?: string; agent_type?: string; name?: string; status?: string; tool?: string; started_at?: number;
   five_hour?: Window; seven_day?: Window; rate_limited?: boolean; observed_at: number }
 export interface ClaudeHistoryPoint { ts: number; five_hour: number | null; seven_day: number | null }
 export interface ClaudeStore { latest: ClaudeSample | null; five_hour: (Window & { observed_at: number }) | null;
@@ -31,6 +32,8 @@ function parseWindow(name: string, v: unknown, errors: string[]): Window | undef
   return errors.length ? undefined : { used_percentage: p as number, resets_at: r as number };
 }
 
+const V2_STRINGS = ["parent_session_id", "agent_id", "agent_type", "name", "status", "tool"] as const;
+
 /** Validate a POST /ai/usage/claude body. Never trusts shape; unknown keys are ignored, bad known keys are errors. */
 export function validateClaudeBody(body: unknown, now: number): { ok: true; sample: ClaudeSample } | { ok: false; errors: string[] } {
   const errors: string[] = [];
@@ -41,7 +44,16 @@ export function validateClaudeBody(body: unknown, now: number): { ok: true; samp
   for (const k of ["host", "session_id", "model"]) if (o[k] !== undefined && !str(o[k], 96)) errors.push(`${k} must be a string up to 96 chars`);
   if (o.rate_limited !== undefined && typeof o.rate_limited !== "boolean") errors.push("rate_limited must be a boolean");
   // #2219 the session fields of the beacon (Stores > Agents): which agent, in which repo, and whether the session ended
-  if (o.agent !== undefined && !(typeof o.agent === "string" && ["claude", "goose", "hermes"].includes(o.agent))) errors.push("agent must be claude, goose or hermes");
+  // Agent tracker payload v2 (#2330): any agent name may report (kind=external), sessions and subagents alike. Only the listed fields are ever read.
+  const v2 = o.schema === 2;
+  if (o.agent !== undefined && !(typeof o.agent === "string" && (v2 ? /^[A-Za-z0-9._-]{1,32}$/.test(o.agent) : ["claude", "goose", "hermes"].includes(o.agent)))) errors.push("agent must be claude, goose or hermes (schema 2: 1..32 chars of [A-Za-z0-9._-])");
+  if (v2) {
+    if (!["session", "subagent", "external"].includes(o.kind as string)) errors.push("kind must be session, subagent or external");
+    for (const k of V2_STRINGS) if (o[k] !== undefined && !str(o[k], 96)) errors.push(`${k} must be a string up to 96 chars`);
+    if (!str(o.session_id, 96) || !str(o.agent, 32)) errors.push("schema 2 needs session_id and agent");
+    if (o.kind === "subagent" && !str(o.agent_id, 96)) errors.push("kind subagent needs agent_id");
+    if (o.started_at !== undefined && !(typeof o.started_at === "number" && Number.isInteger(o.started_at) && o.started_at > now - 86_400 && o.started_at <= now + 300)) errors.push("started_at must be epoch seconds within the last day");
+  }
   if (o.repo !== undefined && !str(o.repo, 96)) errors.push("repo must be a string up to 96 chars");
   if (o.ended !== undefined && typeof o.ended !== "boolean") errors.push("ended must be a boolean");
   const five = parseWindow("five_hour", o.five_hour, errors);
@@ -62,6 +74,11 @@ export function validateClaudeBody(body: unknown, now: number): { ok: true; samp
   if (five) sample.five_hour = five;
   if (seven) sample.seven_day = seven;
   if (o.rate_limited === true) sample.rate_limited = true;
+  if (v2) {
+    sample.schema = 2; sample.kind = o.kind as ClaudeSample["kind"];
+    for (const k of V2_STRINGS) if (typeof o[k] === "string") sample[k] = o[k] as string;
+    if (typeof o.started_at === "number") sample.started_at = o.started_at;
+  }
   return { ok: true, sample };
 }
 

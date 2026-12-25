@@ -1,10 +1,10 @@
 // #2219 CONTRACT of GET /agents/sessions (Cloud C3 Stores > Agents): what the usage beacon's samples become, and the exact response shape the app parses.
 // Usage: node test-ai-sessions.ts   (exit 0 = PASS)
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applySession, emptySessions, loadSessions, saveSessions, sessionsView, stateOf, ACTIVE_S, ALIVE_S, MAX_SESSIONS } from "./code/shared/libs/ai-sessions.ts";
+import { applySession, emptySessions, loadSessions, saveSessions, sessionsView, stateOf, ACTIVE_S, ALIVE_S, MAX_SESSIONS, MAX_SUBAGENTS, RETENTION_S } from "./code/shared/libs/ai-sessions.ts";
 import { validateClaudeBody } from "./code/shared/libs/ai-usage.ts";
 import { isAllowed } from "./code/shared/libs/auth-decision.ts";
 
@@ -35,7 +35,7 @@ assert.equal(beat.sessions[0].repo, "cloudy-u-android");
 let st = emptySessions();
 st = applySession(st, ok({ source: "statusline", five_hour: w, session_id: "a", host: "laptop", repo: "r1", observed_at: NOW - 30 }));
 st = applySession(st, ok({ source: "statusline", five_hour: w, session_id: "b", agent: "hermes", observed_at: NOW - ACTIVE_S - 60 }));
-st = applySession(st, ok({ source: "statusline", five_hour: w, session_id: "c", agent: "claude", observed_at: NOW - ALIVE_S - 60 }));
+st = applySession(st, { source: "statusline", session_id: "c", agent: "claude", observed_at: NOW - ALIVE_S - 60 });
 st = applySession(st, ok({ source: "statusline", five_hour: w, session_id: "d", observed_at: NOW - 10 }));
 st = applySession(st, ok({ source: "cloud-hook", session_id: "d", ended: true, observed_at: NOW - 5 }));
 const by = Object.fromEntries(sessionsView(st, NOW).sessions.map((s) => [s.session_id, s]));
@@ -47,8 +47,8 @@ assert.equal(stateOf(st.sessions.a, NOW + ACTIVE_S + 1), "idle");
 
 // ── the response shape the app parses (field names are the contract) ──
 const v = sessionsView(st, NOW);
-assert.deepEqual(Object.keys(v).sort(), ["active_s", "alive_s", "counts", "generated_at", "sessions"]);
-assert.deepEqual(Object.keys(v.sessions[0]).sort(), ["age_s", "agent", "ended", "ended_by", "first_seen", "host", "last_activity", "repo", "session_id", "state"]);
+assert.deepEqual(Object.keys(v).sort(), ["active_s", "alive_s", "counts", "generated_at", "retention_s", "sessions", "subagent_counts"]);
+assert.deepEqual(Object.keys(v.sessions[0]).sort(), ["age_s", "agent", "ended", "ended_at", "ended_by", "first_seen", "host", "kind", "last_activity", "model", "name", "repo", "session_id", "started_at", "state", "status", "subagent_count", "subagents", "tool"]);
 assert.deepEqual(v.counts, { active: 1, idle: 1, history: 2 });
 assert.deepEqual(v.sessions.map((s) => s.session_id), ["d", "a", "b", "c"], "newest activity first");
 assert.deepEqual(sessionsView(st, NOW, "idle").sessions.map((s) => s.session_id), ["b"], "the state filter");
@@ -66,6 +66,46 @@ let big = emptySessions();
 for (let i = 0; i < MAX_SESSIONS + 20; i++) big = applySession(big, ok({ source: "s", five_hour: w, session_id: `x${i}`, observed_at: NOW - 80_000 + i }));
 assert.equal(Object.keys(big.sessions).length, MAX_SESSIONS);
 
+// ── #2330 payload v2: sessions with nested subagents ──
+const v2 = (o: object) => ok({ source: "hook", schema: 2, kind: "session", session_id: "p", agent: "claude", ...o });
+const sub = (id: string, o: object) => v2({ kind: "subagent", parent_session_id: "p", agent_id: id, agent_type: "Explore", ...o });
+for (const [b, re] of [[{ kind: "robot" }, /kind/], [{ kind: "subagent" }, /agent_id/], [{ agent_type: "x".repeat(97) }, /agent_type/], [{ session_id: undefined }, /session_id/], [{ agent: "a b" }, /agent/]] as const) {
+  const r = validateClaudeBody({ source: "hook", schema: 2, kind: "session", session_id: "p", agent: "claude", ...b }, NOW); assert.ok(!r.ok); assert.match(JSON.stringify(r.ok ? [] : r.errors), re);
+}
+assert.ok(!("prompt" in v2({ prompt: "x", tool_input: "y", tool_response: "z" })) && !("tool_input" in v2({ tool_input: "y" })), "unknown keys never reach the store");
+assert.equal(v2({ kind: "external", agent: "openclaw" }).agent, "openclaw", "schema 2 takes any agent name");
+let t = applySession(emptySessions(), v2({ status: "started", observed_at: NOW - 1000, started_at: NOW - 1000, repo: "r" }));
+t = applySession(t, sub("a1", { status: "started", observed_at: NOW - 900, started_at: NOW - 900 }));
+t = applySession(t, sub("a2", { status: "started", observed_at: NOW - 800, started_at: NOW - 800 }));
+t = applySession(t, sub("a1", { status: "working", tool: "Bash", observed_at: NOW - 20, model: "m1" }));
+let pv = sessionsView(t, NOW).sessions[0];
+assert.equal(pv.state, "active", "a working subagent keeps its session active"); assert.equal(pv.status, "started", "and changes nothing else of it");
+assert.equal(pv.subagent_count, 2);
+assert.deepEqual(pv.subagents.map((a) => [a.agent_id, a.state, a.status, a.tool, a.parent_session_id]), [["a1", "active", "working", "Bash", "p"], ["a2", "idle", "started", null, "p"]]);
+assert.equal(pv.subagents[0].started_at, NOW - 900); assert.equal(pv.subagents[0].agent_type, "Explore"); assert.equal(pv.subagents[0].model, "m1");
+assert.deepEqual(sessionsView(t, NOW).subagent_counts, { active: 1, idle: 1, history: 0 });
+assert.equal(sessionsView(t, NOW, "idle").sessions.length, 1, "a state filter keeps the session of a subagent in that state");
+assert.equal(stateOf({ ended: false, last_activity: NOW - ACTIVE_S }, NOW), "idle"); assert.equal(stateOf({ ended: false, last_activity: NOW - ACTIVE_S + 1 }, NOW), "active");
+// SubagentStop ends it; a late start or activity of before the stop does not reopen; a later start (resume) does
+t = applySession(t, sub("a1", { status: "completed", ended: true, observed_at: NOW - 10 }));
+assert.equal(t.sessions.p.ended, false, "a subagent's end is not its session's end");
+t = applySession(t, sub("a1", { status: "started", observed_at: NOW - 15 }));
+t = applySession(t, sub("a1", { status: "working", observed_at: NOW - 5 }));
+assert.deepEqual([t.sessions.p.subagents!.a1.ended, t.sessions.p.subagents!.a1.status], [true, "completed"]);
+t = applySession(t, sub("a1", { status: "started", observed_at: NOW - 2 }));
+assert.equal(t.sessions.p.subagents!.a1.ended, false, "resumed");
+// SessionEnd ends the running subagents with it; a resumed session reopens
+t = applySession(t, v2({ status: "ended", ended: true, observed_at: NOW - 1 }));
+pv = sessionsView(t, NOW).sessions[0];
+assert.deepEqual([pv.state, ...pv.subagents.map((a) => a.state + ":" + a.status)], ["history", "history:session_ended", "history:session_ended"]);
+t = applySession(t, v2({ status: "started", observed_at: NOW }));
+assert.equal(sessionsView(t, NOW).sessions[0].state, "active");
+// bounds and retention
+for (let i = 0; i < MAX_SUBAGENTS + 5; i++) t = applySession(t, sub(`n${i}`, { observed_at: NOW }));
+assert.equal(Object.keys(t.sessions.p.subagents!).length, MAX_SUBAGENTS);
+assert.equal(sessionsView(t, NOW + RETENTION_S + 1).sessions.length, 0, "dropped after 30 days");
+assert.deepEqual(Object.keys(applySession(t, { source: "hook", session_id: "later", observed_at: NOW + RETENTION_S + 1 }).sessions), ["later"]);
+
 // ── persistence ──
 const dir = mkdtempSync(join(tmpdir(), "ais-"));
 saveSessions(dir, st); assert.deepEqual(loadSessions(dir), st); rmSync(dir, { recursive: true });
@@ -79,4 +119,40 @@ assert.equal(isAllowed("/agents/sessions", "203.0.113.9", { "x-auth-user": "ft_t
 const route = readFileSync(new URL("./code/api/routes/aiUsage.ts", import.meta.url), "utf8");
 assert.match(route, /app\.get\("\/agents\/sessions"/);
 assert.match(route, /applySession\(loadSessions\(DIR\), v\.sample\)/);
+// ── mutants (#2330): the state and nesting contract, run against broken copies of the store, must fail on each ──
+type Lib = typeof import("./code/shared/libs/ai-sessions.ts");
+function nesting(m: Lib) {
+  const p = (o: object) => ({ source: "hook", session_id: "p", agent: "claude", observed_at: NOW, ...o });
+  const a = (o: object) => p({ kind: "subagent", agent_id: "a1", ...o });
+  let t = m.applySession(m.emptySessions(), p({ observed_at: NOW - 1000 }));
+  t = m.applySession(t, a({ status: "started", observed_at: NOW - 10 }));
+  const view = m.sessionsView(t, NOW);
+  assert.equal(view.sessions.length, 1, "nested, not a row of its own"); assert.equal(view.sessions[0].subagent_count, 1); assert.equal(view.sessions[0].state, "active");
+  assert.equal(m.stateOf({ ended: false, last_activity: NOW - 300 }, NOW), "idle"); assert.equal(m.stateOf({ ended: false, last_activity: NOW - 90_000 }, NOW), "history");
+  const done = m.applySession(t, a({ ended: true, status: "completed" }));
+  assert.deepEqual([done.sessions.p.ended, done.sessions.p.subagents!.a1.ended], [false, true]);
+  assert.equal(m.applySession(done, a({ status: "working", observed_at: NOW + 1 })).sessions.p.subagents!.a1.ended, true, "activity does not reopen");
+  assert.equal(m.applySession(t, p({ ended: true })).sessions.p.subagents!.a1.ended, true, "the session's end ends its subagents");
+  assert.equal(m.sessionsView(t, NOW + 30 * 86_400 + 1).sessions.length, 0);
+}
+const lib = readFileSync(new URL("./code/shared/libs/ai-sessions.ts", import.meta.url), "utf8");
+nesting(await import("./code/shared/libs/ai-sessions.ts"));
+const MUTANTS: [string, string][] = [
+  ['s.kind === "subagent" && s.agent_id', "false"],
+  ["last_activity: Math.max(p.last_activity, s.observed_at), subagents", "subagents"],
+  ["ACTIVE_S = 300", "ACTIVE_S = 600"],
+  ["ALIVE_S = 24 * 3600", "ALIVE_S = 48 * 3600"],
+  ['n.ended && s.ended !== true && s.status === "started"', "n.ended && s.ended !== true"],
+  ["s.ended === true && rec.subagents", "false"],
+  ["RETENTION_S = 30 * 86_400", "RETENTION_S = 300 * 86_400"],
+  ["subagent_count: subagents.length", "subagent_count: 0"],
+];
+const mdir = mkdtempSync(join(tmpdir(), "aim-"));
+for (const [i, [from, to]] of MUTANTS.entries()) {
+  assert.ok(lib.includes(from), `mutant ${i} still applies`);
+  const file = join(mdir, `m${i}.ts`); writeFileSync(file, lib.replace(from, to));
+  const mutant = (await import(file)) as Lib;
+  assert.throws(() => nesting(mutant), `mutant ${i} (${from}) is caught`);
+}
+rmSync(mdir, { recursive: true });
 console.log("PASS test-ai-sessions");
