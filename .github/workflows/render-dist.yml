@@ -152,6 +152,7 @@ jobs:
             1_cicd
             1_cloud-configs/dist
             0_git
+            9_others/src
       - uses: actions/checkout@v4
         with:
           path: infra/a_solutions
