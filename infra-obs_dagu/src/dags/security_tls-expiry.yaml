@@ -16,7 +16,9 @@ steps:
                /app/_cloud-data-consolidated.json; do
         [ -f "$p" ] && CONS="$p" && break
       done
+      MESH_DOMAINS=""
       if [ -n "$CONS" ]; then
+        MESH_DOMAINS=$(jq -r '.services[] | select(.monitoring.tls_check == true and .monitoring.dns_scope == "mesh" and .domain) | .domain | split("/")[0]' "$CONS" | tr '\n' ' ')
         MON_TARGETS="${RUNNER_TEMP:-/tmp}/derived-mon-targets.$$.json"
         jq '{
           tls_checks: [.services | to_entries[]
@@ -33,7 +35,15 @@ steps:
       ALERTS=""
       TLS_DOMAINS=$(if [ -f "$MON_TARGETS" ]; then jq -r '.tls_checks[].domain' "$MON_TARGETS"; else echo -e "auth.diegonmarcos.com\nvault.diegonmarcos.com\nproxy.diegonmarcos.com\napi.diegonmarcos.com\nanalytics.diegonmarcos.com\nmail.diegonmarcos.com\nsync.diegonmarcos.com"; fi)
       for domain in $TLS_DOMAINS; do
-        CERT=$(echo | openssl s_client -servername $domain -connect $domain:443 2>/dev/null) || true
+        # A mesh-scope name has its A record only on the mesh resolver (the first nameserver); this container's
+        # libc also asks a public one and takes whichever answers first, which left openssl with an IPv6 address
+        # it cannot reach ("COULD NOT READ CERTIFICATE" for mesh.diegonmarcos.com). dig asks the mesh resolver.
+        TARGET=$domain
+        case " $MESH_DOMAINS " in *" $domain "*)
+          IP=$(dig +short +time=3 +tries=3 A "$domain" 2>/dev/null | grep -E '^[0-9.]+$' | head -1) || true
+          [ -z "$IP" ] || TARGET=$IP ;;
+        esac
+        CERT=$(echo | openssl s_client -servername $domain -connect $TARGET:443 2>/dev/null) || true
         EXPIRY=$(printf '%s\n' "$CERT" | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2) || true
         if [ -n "$EXPIRY" ]; then
           # openssl decides "within 14 days", not `date -d "$EXPIRY"`: this

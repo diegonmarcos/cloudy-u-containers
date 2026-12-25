@@ -39,8 +39,9 @@ def run(script, *, opt_in="true", dag_file=True, password=SECRET, rc=0, name="he
         if dag_file:
             (t / "dags" / f"{name.splitlines()[0]}.yaml").write_text(
                 f"schedule: '0 * * * *'\nmail_on:\n  failure: {opt_in}\n  success: false\nsteps:\n  - name: x\n    command: 'false'\n")
-        logs = logs if logs is not None else {"dag.log": "start\n" + "L" * 10000 + "\nend\n", "x.out": "step out\n"}
+        logs = logs if logs is not None else {"dag.log": "start\n" + "L" * 10000 + "\nend\n", "run_1/x.out": "step out\n"}
         for fn, body in logs.items():
+            (t / "logs" / fn).parent.mkdir(exist_ok=True)
             (t / "logs" / fn).write_text(body)
         env = {"PATH": os.environ["PATH"], "FAKE_DIR": str(t / "fake"), "FAKE_RC": str(rc),
                "MAIL_FAILURE_CURL": str(curl), "DAGU_DAGS_DIR": str(t / "dags"), "DAG_NAME": name,
@@ -96,7 +97,7 @@ def verdict(script, base=BASE):
             bad.append("a base64 line over 76")
             break
     got = {p.get_filename(): p.get_payload(decode=True).decode() for p in parts if p.get_filename()}
-    if got != r["logs"]:
+    if got != {os.path.basename(k): v for k, v in r["logs"].items()}:
         bad.append(f"attachments differ from the run's logs: {sorted(got)}")
     if not parts or "DAG: health_demo" not in parts[0].get_payload(decode=True).decode():
         bad.append("the body does not name the DAG")
@@ -155,6 +156,7 @@ MUTANTS = [
     ("failed send exits 0", SCRIPT.replace('exit "$rc"', "exit 0"), BASE),
     ("no cap", SCRIPT.replace('-gt "$MAX_ATTACH_BYTES"', "-lt 0"), BASE),
     ("no crlf", SCRIPT.replace("--crlf ", ""), BASE),
+    ("step logs left out", SCRIPT.replace("-maxdepth 2", "-maxdepth 1"), BASE),
     ("handler drops the mail", SCRIPT, BASE.replace("      /bin/sh /var/lib/dagu/dags/lib/mail-failure.sh\n", "")),
     ("handler swallows the mail failure", SCRIPT, BASE.replace("lib/mail-failure.sh\n", "lib/mail-failure.sh || true\n")),
 ]
