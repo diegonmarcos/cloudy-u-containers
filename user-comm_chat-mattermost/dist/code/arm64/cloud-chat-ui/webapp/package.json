@@ -1,0 +1,13 @@
+{
+  "name": "cloud-chat-ui-webapp",
+  "private": true,
+  "scripts": {"build": "node build.mjs", "test": "jest"},
+  "devDependencies": {"esbuild": "0.24.2", "jest": "29.7.0"},
+  "jest": {
+    "testEnvironment": "node",
+    "setupFiles": ["<rootDir>/jest.setup.cjs"],
+    "testMatch": ["<rootDir>/test/**/*.test.ts"],
+    "moduleFileExtensions": ["ts", "tsx", "js", "json"],
+    "transform": {"\\.tsx?$": "<rootDir>/jest.transform.cjs"}
+  }
+}
