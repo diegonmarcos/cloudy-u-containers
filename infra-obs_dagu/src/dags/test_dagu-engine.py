@@ -60,7 +60,18 @@ class Smtp:
             c.close()
 
 
+# No type and no depends, as most real DAGs: the steps must still run one after the other, in file order.
+CHAIN = """schedule: "0 0 1 1 *"
+steps:
+  - name: first
+    command: |
+      sleep 2
+      echo first >> @OUT@/order
+  - name: second
+    command: echo second >> @OUT@/order
+"""
 FIXTURE = """schedule: "0 0 1 1 *"
+type: graph
 env:
   - SSH: echo ssh
   - A: "x"
@@ -108,7 +119,7 @@ def env_for(t, base_text, extra=None):
     return env
 
 
-def run_fixture(dagu, restore_error_mail=False):
+def run_fixture(dagu, restore_error_mail=False, fixture=FIXTURE):
     import email, email.policy
     with tempfile.TemporaryDirectory() as tmp:
         t = pathlib.Path(tmp)
@@ -116,7 +127,7 @@ def run_fixture(dagu, restore_error_mail=False):
             (t / d).mkdir(parents=True)
         shutil.copy(SVC / "src/dags/lib/mail-failure.sh", t / "dags/lib/mail-failure.sh")
         dag = t / "dags/fixture.yaml"
-        dag.write_text(FIXTURE.replace("@OUT@", str(t / "out")))
+        dag.write_text(fixture.replace("@OUT@", str(t / "out")))
         for name, body in (("bin/curl", FAKE_NTFY), ("bin/mailcurl", FAKE_MAIL)):
             (t / name).write_text(body)
             (t / name).chmod(0o755)
@@ -236,6 +247,12 @@ with tempfile.TemporaryDirectory() as tmp:
     if before["out"] != rec["out"]:
         print(blog)
     check(before["out"] == rec["out"] and before["run_failed"] == rec["run_failed"], f"steps behave as on {BASELINE}")
+    for v, exe in ((PINNED, new), (BASELINE, old)):
+        crec, _, clog = run_fixture(exe, fixture=CHAIN)
+        ok = not crec["run_failed"] and crec["out"].get("order") == "first\nsecond"
+        if not ok:
+            print(clog)
+        check(ok, f"{v}: steps without type or depends run in file order: {crec['out']}")
     _, mhits, _ = run_fixture(new, restore_error_mail=True)
     check(mhits > 0, "mutant error_mail restored is red (Dagu would mail a second copy)")
 
