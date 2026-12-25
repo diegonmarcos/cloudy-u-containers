@@ -231,8 +231,10 @@ with tempfile.TemporaryDirectory() as tmp:
     if fails:
         print(log)
     check(hits == 0, "Dagu's own mailer sends nothing")
-    before, _, _ = run_fixture(old)
+    before, _, blog = run_fixture(old)
     print(f"{BASELINE}: {before}")
+    if before["out"] != rec["out"]:
+        print(blog)
     check(before["out"] == rec["out"] and before["run_failed"] == rec["run_failed"], f"steps behave as on {BASELINE}")
     _, mhits, _ = run_fixture(new, restore_error_mail=True)
     check(mhits > 0, "mutant error_mail restored is red (Dagu would mail a second copy)")

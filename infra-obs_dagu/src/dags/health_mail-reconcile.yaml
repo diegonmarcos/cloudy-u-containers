@@ -68,7 +68,6 @@
 #     ambiguous (maddy may have stored it) and is never retried in-run - the
 #     next run's diff re-checks presence first, so it cannot duplicate.
 # Tester: test_health_mail-reconcile.py (registered in build.json tests).
-name: health_mail-reconcile
 description: Verify every Gmail message in a lagged window is present in maddy and Stalwart
 group: health
 tags:
