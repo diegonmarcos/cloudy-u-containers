@@ -35,6 +35,10 @@ test.describe('desktop', () => {
             await expect(page.getByTestId(`chip.${chip}`)).toBeVisible();
         }
         await shot(page, 'desktop-1-tree');
+        await page.getByTestId('c3-jump').click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
         await folder(page, 'c3-stores').click();
         await expect(folder(page, 'c3-stores')).toHaveAttribute('aria-expanded', 'false');
         await expect(row(page, 'c3-stores-2-build-gha')).toHaveCount(0);
@@ -139,6 +143,7 @@ test.describe('phone', () => {
     const openSidebar = async (page) => {
         await page.locator('button.navbar-toggle, button[aria-label="Toggle sidebar"], .mobile-channel-header button').first().click();
         await expect(page.getByTestId('c3-sidebar')).toBeInViewport();
+        await page.waitForTimeout(600); // the slide-in
     };
 
     test('tree, long-press, outside tap, details as a full page', async ({page}) => {
@@ -147,6 +152,7 @@ test.describe('phone', () => {
         await shot(page, 'phone-1-tree');
         const cdp = await page.context().newCDPSession(page);
         const press = async (locator) => {
+            await locator.scrollIntoViewIfNeeded();
             const b = await locator.boundingBox();
             const at = [{x: b.x + 40, y: b.y + (b.height / 2)}];
             await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: at});
@@ -164,6 +170,7 @@ test.describe('phone', () => {
         await press(folder(page, 'c3-obsv'));
         await expect(item(page, 'errors_only')).toBeVisible();
         await shot(page, 'phone-3-folder-menu');
+        expect(page.url()).toBe(url);
         await page.goBack();
         await expect(sheet(page)).toHaveCount(0);
         await press(row(page, 'c3-stores-2-build-gha'));

@@ -5,7 +5,9 @@ export const CSS = `
 :root{--sidebar-bg:#1a1d21!important;--sidebar-header-bg:#1a1d21!important;--sidebar-teambar-bg:#1a1d21!important;--sidebar-text:#d1d2d3!important;--sidebar-text-rgb:209,210,211!important;--sidebar-header-text-color:#fff!important;--sidebar-unread-text:#fff!important;--sidebar-text-active-border:#1164a3!important;
 --c3-side:#1a1d21;--c3-side2:#222529;--c3-text:#d1d2d3;--c3-bright:#fff;--c3-muted:#9a9b9d;--c3-faint:#6e6f72;--c3-line:#2f3135;--c3-mention:#cd2553;--c3-err:#e8465b;--c3-warn:#e8a33d;--c3-ok:#2bac76;--c3-info:#4a9fd8;--c3-active:#1164a3}
 #SidebarContainer{background:var(--c3-side)!important;display:flex;flex-direction:column}
-#SidebarContainer #sidebar-left{display:none!important}
+#SidebarContainer #sidebar-left,#SidebarContainer #lhsNavigator{display:none!important}
+@media (min-width:769px){#SidebarContainer{min-width:310px!important}}
+@media (max-width:768px){#SidebarContainer{width:min(310px,100vw)!important;min-width:min(310px,100vw)!important;max-width:min(310px,100vw)!important}#SidebarContainer:not(.move--right){transform:translate3d(-100%,0,0)!important}}
 #SidebarContainer .sidebar--left__icons{order:10;flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:stretch;padding:0;margin:0;overflow:hidden}
 .c3-side{flex:1 1 0;min-height:0;display:flex;flex-direction:column;background:var(--c3-side);color:var(--c3-text);font-size:13px;line-height:1.3;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .c3-side button,.c3-sheet button,.c3-det button,.c3-poll button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}

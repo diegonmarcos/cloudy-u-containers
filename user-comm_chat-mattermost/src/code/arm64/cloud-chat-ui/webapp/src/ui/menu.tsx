@@ -133,8 +133,12 @@ export function MenuRoot() {
                                     style={item.indent ? {paddingLeft: 14 + (item.indent * 14)} : undefined}
                                     onClick={(e: any) => {
                                         stop(e);
-                                        closeSheet();
+                                        const was = sheet;
                                         item.action();
+                                        // an action that opened the next sheet (move to folder) keeps it
+                                        if (sheet === was) {
+                                            closeSheet();
+                                        }
                                     }}
                                 >
                                     <span className='c3-ico'>{item.icon}</span>{item.text}
