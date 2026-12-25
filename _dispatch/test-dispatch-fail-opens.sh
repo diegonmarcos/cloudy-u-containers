@@ -477,5 +477,41 @@ git -C "$T/demo" remote set-url origin https://upstream.invalid/diegonmarcos/dem
 ck "(#2239) ...but an origin OFF the Gitea base never becomes the remote (dir-name mirror instead)" \
    "$(prep r2 > /dev/null; git -C "$T/demo" remote get-url github)" "http://gitea.mesh.test/diego/demo.git"
 
+# #2380 ff-shared.sh: the shared checkouts are fast-forwarded before a dispatch; a dirty, off-main or diverged one is left alone.
+F=$T/ff; mkdir -p "$F/tree"
+git init -q --bare -b main "$F/origin.git"
+git init -q -b main "$F/up"
+gu() { git -C "$F/up" -c user.name=t -c user.email=t@t "$@"; }
+echo 1 > "$F/up/f"; gu add f; gu commit -qm one; gu push -q "$F/origin.git" main
+for r in clean dirty untracked offmain ahead; do git clone -q "$F/origin.git" "$F/tree/$r"; done
+echo 2 > "$F/up/f"; gu commit -qam two; gu push -q "$F/origin.git" main
+TIP=$(git -C "$F/up" rev-parse HEAD)
+head_of() { git -C "$F/tree/$1" rev-parse HEAD; }
+echo local >> "$F/tree/dirty/f"; : > "$F/tree/untracked/new"
+git -C "$F/tree/offmain" checkout -q -b side
+git -C "$F/tree/ahead" -c user.name=t -c user.email=t@t commit -q --allow-empty -m local
+ffrun() { sh "${FF:-$HERE/ff-shared.sh}" "$F/tree" "$@" > "$F/out" 2>&1; echo $?; }
+ck "(#2380) a clean checkout behind origin is fast-forwarded, rc 0" "$(ffrun clean)/$(head_of clean)" "0/$TIP"
+for r in dirty untracked offmain ahead; do
+  before=$(head_of $r)
+  ck "(#2380) a $r checkout is refused, rc 1, and not moved" \
+     "$(ffrun $r)/$([ "$(head_of $r)" = "$before" ] && echo same || echo moved)/$(grep -c "$r: REFUSED" "$F/out")" "1/same/1"
+done
+ck "(#2380) ...the local edit is still there" "$(tail -1 "$F/tree/dirty/f")" "local"
+git -C "$F/tree/clean" reset -q --hard HEAD~1
+ck "(#2380) with no repo named every checkout under the tree is taken" "$(ffrun > /dev/null; head_of clean)" "$TIP"
+git -C "$F/tree/clean" reset -q --hard HEAD~1; git -C "$F/tree/clean" update-ref refs/remotes/origin/main HEAD
+# mutants: without the dirty test the dirty checkout moves; without the fetch the clean one stays behind
+sed 's/^  \[ -z "$dirty" \] ||.*$/  :/' "$HERE/ff-shared.sh" > "$F/m1.sh"
+git -C "$F/tree/dirty" checkout -q -- f; : > "$F/tree/dirty/new"; before=$(head_of dirty)
+ck "(#2380) mutant 'no dirty test' is red" "$(FF=$F/m1.sh ffrun dirty > /dev/null; [ "$(head_of dirty)" = "$before" ] && echo same || echo moved)" "moved"
+sed 's/^  g fetch -q origin main .*$/  :/' "$HERE/ff-shared.sh" > "$F/m2.sh"
+ck "(#2380) mutant 'no fetch' is red" "$(FF=$F/m2.sh ffrun clean > /dev/null; [ "$(head_of clean)" = "$TIP" ] && echo current || echo stale)" "stale"
+# through the real fire.sh: the checkout it dispatches is current before prep adds the worktree
+git clone -q "$F/origin.git" "$T/ffdemo"; echo 3 > "$F/up/f"; gu commit -qam three; gu push -q "$F/origin.git" main
+: > "$T/_dispatch/logs/ff.calls"
+CALLS=$T/_dispatch/logs/ff.calls MAIN_OUT=ok PATH="$T/bin:$PATH" DISPATCH_ROOT=$T sh "$T/_dispatch/fire.sh" goose ff1 ffdemo > /dev/null 2>&1
+ck "(#2380) fire.sh fast-forwards the dispatched repo first" "$(git -C "$T/ffdemo" rev-parse HEAD)" "$(git -C "$F/up" rev-parse HEAD)"
+
 echo "--- $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

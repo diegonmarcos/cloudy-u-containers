@@ -1,0 +1,104 @@
+# #2384 GitHub refuses a run before it starts (failed payments, spending limit, quota): it completes "failure" with no step
+# executed, its own workflows cannot report it, and nothing else looks. This runs here, on our VM.
+schedule: "7,37 * * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  # GITHUB_TOKEN reaches the step through DAGU_ENV_PASSTHROUGH (compose.nix), as in dev_gha-status.
+  - GH_ORG: diegonmarcos
+  - GHA_WINDOW_HOURS: "24"
+mail_on:
+  failure: false
+  success: false
+steps:
+  - name: find-refused-runs
+    command: |
+      # Every repo of the owner that is not archived: the failed runs of the last GHA_WINDOW_HOURS hours. A run whose jobs
+      # executed no step was refused. One ci_gha post per GitHub reason, naming the repos newly refused for it; a repo is
+      # not posted again until a run of it succeeds after the refusal (then one info_digest post). POSIX sh.
+      # Guard: test_gha_zero_steps.py.
+      BAD=0
+      STATE="${GHA_STATE_DIR:-/var/lib/dagu/data/gha-refused}"
+      mkdir -p "$STATE"
+      TMP=$(mktemp -d)
+      SINCE=$(jq -nr --arg h "$GHA_WINDOW_HOURS" 'now - ($h | tonumber) * 3600 | todate')
+      API=https://api.github.com
+      # -> the HTTP status; the body is in $TMP/body
+      get() {
+        curl -s -m 30 -o "$TMP/body" -w '%{http_code}' -H "Authorization: Bearer $(printenv GITHUB_TOKEN)" \
+          -H "Accept: application/vnd.github+json" "$API$1" || true
+      }
+      : > "$TMP/repos"
+      PAGE=1
+      while [ "$PAGE" -le 10 ]; do
+        HTTP=$(get "/user/repos?affiliation=owner&per_page=100&page=$PAGE")
+        [ "$HTTP" = 200 ] || { echo "ERROR: cannot list the repos of ${GH_ORG}: HTTP ${HTTP:-none}" >&2; exit 1; }
+        jq -r --arg o "$GH_ORG" '.[] | select((.archived | not) and .owner.login == $o) | .name' "$TMP/body" >> "$TMP/repos"
+        [ "$(jq length "$TMP/body")" = 100 ] || break
+        PAGE=$((PAGE + 1))
+      done
+      [ -s "$TMP/repos" ] || { echo "ERROR: no repo of ${GH_ORG} is visible to the token" >&2; exit 1; }
+      : > "$TMP/new"
+      while read -r repo <&3; do
+        BASE="/repos/${GH_ORG}/${repo}"
+        HTTP=$(get "$BASE/actions/runs?status=failure&created=%3E%3D${SINCE}&per_page=10")
+        case "$HTTP" in
+          200) ;;
+          404) continue ;;  # Actions disabled for the repo
+          *) echo "ERROR: ${repo}: HTTP ${HTTP:-none} from the runs API" >&2; BAD=1; continue ;;
+        esac
+        jq -r '.workflow_runs[]? | [.id, .created_at, .html_url] | @tsv' "$TMP/body" > "$TMP/runs"
+        REASON=
+        while IFS="$(printf '\t')" read -r ID CREATED URL <&4; do
+          HTTP=$(get "$BASE/actions/runs/$ID/jobs?per_page=100")
+          [ "$HTTP" = 200 ] || { echo "ERROR: ${repo}: HTTP ${HTTP:-none} from the jobs API" >&2; BAD=1; break; }
+          [ "$(jq '[.jobs[].steps // [] | length] | add // 0' "$TMP/body")" = 0 ] || continue
+          JOB=$(jq -r '[.jobs[] | select(.conclusion == "failure")][0].id // empty' "$TMP/body")
+          REASON="GitHub gave no reason"
+          if [ -n "$JOB" ]; then
+            HTTP=$(get "$BASE/check-runs/$JOB/annotations")
+            if [ "$HTTP" = 200 ]; then
+              R=$(jq -r '[.[] | select(.annotation_level == "failure") | .message][0] // empty' "$TMP/body" | tr '\n\t' '  ' | sed 's/ *$//')
+              [ -z "$R" ] || REASON=$R
+            else
+              echo "ERROR: ${repo}: HTTP ${HTTP:-none} from the annotations API" >&2; BAD=1
+            fi
+          fi
+          break
+        done 4< "$TMP/runs"
+        if [ -n "$REASON" ]; then
+          # line 1 the refused run's creation time, line 2 the reason already posted
+          if [ "$(sed -n 2p "$STATE/$repo" 2>/dev/null)" != "$REASON" ]; then
+            printf '%s\t%s\t%s\t%s\n' "$repo" "$CREATED" "$URL" "$REASON" >> "$TMP/new"
+          fi
+        elif [ -f "$STATE/$repo" ]; then
+          HTTP=$(get "$BASE/actions/runs?status=success&per_page=1")
+          [ "$HTTP" = 200 ] || { echo "ERROR: ${repo}: HTTP ${HTTP:-none} from the runs API" >&2; BAD=1; continue; }
+          LAST=$(jq -r '.workflow_runs[0].created_at // empty' "$TMP/body")
+          if [ -n "$LAST" ] && awk -v a="$LAST" -v b="$(sed -n 1p "$STATE/$repo")" 'BEGIN { exit !(a > b) }'; then
+            if curl -sf -o /dev/null -X POST "$NTFY_URL/info_digest" -H "Title: [${repo}] GitHub Actions runs again" \
+              -H "Priority: 2" -H "Tags: white_check_mark,from-ci_gha" -d "A run of ${GH_ORG}/${repo} succeeded after the refusal."; then
+              rm -f "${STATE:?}/${repo:?}"
+            else
+              echo "ERROR: ntfy post failed" >&2; BAD=1
+            fi
+          fi
+        fi
+      done 3< "$TMP/repos"
+      cut -f4 "$TMP/new" | sort -u > "$TMP/reasons"
+      while IFS= read -r REASON <&3; do
+        awk -F '\t' -v r="$REASON" '$4 == r' "$TMP/new" > "$TMP/group"
+        NAMES=$(cut -f1 "$TMP/group" | tr '\n' ' ' | sed 's/ $//')
+        URL=$(sed -n 1p "$TMP/group" | cut -f3)
+        MSG=$(printf 'Runs are refused before they start (no step executed).\nRepos: %s\nGitHub: %s\n\nRun: %s' "$NAMES" "$REASON" "$URL")
+        if curl -sf -o /dev/null -X POST "$NTFY_URL/ci_gha" -H "Title: GitHub Actions refused: ${NAMES}" \
+          -H "Priority: 4" -H "Tags: x" -H "Click: ${URL}" -d "$MSG"; then
+          echo "posted: $NAMES"
+          while IFS="$(printf '\t')" read -r repo CREATED _url _r <&4; do
+            printf '%s\n%s\n' "$CREATED" "$REASON" > "$STATE/$repo"
+          done 4< "$TMP/group"
+        else
+          echo "ERROR: ntfy post for ${NAMES} failed" >&2; BAD=1
+        fi
+      done 3< "$TMP/reasons"
+      echo "checked $(wc -l < "$TMP/repos") repos; newly refused: $(wc -l < "$TMP/new")"
+      [ "$BAD" = 0 ]

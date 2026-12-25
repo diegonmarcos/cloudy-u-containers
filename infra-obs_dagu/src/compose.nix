@@ -41,7 +41,8 @@ in
       network_mode = "host";
       # reaps the ssh ControlPersist masters (re-parented to PID 1 when their step ends); dagu does not reap orphans
       init = true;
-      entrypoint = [ "dagu" "start-all" ];
+      # #2381 runs an earlier container left "running" are recorded as interrupted before the server reads them
+      entrypoint = [ "sh" "-c" "sh /var/lib/dagu/dags/lib/deploy-hold.sh sweep; exec dagu start-all" ];
       env_file = [ ".secrets" ];
       environment = [
         "DAGU_HOST=${svc.dagu.ip}"

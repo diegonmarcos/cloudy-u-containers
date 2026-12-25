@@ -62,6 +62,11 @@ case "$UNTIL" in
      fi ;;
 esac
 
+# #2380 the shared checkouts this dispatch reads (its repos, and the one that carries this runner and the tracker) are
+# brought up to origin/main first. A refusal is recorded here and the dispatch goes on with what the checkout holds.
+sh "$(dirname "$0")/ff-shared.sh" "$D/.." $(echo "$REPO" | tr ',' ' ') "$(basename "$(cd "$(dirname "$0")/.." && pwd)")" >> "$M" 2>&1 \
+  || echo "FIRE WARN: a shared checkout is NOT current (see ff-shared above)" >> "$M"
+
 PROMPT=$D/dispatch-$SLOT.md
 if [ ! -f "$PROMPT" ]; then
   echo "FIRE ABORT: no ticket at $PROMPT" >> "$M"
