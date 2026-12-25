@@ -106,7 +106,7 @@ func TestCyclePublishesOnceAndMirrorsToAll(t *testing.T) {
 }
 
 // TestCycleLogLineMatchesPython drives a whole cycle: the Python bridge prints "Sent [other] -> alert_resolve: <title[:50]>..."
-// (event type lowercase) and the dry-run shows ONE publish line per event, the topic=all copy apart as a mirror.
+// (event type lowercase) and the dry-run shows ONE publish line per event and, for activity that is not a commit, no topic=all copy (#2398).
 func TestCycleLogLineMatchesPython(t *testing.T) {
 	feed := `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>diegonmarcos did something unclassified</title><link href="https://github.com/o/r"/></entry></feed>`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, feed) }))
@@ -119,8 +119,8 @@ func TestCycleLogLineMatchesPython(t *testing.T) {
 	if !strings.Contains(joined, "Sent [other] -> alert_resolve: diegonmarcos did something unclassified...") || strings.Contains(joined, "[OTHER]") && strings.Contains(joined, "Sent [[OTHER]") {
 		t.Fatalf("log line differs from Python:\n%s", joined)
 	}
-	if strings.Count(joined, "dry-run publish topic=") != 1 || strings.Contains(joined, "dry-run publish topic=all") || !strings.Contains(joined, "dry-run mirror topic=all") {
-		t.Fatalf("one publish line expected, the inbox copy is a mirror:\n%s", joined)
+	if strings.Count(joined, "dry-run publish topic=") != 1 || strings.Contains(joined, "dry-run publish topic=all") || strings.Contains(joined, "dry-run mirror topic=all") {
+		t.Fatalf("one publish line expected and no inbox copy of activity that is not a commit:\n%s", joined)
 	}
 }
 
