@@ -1,6 +1,6 @@
 // The redux-independent shapes the sidebar rules work on (the RN app's CategoryData / FlattenedItem, without WatermelonDB).
 
-export type Ch = {id: string; name: string; displayName: string; type: string; createAt?: number};
+export type Ch = {id: string; name: string; displayName: string; type: string; createAt?: number; purpose?: string};
 
 export type CategoryData = {
     category: {id: string; type: string; displayName: string; collapsed?: boolean};

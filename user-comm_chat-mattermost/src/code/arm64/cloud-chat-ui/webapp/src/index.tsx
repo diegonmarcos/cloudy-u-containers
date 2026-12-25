@@ -1,10 +1,13 @@
 // #2339 Cloud Chat UI in the Mattermost web client, through the plugin API only (no webapp patch).
 
-import {api} from './ui/api';
+import {api, openChannel} from './ui/api';
 import {React} from './ui/common';
 import {Details, setDetailsChannel} from './ui/details';
-import {MenuRoot} from './ui/menu';
+import {GroupRail} from './ui/groups';
+import {MenuRoot, openSheet} from './ui/menu';
+import {Pages} from './ui/pages';
 import {CheckList, Poll} from './ui/posts';
+import {post, startShell} from './ui/shell';
 import {makeSidebar} from './ui/sidebar';
 import {CSS} from './ui/styles';
 
@@ -27,6 +30,28 @@ class Plugin {
         };
         registry.registerLeftSidebarHeaderComponent(makeSidebar(details));
         registry.registerRootComponent(MenuRoot);
+        registry.registerRootComponent(Pages);
+        registry.registerRootComponent(GroupRail);
+        // the phone's share sheet: pick the channel here, the shell holds the files and sends them
+        startShell((what) => {
+            const {channels, myMembers} = store.getState().entities.channels;
+            const list = Object.values(channels as Record<string, any>).filter((c) => myMembers[c.id] && !c.delete_at && c.display_name).
+                sort((a, b) => b.last_post_at - a.last_post_at);
+            openSheet({
+                title: 'Share to…',
+                tile: '↗',
+                subtitle: what,
+                x: 80,
+                y: 80,
+                items: [
+                    {id: 'share_cancel', icon: '✕', text: 'Cancel', action: () => post({type: 'shareCancel'})},
+                    ...list.map((c) => ({id: `share_${c.name}`, group: 'to', icon: '#', text: c.display_name, action: () => {
+                        post({type: 'share', channelId: c.id});
+                        openChannel(store, c.id);
+                    }})),
+                ],
+            });
+        });
         registry.registerPostTypeComponent('custom_c3_poll', Poll);
         registry.registerPostTypeComponent('custom_c3_checklist', CheckList);
         registry.registerChannelHeaderButtonAction(<i className='icon icon-information-outline' style={{fontSize: 18}}/>, () => details(null), 'Channel details', 'Channel details');

@@ -111,6 +111,14 @@ def seed():
     def post(channel, message, token=bob, **extra):
         return call("POST", "/posts", token, dict({"channel_id": ids[channel], "message": message}, **extra)).json()
 
+    # #2082 a group of two topics, as Add a Group and New Topic file them
+    for order, (topic, label) in enumerate((("general", "General"), ("alerts", "Alerts")), 1):
+        marker = "cloud-chat-group:" + json.dumps({"v": 1, "g": "ops", "gn": "Ops", "t": topic, "l": label, "o": order, "i": "", "pin": order == 1, "gen": order == 1, "ca": False}, separators=(",", ":"))
+        ch = call("POST", "/channels", admin, {"team_id": team, "name": f"ops--{topic}", "type": "O", "display_name": label, "purpose": marker}).json()
+        ids[f"ops--{topic}"] = ch["id"]
+        call("POST", f"/channels/{ch['id']}/members", admin, {"user_id": bob_id})
+        call("POST", "/posts", bob, {"channel_id": ch["id"], "message": f"from the {topic} topic"})
+
     post("c3-stores-2-build-gha", "**ALERT**\n**Ship failed** run 1")
     post("c3-stores-2-build-gha", "**Ship failed** run 2 @admin")
     post("c3-stores-1-src-commits", "pushed: all ok")

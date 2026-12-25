@@ -18,7 +18,7 @@ permissions:
 jobs:
   chat-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:16-alpine
@@ -40,6 +40,9 @@ jobs:
           ./build.sh
           (cd server && go vet ./... && go test ./...)
           (cd webapp && npx jest)
+      - name: planted mutants, unit (each must go red)
+        run: python3 chat-ui-e2e/mutants.py unit | tee "$RUNNER_TEMP/mutants.txt"; exit ${PIPESTATUS[0]}
+        shell: bash
       - name: throwaway Mattermost of the pinned version
         env:
           MM_SQLSETTINGS_DRIVERNAME: postgres
@@ -49,6 +52,7 @@ jobs:
           MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS: localhost
           MM_TEAMSETTINGS_ENABLEOPENSERVER: 'true'
           MM_PLUGINSETTINGS_ENABLE: 'true'
+          MM_PLUGINSETTINGS_ENABLEUPLOADS: 'true'
           MM_PLUGINSETTINGS_REQUIREPLUGINSIGNATURE: 'false'   # as compose.nix sets it
           MM_PLUGINSETTINGS_PLUGINSTATES: '{"cloud-chat-ui":{"Enable":true}}'
         run: |
@@ -71,6 +75,12 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
           npx playwright test
+      - name: planted mutants, e2e (each must go red)
+        run: |
+          cd chat-ui-e2e
+          python3 mutants.py e2e | tee -a "$RUNNER_TEMP/mutants.txt"; rc=${PIPESTATUS[0]}
+          cp "$RUNNER_TEMP/mutants.txt" mutants.txt; exit $rc
+        shell: bash
       - name: server log on failure
         if: failure()
         run: |
@@ -83,4 +93,11 @@ jobs:
           path: |
             user-comm_chat-mattermost/src/code/chat-ui-e2e/shots
             user-comm_chat-mattermost/src/code/chat-ui-e2e/test-results
+            user-comm_chat-mattermost/src/code/chat-ui-e2e/mutants.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chat-ui-comparison
+          path: user-comm_chat-mattermost/src/code/chat-ui-e2e/comparison
+          if-no-files-found: ignore
           if-no-files-found: ignore

@@ -9,6 +9,9 @@ import {parseCollapsed, toggledCollapsed, treePaths, PREF_CATEGORY, PREF_COLLAPS
 import {api, ensureStats, figures, history, openChannel, savePref, subscribe} from './api';
 import {categorySheet, channelSheet, folderSheet} from './menus';
 import {Columns, React, pressable} from './common';
+import {addGroup} from './groups';
+import {openPage} from './overlay';
+import {GROUP_TYPE, groupKey} from '../lib/grouped';
 
 import type {Filter} from '../lib/types';
 
@@ -85,6 +88,7 @@ export function makeSidebar(details: (id: string) => void) {
             if (item.type === 'header') {
                 const ids = categories.find((c: any) => c.category.id === item.categoryId)?.sortedChannels.map((c: any) => c.id) || [];
                 const name = item.category.displayName;
+                const listed = ids.length ? ids : items.filter((x: any) => x.type === 'channel' && x.categoryId === item.categoryId).map((x: any) => x.channelId);
                 const unread = items.filter((x: any) => x.type === 'channel' && x.categoryId === item.categoryId).reduce((n: number, x: any) => n + (x.row?.unread || 0), 0);
                 return (
                     <div
@@ -94,18 +98,24 @@ export function makeSidebar(details: (id: string) => void) {
                         role='treeitem'
                         tabIndex={0}
                         data-testid={`category.${item.category.type}`}
+                        data-category={item.categoryId}
                         {...pressable(
                             () => {
+                                // a group heading is not a server category: its fold is a preference
+                                if (item.category.type === GROUP_TYPE) {
+                                    savePref(store, PREF_CATEGORY, PREF_COLLAPSED, toggledCollapsed(collapsed, groupKey(item.categoryId.split(':')[1])));
+                                    return;
+                                }
                                 const cat = {...state.entities.channelCategories.byId[item.categoryId], collapsed: !item.category.collapsed};
                                 store.dispatch({type: 'RECEIVED_CATEGORY', data: cat});
                                 api('PUT', `/users/${state.entities.users.currentUserId}/teams/${teamId}/channels/categories/${item.categoryId}`, cat);
                             },
-                            (x, y) => categorySheet(store, name, ids, x, y),
+                            (x, y) => categorySheet(store, name, listed, x, y),
                         )}
                     >
                         <span className='c3-car'>{item.category.collapsed ? '▸' : '▾'}</span>
                         <span className='c3-nm'>{name}</span>
-                        <Columns row={{count: ids.length, unread, mentions: 0, age: ''}}/>
+                        <Columns row={{count: listed.length, unread, mentions: 0, age: ''}}/>
                     </div>
                 );
             }
@@ -143,10 +153,13 @@ export function makeSidebar(details: (id: string) => void) {
                 data-testid='c3-sidebar'
             >
                 <div className='c3-totals' data-testid='c3_slack.header_totals'>
+                    <button type='button' className='c3-servers-icon' data-testid='c3-servers-icon' title='Your servers' onClick={() => openPage({kind: 'servers'})}>{'▤'}</button>
                     <span><b>{totals.channels}</b>{' ch · '}<b>{totals.unread}</b>{' unread · '}<b>{errors1h}</b>{' errors 1h · '}<b>{totals.mentions}</b>{' @'}</span>
                 </div>
                 <div className='c3-tools'>
                     <button type='button' className='c3-jump' data-testid='c3-jump' onClick={() => document.getElementById('SidebarChannelNavigatorButton')?.click()}>{'Jump to… (⌘K)'}</button>
+                    <button type='button' title='Add a Group' data-testid='c3_groups.add_group' onClick={() => addGroup(store)}>{'+'}</button>
+                    <button type='button' title='You: profile, servers, stats' data-testid='c3-you' onClick={() => openPage({kind: 'profile'})}>{'☺'}</button>
                     <button type='button' title='Recent mentions' onClick={() => click('Recent mentions')}>{'@'}</button>
                     <button type='button' title='Threads' onClick={() => history().push(`/${team}/threads`)}>{'⌗'}</button>
                     <button type='button' title='Saved messages' onClick={() => click('Saved messages')}>{'🔖'}</button>
@@ -175,7 +188,7 @@ export function makeSidebar(details: (id: string) => void) {
                     <button type='button' className='c3-on' onClick={() => scrollTo('.c3-row')}><b>{'⌂'}</b>{'Home'}</button>
                     <button type='button' onClick={() => scrollTo('[data-testid="category.direct_messages"]')}><b>{'✉'}</b>{'DMs'}</button>
                     <button type='button' onClick={() => click('Recent mentions')}><b>{'🔔'}</b>{'Activity'}{totals.mentions > 0 && <span className='c3-pill c3-alert'>{totals.mentions}</span>}</button>
-                    <button type='button' onClick={() => store.dispatch((window as any).WebappUtils.openUserSettings({isContentProductSettings: false}))}><b>{'☺'}</b>{'You'}</button>
+                    <button type='button' data-testid='c3-tab-you' onClick={() => openPage({kind: 'profile'})}><b>{'☺'}</b>{'You'}</button>
                 </div>
             </div>
         );
