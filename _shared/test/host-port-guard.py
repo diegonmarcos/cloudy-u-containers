@@ -21,8 +21,23 @@ import sys
 import tempfile
 
 
-def claims(root):
+def shims(root):
+    """#2342 mesh IPv6 shims (runtime.mesh_v4 + mesh_v6): {host: (mesh_v4, mesh_v6)}. A shim relays on [mesh_v6]:port every
+    port that listens on mesh_v4, so a service on mesh_v4:port holds mesh_v6:port too."""
     out = {}
+    for f in sorted(glob.glob(os.path.join(root, "*", "build.json"))):
+        try:
+            d = json.load(open(f))
+        except Exception:
+            continue
+        rt, host = d.get("runtime") or {}, (d.get("deploy") or {}).get("host")
+        if d.get("enabled") is not False and host and rt.get("mesh_v4") and rt.get("mesh_v6"):
+            out[host] = (rt["mesh_v4"], rt["mesh_v6"])
+    return out
+
+
+def claims(root):
+    out, relays = {}, shims(root)
     for f in sorted(glob.glob(os.path.join(root, "*", "build.json"))):
         try:
             d = json.load(open(f))
@@ -41,6 +56,8 @@ def claims(root):
             bind = frozenset(bind) if bind else None
         elif isinstance(bind, str):
             bind = frozenset([bind])
+        if bind and host in relays and relays[host][0] in bind:
+            bind = bind | {relays[host][1]}
         if (d.get("build") or {}).get("ship_hold"):
             continue  # held: not deployed, claims nothing (the hold is the superseded/shadow marker; lifting it makes the claim count)
         named = d.get("ports") or {}
@@ -148,6 +165,18 @@ def self_test(root):
             print("self-test: a container on a host-level listener's port was NOT caught")
             return 1
         print("self-test: host-level listener clash caught")
+        # mutant 3 (#2342): one service on the mesh IPv4, another on the mesh IPv6 the shim relays it on
+        host, (v4, v6) = sorted(shims(root).items())[0]
+        for d, addr in (("zz_planted", v4), ("zz_planted6", v6)):
+            os.makedirs(os.path.join(tmp, d), exist_ok=True)
+            victim.update(ports={"app": 65001}, deploy=dict(victim["deploy"], host=host), bind_host=addr)
+            json.dump(victim, open(os.path.join(tmp, d, "build.json"), "w"))
+        os.makedirs(os.path.join(tmp, "zz_shim"))
+        json.dump({"deploy": {"host": host}, "runtime": {"mesh_v4": v4, "mesh_v6": v6}}, open(os.path.join(tmp, "zz_shim", "build.json"), "w"))
+        if check(tmp) == 0:
+            print("self-test: a clash through the mesh IPv6 shim was NOT caught")
+            return 1
+        print("self-test: shim relay clash caught")
         return 0
     finally:
         shutil.rmtree(tmp)
