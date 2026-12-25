@@ -11,6 +11,8 @@ import { join } from "node:path";
 export interface Window { used_percentage: number; resets_at: number }
 export interface ClaudeSample { source: string; host?: string; session_id?: string; model?: string; agent?: string; repo?: string; ended?: boolean;
   schema?: 2; kind?: "session" | "subagent" | "external"; parent_session_id?: string; agent_id?: string; agent_type?: string; name?: string; status?: string; tool?: string; started_at?: number;
+  /** #2435 a session's Stop: the ids of its subagents still in flight. */
+  running_agents?: string[];
   five_hour?: Window; seven_day?: Window; rate_limited?: boolean; observed_at: number }
 export interface ClaudeHistoryPoint { ts: number; five_hour: number | null; seven_day: number | null }
 export interface ClaudeStore { latest: ClaudeSample | null; five_hour: (Window & { observed_at: number }) | null;
@@ -52,6 +54,7 @@ export function validateClaudeBody(body: unknown, now: number): { ok: true; samp
     for (const k of V2_STRINGS) if (o[k] !== undefined && !str(o[k], 96)) errors.push(`${k} must be a string up to 96 chars`);
     if (!str(o.session_id, 96) || !str(o.agent, 32)) errors.push("schema 2 needs session_id and agent");
     if (o.kind === "subagent" && !str(o.agent_id, 96)) errors.push("kind subagent needs agent_id");
+    if (o.running_agents !== undefined && !(Array.isArray(o.running_agents) && o.running_agents.length <= 300 && o.running_agents.every((x) => str(x, 96)))) errors.push("running_agents must be up to 300 ids");
     if (o.started_at !== undefined && !(typeof o.started_at === "number" && Number.isInteger(o.started_at) && o.started_at > now - 86_400 && o.started_at <= now + 300)) errors.push("started_at must be epoch seconds within the last day");
   }
   if (o.repo !== undefined && !str(o.repo, 96)) errors.push("repo must be a string up to 96 chars");
@@ -78,6 +81,7 @@ export function validateClaudeBody(body: unknown, now: number): { ok: true; samp
     sample.schema = 2; sample.kind = o.kind as ClaudeSample["kind"];
     for (const k of V2_STRINGS) if (typeof o[k] === "string") sample[k] = o[k] as string;
     if (typeof o.started_at === "number") sample.started_at = o.started_at;
+    if (Array.isArray(o.running_agents)) sample.running_agents = o.running_agents as string[];
   }
   return { ok: true, sample };
 }

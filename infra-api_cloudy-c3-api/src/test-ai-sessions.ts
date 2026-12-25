@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applySession, emptySessions, loadSessions, saveSessions, sessionsView, stateOf, ACTIVE_S, ALIVE_S, MAX_SESSIONS, MAX_SUBAGENTS, RETENTION_S } from "./code/shared/libs/ai-sessions.ts";
+import { applySession, emptySessions, loadSessions, saveSessions, sessionsView, stateOf, ACTIVE_S, ALIVE_S, RUNNING_S, MAX_SESSIONS, MAX_SUBAGENTS, RETENTION_S } from "./code/shared/libs/ai-sessions.ts";
 import { validateClaudeBody } from "./code/shared/libs/ai-usage.ts";
 import { isAllowed } from "./code/shared/libs/auth-decision.ts";
 
@@ -74,9 +74,9 @@ for (const [b, re] of [[{ kind: "robot" }, /kind/], [{ kind: "subagent" }, /agen
 }
 assert.ok(!("prompt" in v2({ prompt: "x", tool_input: "y", tool_response: "z" })) && !("tool_input" in v2({ tool_input: "y" })), "unknown keys never reach the store");
 assert.equal(v2({ kind: "external", agent: "openclaw" }).agent, "openclaw", "schema 2 takes any agent name");
-let t = applySession(emptySessions(), v2({ status: "started", observed_at: NOW - 1000, started_at: NOW - 1000, repo: "r" }));
+let t = applySession(emptySessions(), v2({ status: "started", observed_at: NOW - 5000, started_at: NOW - 5000, repo: "r" }));
 t = applySession(t, sub("a1", { status: "started", observed_at: NOW - 900, started_at: NOW - 900 }));
-t = applySession(t, sub("a2", { status: "started", observed_at: NOW - 800, started_at: NOW - 800 }));
+t = applySession(t, sub("a2", { status: "started", observed_at: NOW - RUNNING_S - 100, started_at: NOW - RUNNING_S - 100 }));
 t = applySession(t, sub("a1", { status: "working", tool: "Bash", observed_at: NOW - 20, model: "m1" }));
 let pv = sessionsView(t, NOW).sessions[0];
 assert.equal(pv.state, "active", "a working subagent keeps its session active"); assert.equal(pv.status, "started", "and changes nothing else of it");
@@ -106,6 +106,66 @@ assert.equal(Object.keys(t.sessions.p.subagents!).length, MAX_SUBAGENTS);
 assert.equal(sessionsView(t, NOW + RETENTION_S + 1).sessions.length, 0, "dropped after 30 days");
 assert.deepEqual(Object.keys(applySession(t, { source: "hook", session_id: "later", observed_at: NOW + RETENTION_S + 1 }).sessions), ["later"]);
 
+// ── #2435 a recorded sequence (the fan-out of 2026-12-25, names neutral): the Active set is exactly the subagents still running ──
+type Ev = [at: number, event: "start" | "activity" | "waiting" | "stop" | "turn", agent: string, extra?: object];
+const RECORDED: Ev[] = [
+  // parallel spawns of one type, then activity; names are what each agent's own record says
+  [-2400, "start", "sa", { name: "superapp" }], [-2400, "start", "dd", { name: "dedupe" }], [-2399, "start", "dg", { name: "dagu" }],
+  [-2398, "start", "eg", { name: "edge" }], [-2397, "start", "mn", { name: "money" }], [-2000, "start", "cm", { name: "camera" }],
+  [-1900, "activity", "eg"], [-1500, "activity", "dg"], [-1200, "stop", "dd"], [-700, "waiting", "mn"],
+  [-600, "start", "lost", { name: "killed" }], [-500, "activity", "cm"], [-400, "activity", "dg"], [-100, "activity", "sa"],
+  [-60, "turn", "", { running_agents: ["sa", "dg", "eg", "cm"] }],
+  // eg has said nothing for 1900 s (one long command) and mn waits on its own CI watch for 700 s: both are running
+];
+const TRUTH = ["camera", "dagu", "edge", "money", "superapp"];
+function replay(m: Lib, seq: Ev[], byName = false) {
+  let s = m.applySession(m.emptySessions(), v2({ status: "started", observed_at: NOW - 2500, started_at: NOW - 2500 }));
+  for (const [at, ev, id, extra] of seq) {
+    const base = { observed_at: NOW + at, ...extra };
+    const body = ev === "turn" ? v2({ status: "waiting", ...base })
+      : sub(byName ? "build" : id, { agent_type: "build", ...base, ...(ev === "start" ? { status: "started", started_at: NOW + at } : ev === "activity" ? { status: "working", tool: "Bash" } : ev === "waiting" ? { status: "waiting" } : { status: "completed", ended: true }) });
+    s = m.applySession(s, body);
+  }
+  return s;
+}
+const activeNames = (m: Lib, s: ReturnType<Lib["emptySessions"]>) => m.sessionsView(s, NOW).sessions.flatMap((x) => x.subagents.filter((a) => a.state === "active").map((a) => a.name)).sort();
+const real = await import("./code/shared/libs/ai-sessions.ts");
+assert.deepEqual(activeNames(real, replay(real, RECORDED)), TRUTH);
+const after = replay(real, RECORDED);
+assert.equal(after.sessions.p.subagents!.mn.status, "waiting", "waiting on its own background command is a running state");
+assert.equal(after.sessions.p.subagents!.lost.status, "completed", "the lost stop is closed by the session's registry");
+assert.equal(sessionsView(applySession(after, sub("lost", { status: "working", observed_at: NOW - 1 })), NOW).sessions[0].subagents.find((a) => a.agent_id === "lost")!.state, "active", "and reopened by anything it says later");
+assert.equal(sessionsView(applySession(after, sub("dd", { status: "working", observed_at: NOW - 1 })), NOW).sessions[0].subagents.find((a) => a.agent_id === "dd")!.state, "history", "a stopped one is not");
+assert.equal(sessionsView(replay(real, RECORDED), NOW + RUNNING_S).sessions[0].subagents.filter((a) => a.state === "active").length, 0, "a row nobody hears of for an hour leaves Active");
+// the session holding a quiet running subagent is active itself
+assert.equal(sessionsView(applySession(applySession(emptySessions(), v2({ status: "waiting", observed_at: NOW - 900 })), sub("q", { status: "started", observed_at: NOW - 900, started_at: NOW - 900 })), NOW).sessions[0].state, "active");
+assert.ok(!validateClaudeBody({ source: "hook", schema: 2, kind: "session", session_id: "p", agent: "claude", running_agents: "a" }, NOW).ok);
+// mutants: each must change the Active set (or drop a state) of the recorded sequence
+// the stop events stand on their own: before (or without) any registry list, the Active set is the truth plus the one whose stop was lost
+const NO_TURN = RECORDED.filter(([, e]) => e !== "turn"), UNLISTED = [...TRUTH, "killed"].sort();
+assert.deepEqual(activeNames(real, replay(real, NO_TURN)), UNLISTED);
+const recorded = (m: Lib) => {
+  const s = replay(m, RECORDED); assert.deepEqual(activeNames(m, s), TRUTH); assert.equal(s.sessions.p.subagents!.mn.status, "waiting");
+  assert.deepEqual(activeNames(m, replay(m, NO_TURN)), UNLISTED);
+};
+assert.throws(() => assert.deepEqual(activeNames(real, replay(real, NO_TURN.filter(([, e]) => e !== "stop"))), UNLISTED), "dropping the stop event is caught");
+assert.throws(() => assert.deepEqual(activeNames(real, replay(real, RECORDED, true)), TRUTH), "keying by name is caught");
+const src = readFileSync(new URL("./code/shared/libs/ai-sessions.ts", import.meta.url), "utf8");
+const rdir = mkdtempSync(join(tmpdir(), "air-"));
+for (const [i, [from, to]] of ([
+  ['s === "idle" && now - r.last_activity < RUNNING_S ? "active" : s', "s"],
+  ['if (s.ended === true) { n.ended = true;', 'if (false) { n.ended = true;'],
+  ["if (s.running_agents && rec.subagents)", "if (false)"],
+  ['a.ended || a.status === "waiting" ||', "a.ended ||"],
+  ["const subs = p.subagents ?? {};", "const subs = {} as Record<string, SubRec>;"],
+] as [string, string][]).entries()) {
+  assert.ok(src.includes(from), `recorded mutant ${i} still applies`);
+  const file = join(rdir, `r${i}.ts`); writeFileSync(file, src.replace(from, to));
+  const m = (await import(file)) as Lib;
+  assert.throws(() => recorded(m), `recorded mutant ${i} (${from}) is caught`);
+}
+rmSync(rdir, { recursive: true });
+
 // ── persistence ──
 const dir = mkdtempSync(join(tmpdir(), "ais-"));
 saveSessions(dir, st); assert.deepEqual(loadSessions(dir), st); rmSync(dir, { recursive: true });
@@ -127,7 +187,7 @@ function nesting(m: Lib) {
   let t = m.applySession(m.emptySessions(), p({ observed_at: NOW - 1000 }));
   t = m.applySession(t, a({ status: "started", observed_at: NOW - 10 }));
   const view = m.sessionsView(t, NOW);
-  assert.equal(view.sessions.length, 1, "nested, not a row of its own"); assert.equal(view.sessions[0].subagent_count, 1); assert.equal(view.sessions[0].state, "active");
+  assert.equal(view.sessions.length, 1, "nested, not a row of its own"); assert.equal(view.sessions[0].subagent_count, 1); assert.equal(view.sessions[0].state, "active"); assert.equal(view.sessions[0].last_activity, NOW - 10, "a working subagent moves its session's activity");
   assert.equal(m.stateOf({ ended: false, last_activity: NOW - 300 }, NOW), "idle"); assert.equal(m.stateOf({ ended: false, last_activity: NOW - 90_000 }, NOW), "history");
   const done = m.applySession(t, a({ ended: true, status: "completed" }));
   assert.deepEqual([done.sessions.p.ended, done.sessions.p.subagents!.a1.ended], [false, true]);
