@@ -21,6 +21,8 @@ UNIT = [  # (file under the plugin, find, replace, directory, test command)
     ("webapp/src/lib/checklist.ts", "list.tasks.filter((t) => t.doneBy).length", "list.tasks.length", WEB, JEST.format("checklist")),
     ("webapp/src/ui/menu.tsx", "window.history.back();", "", WEB, JEST.format("menu")),
     ("webapp/src/lib/model.ts", "crt ? (t.root || 0)", "!crt ? (t.root || 0)", WEB, JEST.format("view")),
+    ("webapp/src/ui/overlay.tsx", "window.addEventListener('popstate', () => setTimeout(then), {once: true});", "then();", WEB, JEST.format("overlay")),
+    ("webapp/src/ui/overlay.tsx", "stack.filter((p) => open.includes(p.key))", "stack.slice(0, open.length)", WEB, JEST.format("overlay")),
     ("server/plugin.go", "kind = pollType", "kind = checklistType", PLUGIN / "server", "go test ./..."),
 ]
 

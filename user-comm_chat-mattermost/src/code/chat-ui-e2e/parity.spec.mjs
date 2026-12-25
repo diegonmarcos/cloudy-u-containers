@@ -4,7 +4,7 @@ import {expect, test} from '@playwright/test';
 
 import {login, row} from './helpers.mjs';
 
-test.use({viewport: {width: 1440, height: 900}});
+test.use({viewport: {width: 1440, height: 900}, actionTimeout: 10000});
 
 const dialog = (page) => page.getByRole('dialog').first();
 const esc = async (page) => {
@@ -52,7 +52,6 @@ test('parity: every React Native screen has its place in the web client', async 
     await page.getByTestId('profile.your_profile').click();
     await seen('edit_profile', dialog(page));
     await esc(page);
-    await page.getByTestId('c3-page-close').click().catch(() => {});
 
     await page.goto('/main/channels/c3-stores-1-src-commits');
     const post = page.locator('.post').last();

@@ -6,11 +6,13 @@ import {React} from './common';
 export type Field = {key: string; label: string; value: string};
 export type Page = {kind: 'servers'} | {kind: 'profile'} | {kind: 'server'; id: string} | {kind: 'form'; title: string; fields: Field[]; submit: (values: Record<string, string>) => Promise<string | null> | string | null};
 
-let stack: Page[] = [];
+// Each open page has a key, and each history entry names the keys open at that point: Back closes what its entry does not name (an
+// entry left by an earlier load of the page names none of these).
+let stack: Array<{key: string; page: Page}> = [];
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 
-export const topPage = () => stack[stack.length - 1];
+export const topPage = () => stack[stack.length - 1]?.page;
 export const subscribePages = (fn: () => void) => {
     listeners.add(fn);
     return () => {
@@ -19,28 +21,33 @@ export const subscribePages = (fn: () => void) => {
 };
 
 export function openPage(page: Page) {
-    stack = [...stack, page];
-    window.history.pushState({...window.history.state, c3menu: false, c3page: stack.length}, '');
+    stack = [...stack, {key: `${Date.now()}.${Math.random()}`, page}];
+    window.history.pushState({...window.history.state, c3menu: false, c3pages: stack.map((p) => p.key)}, '');
     emit();
 }
 
 export const closePage = () => window.history.back();
 
 export function onPop(state: any) {
-    const depth = state?.c3page || 0;
-    if (depth < stack.length) {
-        stack = stack.slice(0, depth);
+    const open: string[] = state?.c3pages || [];
+    const kept = stack.filter((p) => open.includes(p.key));
+    if (kept.length < stack.length) {
+        stack = kept;
         emit();
     }
 }
 
-/** Leaves every page at once (before going to a channel). */
-export function closeAll() {
-    if (stack.length) {
-        window.history.go(-stack.length);
-        stack = [];
-        emit();
+/** Leaves every page at once; [then] runs when history has gone back (going to a channel before that would be undone by it). */
+export function closeAll(then: () => void) {
+    const depth = stack.length;
+    if (!depth) {
+        then();
+        return;
     }
+    stack = [];
+    emit();
+    window.addEventListener('popstate', () => setTimeout(then), {once: true});
+    window.history.go(-depth);
 }
 
 export function PageFrame({title, testid, children}: {title: string; testid: string; children: any}) {
