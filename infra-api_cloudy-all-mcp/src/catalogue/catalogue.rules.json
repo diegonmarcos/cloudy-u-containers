@@ -169,6 +169,55 @@
     },
     {
       "server": "cloudy-c3-mcp",
+      "match": "^devops\\.workflows_ship_dispatch$",
+      "name": "ship.dispatch",
+      "access": "write",
+      "keywords": "ship deploy dispatch run id hosted fallback auth plane ci"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.docker_images$",
+      "name": "fleet.docker.images",
+      "access": "read",
+      "keywords": "docker image list size containers using disk audit"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.docker_prune$",
+      "name": "fleet.docker.prune",
+      "access": "write",
+      "keywords": "docker image prune all unused free disk space"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.vm_containers_drift$",
+      "name": "fleet.containers.drift",
+      "access": "read",
+      "keywords": "declared live containers drift undeclared stopped"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.vm_disk_report$",
+      "name": "fleet.disk.report",
+      "access": "read",
+      "keywords": "disk df docker system df largest directories ship runner preflight"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.mail_oci_suppressions$",
+      "name": "mail.oci.suppressions",
+      "access": "write",
+      "keywords": "oci email delivery suppression bounce unsuppress"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.repo_gitea_tokens$",
+      "name": "gitea.tokens",
+      "access": "write",
+      "keywords": "gitea access token admin list delete"
+    },
+    {
+      "server": "cloudy-c3-mcp",
       "match": "^devops\\.workflows_gha_(trigger|cancel|rerun_job)$",
       "name": "github.actions.$1",
       "access": "write",

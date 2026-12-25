@@ -9,6 +9,7 @@ let
   healthPath = buildJson.health.path;
   mattermostUrl = buildJson.env_config.mattermost_url;
   daguUrl = "http://${svc.dagu.ip}:${toString svc.dagu.ports.app}";
+  giteaUrl = "http://${svc.gitea.ip}:${toString svc.gitea.ports.app}";
   # WG IP from cloud-data — passed to bindHost() so the listener does NOT
   # default to 0.0.0.0 (which would expose every interface). host network
   # mode means binding to the WG IP keeps the service on the WG mesh only.
@@ -38,6 +39,8 @@ in
         # #2082 chat mirror: the bridge's /c3/publish (mesh). C3_PUBLISH_TOKEN arrives through .secrets, never through this block.
         C3_CHAT_PUBLISH_URL = buildJson.env_config.chat_publish_url;
         DAGU_API = daguUrl;
+        # #2404 gitea.tokens: GITEA_ADMIN_USER/PASSWORD arrive through .secrets (build.json secrets_from).
+        GITEA_URL = giteaUrl;
         MCP_HTTP_PORT = port;
         # Non-secret operator chat id for devops.telegram.* tools (dedicated
         # @Cloud_bot_C3_Infra_bot). Bot token itself comes from .secrets.

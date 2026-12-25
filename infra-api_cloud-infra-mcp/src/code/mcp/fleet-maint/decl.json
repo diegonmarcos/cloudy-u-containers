@@ -1,0 +1,70 @@
+{
+  "_doc": "#2404 THE declaration of the fleet maintenance tools: names, access, params (mcp/tools/fleet-maint.ts builds each input schema from here), router names (infra-api_cloudy-all-mcp catalogue.rules.json must match, test-fleet-maint.mts) and the constants. ship_preflight values are the fallback: the tool reads the live ones from the Ship workflow.",
+  "tools": {
+    "devops.docker.images": {
+      "router": "fleet.docker.images", "access": "read",
+      "description": "Every Docker image on a VM with tags, size, creation time and the running and stopped containers that use it",
+      "params": { "vm": { "type": "string", "required": true, "description": "VM ID or SSH alias" } }
+    },
+    "devops.docker.prune": {
+      "router": "fleet.docker.prune", "access": "write",
+      "description": "Remove the images no running container uses (keep=running) or no declared service uses (keep=declared), dry run by default. Images of a running container are never removed; images of a stopped declared service only with include_stopped_declared; declared job and on-demand images are kept. Reports bytes freed",
+      "params": {
+        "vm": { "type": "string", "required": true, "description": "VM ID or SSH alias" },
+        "dry_run": { "type": "boolean", "default": true, "description": "List only, remove nothing" },
+        "keep": { "type": "string", "enum": ["running", "declared"], "default": "running", "description": "Which images survive" },
+        "include_stopped_declared": { "type": "boolean", "default": false, "description": "Also remove images of declared services whose container is stopped" }
+      }
+    },
+    "devops.vm.containers_drift": {
+      "router": "fleet.containers.drift", "access": "read",
+      "description": "Declared containers of a VM against docker ps -a: live-not-declared, declared-not-live and stopped",
+      "params": { "vm": { "type": "string", "required": true, "description": "VM ID or SSH alias" } }
+    },
+    "devops.vm.disk_report": {
+      "router": "fleet.disk.report", "access": "read",
+      "description": "Disk report of a VM: df, docker system df, the largest directories under the declared data roots, and the Ship's runner disk preflight verdict",
+      "params": { "vm": { "type": "string", "required": true, "description": "VM ID or SSH alias" } }
+    },
+    "devops.mail.oci_suppressions": {
+      "router": "mail.oci.suppressions", "access": "write",
+      "description": "OCI Email Delivery suppression list: list it, or remove one address (dry run by default)",
+      "params": {
+        "action": { "type": "string", "enum": ["list", "remove"], "required": true, "description": "list or remove" },
+        "address": { "type": "string", "description": "Email address: filters list, required for remove" },
+        "dry_run": { "type": "boolean", "default": true, "description": "remove only: report what would be removed" }
+      }
+    },
+    "devops.repo.gitea_tokens": {
+      "router": "gitea.tokens", "access": "write",
+      "description": "Gitea access tokens of a user: list names, scopes and dates, or delete exactly the named ones (dry run by default). Token values are never returned",
+      "params": {
+        "action": { "type": "string", "enum": ["list", "delete"], "required": true, "description": "list or delete" },
+        "user": { "type": "string", "description": "Gitea user; default the admin user" },
+        "name": { "type": "array", "description": "Token names to delete (delete only)" },
+        "dry_run": { "type": "boolean", "default": true, "description": "delete only: report what would be deleted" }
+      }
+    },
+    "devops.workflows.ship_dispatch": {
+      "router": "ship.dispatch", "access": "write",
+      "description": "Dispatch the cloudy-t-infra Ship for named services and return the run id (dry run by default). Auth-plane services are refused unless owner_approved_auth_plane is true",
+      "params": {
+        "services": { "type": "string", "required": true, "description": "Comma-separated service dirs or names, or all" },
+        "vm": { "type": "string", "default": "all", "description": "Target VM or all" },
+        "hosted": { "type": "boolean", "default": false, "description": "Run the deploy legs on GitHub-hosted runners" },
+        "dry_run": { "type": "boolean", "default": true, "description": "Validate and show the dispatch, start nothing" },
+        "owner_approved_auth_plane": { "type": "boolean", "default": false, "description": "Set only with the owner's explicit approval to ship an auth-plane service" }
+      }
+    }
+  },
+  "data_roots": ["/opt/containers", "/var/lib/docker/volumes", "/var/log", "/home"],
+  "ship": {
+    "repo": "diegonmarcos/cloudy-t-infra",
+    "workflow": "ship.yml",
+    "auth_plane_path": "1_cicd/src/ship-auth-plane.json",
+    "runner_host": "oci-apps",
+    "burst_record": "/var/lib/docker/volumes/ship-disk-burst/_data/bursts",
+    "full_ship_min_services": 8,
+    "preflight": { "SHIP_OS_RESERVE_GB": 16, "SHIP_BURST_GB": 4, "SHIP_BURST_SAMPLES": 10, "SHIP_BURST_MARGIN_GB": 1 }
+  }
+}
