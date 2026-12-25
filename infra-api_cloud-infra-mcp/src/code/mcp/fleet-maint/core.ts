@@ -254,16 +254,22 @@ export function createHandlers(deps: Deps) {
     disk: (a: { vm: string }, extra?: unknown) => run("disk.report", a.vm, extra, async () => {
       const { id, alias } = deps.vm(a.vm);
       const roots = (decl.data_roots as string[]).map(q).join(" ");
+      // every du runs at once and is cut at du_timeout_s: an MCP client gives up on a call after 60 s
       const s = sections(await onVm(alias, `${SYSTEM_PATH}
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+i=0
+for r in ${roots}; do sudo -n test -d "$r" || continue; i=$((i+1)); ( echo "root $r"; o=$(timeout ${decl.du_timeout_s} sudo -n du -x -B1 --max-depth=1 "$r" 2>/dev/null) || echo "incomplete $r"; printf '%s' "$o" | sort -rn | head -11; echo ) > "$t/$i" & done
+( timeout ${decl.du_timeout_s} docker system df 2>&1 || echo "docker system df did not answer in ${decl.du_timeout_s} s" ) > "$t/docker" &
+wait
 echo @@DF
 df -PB1 -x tmpfs -x devtmpfs -x overlay -x squashfs
 echo @@ROOTK
 df -Pk / | awk 'NR==2{print $4}'
 echo @@DOCKER
-docker system df 2>&1
+cat "$t/docker"
 echo @@DIRS
-for r in ${roots}; do sudo -n test -d "$r" || continue; echo "root $r"; o=$(timeout 60 sudo -n du -x -B1 --max-depth=1 "$r" 2>/dev/null) || echo "incomplete $r"; printf '%s' "$o" | sort -rn | head -11; echo; done
-echo @@END`, 300_000));
+for n in $(seq 1 $i); do cat "$t/$n"; done
+echo @@END`, 45_000));
       if (!s.END) throw new Error("incomplete disk report from the VM");
       const dirs: Record<string, { path: string; bytes: number }[]> = {};
       const incomplete: string[] = [];
