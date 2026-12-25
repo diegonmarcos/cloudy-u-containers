@@ -39,6 +39,8 @@ in
       image = image;
       container_name = app.container_name;
       network_mode = "host";
+      # reaps the ssh ControlPersist masters (re-parented to PID 1 when their step ends); dagu does not reap orphans
+      init = true;
       entrypoint = [ "dagu" "start-all" ];
       env_file = [ ".secrets" ];
       environment = [

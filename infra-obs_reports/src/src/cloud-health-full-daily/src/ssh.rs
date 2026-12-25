@@ -235,7 +235,7 @@ done || echo ""
 echo "===WG_PEERS==="
 sudo wg show wg0 latest-handshakes 2>/dev/null || echo ""
 echo "===DOCKER_DF==="
-docker system df --format '{{{{.Type}}}}|{{{{.TotalCount}}}}|{{{{.Size}}}}|{{{{.Reclaimable}}}}' 2>/dev/null || echo ""
+timeout 60 docker system df --format '{{{{.Type}}}}|{{{{.TotalCount}}}}|{{{{.Size}}}}|{{{{.Reclaimable}}}}' 2>/dev/null || echo ""
 echo "===SSH_ACCEPT==="
 journalctl -u ssh --since '24 hours ago' 2>/dev/null | grep -c 'Accepted' || echo 0
 echo "===SSH_FAIL==="

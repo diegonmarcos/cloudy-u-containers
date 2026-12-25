@@ -205,6 +205,10 @@
       "cmd": "python3 src/dags/test_gha_status_repos.py",
       "_doc": "#2199 dev_gha-status polls current repo names only and fails loudly on a repo that returns no run."
     },
+    "ssh-mux-and-df-bounds": {
+      "cmd": "python3 src/dags/test_ssh-mux-and-df-bounds.py",
+      "_doc": "DAG ssh shares one connection per user@host (sshd MaxStartups), and every `docker system df` a DAG or the health report runs is time-bounded (unbounded copies starved the nightly prune on oci-analytics); each rule proven red by a mutant."
+    },
     "gha-status-feed": {
       "cmd": "python3 src/dags/test_gha_status_feed.py",
       "_doc": "#2243 dev_gha-status posts every failed run of the last 24 h once, resolves it on a later success, and reports the newest run; the step runs under sh with a stub GitHub API."

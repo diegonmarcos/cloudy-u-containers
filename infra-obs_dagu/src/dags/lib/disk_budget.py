@@ -17,6 +17,7 @@ SHIPPED = re.compile(r"^/opt/containers/[^/]+/(configs|assets|code|\.secrets)")
 
 
 JOB_SCRATCH = "/tmp/runner/"
+DF_TIMEOUT = 300  # below the DAG's 15-minute period
 
 
 def evaluate(decl, m, quiet=None):
@@ -159,8 +160,16 @@ def measure():
         containers[name] = {"rw": (du(upper) or 0) if upper else 0, "running": c["State"]["Running"], "mounts": mounts,
                             "transient": bool((c.get("HostConfig") or {}).get("AutoRemove"))}
     sizes = {k: v for k, v in sizes.items() if v is not None}
-    images = 0
-    for row in sh("docker", "system", "df", "--format", "{{.Type}}|{{.Size}}").splitlines():
+    # `docker system df` had not finished after 20 minutes on the 1 GB VM, and this runs every 15: unbounded copies piled up
+    # and starved the nightly prune. Over the bound, images are not counted this run (no images alert, budget is a lower
+    # bound) and main() says so; volume and container caps are measured with du and stay enforced.
+    images, df_rows = 0, None
+    try:
+        df_rows = sh("timeout", str(DF_TIMEOUT), "docker", "system", "df", "--format", "{{.Type}}|{{.Size}}").splitlines()
+    except subprocess.CalledProcessError as e:
+        if e.returncode != 124:
+            raise
+    for row in df_rows or []:
         kind, size = row.split("|")
         if kind == "Images" or kind == "Build Cache":
             images += parse_size(size)
@@ -168,13 +177,16 @@ def measure():
     binds = sum(v for k, v in sizes.items() if k not in vol_names)
     total = images + vol_total + binds + sum(c["rw"] for c in containers.values())
     stat = sh("df", "-Pk", "/").splitlines()[1].split()
-    return {"containers": containers, "sizes": sizes, "images": images, "total_used": total, "free": int(stat[3]) * 1024}
+    return {"images_measured": df_rows is not None, "containers": containers, "sizes": sizes, "images": images, "total_used": total, "free": int(stat[3]) * 1024}
 
 
 def main():
     decl = json.loads(base64.b64decode(sys.argv[1]))
     quiet = []
-    alerts, stops = evaluate(decl, measure(), quiet)
+    m = measure()
+    alerts, stops = evaluate(decl, m, quiet)
+    if not m["images_measured"]:
+        print("INFO|%s: images NOT measured, the docker usage report took over %ds" % (decl["name"], DF_TIMEOUT))
     if quiet:
         print("INFO|%s: no cap, under %s GiB (not alerted): %s" % (decl["name"], decl.get("undeclared_min_gb", 0.5), " ".join(sorted(quiet))))
     for name, reason in sorted(stops.items()):
