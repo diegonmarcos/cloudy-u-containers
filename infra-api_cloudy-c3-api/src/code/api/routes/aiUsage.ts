@@ -19,7 +19,9 @@ export async function registerAiUsageRoutes(app: FastifyInstance) {
     if (!v.ok) return reply.code(400).send({ error: "invalid body", details: v.errors });
     // only a sample that carries usage (a window or rate_limited) is the latest sample of the usage card: a heartbeat or an `ended` only touches its session
     if (v.sample.five_hour || v.sample.seven_day || v.sample.rate_limited) saveStore(DIR, applySample(loadStore(DIR), v.sample));
-    saveSessions(DIR, applySession(loadSessions(DIR), v.sample));   // #2219 the session this beacon belongs to (Stores > Agents)
+    // #2219 the session this post belongs to (Stores > Agents). Only a post that names its agent is one: the usage beacon's idle CLI (#2330) posts its statusline
+    // samples under a fresh session id every few minutes, which is usage and not an agent.
+    if (v.sample.agent) saveSessions(DIR, applySession(loadSessions(DIR), v.sample));
     return reply.code(202).send({ ok: true });
   });
 

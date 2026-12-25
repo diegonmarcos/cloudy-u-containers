@@ -118,7 +118,7 @@ assert.equal(isAllowed("/agents/sessions", "203.0.113.9", { "x-auth-user": "ft_t
 // ── the route is declared: registered with GET, in the route file, and posts feed the store ──
 const route = readFileSync(new URL("./code/api/routes/aiUsage.ts", import.meta.url), "utf8");
 assert.match(route, /app\.get\("\/agents\/sessions"/);
-assert.match(route, /applySession\(loadSessions\(DIR\), v\.sample\)/);
+assert.match(route, /if \(v\.sample\.agent\) saveSessions\(DIR, applySession\(loadSessions\(DIR\), v\.sample\)\)/, "a usage sample that names no agent (the beacon CLI) creates no session");
 // ── mutants (#2330): the state and nesting contract, run against broken copies of the store, must fail on each ──
 type Lib = typeof import("./code/shared/libs/ai-sessions.ts");
 function nesting(m: Lib) {
