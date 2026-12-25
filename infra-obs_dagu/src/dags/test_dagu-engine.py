@@ -69,6 +69,12 @@ steps:
       echo first >> @OUT@/order
   - name: second
     command: echo second >> @OUT@/order
+  - name: shellisms
+    command: |
+      LOCAL="a b"
+      SUB=$(printf sub)
+      TICK=`printf tick`
+      echo "$LOCAL|${UNSET_ONE:-dflt}|$SUB|$TICK|$((1 + 2))|\$lit|$HOME_MARK|${#LOCAL}" > @OUT@/shellisms
 """
 FIXTURE = """schedule: "0 0 1 1 *"
 type: graph
@@ -119,7 +125,7 @@ def env_for(t, base_text, extra=None):
     return env
 
 
-def run_fixture(dagu, restore_error_mail=False, fixture=FIXTURE):
+def run_fixture(dagu, restore_error_mail=False, fixture=FIXTURE, drop_chain=False):
     import email, email.policy
     with tempfile.TemporaryDirectory() as tmp:
         t = pathlib.Path(tmp)
@@ -135,6 +141,8 @@ def run_fixture(dagu, restore_error_mail=False, fixture=FIXTURE):
         base = BASE.replace("host: maddy.mesh.diegonmarcos.com", "host: 127.0.0.1") \
             .replace('port: "587"', f'port: "{smtp.port}"') \
             .replace("/var/lib/dagu/dags/lib/", f"{t}/dags/lib/")
+        if drop_chain:
+            base = base.replace("\ntype: chain\n", "\n")
         if restore_error_mail:
             base = base.replace("handler_on:", "error_mail:\n  from: a@example.com\n  to: b@example.com\nhandler_on:")
         env = env_for(t, base, {
@@ -222,7 +230,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     (tmp / "v/home").mkdir(parents=True)
     shutil.copytree(SVC / "src/dags", tmp / "v/dags")
-    venv = env_for(tmp / "v", "shell: /bin/bash\n")
+    # with the real base config: a DAG using `depends` without `type: graph` does not load under its `type: chain`
+    venv = env_for(tmp / "v", BASE)
     dags = sorted((tmp / "v/dags").glob("*.yaml"))
     bad = []
     for f in dags:
@@ -249,10 +258,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check(before["out"] == rec["out"] and before["run_failed"] == rec["run_failed"], f"steps behave as on {BASELINE}")
     for v, exe in ((PINNED, new), (BASELINE, old)):
         crec, _, clog = run_fixture(exe, fixture=CHAIN)
-        ok = not crec["run_failed"] and crec["out"].get("order") == "first\nsecond"
+        ok = not crec["run_failed"] and crec["out"].get("order") == "first\nsecond" \
+            and crec["out"].get("shellisms") == "a b|dflt|sub|tick|3|$lit||3"
         if not ok:
             print(clog)
-        check(ok, f"{v}: steps without type or depends run in file order: {crec['out']}")
+        check(ok, f"{v}: steps without type or depends run in file order, shell syntax left to the shell: {crec['out']}")
+    mrec, _, _ = run_fixture(new, fixture=CHAIN, drop_chain=True)
+    check(mrec["out"].get("order") != "first\nsecond", "mutant without base `type: chain` is red (steps run in parallel)")
     _, mhits, _ = run_fixture(new, restore_error_mail=True)
     check(mhits > 0, "mutant error_mail restored is red (Dagu would mail a second copy)")
 

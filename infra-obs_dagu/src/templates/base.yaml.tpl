@@ -1,5 +1,9 @@
 shell: /bin/bash
 
+# #2259 steps run one after the other unless a DAG says `type: graph`. Dagu 2.5.0 defaulted to this; 2.31.1 defaults to
+# graph, which ran every multi-step DAG without `depends` in parallel. Guard: src/dags/test_dagu-engine.py.
+type: chain
+
 smtp:
   # #2258: maddy's mesh-only STARTTLS submission listener. Dagu's notification mailer has no implicit-TLS mode (still so in 2.31.1:
   # STARTTLS only; :465 ended every mail with "mail sending timeout after 30s"). The host is maddy's mesh name, never its IP or mail.diegonmarcos.com (which
