@@ -39,8 +39,14 @@ export function Details() {
             off();
         };
     }, []);
-    // a channel switch shows the new channel
-    React.useEffect(() => setDetailsChannel(null), [currentId]);
+    // a channel switch shows the new channel (not the first mount: the panel was opened for the chosen one)
+    const was = React.useRef(currentId);
+    React.useEffect(() => {
+        if (was.current !== currentId) {
+            was.current = currentId;
+            setDetailsChannel(null);
+        }
+    }, [currentId]);
 
     React.useEffect(() => {
         let live = true;

@@ -109,7 +109,7 @@ export function categoriesOf(state: any): CategoryData[] {
             data.sortedChannels.sort(byName);
         }
         // the Channels category is not drawn while it is empty (#2082): its channels live in the folders
-        if (data.sortedChannels.length || (cat.type !== 'channels' && cat.type !== 'managed')) {
+        if (data.sortedChannels.length || (cat.type !== 'channels' && cat.type !== 'managed' && cat.type !== 'favorites')) {
             out.push(data);
         }
     }

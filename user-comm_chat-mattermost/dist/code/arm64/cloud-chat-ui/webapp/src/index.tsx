@@ -26,7 +26,7 @@ class Plugin {
         registry.registerRootComponent(MenuRoot);
         registry.registerPostTypeComponent('custom_c3_poll', Poll);
         registry.registerPostTypeComponent('custom_c3_checklist', CheckList);
-        registry.registerChannelHeaderButtonAction(<span aria-hidden={true}>{'ⓘ'}</span>, () => details(null), 'Channel details', 'Channel details');
+        registry.registerChannelHeaderButtonAction(<i className='icon icon-information-outline' style={{fontSize: 18}}/>, () => details(null), 'Channel details', 'Channel details');
         registry.registerChannelHeaderMenuAction('New check list', async (channelId: string) => {
             const teamId = store.getState().entities.teams.currentTeamId;
             const r = await api('POST', '/commands/execute', {command: '/c3 checklist', channel_id: channelId, team_id: teamId});

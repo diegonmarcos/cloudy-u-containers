@@ -146,7 +146,7 @@ export function makeSidebar(details: (id: string) => void) {
                     <span><b>{totals.channels}</b>{' ch · '}<b>{totals.unread}</b>{' unread · '}<b>{errors1h}</b>{' errors 1h · '}<b>{totals.mentions}</b>{' @'}</span>
                 </div>
                 <div className='c3-tools'>
-                    <button type='button' className='c3-jump' onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', code: 'KeyK', keyCode: 75, ctrlKey: true, bubbles: true}))}>{'Jump to… (⌘K)'}</button>
+                    <button type='button' className='c3-jump' data-testid='c3-jump' onClick={() => document.getElementById('SidebarChannelNavigatorButton')?.click()}>{'Jump to… (⌘K)'}</button>
                     <button type='button' title='Recent mentions' onClick={() => click('Recent mentions')}>{'@'}</button>
                     <button type='button' title='Threads' onClick={() => history().push(`/${team}/threads`)}>{'⌗'}</button>
                     <button type='button' title='Saved messages' onClick={() => click('Saved messages')}>{'🔖'}</button>
