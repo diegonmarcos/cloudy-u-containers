@@ -286,6 +286,36 @@ try:
     broker.Broker(mkcfg(), "google", {"AUTH_BROKER_COOKIE_SECRET": SECRET}); need(False, "enabled google without a client id must refuse")
 except SystemExit:
     ok("enabled provider without a client id: refuses to start")
+# ---- #2373: who am I, and sign out ------------------------------------------------------------------------
+PAGE_O = BJ["auth_broker"]["session_origins"][0]
+need(PAGE_O == "https://cloud.diegonmarcos.com" and all(o.startswith("https://") and o.endswith(".diegonmarcos.com") for o in BJ["auth_broker"]["session_origins"]),
+     "declared session origins are fleet https origins")
+mine = "%s=%s" % (gh_b.cookie_name, gh_b.make_cookie("me@diegonmarcos.com", "github"))
+st, body, h = raw(GH + G + "/session", {"Cookie": mine, "Origin": PAGE_O})
+d = json.loads(body)
+need(st == 200 and d["login"] == "diegonmarcos" and d["provider"] == "github" and d["expires"] > time.time() and sorted(d) == ["expires", "login", "provider"],
+     "session answers login, provider and expiry, nothing else")
+need(h["Access-Control-Allow-Origin"] == PAGE_O and h["Access-Control-Allow-Credentials"] == "true" and h["Vary"] == "Origin",
+     "session is credentialed CORS for the declared origin")
+st, _, h = raw(GH + G + "/session", {"Cookie": mine, "Origin": "https://evil.example"})
+need(st == 403 and h["Access-Control-Allow-Origin"] is None, "session refuses a foreign origin")
+need(raw(GH + G + "/session", {"Origin": PAGE_O})[0] == 401, "session without a cookie is 401")
+stranger = "%s=%s" % (gh_b.cookie_name, gh_b.make_cookie("someone@example.org", "google"))
+need(raw(GH + G + "/session", {"Cookie": stranger})[0] == 401, "a signed cookie of a no-longer-listed identity has no session")
+st, body, h = raw(GH + G + "/session.js", {"Cookie": mine, "Referer": PAGE_O + "/", "Sec-Fetch-Site": "same-site"})
+need(st == 200 and h["Content-Type"].startswith("application/javascript") and body.startswith(b'window.__fleetSession({"login": "diegonmarcos"'),
+     "session.js hands the session to a page on a declared origin")
+need(raw(GH + G + "/session.js", {"Referer": PAGE_O + "/x"})[1] == b"window.__fleetSession(null);\n", "session.js answers null when signed out")
+for hdrs, why in [({"Cookie": mine}, "no referer"), ({"Cookie": mine, "Referer": PAGE_O + ".evil.example/"}, "look-alike referer"),
+                  ({"Cookie": mine, "Referer": PAGE_O + "/", "Sec-Fetch-Site": "cross-site"}, "cross-site")]:
+    st, body, _ = raw(GH + G + "/session.js", hdrs)
+    need(st == 403 and b"diegonmarcos" not in body, "session.js refused: " + why)
+st, _, h = raw(GH + G + "/logout?rd=" + urllib.parse.quote(PAGE_O + "/d", safe=""), {"Cookie": mine})
+need(st == 302 and h["Location"] == PAGE_O + "/d" and "Max-Age=0" in h["Set-Cookie"] and h["Set-Cookie"].startswith(gh_b.cookie_name + "=;")
+     and "Domain=.diegonmarcos.com" in h["Set-Cookie"], "logout clears the shared cookie and returns to the page")
+need(raw(GH + G + "/logout?rd=https%3A%2F%2Fevil.example%2F")[2]["Location"] == "/", "logout never redirects off the fleet domain")
+st, _, h = raw(GH + G + "/logout", {"Sec-Fetch-Site": "cross-site"})
+need(st == 403 and h["Set-Cookie"] is None, "cross-site logout is refused")
 need(len(json.dumps(BJ["auth_broker"]["allowed_github"])) < 200 and [a["login"] for a in BJ["auth_broker"]["allowed_github"]] == ["diegonmarcos"],
      "declared GitHub allowlist is exactly the owner")
 print("PASS: %d checks" % PASS)

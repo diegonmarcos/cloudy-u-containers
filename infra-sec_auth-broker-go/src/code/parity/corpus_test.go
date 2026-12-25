@@ -16,6 +16,7 @@ func docJSON(mockURL string, mut func(ab map[string]any)) string {
 		"allowed_emails": []string{"owner@example.org"},
 		"allowed_github": []any{map[string]any{"login": "Owner-User", "id": 4242, "email": "owner@example.org"}},
 		"cookie_name":    cookieName, "cookie_domain": ".example.org", "cookie_expire_seconds": 43200, "rd_domain": "example.org",
+		"session_origins": []string{"https://cloud.example.org"},
 		"cloudflare_access": map[string]any{"enabled": true, "team_domain": "team.cloudflareaccess.example", "certs_url": mockURL + "/cf/certs", "aud": []string{"aud-tag-1", "aud-tag-2"}},
 		"email_otp": map[string]any{"code_length": 6, "ttl_seconds": 600, "max_attempts": 3, "send_per_address": 3, "send_window_seconds": 600, "send_per_ip": 10,
 			"subject": "Your sign-in code", "resend": map[string]any{"url": mockURL + "/resend", "from": "Sign in <signin@example.org>", "api_key_env": "AB_RESEND_KEY"}},
@@ -152,6 +153,32 @@ func TestParityGoogle(t *testing.T) {
 
 // ---- GitHub: device flow, plus the web leg on the same instance ----------------------------------------------
 
+// sessionSteps: /session, /session.js and /logout (#2373) with and without the issued cookie and the declared origin.
+func sessionSteps(prefix string) []step {
+	get := func(name, path string, want int, h ...string) step {
+		m := map[string]string{}
+		for i := 0; i+1 < len(h); i += 2 {
+			m[h[i]] = h[i+1]
+		}
+		return step{name: name, method: "GET", path: prefix + path, hdr: m, want: want}
+	}
+	ck, o := cookieName+"={session}", "https://cloud.example.org"
+	return []step{
+		get("session of the signed-in owner", "/session", 200, "Cookie", ck, "Origin", o),
+		get("session without an Origin", "/session", 200, "Cookie", ck),
+		get("session without a cookie", "/session", 401, "Origin", o),
+		get("session for a foreign origin", "/session", 403, "Cookie", ck, "Origin", "https://evil.example.net"),
+		get("session script", "/session.js", 200, "Cookie", ck, "Referer", o+"/", "Sec-Fetch-Site", "same-site"),
+		get("session script signed out", "/session.js", 200, "Referer", o+"/page"),
+		get("session script without a referer", "/session.js", 403, "Cookie", ck),
+		get("session script for a look-alike referer", "/session.js", 403, "Cookie", ck, "Referer", o+".evil.net/"),
+		get("session script cross site", "/session.js", 403, "Cookie", ck, "Referer", o+"/", "Sec-Fetch-Site", "cross-site"),
+		get("logout", "/logout?rd=https%3A%2F%2Fcloud.example.org%2Fx", 302, "Cookie", ck),
+		get("logout to a foreign target", "/logout?rd=https%3A%2F%2Fevil.example.net%2F", 302),
+		get("logout cross site", "/logout", 403, "Sec-Fetch-Site", "cross-site"),
+	}
+}
+
 func deviceSteps(prefix string, withSecret bool) []step {
 	dev := func(name string, want int, extra ...string) step {
 		return step{name: name, method: "POST", path: prefix + "/device", hdr: jsonPost(append([]string{"X-Real-IP", "198.51.100.7"}, extra...)...), body: `{}`, want: want}
@@ -176,6 +203,7 @@ func deviceSteps(prefix string, withSecret bool) []step {
 	p.cap = capCookie("session", cookieName)
 	s = append(s, p, poll("poll after success", "{sid_1}", 404))
 	s = append(s, step{name: "auth with the issued cookie", method: "GET", path: prefix + "/auth", hdr: map[string]string{"Cookie": cookieName + "={session}"}, want: 202})
+	s = append(s, sessionSteps(prefix)...)
 	// DC-2: slow_down then a stranger
 	flow("2")
 	p = poll("poll slow down", "{sid_2}", 200)

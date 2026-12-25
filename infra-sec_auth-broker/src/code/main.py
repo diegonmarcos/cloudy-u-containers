@@ -18,6 +18,12 @@ session cookie, so `<prefix>/auth` on any instance admits a session issued by an
                            POST <prefix>/verify {sid, code}; recovery path with no vault/Authelia/TOTP dependency (#1118)
   GET  <prefix>/cf-auth    forward_auth target: 202 + X-Auth-Request-Email for a valid Cloudflare Access JWT, else 401
   GET  <prefix>/auth       forward_auth target: 202 + X-Auth-Request-Email on a valid session, else 401
+  GET  <prefix>/session    who is signed in: 200 {login, provider, expires} or 401; CORS (with credentials) only for
+                           `auth_broker.session_origins`; a foreign Origin gets 403. No token and no cookie in the body
+  GET  <prefix>/session.js the same answer as `window.__fleetSession(<object|null>);` for a <script> tag (#2373: the edge
+                           overwrites Access-Control-Allow-Origin, so a page cannot read /session); refused unless the
+                           Referer is one of session_origins and the request is not cross-site
+  GET  <prefix>/logout?rd= clears the session cookie and 302s to rd (same rule as sign-in); refused cross-site
   GET  <prefix>/health     200 {"enabled": bool, "provider": id}
 
 Identity: the provider's user is checked against the allowlist declared in build.json
@@ -50,6 +56,7 @@ class Broker:
         self.states = {}                     # web flow: state -> pending authorization
         self.cookie_name = ab["cookie_name"]
         self.cookie_domain = ab.get("cookie_domain", "")
+        self.origins = list(ab.get("session_origins", []))   # pages allowed to ask who is signed in
         self.ttl = int(ab.get("cookie_expire_seconds", 43200))
         self.rd_domain = ab.get("rd_domain", "diegonmarcos.com")
         self.emails = [e.strip().lower() for e in ab.get("allowed_emails", [])]
@@ -240,6 +247,18 @@ class Broker:
                 e = self.check_cookie(v)
                 if e:
                     return e
+        return None
+
+    def claims(self, cookie_header):
+        """{login, provider, expires} of the first valid session whose identity is still allowlisted, else None."""
+        for part in (cookie_header or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == self.cookie_name and self.check_cookie(v):
+                d = json.loads(b64d(v.split(".")[1]))
+                sub = str(d["sub"]).lower()
+                gh = next((a for a in self.gh if a["email"].lower() == sub), None)
+                if gh or sub in self.emails:
+                    return {"login": gh["login"] if gh else sub, "provider": str(d.get("p", "")), "expires": int(d["exp"])}
         return None
 
     def set_cookie(self, value, max_age):
@@ -601,6 +620,25 @@ def make_handler(b):
             if op == "/auth":
                 e = b.session_email(self.headers.get("Cookie"))
                 return self.send(202, b"", "text/plain", [("X-Auth-Request-Email", e)]) if e else self.send(401, b"", "text/plain")
+            cross_site = self.headers.get("Sec-Fetch-Site") == "cross-site"
+            if op == "/session":
+                o = self.headers.get("Origin") or ""
+                if o and o not in b.origins:
+                    return self.send(403, {"error": "forbidden"})
+                cors = [("Access-Control-Allow-Origin", o), ("Access-Control-Allow-Credentials", "true")] if o else []
+                c = b.claims(self.headers.get("Cookie"))
+                return self.send(200 if c else 401, c or {"error": "unauthorized"}, extra=cors + [("Vary", "Origin")])
+            if op == "/session.js":
+                ref = self.headers.get("Referer") or ""
+                if cross_site or not any(ref.startswith(o + "/") for o in b.origins):
+                    return self.send(403, b"", "text/plain")
+                js = "window.__fleetSession(%s);\n" % json.dumps(b.claims(self.headers.get("Cookie")))
+                return self.send(200, js, "application/javascript; charset=utf-8")
+            if op == "/logout":
+                if cross_site:
+                    return self.send(403, b"", "text/plain")
+                rd = b.safe_rd((urllib.parse.parse_qs(u.query).get("rd") or [""])[0])
+                return self.send(302, b"", "text/plain", [("Location", rd), ("Set-Cookie", b.set_cookie("", 0))])
             if op == "/cf-auth":
                 e = b.cf_email(self.headers.get("Cf-Access-Jwt-Assertion"))
                 return self.send(202, b"", "text/plain", [("X-Auth-Request-Email", e)]) if e else self.send(401, b"", "text/plain")
