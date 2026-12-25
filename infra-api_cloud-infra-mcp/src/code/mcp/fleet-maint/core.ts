@@ -16,6 +16,8 @@ export interface Deps {
 }
 
 const RUNNING = new Set(["running", "restarting", "paused"]);
+// oci-apps puts the nix profile's busybox df/du first on a non-interactive PATH (no df -x, no du -B): system tools first.
+const SYSTEM_PATH = "PATH=/usr/bin:/bin:$PATH";
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 // ── secrets never leave ──────────────────────────────────────────────────────────────────────────────
@@ -252,14 +254,15 @@ export function createHandlers(deps: Deps) {
     disk: (a: { vm: string }, extra?: unknown) => run("disk.report", a.vm, extra, async () => {
       const { id, alias } = deps.vm(a.vm);
       const roots = (decl.data_roots as string[]).map(q).join(" ");
-      const s = sections(await onVm(alias, `echo @@DF
+      const s = sections(await onVm(alias, `${SYSTEM_PATH}
+echo @@DF
 df -PB1 -x tmpfs -x devtmpfs -x overlay -x squashfs
 echo @@ROOTK
 df -Pk / | awk 'NR==2{print $4}'
 echo @@DOCKER
 docker system df 2>&1
 echo @@DIRS
-for r in ${roots}; do [ -d "$r" ] || continue; echo "root $r"; o=$(timeout 60 sudo -n du -x -B1 --max-depth=1 "$r" 2>/dev/null) || echo "incomplete $r"; printf '%s' "$o" | sort -rn | head -11; echo; done
+for r in ${roots}; do sudo -n test -d "$r" || continue; echo "root $r"; o=$(timeout 60 sudo -n du -x -B1 --max-depth=1 "$r" 2>/dev/null) || echo "incomplete $r"; printf '%s' "$o" | sort -rn | head -11; echo; done
 echo @@END`, 300_000));
       if (!s.END) throw new Error("incomplete disk report from the VM");
       const dirs: Record<string, { path: string; bytes: number }[]> = {};

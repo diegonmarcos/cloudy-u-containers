@@ -182,6 +182,15 @@ const CHECKS: Record<string, (core: any) => Promise<void>> = {
     assert.deepEqual([m.burst_mib, m.need_mib, m.verdict], [9000, 16578, "refuse"]);
     assert.equal(c.runnerPreflight(147456, 16578, many, k).verdict, "pass");
   },
+  "the disk report uses the system df and du and sees root-only roots": async (c) => {
+    const { deps, log } = fakes();
+    const r = json(await c.createHandlers(deps).disk({ vm: "vm1" }, EXTRA));
+    const script = log.ssh.find((x) => x.includes("@@DOCKER"))!;
+    assert.ok(script.startsWith("PATH=/usr/bin:/bin:$PATH\n"), script);
+    assert.ok(script.includes('sudo -n test -d "$r"'), script);
+    assert.equal(r.df[0].mount, "/");
+    assert.deepEqual(r.largest_dirs["/var/log"], [{ path: "/var/log/journal", bytes: 300 }]);
+  },
   "every call leaves one audit line with caller, target and result": async (c) => {
     const { deps, log } = fakes();
     const h = c.createHandlers(deps);
@@ -209,6 +218,7 @@ const MUTANTS: [string, string, string, string][] = [
   ["dispatch defaults to real", "ship.dispatch is a dry run by default", "const dry = a.dry_run !== false, vm", "const dry = a.dry_run === true, vm"],
   ["drift forgets the declared side", "drift against the fixture", "live.filter((c) => !d.containers.has(c.name))", "live.filter(() => false)"],
   ["reserve of the whole disk", "runner preflight is the Ship's formula", "c.SHIP_OS_RESERVE_GB * 1024;", "0;"],
+  ["busybox df and du", "the disk report uses the system df and du and sees root-only roots", "`${SYSTEM_PATH}\necho @@DF", "`echo @@DF"],
   ["no audit on success", "every call leaves one audit line with caller, target and result", 'deps.audit(tool, scrub(target, env), "ok", caller);', ""],
 ];
 
