@@ -401,6 +401,8 @@ def declared_since_freeze(r):
     r["errors_only"]["exempt_topics"] = ["dev_commits"]
     r["errors_only"]["info_topics"].remove("dev_commits")
     r["errors_only"]["_doc_exempt"] = B["alert_routing"]["errors_only"]["_doc_exempt"]
+    r["errors_only"]["dedup_exempt_topics"] = ["ci_gha"]      # #2323 every failed run posts
+    r["errors_only"]["_doc_dedup_exempt"] = B["alert_routing"]["errors_only"]["_doc_dedup_exempt"]
     return r
 FR = declared_since_freeze(FR)
 perr = route_parity(FR, B["alert_routing"])
@@ -449,5 +451,34 @@ lr = mmp.Router(R, lapi, lambda ch, text, hook=None: lhooks.append((ch, text)), 
 lr.handle("health_resources", m("[web-server] Tier-1 CIRCUIT OPEN: x", pri=5))
 check("P before the in-place rename runs, the router posts to the former channels (c3_infra_oci-mail, c3_obsv_health): no message lost", [h[0] for h in lhooks] == ["c3_infra_oci-mail", "c3_obsv_health"])
 check("P a missing channel is looked up again after a minute (a renamed channel is found under its new name)", "_miss" in open(os.path.join(HERE, "mm-provision.py")).read() and lr._miss)
+
+# G #2323 c3-stores-2-build-gha names the ci_gha feed as its source, is what ci_gha routes to, and receives every failed run
+GHA, FEED = "c3-stores-2-build-gha", "https://rss.diegonmarcos.com/feed/c/ci_gha.atom"
+def gha_bad(cfg):
+    rt = dict(cfg["alert_routing"], chat_tree=TREE)
+    bad = []
+    if (cfg.get("channel_sources") or {}).get(GHA) != FEED:
+        bad.append("the channel does not name the ci_gha source")
+    if (mmp.channel_feeds([], [{"name": GHA, "topics": ["ci_gha"]}], cfg.get("channel_sources")).get(GHA) or [None])[0] != FEED:
+        bad.append("RSS URL 1 of the channel is not the ci_gha feed")
+    if mmp.route_channels("ci_gha", m("[r] wf", "x", 4, ["x"]), rt, IDS) != [GHA]:
+        bad.append("ci_gha does not route to the channel")
+    title = "[cloudy-u-android] WebApps sync"
+    post = lambda i: {"id": i, "root_id": "", "create_at": __import__("time").time() * 1000 - 60e3, "message": "**ALERT**\n**%s**\nrun %s" % (title, i)}
+    hooks = []
+    mmp.Router(rt, API([post("r1")]), lambda ch, text, hook=None: hooks.append(ch), lambda: "t", lambda: IDS).handle("ci_gha", m(title, "run r2", 4, ["x"]))
+    if hooks != [GHA]:
+        bad.append("a second failed run of one workflow does not post")
+    api = API([post("r2"), post("r1")])
+    mmp.Router(rt, api, lambda *a: None, lambda: "t", lambda: IDS).handle("info_digest", m(title, "Status: completed (success)", 2, ["white_check_mark", "from-ci_gha"]))
+    if sorted(c[1] for c in api.calls if c[0] == "PUT") != ["/posts/r1/patch", "/posts/r2/patch"]:
+        bad.append("a success does not resolve every open failed run")
+    return bad
+def mutated(f):
+    c = copy.deepcopy(B); f(c); return gha_bad(c)
+check("G " + GHA + " declares the ci_gha source and receives every failed run: " + "; ".join(gha_bad(B)), gha_bad(B) == [])
+check("G red on mutant: the source is not declared", "the channel does not name the ci_gha source" in mutated(lambda c: c["channel_sources"].pop(GHA)))
+check("G red on mutant: ci_gha routed elsewhere", "ci_gha does not route to the channel" in mutated(lambda c: c["alert_routing"]["topic_channels"].update(ci_gha="c3-stores-4-run-dagu")))
+check("G red on mutant: repeat failures de-duplicated by title again", "a second failed run of one workflow does not post" in mutated(lambda c: c["alert_routing"]["errors_only"].pop("dedup_exempt_topics")))
 
 print("FAILED" if fails else "PASS", len(fails)); sys.exit(1 if fails else 0)

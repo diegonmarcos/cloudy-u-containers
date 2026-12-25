@@ -1294,6 +1294,8 @@ class Router:
             return []
         did = []
         names = [channel] if channel else route_channels(topic, msg, self.routing, self.peers_fn())
+        eo = self.routing.get("errors_only") or {}
+        every = topic in (eo.get("dedup_exempt_topics") or [])    # #2323 each message is its own event (one ci_gha post per failed run)
         for name in names:
             if not self.exists(name):
                 # #2215 not renamed yet: the channel's former name (renamed_from / from / host legacy prefix), then the topic's own channel
@@ -1303,7 +1305,7 @@ class Router:
                 name = legacy
             if action == "post":
                 # #2243 two pushes to one repo share a title: an exempt feed is never de-duplicated by title
-                if topic not in ((self.routing.get("errors_only") or {}).get("exempt_topics") or []) and self.is_duplicate(name, msg):
+                if not every and topic not in (eo.get("exempt_topics") or []) and self.is_duplicate(name, msg):
                     continue
                 self.webhook(name, format_message(msg), hook)
                 did.append(("post", name))
@@ -1312,11 +1314,13 @@ class Router:
                 body = r.json() if r.ok else {}
                 posts = [body["posts"][i] for i in body.get("order", []) if i in body.get("posts", {})]
                 hit = find_open_post(posts, msg, self.routing)
-                if hit:
+                while hit:
                     self.api("POST", "/posts", json={"channel_id": self.channel_id(name), "root_id": hit["id"],
                                                      "message": "Resolved: " + (msg.get("title") or "recovered")})
                     self.api("PUT", f"/posts/{hit['id']}/patch", json={"message": "[RESOLVED] " + hit["message"]})
                     did.append(("resolve", name))
+                    posts = [p for p in posts if p is not hit]
+                    hit = find_open_post(posts, msg, self.routing) if every else None
         return did
 
 
