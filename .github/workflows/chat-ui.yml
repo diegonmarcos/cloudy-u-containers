@@ -94,10 +94,10 @@ jobs:
             user-comm_chat-mattermost/src/code/chat-ui-e2e/shots
             user-comm_chat-mattermost/src/code/chat-ui-e2e/test-results
             user-comm_chat-mattermost/src/code/chat-ui-e2e/mutants.txt
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: chat-ui-comparison
           path: user-comm_chat-mattermost/src/code/chat-ui-e2e/comparison
-          if-no-files-found: ignore
           if-no-files-found: ignore
