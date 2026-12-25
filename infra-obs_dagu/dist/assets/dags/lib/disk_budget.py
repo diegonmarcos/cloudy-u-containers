@@ -23,6 +23,8 @@ DF_TIMEOUT = 300  # below the DAG's 15-minute period
 DU_BUDGET = 480
 UNMEASURED = []
 LOCK = "/tmp/disk-budget.lock"
+# #2340: written after a check without alerts; with "every_minutes" declared for a VM the next full walk waits that long.
+STAMP = "/tmp/disk-budget.clean"
 
 
 def evaluate(decl, m, quiet=None):
@@ -210,6 +212,15 @@ def main():
     if lock is None:
         print("BUSY|%s: the previous disk budget check is still running, not started again" % decl["name"])
         sys.exit(3)
+    every = decl.get("every_minutes", 0)
+    if every:
+        try:
+            age = (time.time() - os.path.getmtime(STAMP)) / 60
+        except OSError:
+            age = None
+        if age is not None and 0 <= age < every:
+            print("SKIP|%s: last check without alerts %d min ago, the next full one after %d min" % (decl["name"], age, every))
+            return
     quiet = []
     m = measure()
     alerts, stops = evaluate(decl, m, quiet)
@@ -228,6 +239,11 @@ def main():
             alerts.append(("stopfail-" + name, 5, "%s: could not stop %s: %s" % (decl["name"], name, reason)))
     for key, prio, text in alerts:
         print("ALERT|%s|%d|%s" % (key, prio, text.replace("|", "/").replace("\n", " ")))
+    if alerts:
+        if os.path.exists(STAMP):
+            os.remove(STAMP)
+    else:
+        open(STAMP, "w").close()
     print("INFO|%s checked, %d alert(s), %d stopped" % (decl["name"], len(alerts), len(stops)))
 
 

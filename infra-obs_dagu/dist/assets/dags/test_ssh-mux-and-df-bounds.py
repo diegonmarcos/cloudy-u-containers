@@ -81,7 +81,7 @@ def measure_with(code):
         if args[0] == "timeout":
             raise subprocess.CalledProcessError(code, args)
         return "" if args[:2] == ("docker", "ps") else "h\n/dev/sda1 100 50 50 50% /\n"
-    db.sh, db.du = fake, lambda p: 0
+    db.sh, db.du = fake, lambda *_: 0
     return db.measure()
 
 

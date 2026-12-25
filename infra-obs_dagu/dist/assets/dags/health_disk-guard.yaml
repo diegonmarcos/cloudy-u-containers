@@ -124,9 +124,14 @@ steps:
         OUT=""
         for try in 1 2 3; do
           OUT=$($SSH "$TARGET" python3 - "$DECL" < "$LIB/disk_budget.py" 2>&1) || true
-          printf '%s\n' "$OUT" | grep -q '^INFO|' && break
+          printf '%s\n' "$OUT" | grep -qE '^(INFO|SKIP)\|' && break
           [ "$try" = 3 ] || sleep "${RETRY_SLEEP:-20}"
         done
+        # not measured this run (#2340, "every_minutes"): open alerts stay exactly as they are
+        if printf '%s\n' "$OUT" | grep -q '^SKIP|'; then
+          printf '%s\n' "$OUT"
+          continue
+        fi
         if ! printf '%s\n' "$OUT" | grep -q '^INFO|'; then
           echo "$NAME: NOT CHECKED"
           printf '%s\n' "$OUT" | tail -5
