@@ -45,6 +45,19 @@ RUN ARCH=$(uname -m) && \
     curl -sfL "https://github.com/mikefarah/yq/releases/download/v4.45.1/yq_linux_${YQ_ARCH}" -o /usr/local/bin/yq && \
     chmod +x /usr/local/bin/yq
 
+# ssh connection sharing for every DAG step. ops_git-sync alone dials oci-apps about 50 times per run and several DAGs
+# start on the same minute, so sshd (MaxStartups 3:50:10) dropped connections and posted "beginning MaxStartups
+# throttling" to health_resources. One authenticated connection per user@host now carries the sessions. Command-line
+# options still win; alpine's ssh_config includes this directory. Guard: dags/test_ssh-mux-and-df-bounds.py.
+RUN mkdir -p /etc/ssh/ssh_config.d && printf '%s\n' \
+    'Host *' \
+    '  ControlMaster auto' \
+    '  ControlPath /tmp/ssh-mux-%C' \
+    '  ControlPersist 120' \
+    '  ServerAliveInterval 15' \
+    '  ServerAliveCountMax 3' \
+    > /etc/ssh/ssh_config.d/10-mux.conf
+
 # Create dagu user (UID 1000 — compose mounts /home/dagu/.ssh)
 RUN addgroup -g 1000 dagu && adduser -D -u 1000 -G dagu -h /home/dagu dagu
 

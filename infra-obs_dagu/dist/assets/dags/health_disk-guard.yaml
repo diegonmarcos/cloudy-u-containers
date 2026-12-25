@@ -93,7 +93,7 @@ steps:
           VMMSG="${NAME}: ${PCT}% used, ${FREE} GB free (${FREE_MIB} MiB; warn<${NEED} MiB, crit<${R} MiB = runtime reserve)\n"
           ALERTS="${ALERTS}${VMMSG}"
           # Where the space is, so the alert is actionable. Read-only.
-          DF=$($SSH "$USER@$IP" "docker system df 2>/dev/null | head -5" 2>/dev/null || true)
+          DF=$($SSH "$USER@$IP" "timeout 60 docker system df 2>/dev/null | head -5" 2>/dev/null || true)
           [ -n "$DF" ] && VMMSG="${VMMSG}${DF}\n"
           alert_fire "disk-guard-$NAME" health_resources "$VMPRIO" "Disk guard: $NAME" \
             "$(printf "Disk guard:\n%b\nDagu: https://workflows.diegonmarcos.com" "$VMMSG")" "warning,floppy_disk"
