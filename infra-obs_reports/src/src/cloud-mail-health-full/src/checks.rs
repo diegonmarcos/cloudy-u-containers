@@ -30,9 +30,43 @@ pub async fn tcp(ip: &str, port: u16) -> bool {
     }
 }
 
+/// How often a throttled probe asks again.
+pub const THROTTLE_RETRIES: u32 = 2;
+
+/// The edge rate-limits anonymous requests per client address, and this runner shares its address with everything else on
+/// its host, so a 429 says the probe was throttled, not that the service is down (#2341: four live checks failed that
+/// way). The wait the edge asks for, when the answer is a 429; a minute window is the longest it can be.
+pub fn throttle_wait(status: u16, retry_after: Option<&str>) -> Option<Duration> {
+    if status != 429 {
+        return None;
+    }
+    let asked = retry_after.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(60);
+    Some(Duration::from_secs(asked.clamp(1, 65)))
+}
+
+/// Send with HTTP_TIMEOUT per attempt; on 429 wait and ask again. The last answer is returned as it is, so a probe that
+/// stays throttled still fails with 429 as its cause.
+pub async fn send_unthrottled(
+    req: reqwest::RequestBuilder,
+) -> Result<Result<reqwest::Response, reqwest::Error>, tokio::time::error::Elapsed> {
+    for _ in 0..THROTTLE_RETRIES {
+        let Some(again) = req.try_clone() else { break };
+        let out = timeout(HTTP_TIMEOUT, again.send()).await;
+        let wait = match &out {
+            Ok(Ok(r)) => throttle_wait(r.status().as_u16(), r.headers().get("retry-after").and_then(|v| v.to_str().ok())),
+            _ => None,
+        };
+        match wait {
+            Some(w) => tokio::time::sleep(w).await,
+            None => return out,
+        }
+    }
+    timeout(HTTP_TIMEOUT, req.send()).await
+}
+
 /// Native HTTP GET with reqwest
 pub async fn http_get(client: &Client, url: &str) -> (bool, u16, String) {
-    match timeout(HTTP_TIMEOUT, client.get(url).send()).await {
+    match send_unthrottled(client.get(url)).await {
         Ok(Ok(resp)) => {
             let code = resp.status().as_u16();
             let ok = code >= 200 && code < 500 && code != 502;
@@ -236,5 +270,20 @@ pub async fn curl_status(url: &str, timeout_secs: u64) -> (bool, String) {
             (ok, code)
         }
         _ => (false, "0".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod throttle_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_429_is_waited_out_and_never_longer_than_the_window() {
+        assert_eq!(throttle_wait(429, Some("12")), Some(Duration::from_secs(12)));
+        assert_eq!(throttle_wait(429, None), Some(Duration::from_secs(60)));
+        assert_eq!(throttle_wait(429, Some("3600")), Some(Duration::from_secs(65)));
+        for code in [200, 302, 401, 500, 502] {
+            assert_eq!(throttle_wait(code, Some("5")), None, "{code} is a real answer");
+        }
     }
 }

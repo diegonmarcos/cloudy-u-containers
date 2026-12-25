@@ -62,10 +62,15 @@ pub fn held_vms() -> Vec<String> {
     held(&read("build-notify.json"))
 }
 
-/// The state a VM should be in: running, or stopped when it is declared held.
-pub fn state_is_expected(status: &str, is_held: bool) -> bool {
-    status.eq_ignore_ascii_case("RUNNING")
-        || (is_held && ["TERMINATED", "STOPPED"].iter().any(|s| status.eq_ignore_ascii_case(s)))
+/// The verdict on a VM's cloud state: a VM declared held is suspended and has none (never counted, so never a failure,
+/// whatever the provider says or cannot say); any other VM must be running.
+pub fn vm_verdict(status: &str, is_held: bool) -> Option<bool> {
+    (!is_held).then(|| status.eq_ignore_ascii_case("RUNNING"))
+}
+
+/// The VMs among `aliases` that are declared held, for the report's "suspended, not counted" lines.
+pub fn suspended(aliases: &[&str], held: &[String]) -> Vec<String> {
+    aliases.iter().filter(|a| held.iter().any(|h| h == *a)).map(|a| a.to_string()).collect()
 }
 
 #[cfg(test)]
@@ -94,11 +99,15 @@ mod tests {
     }
 
     #[test]
-    fn a_held_vm_is_expected_stopped_and_only_a_held_one() {
-        assert_eq!(held(&json!({"alert_layout": {"held": [{"id": "gcp-proxy"}]}})), vec!["gcp-proxy".to_string()]);
-        assert!(state_is_expected("RUNNING", false));
-        assert!(state_is_expected("TERMINATED", true));
-        assert!(!state_is_expected("TERMINATED", false));
-        assert!(!state_is_expected("API_FAIL", true));
+    fn a_held_vm_is_never_counted_and_only_a_held_one() {
+        let h = held(&json!({"alert_layout": {"held": [{"id": "gcp-proxy"}]}}));
+        assert_eq!(h, vec!["gcp-proxy".to_string()]);
+        for s in ["TERMINATED", "RUNNING", "CLI_UNAVAILABLE", "API_FAIL"] {
+            assert_eq!(vm_verdict(s, true), None, "{s}");
+        }
+        assert_eq!(vm_verdict("RUNNING", false), Some(true));
+        assert_eq!(vm_verdict("TERMINATED", false), Some(false));
+        assert_eq!(vm_verdict("CLI_UNAVAILABLE", false), Some(false));
+        assert_eq!(suspended(&["oci-mail", "gcp-proxy"], &h), h);
     }
 }

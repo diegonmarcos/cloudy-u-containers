@@ -162,22 +162,12 @@ pub const OCI_RELAY_HOST: &str = "smtp.email.eu-marseille-1.oci.oraclecloud.com"
 pub const OCI_RELAY_PORT: u16 = 587;
 pub const AWS_RELAY_HOST: &str = "email-smtp.us-east-1.amazonaws.com";
 pub const AWS_RELAY_PORT: u16 = 587;
-pub const HTTP_TO_SMTP_PROXY_API_DOMAIN: &str = "api.diegonmarcos.com";
-pub const HTTP_TO_SMTP_PROXY_API_PATH: &str = "/http-to-smtp-proxy-api";
-// Bridge listen port. Source of truth: cloud-repo
-// a_solutions/infra-api_cloudy-mail-http-to-smtp-api/build.json::ports.app = 8090
-// (also main.rs LISTEN_PORT default 8090 + Dockerfile EXPOSE 8090).
-// Was 8080 — a stale value that probed a DIFFERENT service on gcp-proxy,
-// making IN→4 a false-OK (8080 also happens to be open, so the wrong-port
-// probe silently passed while never touching the actual bridge).
-#[allow(dead_code)]
-pub const HTTP_TO_SMTP_PROXY_API_PORT: u16 = 8090;
-
 // #2063 (2026-12-09): the inbound bridge hop the CF Worker actually uses is c3-public-api on oci-apps
-// (wrangler.toml HTTP_TO_SMTP_PROXY_API_URL = https://api.diegonmarcos.com/pub/mail/http-to-smtp; the hub
-// Caddy proxies /pub/* to 10.0.0.6:8087). The gcp-proxy bridge above was decommissioned 2026-05-21 and is
-// retired from the hub (deploy.retired_hosts), so IN→4 probes this hop instead. The two constants above stay
-// as the record of the old hop.
+// (wrangler.toml HTTP_TO_SMTP_PROXY_API_URL; the hub Caddy proxies /pub/* to 10.0.0.6:8087). The old
+// http-to-smtp-proxy-api bridge on gcp-proxy was decommissioned 2026-05-21 and is retired
+// (infra-api_cloudy-mail-http-to-smtp-api enabled=false, deploy.retired_hosts), so nothing probes it (#2341).
+pub const MAIL_BRIDGE_PUBLIC_URL: &str = "https://api.diegonmarcos.com/pub/mail/http-to-smtp";
+pub const MAIL_BRIDGE_DNS: &str = "c3-public-api.mesh.diegonmarcos.com";
 pub const MAIL_BRIDGE_WG_IP: &str = "10.0.0.6";
 // Source of truth: a_solutions/infra-api_c3-public-api/build.json::ports.app = 8087.
 pub const MAIL_BRIDGE_PORT: u16 = 8087;

@@ -11,7 +11,7 @@ use std::time::Instant;
 //
 // OUTBOUND: mail_send → Maddy :465 → OCI relay :587 → (retry: AWS :587) → dest MX
 // INBOUND:  Resend → CF MX → CF Worker → api.diegonmarcos.com/http-to-smtp-proxy-api (HTTPS)
-//           → Caddy gcp-proxy → http-to-smtp-proxy-api gcp-proxy :8090 → SMTP/WG → Maddy :25
+//           → Caddy hub → c3-public-api oci-apps :8087 (/pub/mail/http-to-smtp) → SMTP/WG → Maddy :25
 //           → dual-write: Maddy imapsql (:993)  AND  stalwart_queue → :2025 → Stalwart (:2993)
 //
 // The inbound path does NOT end at Maddy. Maddy is the WG-only MX; Stalwart is
@@ -87,33 +87,32 @@ pub async fn path_checker() -> Vec<Check> {
         severity: if mx_ok { Severity::Info } else { Severity::Critical },
     });
 
-    // Step 2: api.diegonmarcos.com/http-to-smtp-proxy-api HTTPS (CF Worker → Caddy)
+    // Step 2: the public URL the CF Worker posts to (CF Worker → Caddy → c3-public-api)
     let t = Instant::now();
-    let url = format!("https://{}{}/", HTTP_TO_SMTP_PROXY_API_DOMAIN, HTTP_TO_SMTP_PROXY_API_PATH);
-    let (_, code, detail) = http_get(&client, &url).await;
-    // http-to-smtp-proxy-api returns various codes, any non-timeout means the chain is alive
-    let ok = code > 0;
+    let (_, code, detail) = http_get(&client, MAIL_BRIDGE_PUBLIC_URL).await;
+    // a GET on a Bearer-gated POST route: any answer below 500 means the chain is alive
+    let ok = code > 0 && code < 500;
     checks.push(Check {
-        name: "IN→2 api.diegonmarcos.com/http-to-smtp-proxy-api HTTPS".into(),
+        name: "IN→2 api.diegonmarcos.com/pub/mail/http-to-smtp HTTPS".into(),
         passed: ok,
         details: format!("HTTP {} ({})", code, detail),
         duration_ms: t.elapsed().as_millis() as u64,
-        error: if ok { None } else { Some("Caddy/http-to-smtp-proxy-api unreachable from internet".into()) },
+        error: if ok { None } else { Some("Caddy/c3-public-api mail bridge unreachable from internet".into()) },
         severity: if ok { Severity::Info } else { Severity::Critical },
     });
 
-    // Step 3: Caddy → Hickory DNS resolves http-to-smtp-proxy-api.mesh.diegonmarcos.com
+    // Step 3: Caddy → Hickory DNS resolves the bridge's mesh name
     let t = Instant::now();
-    let dns_ok = match resolver.lookup_ip("http-to-smtp-proxy-api.mesh.diegonmarcos.com.").await {
+    let dns_ok = match resolver.lookup_ip(format!("{}.", MAIL_BRIDGE_DNS).as_str()).await {
         Ok(ips) => ips.iter().next().is_some(),
         Err(_) => false,
     };
     checks.push(Check {
-        name: "IN→3 Hickory DNS http-to-smtp-proxy-api.mesh.diegonmarcos.com".into(),
+        name: format!("IN→3 Hickory DNS {}", MAIL_BRIDGE_DNS),
         passed: dns_ok,
-        details: if dns_ok { format!("→ {}", PROXY_WG_IP) } else { "NXDOMAIN".into() },
+        details: if dns_ok { format!("→ {}", MAIL_BRIDGE_WG_IP) } else { "NXDOMAIN".into() },
         duration_ms: t.elapsed().as_millis() as u64,
-        error: if dns_ok { None } else { Some("Hickory DNS not resolving http-to-smtp-proxy-api.mesh.diegonmarcos.com".into()) },
+        error: if dns_ok { None } else { Some(format!("Hickory DNS not resolving {}", MAIL_BRIDGE_DNS)) },
         severity: if dns_ok { Severity::Info } else { Severity::Critical },
     });
 
@@ -264,14 +263,13 @@ async fn probe_jmap_well_known(
     url: &str,
 ) -> (bool, String) {
     use crate::checks::HTTP_TIMEOUT;
-    use tokio::time::timeout;
     let client = reqwest::Client::builder()
         .timeout(HTTP_TIMEOUT)
         .redirect(reqwest::redirect::Policy::limited(3))
         .danger_accept_invalid_certs(true)
         .build()
         .expect("jmap discovery client build");
-    let resp = match timeout(HTTP_TIMEOUT, client.get(url).send()).await {
+    let resp = match send_unthrottled(client.get(url)).await {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => return (false, format!("transport: {}", e)),
         Err(_) => return (false, "timeout".into()),
@@ -578,9 +576,9 @@ pub async fn preflight(
         ssh::cloud_vm_status("gcp-proxy"),
     );
     for (alias, status) in [("oci-mail", &mail_cloud), ("oci-apps", &apps_cloud), ("gcp-proxy", &proxy_cloud)] {
-        // #2067 a VM declared HELD is expected to be stopped; any other state than the declared one fails.
+        // #2341 a VM declared HELD is suspended: not counted, listed by main.rs as suspended.
         let held = crate::decl::held_vms().iter().any(|h| *h == alias);
-        let ok = crate::decl::state_is_expected(status, held);
+        let Some(ok) = crate::decl::vm_verdict(status, held) else { continue };
         let cli_unavailable = status == "CLI_UNAVAILABLE";
         // #392: a check that cannot run is scored as FAILED, never as passed.
         // cloud_vm_status reports CLI_UNAVAILABLE when the provider CLI is not
@@ -592,8 +590,6 @@ pub async fn preflight(
             passed: ok,
             details: if cli_unavailable {
                 format!("{}: cloud CLI not installed in this environment (not a VM health signal)", alias)
-            } else if held {
-                format!("{}: {} (declared held)", alias, status)
             } else {
                 format!("{}: {}", alias, status)
             },
@@ -1261,10 +1257,8 @@ echo "$r993" | grep "Not After" | head -1"#,
             // expected 302 -> auth.diegonmarcos.com in 0.48-1.24s. A tighter
             // deadline than the crate's own is a latency assertion nobody
             // asked for, dressed up as an availability failure.
-            let resp = cl.get(&url)
-                .send()
-                .await;
-            let (ok, detail) = match resp {
+            let resp = send_unthrottled(cl.get(&url)).await;
+            let (ok, detail) = match resp.map_err(|_| "timeout".to_string()).and_then(|r| r.map_err(|e| e.to_string())) {
                 Ok(r) => {
                     let status = r.status().as_u16();
                     let location = r.headers().get("location")

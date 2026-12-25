@@ -100,6 +100,8 @@ pub struct MailHealthResult {
     pub internals: Vec<Check>,
     pub config_drift: Vec<Check>,
     pub e2e_delivery: Vec<Check>,
+    /// VMs declared held: suspended, not counted in the summary.
+    pub suspended: Vec<String>,
     pub summary: Summary,
     pub timers: HashMap<String, u64>,
 }

@@ -22,6 +22,11 @@
       "cmd": "bash test-fleet-reach-mirror.sh",
       "cwd": "src"
     },
+    "mail-check-list": {
+      "cmd": "python3 test-mail-check-list.py",
+      "cwd": "src",
+      "_doc": "#2341 the mail health probes against the declarations: none on a retired or undeclared endpoint, no live mail name without one; mutants red."
+    },
     "stalwart-endpoint": {
       "cmd": "bash test-stalwart-endpoint.sh",
       "cwd": "src"

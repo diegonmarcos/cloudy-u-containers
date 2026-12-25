@@ -277,6 +277,7 @@ async fn main() -> Result<()> {
         internals,
         config_drift,
         e2e_delivery,
+        suspended: decl::suspended(&["oci-mail", "oci-apps", "gcp-proxy"], &decl::held_vms()),
         summary: Summary {
             total_checks: total_count,
             passed: passed_count,

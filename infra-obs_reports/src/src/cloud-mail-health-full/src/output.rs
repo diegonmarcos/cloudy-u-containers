@@ -55,7 +55,12 @@ pub fn build_template_vars(results: &MailHealthResult) -> HashMap<String, String
     vars.insert("GENERATED_DATE".into(), results.generated.clone());
 
     // Issues summary
-    vars.insert("ISSUES_SUMMARY".into(), build_issues_summary(results));
+    let suspended: String = results
+        .suspended
+        .iter()
+        .map(|vm| format!("\n  {vm}: suspended (declared held), not counted"))
+        .collect();
+    vars.insert("ISSUES_SUMMARY".into(), build_issues_summary(results) + &suspended);
 
     // Phase sections
     vars.insert("PATH_CHECKS".into(), format_checks(&results.path_checks));
