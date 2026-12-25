@@ -130,6 +130,8 @@
             "ready_log": { "type": "string" },
             "ready_timeout_seconds": { "type": "integer", "minimum": 1 },
             "drain_seconds": { "type": "integer", "minimum": 0 },
+            "validate": { "type": "string", "description": "sh command run in a one-off container of the NEW image (service env and mounts) before any recreate stops the old one" },
+            "stop_timeout_seconds": { "type": "integer", "minimum": 0, "description": "stop timeout of the old container in a recreate without standby (default 5)" },
             "max_memory_pressure": { "type": "integer", "minimum": 1, "maximum": 100 },
             "pressure_wait_seconds": { "type": "integer", "minimum": 0 },
             "sysctls": { "type": "array", "items": { "type": "string" } },

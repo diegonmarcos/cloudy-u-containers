@@ -20,6 +20,8 @@
       image = buildJson.containers.app.image;
       container_name = buildJson.containers.app.container_name;
       network_mode = "host";
+      # #2420 the redeploy that runs pull and validate before the old container is stopped.
+      labels = { "io.cloud.redeploy" = "validate-first"; };
       # Public-first resolver. Hickory (10.0.0.1) claims internal authority for
       # diegonmarcos.com, so certmagic's DNS-01 propagation SOA-discovery finds
       # hickory authoritative and queries IT for the _acme-challenge TXT — which
