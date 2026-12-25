@@ -133,6 +133,7 @@
     "ops_backup-offsite": {"cmd": "python3 src/dags/test_ops_backup-offsite.py"},
     "ops_git-drive-backup": {"cmd": "python3 src/dags/test_ops_git-drive-backup.py"},
     "health_ntfy-mattermost-sync": {"cmd": "python3 src/dags/test_health_ntfy-mattermost-sync.py"},
+    "report-routing": {"cmd": "python3 src/dags/test_report-routing.py", "_doc": "#2348 ops reports and the deploy digest go to info_digest, never an alert topic; declared VMs, no placeholder; retired proof DAGs stay gone; mutants red."},
     "sync_gitea-mirrors": {"cmd": "python3 src/dags/test_sync_gitea-mirrors.py"},
     "git-remote-creds": {"cmd": "python3 src/dags/test_git-remote-creds.py"},
     "ops_backup-gitea": {"cmd": "python3 src/dags/test_ops_backup-gitea.py"},

@@ -5,6 +5,11 @@ env:
   # `X: ${X}` env entry: a scheduled run resolves that at load time without the container environment and hands the step the literal text.
   - GH_ORG: diegonmarcos
   - GH_REPOS: cloudy-t-infra,cloudy-u-containers,cloudy-u-android,cloudy-u-desktop,cloudy-h-webapps-mob,cloudy-a-docs
+  # #2348 proof runs (notify-policy alert_layout.report_routing.proof_workflows; parity: cloudy-t-infra test_alert_layout.sh): workflow
+  # files whose result never posts to an alert topic. DISPATCH: only a hand-started run is a proof (a push run of the same file is a guard
+  # and still alerts). ALWAYS: every run is a proof leg.
+  - PROOF_DISPATCH: "*-mutation.yml *proof*.yml"
+  - PROOF_ALWAYS: "background-apps-1965.yml"
 mail_on:
   failure: false
   success: false
@@ -51,10 +56,11 @@ steps:
           | sort_by(.updated_at // .created_at)[]
           | [ key, (.workflow_id // 0), (.created_at // "?"), (if key == $newest then "newest" else "older" end),
               (.conclusion // "unknown"), (.head_branch // "?"), (.html_url // "?"), (.name // "unknown"),
-              (if (.updated_at // .created_at // $since) >= $since then "recent" else "old" end) ]
+              (if (.updated_at // .created_at // $since) >= $since then "recent" else "old" end),
+              ((.path // "?") | sub(".*/"; "") | sub("@.*"; "")), (.event // "?") ]
           | @tsv' "$TMP.runs" > "$TMP.tsv"
 
-        while IFS="$(printf '\t')" read -r KEY WF CREATED NEWEST CONCLUSION BRANCH HTML_URL WF_NAME AGE <&3; do
+        while IFS="$(printf '\t')" read -r KEY WF CREATED NEWEST CONCLUSION BRANCH HTML_URL WF_NAME AGE FILE EVENT <&3; do
           grep -qxF "$KEY" "$STATE/$repo.posted" && continue
           # errors only: ci_gha gets the runs that failed; success, skipped, neutral and cancelled go to the info channel
           # (tagged from-ci_gha, so Cloud Chat still resolves the earlier failure post).
@@ -66,7 +72,14 @@ steps:
             cancelled) PRIORITY=2; TAG="no_entry_sign,from-ci_gha"; TOPIC=info_digest ;;
             *)        PRIORITY=3; TAG="hourglass_flowing_sand" ;;
           esac
-          if [ "$TOPIC" = ci_gha ]; then
+          PROOF=0
+          set -f
+          for g in $PROOF_ALWAYS; do case "$FILE" in $g) PROOF=1 ;; esac; done
+          [ "$EVENT" = workflow_dispatch ] && for g in $PROOF_DISPATCH; do case "$FILE" in $g) PROOF=1 ;; esac; done
+          set +f
+          # #2348 a proof's result is a report: the info channel, with no from- tag, so it neither posts to nor resolves an alert channel
+          if [ "$PROOF" = 1 ]; then TOPIC=info_digest; PRIORITY=2; TAG="test_tube,proof"; fi
+          if [ "$PROOF" = 1 ] || [ "$TOPIC" = ci_gha ]; then
             [ "$AGE" = recent ] || continue
           else
             # a success of a workflow whose failure is still open resolves it; otherwise only the newest run is reported
@@ -86,7 +99,7 @@ steps:
             -H "Click: ${HTML_URL}" \
             -d "$MSG"; then
             printf '%s\n' "$KEY" >> "$STATE/$repo.posted"
-            if [ "$TOPIC" = ci_gha ] || [ "$CONCLUSION" = success ]; then
+            if [ "$PROOF" != 1 ] && { [ "$TOPIC" = ci_gha ] || [ "$CONCLUSION" = success ]; }; then
               awk -v w="$WF" '$1 != w' "$STATE/$repo.open" > "$TMP.open"
               [ "$TOPIC" = ci_gha ] && printf '%s %s\n' "$WF" "$CREATED" >> "$TMP.open"
               cp "$TMP.open" "$STATE/$repo.open"

@@ -481,4 +481,26 @@ check("G red on mutant: the source is not declared", "the channel does not name 
 check("G red on mutant: ci_gha routed elsewhere", "ci_gha does not route to the channel" in mutated(lambda c: c["alert_routing"]["topic_channels"].update(ci_gha="c3-stores-4-run-dagu")))
 check("G red on mutant: repeat failures de-duplicated by title again", "a second failed run of one workflow does not post" in mutated(lambda c: c["alert_routing"]["errors_only"].pop("dedup_exempt_topics")))
 
+# S #2348 what a publisher sends to the info topic is a report: it posts to the report channel only, never to the alert channel of its
+# from- topic, even when its body carries words like FAILED; the same words published to the alert topic itself still alert
+REPORT = R["topic_channels"]["info_digest"]
+def sent(topic, msg, router_mod=mmp):
+    hooks = []
+    router_mod.Router(dict(R, chat_tree=TREE), API([]), lambda ch, text, hook=None: hooks.append(ch), lambda: "t", lambda: IDS).handle(topic, msg)
+    return hooks
+CASES = [("Daily Connection Report", "Failed password for root: 40", "sec_connections"), ("Auth log analysis", "FAILED: 12 logins", "sec_audit")]
+for title, body, src in CASES:
+    got = sent("info_digest", m(title, body, 3, ["from-" + src]))
+    check("S the %s report goes to the report channel, not to %s: %s" % (title, src, got), got == [REPORT])
+    real = sent(src, m(title, body, 3, []))
+    check("S the same published to %s itself still alerts: %s" % (src, real), real == [R["topic_channels"][src]])
+check("S a low-priority all-good report posts nowhere", sent("info_digest", m("Daily Connection Report", "0 logins", 2, ["from-sec_connections"])) == [])
+import types
+src_text = open(os.path.join(HERE, "mm-provision.py")).read()
+broken = src_text.replace('if report and action == "post" and not channel:', "if False:")
+assert broken != src_text
+mutant = types.ModuleType("mm_mutant"); mutant.__file__ = os.path.join(HERE, "mm-provision.py")
+exec(compile(broken, "mm_mutant", "exec"), mutant.__dict__)
+check("S red on mutant: without the report rule the report mirrors into the alert channel", sent("info_digest", m(CASES[0][0], CASES[0][1], 3, ["from-sec_connections"]), mutant) == [R["topic_channels"]["sec_connections"]])
+
 print("FAILED" if fails else "PASS", len(fails)); sys.exit(1 if fails else 0)

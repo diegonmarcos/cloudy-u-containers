@@ -9,6 +9,7 @@ steps:
     command: |
       SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=5 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
       REPORT=""
+      HOSTS=""
       TOTAL=0
       VM_LIST="10.0.0.1:gcp-proxy:diego 10.0.0.3:oci-mail:ubuntu 10.0.0.4:oci-analytics:ubuntu 10.0.0.6:oci-apps:ubuntu"
       for vm_data in $VM_LIST; do
@@ -27,10 +28,15 @@ steps:
             REPORT="${REPORT}$RESTARTS\n"
           fi
           REPORT="${REPORT}\n"
+          HOSTS="$HOSTS $user@$ip"
         fi
       done
-      MSG=$(echo -e "Deploy Digest (24h): $TOTAL total restarts\n\n${REPORT}Action:\n  ssh <user>@<ip> 'docker ps --format \"table {{.Names}}\t{{.Status}}\"'\n\nDagu: https://workflows.diegonmarcos.com")
-      curl -s -X POST "$NTFY_URL/cicd_deploy-digest" \
+      # #2348 the action lines name the declared VMs (VM_LIST above): those that restarted, or all when none did
+      [ -n "$HOSTS" ] || for vm_data in $VM_LIST; do temp=${vm_data#*:}; HOSTS="$HOSTS ${temp#*:}@${vm_data%%:*}"; done
+      ACTIONS=""
+      for h in $HOSTS; do ACTIONS="${ACTIONS}  ssh $h 'docker ps --format \"table {{.Names}}\t{{.Status}}\"'\n"; done
+      MSG=$(echo -e "Deploy Digest (24h): $TOTAL total restarts\n\n${REPORT}Action:\n${ACTIONS}\nDagu: https://workflows.diegonmarcos.com")
+      curl -s -X POST "$NTFY_URL/info_digest" \
         -H "Title: Daily Deploy Digest ($TOTAL restarts)" \
         -H "Priority: 2" \
         -H "Tags: rocket" \
