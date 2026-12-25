@@ -6,10 +6,39 @@
 //   leg and maddy's is the non-mirroring maddy-direct target (no duplicate in
 //   Stalwart, which used to be fed by maddy's stalwart_queue).
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { generateKeyPairSync } from 'node:crypto';
-import worker, { _retry, MAIL_TARGETS } from './email-forwarder.js';
 
-_retry.sleep = async () => {};
+// EMAIL_FORWARDER points a mutant run at a changed copy of the worker.
+const { default: worker, _retry, MAIL_TARGETS, retryLeg } =
+  await import(process.env.EMAIL_FORWARDER || './email-forwarder.js');
+
+// Virtual clock: sleeps are recorded and woken in time order, so legs that wait at the same time do not add up.
+let clock = 0;
+let sleeps = [];
+let waiting = [];
+let pump = null;
+function wake() {
+  pump = null;
+  if (!waiting.length) return;
+  waiting.sort((a, b) => a.at - b.at);
+  const next = waiting.shift();
+  clock = Math.max(clock, next.at);
+  next.resolve();
+  pump = setTimeout(wake, 10);
+}
+_retry.now = () => clock;
+_retry.sleep = (ms) => new Promise((resolve) => {
+  sleeps.push(ms);
+  waiting.push({ at: clock + ms, resolve });
+  pump ??= setTimeout(wake, 10);
+});
+_retry.random = () => 0;
+// The declared store-leg schedule (#2420). Shortening it in the worker is a failure here.
+const SCHEDULE_MS = [1000, 2000, 4000, 8000, 16000];
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const env = {
   GOOGLE_EMAIL: 'me@x.test', GOOGLE_SA_EMAIL: 'sa@x.test',
@@ -53,6 +82,7 @@ function setup({ google = 0, maddy = 0, stalwart = 0, healthy = true, googleThro
 
 async function run(opts) {
   const { calls, logs } = setup(opts);
+  clock = 0; sleeps = [];
   const pending = [];
   const out = { rejected: null, forwarded: false };
   const message = {
@@ -69,6 +99,47 @@ async function run(opts) {
 }
 
 const tests = {
+  async 'a failed store leg is retried on the declared schedule inside the 30 s waitUntil limit'() {
+    const r = await run({ maddy: Infinity });
+    assert.equal(r.calls.maddy, 1 + SCHEDULE_MS.length);
+    assert.deepEqual(sleeps.slice(0, 4), SCHEDULE_MS.slice(0, 4));
+    assert.equal(sleeps[4], 29000 - 15000 - 1000);      // the last step is shortened to fit
+    assert.ok(clock < 30000, `ran to ${clock}ms`);
+  },
+  async 'jitter shortens each step by at most a quarter and all five retries still run'() {
+    _retry.random = () => 1;
+    try {
+      const r = await run({ stalwart: Infinity });
+      assert.deepEqual(sleeps, SCHEDULE_MS.map((ms) => ms * 0.75));
+      assert.equal(r.calls.stalwart, 6);
+    } finally { _retry.random = () => 0; }
+  },
+  async 'a gap of 20 s (an edge redeploy) loses no store copy'() {
+    setup();
+    clock = 0; sleeps = [];
+    const up = () => clock >= 20000;
+    const r = await retryLeg('x', async () => ({ ok: up(), status: up() ? 'ok' : 'HTTP 502' }),
+      { scheduleMs: SCHEDULE_MS, jitter: 0.25, deadline: 29000 }, 'HTTP 502');
+    assert.equal(r.ok, true);
+  },
+  async 'slow attempts stop at the window and the loss is still logged with its message-id'() {
+    const r0 = setup({ maddy: Infinity });
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const res = await inner(url, init);
+      if ((init?.headers || {})['X-Mail-Target'] === MAIL_TARGETS.maddy) clock += 10000;
+      return res;
+    };
+    clock = 0; sleeps = [];
+    const pending = [];
+    await worker.email({ from: 'a@s.test', to: 'me@x.test', headers: new Map([['Message-ID', '<slow@s.test>']]),
+      raw: new Response('b').body, setReject: () => {}, forward: async () => {} }, env, { waitUntil: (p) => pending.push(p) });
+    const start = clock;
+    await Promise.all(pending);
+    assert.ok(r0.calls.maddy < 6);
+    assert.ok(clock - start <= 30000 + 10000, 'no attempt is started after the window');
+    assert.ok(r0.logs.some((l) => /^MESH_LEG_LOST target=maddy message_id=<slow@s.test>/.test(l)));
+  },
   async 'both ok: accepted, no retries, no loss logs'() {
     const r = await run();
     assert.equal(r.rejected, null);
@@ -82,13 +153,13 @@ const tests = {
   async 'all three legs are attempted inline even if two fail'() {
     const r = await run({ google: Infinity, maddy: Infinity });
     assert.ok(r.inline.google >= 1 && r.inline.maddy >= 1 && r.inline.stalwart >= 1);
-    assert.deepEqual([r.calls.google, r.calls.maddy, r.calls.stalwart], [3, 3, 1]); // failed legs: 1 + 2 retries
+    assert.deepEqual([r.calls.google, r.calls.maddy, r.calls.stalwart], [3, 6, 1]); // google: 1 + 2 retries; a store leg: 1 + 5
     assert.equal(r.rejected, null);                 // stalwart landed -> accepted
   },
   async 'stalwart down, others ok: accepted; stalwart retried then JMAP_LEG_LOST'() {
     const r = await run({ stalwart: Infinity });
     assert.equal(r.rejected, null);
-    assert.equal(r.calls.stalwart, 3);
+    assert.equal(r.calls.stalwart, 6);
     assert.ok(r.logs.some((l) => /^JMAP_LEG_LOST target=stalwart message_id=<id1@s.test> from=a@s.test to=me@x.test status=HTTP 503/.test(l)));
     assert.ok(!r.logs.some((l) => /MESH_LEG_LOST|GOOGLE_LEG_LOST/.test(l)));
   },
@@ -107,7 +178,7 @@ const tests = {
   async 'maddy down, google ok: accepted; MESH_LEG_LOST target=maddy'() {
     const r = await run({ maddy: Infinity });
     assert.equal(r.rejected, null);
-    assert.equal(r.calls.maddy, 3);
+    assert.equal(r.calls.maddy, 6);
     assert.ok(r.logs.some((l) => /^MESH_LEG_LOST target=maddy message_id=<id1@s.test> from=a@s.test to=me@x.test status=HTTP 502/.test(l)));
   },
   async 'maddy transient: recovered by background retry, nothing logged lost'() {
@@ -152,6 +223,30 @@ let failed = 0;
 for (const [name, fn] of Object.entries(tests)) {
   try { await fn(); process.stdout.write(`ok:   ${name}\n`); }
   catch (e) { failed++; process.stdout.write(`FAIL: ${name}\n  ${e.message}\n`); }
+}
+
+// Mutants: each change to the worker must turn this file red.
+if (!process.env.EMAIL_FORWARDER) {
+  const { spawnSync } = await import('node:child_process');
+  const src = readFileSync(new URL('./email-forwarder.js', import.meta.url), 'utf8');
+  const mutants = {
+    'retry schedule shorter than declared': ['[1000, 2000, 4000, 8000, 16000]', '[1000, 2000]'],
+    'no 16 s step': ['4000, 8000, 16000]', '4000, 8000]'],
+    'window shorter than the schedule needs': ['windowMs: 29000', 'windowMs: 8000'],
+    'retries past the wall-time limit': ['windowMs: 29000', 'windowMs: 60000'],
+    'no jitter': ['jitter: 0.25,', 'jitter: 0,'],
+    'a lost leg is not logged': ["notifyLegLost('MESH_LEG_LOST'", "void ('MESH_LEG_LOST'"],
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'fwd-mutant-'));
+  let n = 0;
+  for (const [name, [from, to]] of Object.entries(mutants)) {
+    const file = join(dir, `m${n++}.mjs`);
+    const red = src.includes(from) && (writeFileSync(file, src.replace(from, to)),
+      spawnSync(process.execPath, [new URL(import.meta.url).pathname], { env: { ...process.env, EMAIL_FORWARDER: pathToFileURL(file).href } }).status !== 0);
+    if (!red) failed++;
+    process.stdout.write(`${red ? 'ok:  ' : 'FAIL:'} mutant '${name}' is red\n`);
+  }
+  rmSync(dir, { recursive: true, force: true });
 }
 process.stdout.write(failed ? `FAILED (${failed})\n` : 'PASS\n');
 process.exit(failed ? 1 : 0);

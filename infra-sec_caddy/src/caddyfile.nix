@@ -1672,6 +1672,7 @@ ${handleErrors}
   globalsBlock = subst {
     "@DEBUG_LINE@"  = if (global.debug or false) then "debug" else "";
     "@ADMIN_BIND@"  = global.admin_bind;
+    "@GRACE_PERIOD@" = global.grace_period or "30s";
     "@ORDER@"       = global.order;
     "@AUTO_HTTPS@"  = global.auto_https;
     "@HTTPS_PORT@"  = httpsPort;

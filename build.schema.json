@@ -115,6 +115,25 @@
           "type": "string",
           "description": "Additional flags passed to 'docker compose up' (e.g. '--build')"
         },
+        "hitless": {
+          "type": "object",
+          "description": "Redeploy without a gap (cloud-ship-container-step-deploy-hitless.sh): reload in place when only mounted config differs, else start a standby, drain the old container, recreate, drain the standby. For a host-network service whose listeners share the port.",
+          "required": ["container", "service", "reload", "drain", "ready_log", "ready_timeout_seconds", "drain_seconds"],
+          "additionalProperties": false,
+          "properties": {
+            "_doc": { "type": "string" },
+            "container": { "type": "string" },
+            "service": { "type": "string" },
+            "reload": { "type": "string", "description": "sh command run inside the running container that applies the mounted config" },
+            "drain": { "type": "string", "description": "sh command run inside one container that closes its listeners and keeps open connections" },
+            "require": { "type": "object", "required": ["file", "contains"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "contains": { "type": "string" } } },
+            "ready_log": { "type": "string" },
+            "ready_timeout_seconds": { "type": "integer", "minimum": 1 },
+            "drain_seconds": { "type": "integer", "minimum": 0 },
+            "sysctls": { "type": "array", "items": { "type": "string" } },
+            "mounted": { "type": "object", "additionalProperties": { "type": "string" } }
+          }
+        },
         "cutover_probe": {
           "type": "string",
           "description": "Cutover gate (cloud-ship-container-step-deploy-cutover.sh): a VM-side shell command run with PORT and ADDR exported after a ship displaced another container (a parity tester). It must exit 0 for the new container to keep the port; any other result restores the parked predecessor and the ship is red. Without it the gate falls back to an HTTP GET of the first healthcheck path, then a TCP connect."

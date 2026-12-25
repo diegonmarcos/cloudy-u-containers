@@ -226,6 +226,7 @@ ${lib.concatMapStringsSep "\n" mkMailL4Route mailL4}
   globalsBlock = subst {
     "@DEBUG_LINE@"  = if (global.debug or false) then "debug" else "";
     "@ADMIN_BIND@"  = global.admin_bind;
+    "@GRACE_PERIOD@" = global.grace_period or "30s";
     "@ORDER@"       = global.order;
     "@AUTO_HTTPS@"  = global.auto_https;
     "@ODT_ASK_URL@" = odt.ask_url or "http://127.0.0.1:2020";

@@ -2,6 +2,8 @@
   # Upstreams use raw WG IPs (not DNS) — Caddy is the *.mesh.diegonmarcos.com target
   @DEBUG_LINE@
   admin @ADMIN_BIND@
+  # #2420 a reload or drain closes long requests after this, like stop_grace_period did on a recreate
+  grace_period @GRACE_PERIOD@
   order @ORDER@
   # geo-fence (#1102): `error` must run before forward_auth so a denied country never reaches auth.
   order error first

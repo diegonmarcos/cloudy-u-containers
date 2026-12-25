@@ -6,6 +6,27 @@
   "category": "sec",
   "domain": "proxy.diegonmarcos.com",
   "deploy": {
+    "hitless": {
+      "_doc": "#2420 the edge is never taken down to redeploy: config only -> reload in place; new image, compose or secrets -> the new container is ready before the old one stops accepting. Engine: cloud-ship-container-step-deploy-hitless.sh.",
+      "container": "caddy",
+      "service": "caddy",
+      "reload": "caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address unix//run/caddy-admin.sock || caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address localhost:2019",
+      "drain": "echo '{\"admin\":{\"listen\":\"unix//run/caddy-admin.sock\"}}' > /tmp/caddy-drain.json && { caddy reload --config /tmp/caddy-drain.json --address unix//run/caddy-admin.sock || caddy reload --config /tmp/caddy-drain.json --address localhost:2019; }",
+      "require": {"file": "configs/Caddyfile", "contains": "admin unix//run/caddy-admin.sock"},
+      "ready_log": "serving initial configuration",
+      "ready_timeout_seconds": 240,
+      "drain_seconds": 20,
+      "sysctls": [
+        "net.ipv4.tcp_migrate_req=1"
+      ],
+      "mounted": {
+        "configs/Caddyfile": "/etc/caddy/Caddyfile",
+        "configs/error.html": "/srv/error.html",
+        "configs/dashboard.html": "/srv/dashboard.html",
+        "configs/liveness.sh": "/etc/caddy/liveness.sh",
+        "configs/ntfy-setup.html": "/srv/ntfy-setup.html"
+      }
+    },
     "host": "oci-apps",
     "remote_path": "/opt/containers/caddy",
     "excludes": [
@@ -55,7 +76,9 @@
     },
     "global": {
       "debug": true,
-      "admin_bind": "localhost:2019",
+      "admin_bind": "unix//run/caddy-admin.sock",
+      "_doc_admin_bind": "#2420 a socket inside the container, not a host port: during a redeploy two caddy instances run on the host network and each must be addressable alone.",
+      "grace_period": "30s",
       "order": "respond before handle",
       "auto_https": "disable_redirects",
       "_doc_wg_bind_ip": "Caddy's wg0 IP on its host: oci-apps (10.0.0.6) since #2124 (2026-12-15), gcp-proxy (10.0.0.1) before it was lost with its suspended GCP project. Every public *.diegonmarcos.com site block dual-binds to (0.0.0.0, wg_bind_ip). Public clients reach this Caddy through the front edge caddy-public on oci-analytics (raw-TLS passthrough with PROXY v2 over wg-public to this host's wg-public address, trusted via front_edge); mesh clients dial it directly (hickory answers the Caddy host for every mesh name). Reverse-proxy upstreams traverse the meshes; resolveVmIpForCaddy() still prefers wg-public IPs (10.1.0.x) when both endpoints are wg-public peers (oci-apps is 10.1.0.4).",

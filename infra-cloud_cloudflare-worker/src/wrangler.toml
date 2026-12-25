@@ -10,7 +10,8 @@ account_id = "e5cb0a0c6f448e54f217de484259f0ae"
 #       Leg 1: Google Workspace via Gmail API (service account JWT)
 #       Leg 2: Maddy via c3-public-api /mail/http-to-smtp (maddy's durable stalwart_queue
 #              then feeds Stalwart; no direct worker->Stalwart leg, it would duplicate)
-#       Each leg: own inline attempt + background retry + MESH_LEG_LOST/GOOGLE_LEG_LOST log.
+#       Each leg: own inline attempt + background retry + MESH_LEG_LOST/JMAP_LEG_LOST/GOOGLE_LEG_LOST log.
+#       maddy/stalwart retries: 1,2,4,8,16 s with jitter, inside the 30 s waitUntil limit (#2420).
 #       Copy 3: ONLY if C3 health unhealthy → live.com (disaster backup)
 # NOTE: Phase 5 (cf-worker-bridge on oci-analytics) reverted on 2026-05-09 —
 #       the new /cf-worker-bridge Caddy route on gcp-proxy hadn't shipped (Phase 4

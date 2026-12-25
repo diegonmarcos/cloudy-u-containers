@@ -104,7 +104,7 @@ echo "$args" | grep -q "$PREFIX_LOCAL" \
 
 # ── Phase 6 · Caddy route declared + dialing the right upstream ────────
 echo "▶ Phase 6 · Caddy reverse-proxy"
-upstream=$(ssh -o ConnectTimeout=8 gcp-proxy "docker exec caddy curl -s localhost:2019/config/apps/http/servers/srv0/routes/" 2>/dev/null \
+upstream=$(ssh -o ConnectTimeout=8 gcp-proxy "docker exec caddy curl -s --unix-socket /run/caddy-admin.sock http://localhost/config/apps/http/servers/srv0/routes/" 2>/dev/null \
   | python3 -c "
 import sys, json
 data = json.load(sys.stdin)

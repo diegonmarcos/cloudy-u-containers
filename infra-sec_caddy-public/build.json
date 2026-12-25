@@ -14,6 +14,24 @@
   "dns": "caddy-public.mesh.diegonmarcos.com",
   "category": "sec",
   "deploy": {
+    "hitless": {
+      "_doc": "#2420 the edge is never taken down to redeploy: config only -> reload in place; new image, compose or secrets -> the new container is ready before the old one stops accepting. Engine: cloud-ship-container-step-deploy-hitless.sh.",
+      "container": "caddy-public",
+      "service": "caddy-public",
+      "reload": "caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address unix//run/caddy-admin.sock || caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address localhost:2019",
+      "drain": "echo '{\"admin\":{\"listen\":\"unix//run/caddy-admin.sock\"}}' > /tmp/caddy-drain.json && { caddy reload --config /tmp/caddy-drain.json --address unix//run/caddy-admin.sock || caddy reload --config /tmp/caddy-drain.json --address localhost:2019; }",
+      "require": {"file": "configs/Caddyfile", "contains": "admin unix//run/caddy-admin.sock"},
+      "ready_log": "serving initial configuration",
+      "ready_timeout_seconds": 240,
+      "drain_seconds": 20,
+      "sysctls": [
+        "net.ipv4.tcp_migrate_req=1"
+      ],
+      "mounted": {
+        "configs/Caddyfile": "/etc/caddy/Caddyfile",
+        "configs/error.html": "/srv/error.html"
+      }
+    },
     "host": "oci-analytics",
     "remote_path": "/opt/containers/caddy-public",
     "excludes": [
@@ -30,7 +48,9 @@
   "caddy_config": {
     "global": {
       "debug": true,
-      "admin_bind": "localhost:2019",
+      "admin_bind": "unix//run/caddy-admin.sock",
+      "_doc_admin_bind": "#2420 a socket inside the container, not a host port: during a redeploy two caddy instances run on the host network and each must be addressable alone.",
+      "grace_period": "30s",
       "order": "respond before handle",
       "auto_https": "disable_redirects",
       "https_port": 8443,
