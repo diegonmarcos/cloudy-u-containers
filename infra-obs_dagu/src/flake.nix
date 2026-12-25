@@ -33,7 +33,7 @@
           ./triggers.json
           ./dags
         ];
-        # Type A: build the REAL Dockerfile (FROM ghcr.io/dagucloud/dagu:2.5.0,
+        # Type A: build the REAL Dockerfile (FROM ghcr.io/dagucloud/dagu:2.31.1,
         # multi-arch) so the shipped image matches the deploy host's arch. Without
         # this the engine emits a Type-B stub `FROM ghcr.io/diegonmarcos/dagu:latest`
         # — it re-wraps dagu's own previous image, freezing the arch at amd64 and
