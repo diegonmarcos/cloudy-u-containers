@@ -82,7 +82,12 @@ echo "=== $ENGINE $SLOT START $(date -u +%FT%TZ)"
 # with no exit line, which is itself the verdict: killed, not finished.
 MARK=$(dirname "$LOG")/dispatch-$SLOT.marker
 echo "RUN start pid=$$ $(date -u +%FT%TZ)" >> "$MARK"
-trap 'echo "FIRE exit rc=$? $(date -u +%FT%TZ)" >> "$MARK"' EXIT
+# #2330: Cloud C3 Stores > Agents. claude publishes itself through its own hooks; hermes and goose have none, so their run is posted from here with the
+# c3-infra tracker (design: c3-infra rules/agent-tracker.md): kind=external, a beat each minute, ended on the way out. It never fails a run.
+TRACKER=$(cd "$(dirname "$0")" && pwd)/../.claude/hooks/c3/agent-tracker.sh
+BEAT=
+track() { [ "$ENGINE" = claude ] || [ ! -f "$TRACKER" ] || bash "$TRACKER" external "$ENGINE" "dispatch-$SLOT-$$" "$1" < /dev/null > /dev/null 2>&1; return 0; }
+trap 'rc=$?; [ -z "$BEAT" ] || { kill "$BEAT" 2>/dev/null; track ended; }; echo "FIRE exit rc=$rc $(date -u +%FT%TZ)" >> "$MARK"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -103,6 +108,12 @@ if [ ! -r "$PROMPT" ]; then
   echo "################################################################"
   echo "=== $ENGINE $SLOT END rc=89 BRIEF_UNREADABLE $(date -u +%FT%TZ)"
   exit 89
+fi
+
+if [ "$ENGINE" != claude ] && [ -f "$TRACKER" ]; then
+  track started
+  ( while sleep 60; do track working; done ) > /dev/null 2>&1 &
+  BEAT=$!
 fi
 
 # No pipe into tee: this script's stdout IS the log, and a pipeline would hand
@@ -223,7 +234,7 @@ case "$ENGINE" in
     # loudly, with the probe's own words in the banner ("Failed to authenticate" shows up there).
     PF=$(dirname "$LOG")/dispatch-$SLOT.preflight
     printf '%s' "Reply with the single word OK." \
-      | claude -p --model haiku --max-turns 1 --strict-mcp-config > "$PF" 2>&1
+      | C3_BEACON_CHILD=1 claude -p --model haiku --max-turns 1 --strict-mcp-config > "$PF" 2>&1
     PRC=$?
     if [ "$PRC" -ne 0 ] || ! grep -qw OK "$PF"; then
       echo
