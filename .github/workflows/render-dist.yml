@@ -153,6 +153,7 @@ jobs:
             1_cloud-configs/dist
             0_git
             9_others/src
+            _dotfiles/apps/src
       - uses: actions/checkout@v4
         with:
           path: infra/a_solutions
