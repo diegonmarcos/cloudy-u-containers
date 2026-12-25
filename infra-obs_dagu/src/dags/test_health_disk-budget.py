@@ -133,17 +133,17 @@ check("D1 every 15 minutes, and a red check-disk step does not skip the enforcem
       doc["schedule"] == "*/15 * * * *" and doc["steps"][0].get("continue_on", {}).get("failure") is True)
 
 
-def dag(out, command=cmd, state=None):
+def dag(out, command=cmd, state=None, drops=0):
     d = tempfile.mkdtemp()
     # fake ssh: records "target decl-name budget_pct", swallows the script on stdin, prints the canned output
-    open(os.path.join(d, "ssh"), "w").write('#!/bin/sh\ncat >/dev/null\nfor a in "$@"; do last="$a"; done\nprintf "%%s %%s\\n" "$1" "$(printf %%s "$last" | base64 -d | jq -r \'.name + " " + (.budget_pct|tostring)\')" >> %s/calls\ncat %s/out\n' % (d, d))
+    open(os.path.join(d, "ssh"), "w").write('#!/bin/sh\ncat >/dev/null\nfor a in "$@"; do last="$a"; done\nprintf "%%s %%s\\n" "$1" "$(printf %%s "$last" | base64 -d | jq -r \'.name + " " + (.budget_pct|tostring)\')" >> %s/calls\n[ "$(grep -c . %s/calls)" -gt %d ] || exit 255\ncat %s/out\n' % (d, d, drops, d))
     open(os.path.join(d, "curl"), "w").write('#!/bin/sh\nfor a in "$@"; do case "$a" in Title:*) echo "$a" >> %s/titles;; esac; done\n' % d)
     open(os.path.join(d, "out"), "w").write(out)
     for f in ("ssh", "curl"):
         os.chmod(os.path.join(d, f), 0o755)
     env = {"PATH": d + ":" + os.environ["PATH"], "SSH": "ssh", "NTFY_URL": "http://x", "ALERT_LIB": os.path.join(here, "lib", "alert-state.sh"),
-           "ALERT_STATE_DIR": state or os.path.join(d, "state")}
-    r = subprocess.run(["bash", "-c", command], env=env, capture_output=True, text=True, timeout=60)
+           "ALERT_STATE_DIR": state or os.path.join(d, "state"), "RETRY_SLEEP": "0"}
+    r = subprocess.run(["bash", "-ec", command], env=env, capture_output=True, text=True, timeout=60)
     read = lambda f: open(os.path.join(d, f)).read().splitlines() if os.path.exists(os.path.join(d, f)) else []
     return r, read("calls"), read("titles")
 
@@ -184,6 +184,12 @@ h = doc.get("handler_on", {})
 check("D11 the DAG-failed post is once a day and cleared on success", 'alert_fire "disk-guard-dag" ci_dagu' in h.get("failure", {}).get("command", "")
       and 'alert_clear "disk-guard-dag"' in h.get("success", {}).get("command", ""))
 
+r, calls, titles = dag("INFO|ok\n", drops=2)
+check("D12 two dropped ssh connections are retried: green, no post", r.returncode == 0 and titles == [] and len(calls) == len(live) + 2)
+r, _, titles = dag("INFO|ok\n", drops=99)
+check("D13 an unreachable VM is named and posted, never a silent exit", r.returncode == 1 and r.stdout.count("NOT CHECKED") == len(live) and len(titles) == len(live))
+r, _, titles = dag("INFO|ok\n", cmd.replace('2>&1) || true', '2>&1)'), drops=99)
+check("M '|| true' removed is proven red (errexit ends the step silently)", titles == [] and "NOT CHECKED" not in r.stdout)
 r, _, titles = dag("Traceback\n")
 check("D6 a check that did not finish is red and posted", r.returncode == 1 and len(titles) == len(live))
 r, _, _ = dag("ALERT|volume-va|5|over\nINFO|ok\n", cmd.replace('[ "$KIND" = ALERT ] || continue', "continue"))
