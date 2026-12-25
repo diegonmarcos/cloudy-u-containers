@@ -1,3 +1,6 @@
+# #2365 safe to start again: a run a redeploy interrupts is re-run once (lib/deploy-hold.sh).
+labels:
+  - idempotent
 schedule: "0 8 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
