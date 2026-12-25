@@ -57,7 +57,8 @@ host=$(hostname 2>/dev/null || echo dagu)
 
 files=""
 if [ -n "$log" ] && [ -d "$(dirname "$log")" ]; then
-    files=$(find "$(dirname "$log")" -maxdepth 1 -type f | sort)
+    # Depth 2: the run's own log is in the run directory, each step's .out/.err one level below (run_<time>_<attempt>/).
+    files=$(find "$(dirname "$log")" -maxdepth 2 -type f | sort)
 fi
 
 {
