@@ -297,9 +297,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          mark() {
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/courier/rendered/$1" -f sha="$2" -F force=true >/dev/null 2>&1 \
+              || gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/courier/rendered/$1" -f sha="$2" >/dev/null
+          }
           for SERVICE in $SERVICES; do
-            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/courier/rendered/${SERVICE}" -f sha="$SRC_FULL" -F force=true >/dev/null 2>&1 \
-              || gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/courier/rendered/${SERVICE}" -f sha="$SRC_FULL" >/dev/null
+            mark "$SERVICE" "$SRC_FULL" && continue
+            # GITHUB_TOKEN may not point a ref at a commit whose workflow files differ from main's (403, once main moved on).
+            # main's head stands for the same render only while the service's inputs are unchanged since the source commit;
+            # otherwise leave the marker: that newer change has its own render, and Ship treats a missing marker as unrendered.
+            git -C infra/a_solutions fetch -q origin main
+            head=$(git -C infra/a_solutions rev-parse FETCH_HEAD)
+            if git -C infra/a_solutions diff --quiet "$SRC_FULL" "$head" -- "$SERVICE" _shared ":(exclude)$SERVICE/dist"; then
+              mark "$SERVICE" "$head"
+            else
+              echo "::warning::$SERVICE: inputs changed on main since $SRC_SHA, its render marker is left to the newer render"
+            fi
           done
 
   # The courier only ships commits whose dist matches src: this render commit, or the source commit
