@@ -10,21 +10,32 @@
 // ║                                                                  ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
-// Cloudflare Email Worker - Dual-delivery inbound email
-// Two inbound legs run in PARALLEL (Promise.allSettled), each independent:
-//   Google: Google Workspace via Gmail API (service account JWT).
-//   Maddy:  Maddy via the c3-public-api http-to-smtp bridge (self-hosted mesh store).
-//           Maddy itself durably feeds Stalwart (JMAP store) through its on-disk
-//           stalwart_queue (max_tries 20), so Stalwart is NOT a third worker leg:
-//           a direct worker->Stalwart leg would deliver every mail twice, as
-//           neither maddy nor Stalwart dedups on Message-ID. health_mail-reconcile
-//           diffs Gmail against both stores and repairs either one.
-// Acceptance rule: accept if Google OR Maddy succeeded; reject (sender's MTA
-//   retries) only when BOTH failed. Neither leg can bounce a mail the other holds.
-// Each leg has its own inline attempt, its own background retry (ctx.waitUntil, so
-//   it never blocks the SMTP accept) and its own loud lost-leg log line:
+// Cloudflare Email Worker - Parallel triple-delivery inbound email (#1811)
+// Three inbound legs run in PARALLEL (Promise.allSettled), each independent, so
+// the message lands in all three stores at the same time:
+//   Google:   Google Workspace via Gmail API (service account JWT).
+//   Maddy:    maddy via the c3-public-api http-to-smtp bridge, X-Mail-Target:
+//             maddy-direct = maddy's :2526 listener, which stores in maddy ONLY.
+//   Stalwart: Stalwart (JMAP store) via the same bridge, X-Mail-Target: stalwart
+//             = Stalwart's SMTP ingest :2025.
+// History: until #1811 Stalwart was fed by maddy's on-disk stalwart_queue (the
+//   Worker sent to maddy:25, which mirrors), so Stalwart got its copy later than
+//   the others. A direct Stalwart leg next to maddy:25 would deliver every mail
+//   twice (2026-08-18 shadow-leg duplication: neither store dedups on
+//   Message-ID). The maddy-direct listener has no mirror, so each store now
+//   gets exactly one copy, from its own leg. health_mail-reconcile still diffs
+//   Gmail against both stores and repairs either one.
+// Acceptance rule: accept if ANY leg succeeded; reject (sender's MTA retries)
+//   only when ALL THREE failed. No leg can bounce a mail another one holds.
+// Each leg has its own inline attempt (Gmail is started first), its own background
+//   retry (ctx.waitUntil, so it never blocks the SMTP accept) and its own loud
+//   lost-leg log line:
 //     MESH_LEG_LOST   target=maddy   (see notifyLegLost)
+//     JMAP_LEG_LOST   target=stalwart
 //     GOOGLE_LEG_LOST target=google
+//   maddy and stalwart retry on RETRY below (#2420): exponential backoff with jitter,
+//   long enough to outlast an edge redeploy, cut off so that every exhausted retry
+//   is still logged before the runtime cancels waitUntil.
 //   A lost leg is never silent - that silence hid a 9-day outage in May 2026 - and
 //   the missing copy is replayed later by health_mail-reconcile.
 // Retry caveat: a timed-out attempt is ambiguous (the store may have kept the
@@ -35,6 +46,19 @@
 
 export const _retry = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+  random: () => Math.random(),
+};
+
+// Store legs (maddy, stalwart). Cloudflare cancels waitUntil work 30 s after the
+// handler ends (Workers limits, "Wall time limits by invocation type"), so the
+// window stops short of that: delays are shortened and attempts aborted to fit.
+export const RETRY = {
+  scheduleMs: [1000, 2000, 4000, 8000, 16000],
+  jitter: 0.25,          // each delay is 75-100 % of its step
+  windowMs: 29000,
+  minAttemptMs: 1000,    // time kept for the last attempt when a delay is shortened
+  attemptTimeoutMs: 25000,
 };
 
 export default {
@@ -46,27 +70,41 @@ export default {
 
     const rawEmail = await new Response(message.raw).text();
 
-    // Google, Maddy and the health check all run inline and in parallel. allSettled
-    // (not all) so one leg throwing can never take the others' result down with it.
-    const [g, m, h] = await Promise.allSettled([
+    // Google, Maddy, Stalwart and the health check all run inline and in parallel.
+    // allSettled (not all) so one leg throwing can never take the others' result down.
+    const [g, m, s, h] = await Promise.allSettled([
       deliverToGoogle(rawEmail, env),
       deliverToMaddy(rawEmail, to, env),
+      deliverToStalwart(rawEmail, to, env),
       checkMailHealth(env),
     ]);
     const googleOk = g.status === 'fulfilled' && g.value === true;
     const maddy = m.status === 'fulfilled' ? m.value : { ok: false, status: `threw: ${m.reason}` };
     const maddyOk = maddy.ok;
+    const stalwart = s.status === 'fulfilled' ? s.value : { ok: false, status: `threw: ${s.reason}` };
+    const stalwartOk = stalwart.ok;
     const healthy = h.status === 'fulfilled' && h.value === true;
-    console.log(`Results: google=${googleOk}, maddy=${maddyOk}, healthy=${healthy}`);
+    console.log(`Results: google=${googleOk}, maddy=${maddyOk}, stalwart=${stalwartOk}, healthy=${healthy}`);
 
     // Each failed leg keeps retrying in the background. The failures seen in
     // production (452 4.4.5 rate limit, transient 5xx from the Caddy->c3-public-api
     // ->maddy hop) clear up on a short retry.
+    // Counted from here: the handler ends right after the retries are handed over.
+    const deadline = _retry.now() + RETRY.windowMs;
+    const storeRetry = { scheduleMs: RETRY.scheduleMs, jitter: RETRY.jitter, deadline };
     if (!maddyOk) {
       ctx.waitUntil(
-        retryLeg('Maddy', () => deliverToMaddy(rawEmail, to, env), 2, [1000, 2000], maddy.status).then(
+        retryLeg('Maddy', (timeoutMs) => deliverToMaddy(rawEmail, to, env, timeoutMs), storeRetry, maddy.status).then(
           ({ ok, status }) => ok ? undefined :
             notifyLegLost('MESH_LEG_LOST', 'maddy', { messageId, from, to, status })
+        )
+      );
+    }
+    if (!stalwartOk) {
+      ctx.waitUntil(
+        retryLeg('Stalwart', (timeoutMs) => deliverToStalwart(rawEmail, to, env, timeoutMs), storeRetry, stalwart.status).then(
+          ({ ok, status }) => ok ? undefined :
+            notifyLegLost('JMAP_LEG_LOST', 'stalwart', { messageId, from, to, status })
         )
       );
     }
@@ -75,7 +113,7 @@ export default {
         retryLeg('Google', async () => {
           const ok = await deliverToGoogle(rawEmail, env);
           return { ok, status: ok ? 'ok' : 'gmail import failed' };
-        }, 2, [1000, 2000], 'gmail import failed').then(
+        }, { scheduleMs: [1000, 2000], jitter: 0, deadline }, 'gmail import failed').then(
           ({ ok, status }) => ok ? undefined :
             notifyLegLost('GOOGLE_LEG_LOST', 'google', { messageId, from, to, status })
         )
@@ -88,28 +126,31 @@ export default {
     }
 
     // Accept as long as at least one durable copy landed.
-    if (googleOk || maddyOk) {
+    if (googleOk || maddyOk || stalwartOk) {
       return;
     }
 
-    // Both legs failed - reject so the sending MTA retries rather than us silently
-    // dropping the message.
-    console.error(`Google and Maddy delivery both failed - rejecting`);
-    message.setReject(`Google and Maddy delivery both failed`);
+    // All three legs failed - reject so the sending MTA retries rather than us
+    // silently dropping the message.
+    console.error(`Google, Maddy and Stalwart delivery all failed - rejecting`);
+    message.setReject(`Google, Maddy and Stalwart delivery all failed`);
   }
 };
 
 // ── Per-leg background retry ──────────────────────────────────────────────────
-// Bounded retry; `attempts` is the number of EXTRA attempts after the inline one
-// failed. Each attempt keeps its own AbortController timeout in the leg function.
-export async function retryLeg(name, attemptFn, attempts, backoffsMs, firstStatus) {
+// One extra attempt per entry of scheduleMs after the inline one failed, never
+// past `deadline`: the caller must get its verdict back in time to log the loss.
+export async function retryLeg(name, attemptFn, { scheduleMs, jitter, deadline }, firstStatus) {
   let lastStatus = firstStatus ?? 'unknown';
-  for (let i = 0; i < attempts; i++) {
-    const delay = backoffsMs[i] ?? backoffsMs[backoffsMs.length - 1];
-    console.warn(`${name} delivery failed (${lastStatus}), retry ${i + 1}/${attempts} in ${delay}ms`);
+  for (let i = 0; i < scheduleMs.length; i++) {
+    const room = deadline - _retry.now() - RETRY.minAttemptMs;
+    if (room <= 0) break;
+    const delay = Math.round(Math.min(scheduleMs[i] * (1 - jitter * _retry.random()), room));
+    console.warn(`${name} delivery failed (${lastStatus}), retry ${i + 1}/${scheduleMs.length} in ${delay}ms`);
     await _retry.sleep(delay);
+    const timeoutMs = Math.min(RETRY.attemptTimeoutMs, deadline - _retry.now());
     let r;
-    try { r = await attemptFn(); } catch (e) { r = { ok: false, status: `threw: ${e.message}` }; }
+    try { r = await attemptFn(timeoutMs); } catch (e) { r = { ok: false, status: `threw: ${e.message}` }; }
     if (r.ok) return { ok: true, status: r.status };
     lastStatus = r.status;
   }
@@ -128,8 +169,21 @@ export async function notifyLegLost(marker, target, { messageId, from, to, statu
   );
 }
 
-// ── Maddy delivery via http-to-smtp-proxy-api ────────────────────────────────
-async function deliverToMaddy(rawEmail, to, env) {
+// ── Maddy / Stalwart delivery via the c3-public-api http-to-smtp bridge ──────
+// One bridge, one call per store: X-Mail-Target picks the store (#1811).
+//   maddy-direct -> maddy :2526 (maddy only, no mirror to Stalwart)
+//   stalwart     -> Stalwart SMTP ingest :2025
+export const MAIL_TARGETS = { maddy: 'maddy-direct', stalwart: 'stalwart' };
+
+function deliverToMaddy(rawEmail, to, env, timeoutMs) {
+  return deliverViaBridge(rawEmail, to, env, MAIL_TARGETS.maddy, 'Maddy', timeoutMs);
+}
+
+function deliverToStalwart(rawEmail, to, env, timeoutMs) {
+  return deliverViaBridge(rawEmail, to, env, MAIL_TARGETS.stalwart, 'Stalwart', timeoutMs);
+}
+
+async function deliverViaBridge(rawEmail, to, env, target, label, timeoutMs = RETRY.attemptTimeoutMs) {
   try {
     const controller = new AbortController();
     // 25s, not 10s. Measured on gcp-proxy's Caddy access log over a week of real
@@ -150,7 +204,7 @@ async function deliverToMaddy(rawEmail, to, env) {
     // Capped at 25s deliberately: the Workers wall-clock ceiling is ~30s, and a
     // worker killed at the ceiling never reaches the accept/reject decision at
     // all, which is worse than a failed mesh leg. Leave headroom.
-    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     const response = await fetch(env.HTTP_TO_SMTP_PROXY_API_URL, {
       method: 'POST',
       headers: {
@@ -163,6 +217,7 @@ async function deliverToMaddy(rawEmail, to, env) {
         // updated to trust upstream auth-only.
         'X-API-Key': env.HTTP_TO_SMTP_PROXY_API_KEY,
         'X-Original-To': to,
+        'X-Mail-Target': target,
       },
       body: rawEmail,
       signal: controller.signal,
@@ -170,13 +225,13 @@ async function deliverToMaddy(rawEmail, to, env) {
     clearTimeout(timeoutId);
     if (!response.ok) {
       const bodyText = await response.text();
-      console.error(`Maddy http-to-smtp-proxy-api error: ${response.status} ${bodyText}`);
+      console.error(`${label} http-to-smtp-proxy-api error: ${response.status} ${bodyText}`);
       return { ok: false, status: `HTTP ${response.status}: ${bodyText}`.slice(0, 200) };
     }
-    console.log(`Maddy: delivered via http-to-smtp-proxy-api`);
+    console.log(`${label}: delivered via http-to-smtp-proxy-api (${target})`);
     return { ok: true, status: 'ok' };
   } catch (e) {
-    console.error(`Maddy http-to-smtp-proxy-api failed: ${e.message}`);
+    console.error(`${label} http-to-smtp-proxy-api failed: ${e.message}`);
     return { ok: false, status: e.message };
   }
 }

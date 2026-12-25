@@ -9,7 +9,9 @@
 {
   # Upstreams use raw WG IPs (not DNS) — Caddy is the *.mesh.diegonmarcos.com target
   debug
-  admin localhost:2019
+  admin unix//run/caddy-admin.sock
+  # #2420 a reload or drain closes long requests after this, like stop_grace_period did on a recreate
+  grace_period 30s
   order respond before handle
   # `error` must run before `handle` like `respond`, so the mesh/WG 403 guards reach handle_errors (shared fallback redirect).
   order error before handle
