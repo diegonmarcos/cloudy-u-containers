@@ -27,6 +27,11 @@
       {
         "domain": "maps.diegonmarcos.com",
         "github_path": "mymaps"
+      },
+      {
+        "domain": "search.diegonmarcos.com",
+        "github_path": "cloud-search",
+        "comment": "Cloud Search (#2371), published from cloudy-h-webapps-mob WebApps-Static/cloud-search"
       }
     ]
   }

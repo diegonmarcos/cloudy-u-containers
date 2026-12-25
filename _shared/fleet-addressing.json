@@ -16,6 +16,7 @@
     "nexus.diegonmarcos.com": "HTML only: GitHub Pages static site, public on github.io anyway",
     "suite.diegonmarcos.com": "HTML only: GitHub Pages static site, public on github.io anyway",
     "maps.diegonmarcos.com": "HTML only: GitHub Pages static site, public on github.io anyway",
+    "search.diegonmarcos.com": "HTML only: Cloud Search, GitHub Pages static site (#2371, owner task: public)",
     "mta-sts.diegonmarcos.com": "HTML+policy: MTA-STS policy host (RFC 8461), fetched anonymously by sending MTAs; whole host public, owner decision 2026-10-29 (#1292)"
   },
   "mesh": {
