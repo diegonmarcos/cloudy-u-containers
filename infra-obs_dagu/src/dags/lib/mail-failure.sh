@@ -20,6 +20,7 @@ SMTP_URL=${MAIL_FAILURE_SMTP_URL:-smtp://maddy.mesh.diegonmarcos.com:587}
 FROM=no-reply@diegonmarcos.com
 TO=me@diegonmarcos.com
 PREFIX="[Dagu FAIL]"
+NO_UNSUBSCRIBE_URL=https://diegonmarcos.com/?fleet-mail=stays-subscribed
 CURL=${MAIL_FAILURE_CURL:-/usr/bin/curl}
 DAGS_DIR=${DAGU_DAGS_DIR:-/var/lib/dagu/dags}
 # Attachments above this total are cut, with a note in the body: a runaway log must not make the alert undeliverable
@@ -64,6 +65,10 @@ fi
 {
     printf 'From: %s\nTo: %s\nSubject: %s %s (%s)\n' "$FROM" "$TO" "$PREFIX" "$name" "$status"
     printf 'Date: %s\nMessage-ID: <%s.%s@diegonmarcos.com>\nMIME-Version: 1.0\n' "$(date -R)" "$run" "$boundary"
+    # #2315 me@ is reached through OCI Email Delivery, which puts its own one-click unsubscribe on a mail that carries no
+    # HTTPS one, and one tap then suppresses me@ for the whole tenancy. OCI leaves a sender's own HTTPS header alone
+    # (docs: Email Delivery, List-Unsubscribe) and records nothing for it. This target accepts no unsubscribe.
+    printf 'List-Unsubscribe: <%s>\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\n' "$NO_UNSUBSCRIBE_URL"
     printf 'Content-Type: multipart/mixed; boundary="%s"\n\n' "$boundary"
     printf '%s\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: base64\n\n' "--$boundary"
     {

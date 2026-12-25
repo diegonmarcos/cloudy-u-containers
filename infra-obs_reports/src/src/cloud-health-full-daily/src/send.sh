@@ -69,7 +69,14 @@ Content-Transfer-Encoding: base64
 
 EOHEADERS
 
-base64 -w 76 < "$HTML_FILE" >> "$MIME_FILE"
+# #2315 the standing owner note: on mail relayed through OCI Email Delivery, one tap on the client's "Unsubscribe"
+# suppresses the address for every fleet mail. Before </body>, or at the end of a report without one.
+NOTE='<p style="font-size:12px">Fleet mail: never tap Unsubscribe. It can make OCI Email Delivery drop all further mail to this address (check health_mail-suppression).</p>'
+if grep -q '</body>' "$HTML_FILE"; then
+  sed "s#</body>#$NOTE</body>#" "$HTML_FILE"
+else
+  cat "$HTML_FILE"; printf '\n%s\n' "$NOTE"
+fi | base64 -w 76 >> "$MIME_FILE"
 
 # DIRECT LOCAL DUAL-DELIVERY into both mailboxes (Maddy=IMAP, Stalwart=JMAP).
 #

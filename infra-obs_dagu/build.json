@@ -125,6 +125,7 @@
   "tests": {
     "dagu-engine": {"cmd": "python3 src/dags/test_dagu-engine.py", "_doc": "#2259 downloads the Dockerfile's pinned Dagu release: validates every DAG, runs a failing fixture (one ntfy post, one mail, no native mail, same step behaviour as 2.5.0) and the server's Host allow-list; mutants red."},
     "health_mail-suppression": {"cmd": "python3 src/dags/test_health_mail-suppression.py", "_doc": "#2315 OCI suppression list watch: one priority-5 alert while a fleet-domain address is suppressed, an unreadable list fails; each rule red by a mutant."},
+    "ops_maddy-tls-sync": {"cmd": "python3 src/dags/test_ops_maddy-tls-sync.py", "_doc": "#2331 mail certificate sync: fingerprint gated, hot reload only, rollback, served expiry alert; each rule red by a mutant."},
     "health_mail-reconcile": {
       "cmd": "python3 src/dags/test_health_mail-reconcile.py"
     },

@@ -13,6 +13,7 @@
     "arch": "amd64,arm64"
   },
   "tests": {
+    "unsubscribe-note": {"cmd": "python3 test-unsubscribe-note.py", "cwd": "src", "_doc": "#2315 the daily report mail carries the never-tap-Unsubscribe note; mutant red."},
     "repo-scan-list": {
    "cmd": "python3 test-repo-scan-list.py",
    "cwd": "src",

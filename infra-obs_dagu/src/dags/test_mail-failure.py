@@ -88,6 +88,9 @@ def verdict(script, base=BASE):
     if msg["Subject"] != "[Dagu FAIL] health_demo (failed)" or msg["From"] != "no-reply@diegonmarcos.com" \
             or msg["To"] != "me@diegonmarcos.com":
         bad.append(f"headers wrong: {msg['Subject']!r} {msg['From']!r} {msg['To']!r}")
+    # #2315 the sender's own HTTPS one-click header, so OCI adds none of its own and can suppress nobody
+    if not (msg["List-Unsubscribe"] or "").startswith("<https://") or msg["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click":
+        bad.append("no own HTTPS List-Unsubscribe header: OCI adds its suppressing one")
     parts = [p for p in msg.walk() if not p.is_multipart()]
     for p in parts:
         if p["Content-Transfer-Encoding"] != "base64":
@@ -143,6 +146,7 @@ bad = verdict(SCRIPT)
 if bad:
     sys.exit("FAIL: " + "; ".join(bad))
 MUTANTS = [
+    ("OCI's unsubscribe left in", SCRIPT.replace("'List-Unsubscribe: <%s>", "'X-Unused: <%s>"), BASE),
     ("unwrapped base64", SCRIPT.replace("base64 -w 76", "base64 -w 0"), BASE),
     ("STARTTLS optional", SCRIPT.replace("--ssl-reqd ", ""), BASE),
     ("insecure", SCRIPT.replace("--ssl-reqd ", "--ssl-reqd -k "), BASE),

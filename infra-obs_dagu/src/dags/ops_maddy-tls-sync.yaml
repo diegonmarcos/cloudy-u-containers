@@ -1,72 +1,26 @@
+# #2331 The mail certificate, on maddy (oci-mail) and stalwart (oci-apps). Logic and reload mechanisms:
+# lib/mail-tls-sync.sh. A run with an unchanged certificate writes nothing and reloads nothing; no server is ever
+# restarted. STALWART_LOGIN_PASSWORD (me@, admin, for the JMAP certificate store) comes through DAGU_ENV_PASSTHROUGH.
+# The ports are the TLS ports of both services' build.json; stalwart's PROXY-protocol ports (3465, 3993) share the same
+# certificate store and cannot be probed by openssl. Guard: src/dags/test_ops_maddy-tls-sync.py.
 schedule: "0 3 * * *"
 env:
   - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
   - RSYNC_SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=10
+  - SRC_HOST: ubuntu@10.0.0.3
+  - SRC_DIR: /opt/containers/maddy/tls
+  - DST_HOST: ubuntu@10.0.0.6
+  - DST_DIR: /opt/containers/maddy/tls
+  - MADDY_ENDPOINTS: 10.0.0.3:465 10.0.0.3:587/smtp 10.0.0.3:993 10.0.0.3:25/smtp 10.0.0.3:143/imap
+  - STALWART_ENDPOINTS: 10.0.0.6:2465 10.0.0.6:2993 10.0.0.6:2443 10.0.0.6:2025/smtp 10.0.0.6:6190/sieve
+  - STALWART_URL: https://10.0.0.6:2443
+  - STALWART_USER: me@diegonmarcos.com
+  - CERT_DOMAIN: diegonmarcos.com
+  - SERVER_NAME: mail.diegonmarcos.com
 mail_on:
   failure: false
   success: false
 steps:
-  - name: sync-wildcard-cert-to-maddy
-    command: |
-      # The *.diegonmarcos.com wildcard (covers imap./smtps./mail./jmap.) is shared by
-      # Maddy + Stalwart via /opt/containers/maddy/tls. It MUST be sourced from
-      # gcp-proxy (10.0.0.1) — the ACME DNS-01 (Cloudflare) issuer of the wildcard.
-      # DNS-01 needs no public :443, so gcp-proxy renews it fine despite being
-      # WG-private (valid → 2026-10-04). The public edge (oci-analytics) issues
-      # per-HOST certs only (no wildcard, to avoid a DNS-01 collision), and oci-mail's
-      # LOCAL copy is stale (EXPIRED 2026-06-26) — the previous "source locally" logic
-      # shipped that EXPIRED cert (maddy served it → clients + the cloud-mail-mcp reject
-      # "certificate has expired"; stalwart never got a valid one). Pull from
-      # gcp-proxy, hard-assert SAN=*.diegonmarcos.com AND not-expiring-within-24h
-      # (NEVER ship apex OR expired), install to the shared tls dir, reload both
-      # daemons. Fail-safe: validation runs on a temp copy BEFORE overwrite, so a
-      # bad/missing/expired source leaves the currently-installed cert untouched.
-      # gcp-proxy caddy stores the DNS-01 wildcard in the caddy_caddy_data volume; SSH user is diego.
-      SRC_FIND='find /var/lib/docker/volumes/caddy_caddy_data/_data/caddy/certificates -path "*wildcard_.diegonmarcos.com*"'
-      CRT_B64=$($RSYNC_SSH diego@10.0.0.1 "sudo sh -c '$SRC_FIND -name \"*.crt\" | head -1 | xargs -r base64 -w0'")
-      KEY_B64=$($RSYNC_SSH diego@10.0.0.1 "sudo sh -c '$SRC_FIND -name \"*.key\" | head -1 | xargs -r base64 -w0'")
-      [ -n "$CRT_B64" ] && [ -n "$KEY_B64" ] || { echo "FAIL: no wildcard cert found on gcp-proxy (DNS-01 issuer)"; exit 1; }
-      $RSYNC_SSH ubuntu@10.0.0.3 "CRT_B64='$CRT_B64' KEY_B64='$KEY_B64' sh -s" <<'REMOTE'
-      set -e
-      DST=/opt/containers/maddy/tls
-      TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-      printf '%s' "$CRT_B64" | base64 -d > "$TMP/fullchain.pem"
-      printf '%s' "$KEY_B64" | base64 -d > "$TMP/privkey.pem"
-      openssl x509 -noout -ext subjectAltName -in "$TMP/fullchain.pem" 2>/dev/null | grep -q '[*].diegonmarcos.com' \
-        || { echo "FAIL: SAN is not the wildcard — refusing to ship apex"; exit 1; }
-      openssl x509 -noout -checkend 86400 -in "$TMP/fullchain.pem" \
-        || { echo "FAIL: cert expired or expiring within 24h — refusing to ship"; exit 1; }
-      EXPIRY=$(openssl x509 -noout -enddate -in "$TMP/fullchain.pem" | cut -d= -f2)
-      sudo install -m 644 "$TMP/fullchain.pem" "$DST/fullchain.pem"
-      sudo install -m 600 "$TMP/privkey.pem" "$DST/privkey.pem"
-      sudo docker restart maddy >/dev/null 2>&1 || docker restart maddy >/dev/null 2>&1 || true
-      echo "OK: maddy wildcard installed from gcp-proxy (expires $EXPIRY)"
-      REMOTE
-  - name: sync-wildcard-cert-to-stalwart
-    depends:
-      - sync-wildcard-cert-to-maddy
-    command: |
-      # #1821: Stalwart runs on oci-apps now. Same wildcard, same validation, installed at the path its
-      # compose bind-mounts (/opt/containers/maddy/tls, also the dir configs/activate.sh applies to
-      # Stalwart's cert store on every deploy), then stalwart is restarted there.
-      SRC_FIND='find /var/lib/docker/volumes/caddy_caddy_data/_data/caddy/certificates -path "*wildcard_.diegonmarcos.com*"'
-      CRT_B64=$($RSYNC_SSH diego@10.0.0.1 "sudo sh -c '$SRC_FIND -name \"*.crt\" | head -1 | xargs -r base64 -w0'")
-      KEY_B64=$($RSYNC_SSH diego@10.0.0.1 "sudo sh -c '$SRC_FIND -name \"*.key\" | head -1 | xargs -r base64 -w0'")
-      [ -n "$CRT_B64" ] && [ -n "$KEY_B64" ] || { echo "FAIL: no wildcard cert found on gcp-proxy (DNS-01 issuer)"; exit 1; }
-      $RSYNC_SSH ubuntu@10.0.0.6 "CRT_B64='$CRT_B64' KEY_B64='$KEY_B64' sh -s" <<'REMOTE'
-      set -e
-      DST=/opt/containers/maddy/tls
-      sudo mkdir -p "$DST"
-      TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-      printf '%s' "$CRT_B64" | base64 -d > "$TMP/fullchain.pem"
-      printf '%s' "$KEY_B64" | base64 -d > "$TMP/privkey.pem"
-      openssl x509 -noout -ext subjectAltName -in "$TMP/fullchain.pem" 2>/dev/null | grep -q '[*].diegonmarcos.com' \
-        || { echo "FAIL: SAN is not the wildcard — refusing to ship apex"; exit 1; }
-      openssl x509 -noout -checkend 86400 -in "$TMP/fullchain.pem" \
-        || { echo "FAIL: cert expired or expiring within 24h — refusing to ship"; exit 1; }
-      EXPIRY=$(openssl x509 -noout -enddate -in "$TMP/fullchain.pem" | cut -d= -f2)
-      sudo install -m 644 "$TMP/fullchain.pem" "$DST/fullchain.pem"
-      sudo install -m 600 "$TMP/privkey.pem" "$DST/privkey.pem"
-      sudo docker restart stalwart >/dev/null 2>&1 || docker restart stalwart >/dev/null 2>&1 || true
-      echo "OK: stalwart wildcard installed on oci-apps (expires $EXPIRY)"
-      REMOTE
+  - name: sync-and-verify-mail-certificate
+    command: /bin/sh /var/lib/dagu/dags/lib/mail-tls-sync.sh
