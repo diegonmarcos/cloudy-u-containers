@@ -13,7 +13,12 @@
     "arch": "amd64,arm64"
   },
   "tests": {
-    "fleet-reach-mirror": {
+    "repo-scan-list": {
+   "cmd": "python3 test-repo-scan-list.py",
+   "cwd": "src",
+   "_doc": "#2244 the security scan's declared repo list resolves to at least 5 checkouts on the volume it mounts, and the image has git; mutants red."
+  },
+  "fleet-reach-mirror": {
       "cmd": "bash test-fleet-reach-mirror.sh",
       "cwd": "src"
     },

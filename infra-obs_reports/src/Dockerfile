@@ -1,6 +1,6 @@
 FROM rust:1.88-slim-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev ca-certificates \
+    pkg-config libssl-dev ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 # All Rust sources live under src/ (workspace root).
@@ -22,9 +22,11 @@ RUN cargo test --release --bin cloud-health-full-daily health_full2::tests -- --
 # #2067 the second command: the mail report probes what the declarations name (one layer, hadolint DL3059)
 RUN cargo test --release -p reports-common fleet::tests -- --nocapture && \
     cargo test --release --bin cloud-mail-health-full decl::tests -- --nocapture && \
-    cargo test --release --bin cloud-health-full-daily held::tests -- --nocapture
+    cargo test --release --bin cloud-health-full-daily held::tests -- --nocapture && \
+    cargo test --release --bin cloud-sec-data repo_scan::tests -- --nocapture
 
 FROM debian:bookworm-slim
+# git: #2244 the repo secret scan (cloud-sec-data) walks checkouts with it; without it the scan covered nothing.
 # WireGuard stack: wireguard-tools provides wg/wg-quick; iproute2 provides ip
 # (wg-quick shells out to it); iptables is required by wg-quick when
 # AllowedIPs routes are split. jq is used by entrypoint.sh to derive
@@ -35,7 +37,7 @@ FROM debian:bookworm-slim
 # fine without it.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates openssh-client curl dnsutils iputils-ping netcat-openbsd \
-    openssl yara rsync jq \
+    openssl yara rsync jq git \
     graphviz plantuml \
     wireguard-tools iproute2 iptables \
     && rm -rf /var/lib/apt/lists/*

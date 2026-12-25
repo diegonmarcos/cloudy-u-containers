@@ -166,5 +166,10 @@ async fn main() -> Result<()> {
     export::cleanup(&exports);
     export::cleanup_evidence(&evidence_dirs);
 
+    // #2244 the report is written first; a repo scan that covered no repository then fails the run
+    if repo_scan::resolved_nothing(&repo_checks) {
+        anyhow::bail!("{}: check build-reports.json .repo_scan.repos", repo_scan::NONE_PRESENT);
+    }
+
     Ok(())
 }

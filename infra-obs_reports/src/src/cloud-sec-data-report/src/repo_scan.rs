@@ -3,7 +3,8 @@
 //! `.secrets.yaml` that should have been sops-encrypted.
 //!
 //! Data-driven — all patterns + repo list + skip rules live in
-//! `cloud-data-repo-scan.json`. Runs entirely laptop-local — zero VM CPU.
+//! `cloud-data-repo-scan.json`. Runs on the checkouts its config names (the Dagu
+//! scan mounts them at /repos) with `git`, so it costs no VM probe.
 //! `~/git/cloud-vault/` is NEVER scanned (intentional key store).
 
 use anyhow::{Context, Result};
@@ -23,6 +24,28 @@ use tokio::time::timeout;
 /// tested in `tests::scan_tree_respects_ls_files_deadline`.
 const GIT_LS_FILES_TIMEOUT: Duration = Duration::from_secs(10);
 const GIT_GREP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// #2244 The check a scan raises when not one declared repository is on this host: it scanned nothing.
+pub const NONE_PRESENT: &str = "repo-scan: no declared repo present";
+
+/// #2244 True when the scan covered no repository; the caller fails the run.
+pub fn resolved_nothing(checks: &[Check]) -> bool {
+    checks.iter().any(|c| c.name == NONE_PRESENT)
+}
+
+/// The matched line without what matched: a report must not carry the secret it found.
+fn redact(line: &str, patterns: &[(String, Severity, regex::Regex)]) -> String {
+    let mut out = line.to_string();
+    for (_, _, re) in patterns {
+        out = re.replace_all(&out, "[redacted]").into_owned();
+    }
+    out.chars().take(80).collect()
+}
+
+/// A git command that could not run or failed: the repository was not scanned, which is a finding.
+fn git_failed(what: &str) -> (String, Severity, String) {
+    ("repo-scan.git-failed".into(), Severity::Critical, format!("{what}: this repository was not fully scanned"))
+}
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct RepoScanConfig {
@@ -165,20 +188,22 @@ pub async fn run(cfg: &RepoScanConfig) -> Vec<Check> {
         .collect();
 
     let mut total_findings = 0u32;
+    let mut present = 0u32;
 
     for repo in &cfg.repos {
         let path = expand(&repo.path);
         if !path.join(".git").exists() {
             checks.push(Check {
                 name: format!("repo-scan:{}", repo.path),
-                passed: true,
-                details: "repo not present on this host — skipped".into(),
+                passed: false,
+                details: "declared repo not present on this host — not scanned".into(),
                 duration_ms: 0,
-                error: None,
-                severity: Severity::Info,
+                error: Some("declared repo not present".into()),
+                severity: Severity::Warning,
             });
             continue;
         }
+        present += 1;
 
         let t = Instant::now();
 
@@ -251,6 +276,10 @@ pub async fn run(cfg: &RepoScanConfig) -> Vec<Check> {
         });
     }
 
+    if present == 0 {
+        checks.push(fail(NONE_PRESENT, format!("none of the {} declared repos exists: nothing was scanned", cfg.repos.len())));
+    }
+
     checks.push(Check {
         name: "repo-scan: total".into(),
         passed: total_findings == 0,
@@ -306,7 +335,10 @@ async fn scan_tree(
         .output();
     let out = match timeout(GIT_LS_FILES_TIMEOUT, ls_fut).await {
         Ok(Ok(o)) if o.status.success() => o.stdout,
-        Ok(Ok(_)) | Ok(Err(_)) => return findings,
+        Ok(Ok(_)) | Ok(Err(_)) => {
+            findings.push(git_failed("git ls-files"));
+            return findings;
+        }
         Err(_) => {
             findings.push((
                 "repo-scan.timeout".into(),
@@ -375,12 +407,13 @@ async fn scan_tree(
         }
     }
 
-    // 3. Content scan via `git grep -nIE <combined>`.
+    // 3. Content scan via `git grep -nIP <combined>`: PCRE, because the patterns use `(?i)`, which
+    // `-E` refuses (exit 128: #2244, the tree scan never matched anything).
     // Deadline-bound — on large repos with a big combined regex this can
     // spin for minutes; we cap it at GIT_GREP_TIMEOUT and record a warning.
     let grep_fut = Command::new("git")
         .arg("-C").arg(repo)
-        .args(["grep", "-nIE", "--no-color", combined_content, "HEAD"])
+        .args(["grep", "-nIP", "--no-color", combined_content, "HEAD"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .output();
@@ -399,6 +432,10 @@ async fn scan_tree(
             return findings;
         }
     };
+    // git grep: 0 = matches, 1 = none, anything else (or no git) = the content was not searched
+    if !matches!(&grep, Ok(o) if matches!(o.status.code(), Some(0 | 1))) {
+        findings.push(git_failed("git grep"));
+    }
     if let Ok(o) = grep {
         let stdout = String::from_utf8_lossy(&o.stdout);
         for line in stdout.lines() {
@@ -417,7 +454,7 @@ async fn scan_tree(
             // Which pattern matched?
             for (id, sev_, re) in content_compiled {
                 if re.is_match(content) {
-                    let preview = content.chars().take(80).collect::<String>();
+                    let preview = redact(content, content_compiled);
                     let (out_id, out_sev) = if is_activation {
                         (format!("activation_script:{}", id), Severity::Critical)
                     } else {
@@ -468,7 +505,10 @@ async fn scan_history(
         .stderr(Stdio::null());
     let child = match cmd.spawn() {
         Ok(c) => c,
-        Err(_) => return findings,
+        Err(_) => {
+            findings.push(git_failed("git log"));
+            return findings;
+        }
     };
     let stdout = match child.stdout {
         Some(s) => s,
@@ -520,7 +560,7 @@ async fn scan_history(
                 };
                 let key = format!("{}:{}:{}", out_id, current_path, &current_commit[..current_commit.len().min(8)]);
                 if seen.insert(key.clone()) {
-                    let preview = content.chars().take(80).collect::<String>();
+                    let preview = redact(content, content_compiled);
                     findings.push((
                         out_id.clone(),
                         out_sev,
@@ -552,6 +592,42 @@ mod tests {
         assert!(GIT_LS_FILES_TIMEOUT.as_secs() <= 30);
         assert!(GIT_GREP_TIMEOUT.as_secs() >= 1);
         assert!(GIT_GREP_TIMEOUT.as_secs() <= 60);
+    }
+
+    fn config(path: &str) -> RepoScanConfig {
+        serde_json::from_value(serde_json::json!({
+            "enabled": true,
+            "repos": [{"path": path, "visibility": "public"}],
+            "content_patterns": [{"id": "pw", "severity": "warning", "regex": "(?i)password\\s*=\\s*[a-z0-9]{8,}"}]
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_list_that_resolves_to_nothing_fails() {
+        let checks = run(&config("/nonexistent/repo-2244")).await;
+        assert!(resolved_nothing(&checks));
+        assert!(checks.iter().all(|c| c.name == "repo-scan: total" || !c.passed));
+    }
+
+    #[tokio::test]
+    async fn a_planted_secret_is_found_in_tree_and_history_without_being_printed() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let ok = std::process::Command::new("git").arg("-C").arg(dir.path()).args(args).status().unwrap().success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        std::fs::write(dir.path().join("settings.ini"), "PassWord = planted0value\n").unwrap();
+        git(&["add", "settings.ini"]);
+        git(&["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "plant"]);
+        let checks = run(&config(dir.path().to_str().unwrap())).await;
+        assert!(!resolved_nothing(&checks));
+        let found: Vec<&Check> = checks.iter().filter(|c| !c.passed && c.name.ends_with(":pw")).collect();
+        assert!(found.iter().any(|c| c.name.contains(":hist:")), "history finding");
+        assert!(found.iter().any(|c| !c.name.contains(":hist:")), "tree finding");
+        assert!(found.iter().all(|c| c.details.contains("[redacted]") && !c.details.contains("planted0value")));
+        assert!(!checks.iter().any(|c| c.name.contains("git-failed")));
     }
 
     /// A git grep wrapped in our timeout must return within the declared
