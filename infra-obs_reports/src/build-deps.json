@@ -1,11 +1,21 @@
 {
-  "_comment": "Build-time deps compiled from source. Pinned for reproducibility — source of truth for reports/Dockerfile.",
+  "_comment": "Build-time deps compiled from source. Pinned for reproducibility — source of truth for reports/Dockerfile. pikchr is pinned by the content of the files that are compiled (equal to the check-in's fossil manifest), never by the tarball bytes: pikchr.org serialises the same check-in differently over time.",
   "pikchr": {
     "source": "fossil-tarball",
     "version": "a7f1c35bc0448daf15e2bafa36e510c1517534e620c452ecb314ed57d974f081",
     "url": "https://pikchr.org/home/tarball/a7f1c35bc0448daf15e2bafa36e510c1517534e620c452ecb314ed57d974f081/pikchr-a7f1c35bc0448daf15e2bafa36e510c1517534e620c452ecb314ed57d974f081.tar.gz",
-    "sha256": "bba807f03f1287c6161d21769fc36ae624a1397c6f121708bc04689a2b740967",
     "build_cmd": "make pikchr",
-    "install_path": "/usr/local/bin/pikchr"
+    "install_path": "/usr/local/bin/pikchr",
+    "files": {
+      "Makefile": "f94b624334c54b3065feb6d3afb08f00963b272c7ec55247372bd0ccb3e336ac",
+      "VERSION": "5717e7c840171019a4eeab5b79a7f894a4986eaff93d04ec5b12c9a189f594bf",
+      "lemon.c": "a801638d016d02dd2217b99d49da70b657f5aa364e5f5da4841e9428644a753b",
+      "lempar.c": "dc0a1e45bdf5d5413467ff157135d388f552fa90624d9c0b76bee1c55cec427a",
+      "manifest": "dadf5e82ec90b46d9bda2bb02c22511db6b6ffd1618cc3698a29a896747a5320",
+      "manifest.uuid": "a54a11c03d2eceb627a5354782d0aa7850ecf853bf5f00a86044bf5642c6714b",
+      "mkversion.c": "4f086ee5205c8ef698fba04f2820f98f92c0052d3b9c6e65dcde314469903357",
+      "pikchr.h.in": "0024a5e8aff2b0bfa66b6d658c2c58fdfb23e6d07759958330e6155619a52b05",
+      "pikchr.y": "ef5c0e3eb8484f971f7c594e0765a7be9bd30ecfd4f9f30c03025c256ea02d75"
+    }
   }
 }
