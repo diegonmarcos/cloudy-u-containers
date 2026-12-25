@@ -20,6 +20,9 @@ COMPOSE = (SVC / "src/compose.nix").read_text()
 BUILD = json.loads((SVC / "build.json").read_text())
 STEP_ENV = re.findall(r'"([A-Z0-9_]+)"', re.sub(r"#.*", "", re.search(r"stepEnv = \[(.*?)\];", COMPOSE, re.S).group(1)))
 fails = []
+# #2331 does not load on the deployed Dagu either (`depends` without `type: graph`, so it has never run). Enabling it
+# restarts two mail servers daily, so the upgrade keeps it as it was; this entry goes when #2331 fixes the file.
+KNOWN_BROKEN = {"ops_maddy-tls-sync.yaml": "depends field is not allowed for DAGs with type 'chain'"}
 
 
 def check(ok, what):
@@ -74,7 +77,7 @@ steps:
       LOCAL="a b"
       SUB=$(printf sub)
       TICK=`printf tick`
-      echo "$LOCAL|${UNSET_ONE:-dflt}|$SUB|$TICK|$((1 + 2))|\$lit|$HOME_MARK|${#LOCAL}" > @OUT@/shellisms
+      echo "$LOCAL|${UNSET_ONE:-dflt}|$SUB|$TICK|$((1 + 2))|\\$lit|$HOME_MARK|${#LOCAL}" > @OUT@/shellisms
 """
 FIXTURE = """schedule: "0 0 1 1 *"
 type: graph
@@ -236,11 +239,14 @@ with tempfile.TemporaryDirectory() as tmp:
     bad = []
     for f in dags:
         p = subprocess.run([new, "validate", str(f)], env=venv, capture_output=True, text=True, timeout=60)
-        if p.returncode != 0:
+        if f.name in KNOWN_BROKEN:
+            if p.returncode == 0 or KNOWN_BROKEN[f.name] not in p.stdout + p.stderr:
+                bad.append(f"{f.name}: no longer fails as recorded in KNOWN_BROKEN")
+        elif p.returncode != 0:
             bad.append(f"{f.name}: {(p.stdout + p.stderr)[-400:]}")
     for b in bad:
         print(b)
-    check(len(dags) >= 40 and not bad, f"dagu {PINNED} validates all {len(dags)} DAGs")
+    check(len(dags) >= 40 and not bad, f"dagu {PINNED} validates {len(dags) - len(KNOWN_BROKEN)} of {len(dags)} DAGs; {sorted(KNOWN_BROKEN)} fails as deployed")
 
     rec, hits, log = run_fixture(new)
     print(f"{PINNED}: {rec}")
