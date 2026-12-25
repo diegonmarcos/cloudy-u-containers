@@ -54,6 +54,10 @@
             # by basename, so the Dockerfile COPYs it as jev-gate/.
             ../../_shared/jev-gate
             ./code/claude-config
+            # #2330 the c3-infra agent tracker and its transport, from this repo's generated mirror. In the image, not read from the
+            # shared git tree: that checkout is only fetched, so it can be weeks behind.
+            ../../.claude/hooks/c3/agent-tracker.sh
+            ../../.claude/hooks/c3/ai-usage-post.sh
           ];
           cmd       = nb.cmd or "";
           binary    = nb.entrypoint or "";

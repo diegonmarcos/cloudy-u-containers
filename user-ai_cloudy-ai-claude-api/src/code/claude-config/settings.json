@@ -32,7 +32,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "command": "bash /app/tracker/agent-tracker.sh",
             "timeout": 5
           },
           {
@@ -54,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "command": "bash /app/tracker/agent-tracker.sh",
             "timeout": 5
           },
           {
@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "command": "bash /app/tracker/agent-tracker.sh",
             "timeout": 5
           }
         ]
@@ -91,7 +91,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "command": "bash /app/tracker/agent-tracker.sh",
             "timeout": 5
           }
         ]
@@ -102,7 +102,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "command": "bash /app/tracker/agent-tracker.sh",
             "timeout": 5
           }
         ]
@@ -113,7 +113,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "command": "bash /app/tracker/agent-tracker.sh",
             "timeout": 5
           }
         ]
@@ -124,7 +124,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/git/cloudy-u-containers/.claude/hooks/c3/agent-tracker.sh\"; [ ! -f \"$f\" ] || bash \"$f\"",
+            "command": "bash /app/tracker/agent-tracker.sh",
             "timeout": 5
           }
         ]
