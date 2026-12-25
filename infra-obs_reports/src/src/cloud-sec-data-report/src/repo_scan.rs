@@ -1028,7 +1028,7 @@ mod tests {
     async fn a_content_allow_entry_without_fingerprints_is_refused() {
         let dir = repo_with(&[("a", b"x\n")]);
         let mut cfg = config(dir.path().to_str().unwrap());
-        cfg.allow = vec![AllowEntry { reason: "r".into(), repo: "x".into(), paths: vec!["a".into()], rules: vec!["pw".into()], fingerprints: vec![] }];
+        cfg.allow = vec![AllowEntry { reason: "r".into(), repo: "x".into(), paths: vec!["a".into()], rules: vec!["pw".into()], fingerprints: vec![], history_only: false }];
         assert!(run(&cfg).await.iter().any(|c| c.name == "repo-scan: allow list" && !c.passed));
     }
 
