@@ -1,0 +1,41 @@
+# #2315 Fleet mail silently dropped at the relay: OCI Email Delivery adds one-click List-Unsubscribe headers to relayed
+# mail, and one tap on Gmail's "Unsubscribe" suppresses the recipient (me@ from 2026-07-04 until 2026-12-25, reason
+# UNSUBSCRIBE). OCI then accepts and discards every later message. This reads the tenancy's suppression list daily and
+# raises ONE priority-5 alert while any address of the fleet domain is on it. The alert goes over ntfy, never mail.
+# The OCI CLI runs inside cloud-infra-mcp, which already holds the fleet's API key: nothing is copied out of it.
+# A list that cannot be read fails the run (the base handler alerts); it is never read as "nothing suppressed".
+# Guard: src/dags/test_health_mail-suppression.py.
+schedule: "40 6 * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+  - FLEET_DOMAIN: diegonmarcos.com
+  - OCI_VIA: cloud-infra-mcp
+mail_on:
+  failure: false
+  success: false
+steps:
+  - name: check-oci-suppressions
+    command: |
+      set -u
+      . "$ALERT_LIB"
+      RAW=$(docker exec "$OCI_VIA" sh -c 'SUPPRESS_LABEL_WARNING=True oci email suppression list --compartment-id "$OCI_TENANCY" --all --output json') \
+        || { echo "BLIND: the OCI suppression list could not be read"; exit 1; }
+      # the CLI prints nothing at all for an empty list
+      [ -n "$RAW" ] || RAW='{"data":[]}'
+      HIT=$(printf '%s' "$RAW" | jq -r --arg d "@$FLEET_DOMAIN" '
+          if (.data | type) != "array" then error("no data array") else . end
+          | .data[] | .["email-address"] |= ascii_downcase | select(.["email-address"] | endswith($d))
+          | "\(.["email-address"])  \(.reason)  since \(.["time-created"][0:10])"') \
+        || { echo "BLIND: the OCI answer is not a suppression list"; exit 1; }
+      TOTAL=$(printf '%s' "$RAW" | jq '.data | length')
+      if [ -n "$HIT" ]; then
+        echo "SUPPRESSED fleet addresses:"
+        echo "$HIT"
+        BODY=$(printf 'OCI Email Delivery discards all mail to:\n%s\n\nRemove it in the OCI console: Email Delivery, Suppression list. Never tap Unsubscribe on fleet mail.' "$HIT")
+        alert_fire mail_suppressed infra_mail-health 5 "Fleet mail SUPPRESSED at OCI" "$BODY" "rotating_light,email"
+        alert_open mail_suppressed || { echo "the alert could not be published"; exit 1; }
+      else
+        echo "OK: no address of $FLEET_DOMAIN among $TOTAL suppressed"
+        alert_clear mail_suppressed infra_mail-health "Fleet mail no longer suppressed" "OCI delivers to every $FLEET_DOMAIN address again."
+      fi
