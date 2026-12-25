@@ -27,14 +27,14 @@ API_WAIT=${DEPLOY_HOLD_API_WAIT:-120}
 
 say() { echo "[run-hold] $*"; }
 
-is_live() { # <runId> <pid or empty>
-    for _f in /proc/[0-9]*/cmdline; do
-        _c=$(cat "$_f" 2>/dev/null | tr '\0' ' ')
-        case "$_c " in *"--run-id=$1 "*) return 0 ;; esac
+is_live() { # <runId> <pid or empty>; its variables are its own: callers keep theirs
+    for _proc in /proc/[0-9]*/cmdline; do
+        _cmd=$(cat "$_proc" 2>/dev/null | tr '\0' ' ')
+        case "$_cmd " in *"--run-id=$1 "*) return 0 ;; esac
     done
     [ -n "$2" ] || return 1
-    _c=$(cat "/proc/$2/cmdline" 2>/dev/null | tr '\0' ' ')
-    case "$_c" in *--run-id=*) return 1 ;; *dagu\ start\ *) return 0 ;; esac
+    _cmd=$(cat "/proc/$2/cmdline" 2>/dev/null | tr '\0' ' ')
+    case "$_cmd" in *--run-id=*) return 1 ;; *dagu\ start\ *) return 0 ;; esac
     return 1
 }
 
