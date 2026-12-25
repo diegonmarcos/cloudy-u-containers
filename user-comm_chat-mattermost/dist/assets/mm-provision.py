@@ -1278,7 +1278,8 @@ class Router:
         """Returns the list of (action, channel) it did: [] when the message is dropped."""
         # A success or recovery is published to the info topic tagged from-<topic> (the alert topics carry errors only); here it is
         # handled as that topic's message, so it still resolves the original error post in place.
-        if topic == (self.routing.get("errors_only") or {}).get("info_topic"):
+        report = topic == (self.routing.get("errors_only") or {}).get("info_topic")
+        if report:
             topic = next((str(t)[5:] for t in (msg.get("tags") or []) if str(t).startswith("from-")), topic)
         sp = self.tier1_split(topic, msg)
         if sp:
@@ -1294,6 +1295,11 @@ class Router:
             return []
         did = []
         names = [channel] if channel else route_channels(topic, msg, self.routing, self.peers_fn())
+        # #2348 what a publisher sent to the info topic is a report: when it is posted at all it goes to the info topic's own report
+        # channel, never to the alert channel of the from- topic (that one is only for resolving its open error post)
+        eo_info = (self.routing.get("errors_only") or {}).get("info_topic")
+        if report and action == "post" and not channel:
+            names = [(self.routing.get("topic_channels") or {}).get(eo_info) or sanitize_channel(eo_info)]
         eo = self.routing.get("errors_only") or {}
         every = topic in (eo.get("dedup_exempt_topics") or [])    # #2323 each message is its own event (one ci_gha post per failed run)
         for name in names:
