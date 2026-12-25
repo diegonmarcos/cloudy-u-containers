@@ -6,6 +6,7 @@
   V  an empty file, a file without SOPS metadata, or a non-mapping fails the run and nothing is pushed
   S  the mirror never shrinks (fewer sources than the mirror holds -> refused)
   N  nothing but names and counts is printed: no ENC[ value ever reaches the log
+  G  #2413 the shallow source clones keep no superseded history: after hourly fetches the old blobs are gone, HEAD is intact
   D  the DAG declares the vault mirror, the engine path, the script, failure-only mail
 Each rule runs again on a planted mutation of the script and must turn red.     Run: python3 src/dags/test_sync_secrets.py"""
 import os, shutil, subprocess, sys, tempfile, yaml
@@ -77,6 +78,33 @@ def dag_ok():
             and "lib/sync-secrets.sh" in st["sync-and-mirror"]["command"] and DAG["mail_on"] == {"failure": True, "success": False}
             and DAG["schedule"] == "0 * * * *" and "cloud-data" not in yaml.safe_dump(DAG))
 
+def git(*a, cwd):
+    return sh(["git", "-c", "user.email=a@b", "-c", "user.name=t"] + list(a), cwd=cwd)
+
+def retention(command):
+    """The DAG's own ensure-cloud-source step, run hourly against local origins whose file changes every time."""
+    w = tempfile.mkdtemp(); origins = [os.path.join(w, n) for n in ("src-origin", "containers-origin")]
+    for o in origins:
+        sh(["git", "init", "-q", "-b", "main", o])
+    def commit(i):
+        for o in origins:
+            open(os.path.join(o, "f"), "w").write("generation %d\n" % i); git("add", "-A", cwd=o); git("commit", "-qm", "c%d" % i, cwd=o)
+    clone = os.path.join(w, "cloud-source")
+    env = dict(os.environ, CLOUD_SOURCE_DIR=clone, CLOUD_SOURCE_REPO="file://" + origins[0], CONTAINERS_REPO="file://" + origins[1],
+               GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="fetch.unpackLimit", GIT_CONFIG_VALUE_0="1")  # one pack per fetch, as live
+    repos = (clone, os.path.join(clone, "a_solutions")); old = []
+    for i in range(8):
+        commit(i)
+        r = sh(["bash", "-c", command], env=env)
+        if r.returncode != 0:
+            return False
+        if i == 0:
+            old = [git("rev-parse", "HEAD:f", cwd=d).stdout.strip() for d in repos]
+    return all(git("cat-file", "-e", blob, cwd=d).returncode != 0 and open(os.path.join(d, "f")).read() == "generation 7\n"
+               and git("fsck", "--full", cwd=d).returncode == 0 for d, blob in zip(repos, old))
+
+ENSURE = next(x for x in DAG["steps"] if x["name"] == "ensure-cloud-source")["command"]
+
 MUT = {
  "P": lambda s: s.replace('if [ ! -x "$ENGINE" ]', 'if false'),
  "C": lambda s: s.replace('if git -C "$MIRROR" diff --cached --quiet; then', 'if false; then'),
@@ -92,6 +120,11 @@ real = checks(SCRIPT)
 real["D"] = dag_ok()
 for k in ("P", "C", "V1", "V2", "R", "S", "E", "N", "D"):
     print(("ok   " if real[k] else "FAIL ") + k); bad += 0 if real[k] else 1
+real_g = retention(ENSURE)
+print(("ok   " if real_g else "FAIL ") + "G"); bad += 0 if real_g else 1
+for name, old, new in (("gc removed", "gc --prune=now --quiet", "status --short"), ("reflog kept", "reflog expire --expire=now --all", "reflog exists HEAD")):
+    caught = old in ENSURE and not retention(ENSURE.replace(old, new))
+    print(("ok   " if caught else "FAIL ") + f"mutant caught: G {name}"); bad += 0 if caught else 1
 for k, m in MUT.items():
     caught = not checks(m(SCRIPT))[k]
     print(("ok   " if caught else "FAIL ") + f"mutant caught: {k}"); bad += 0 if caught else 1
