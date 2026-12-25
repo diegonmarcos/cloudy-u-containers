@@ -81,7 +81,7 @@ def dag_ok():
 def git(*a, cwd):
     return sh(["git", "-c", "user.email=a@b", "-c", "user.name=t"] + list(a), cwd=cwd)
 
-def retention(command):
+def retention(command, config=()):
     """The DAG's own ensure-cloud-source step, run hourly against local origins whose file changes every time."""
     w = tempfile.mkdtemp(); origins = [os.path.join(w, n) for n in ("src-origin", "containers-origin")]
     for o in origins:
@@ -91,7 +91,8 @@ def retention(command):
             open(os.path.join(o, "f"), "w").write("generation %d\n" % i); git("add", "-A", cwd=o); git("commit", "-qm", "c%d" % i, cwd=o)
     clone = os.path.join(w, "cloud-source")
     env = dict(os.environ, CLOUD_SOURCE_DIR=clone, CLOUD_SOURCE_REPO="file://" + origins[0], CONTAINERS_REPO="file://" + origins[1],
-               GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="fetch.unpackLimit", GIT_CONFIG_VALUE_0="1")  # one pack per fetch, as live
+               GIT_CONFIG_COUNT=str(len(config)), **{k: v for i, (key, val) in enumerate(config)
+                                                     for k, v in (("GIT_CONFIG_KEY_%d" % i, key), ("GIT_CONFIG_VALUE_%d" % i, val))})
     repos = (clone, os.path.join(clone, "a_solutions")); old = []
     for i in range(8):
         commit(i)
@@ -120,7 +121,8 @@ real = checks(SCRIPT)
 real["D"] = dag_ok()
 for k in ("P", "C", "V1", "V2", "R", "S", "E", "N", "D"):
     print(("ok   " if real[k] else "FAIL ") + k); bad += 0 if real[k] else 1
-real_g = retention(ENSURE)
+# the same verdict with one pack per fetch and with git's own maintenance folding packs (newer git does by default)
+real_g = retention(ENSURE, (("fetch.unpackLimit", "1"), ("maintenance.auto", "false"), ("gc.auto", "0"))) and retention(ENSURE)
 print(("ok   " if real_g else "FAIL ") + "G"); bad += 0 if real_g else 1
 for name, old, new in (("gc removed", "gc --prune=now --quiet", "status --short"), ("reflog kept", "reflog expire --expire=now --all", "reflog exists HEAD")):
     caught = old in ENSURE and not retention(ENSURE.replace(old, new))
