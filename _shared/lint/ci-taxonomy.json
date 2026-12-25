@@ -212,6 +212,7 @@
    "caddy-liveness-image-guard.yml": "GUARDS/Repo rules",
    "caddy-validate-guard.yml": "GUARDS/Repo rules",
    "chat-sidebar-reset.yml": "TESTS/Unit & contract",
+   "chat-ui.yml": "TESTS/Unit & contract",
    "cloud-run-images.yml": "PIPELINE/Deploy",
    "cloud-xray-tests.yml": "TESTS/Unit & contract",
    "cloudy-ai-tokens-go-api-tests.yml": "TESTS/Unit & contract",
