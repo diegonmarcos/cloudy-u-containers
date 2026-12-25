@@ -5,6 +5,12 @@
         header Accept *text/html*
       }
       handle @geo_html {
+        # #2401: the page echoes the requested URI, so only its safe leading characters are reflected
+        # (no markup, no braces).
+        map {http.request.uri} {geo_uri} {
+          ~^([A-Za-z0-9/._%~?&=+,;:@!*()-]*) $1
+          default /
+        }
         header Content-Type "text/html; charset=utf-8"
         header Cache-Control "no-store"
         header X-Edge-Geo-Block "1"

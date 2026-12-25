@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - '_shared/geo-fence.json'
+      - '_shared/fleet-addressing.json'
+      - 'infra-sec_caddy/build.json'
       - '_shared/test/geo-fence-*'
       - 'infra-sec_caddy-public/src/**'
       - '.github/workflows/geo-fence-guard.yml'
@@ -25,5 +27,11 @@ jobs:
       - uses: cachix/install-nix-action@v27
       - uses: actions/setup-go@v5
         with: { go-version: '1.23' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Browser for the screenshot of the served 403 page (#2401)
+        run: pip install playwright==1.52.0 && playwright install --with-deps chromium
       - name: Geo-fence guard
-        run: EDGE_JSON="$PWD/_ci/1_cloud-configs/dist/build-caddy-edge.json" bash _shared/test/geo-fence-ci.sh
+        run: GEO_SHOT="$RUNNER_TEMP/geo-shot" EDGE_JSON="$PWD/_ci/1_cloud-configs/dist/build-caddy-edge.json" bash _shared/test/geo-fence-ci.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: geo-403-page, path: '${{ runner.temp }}/geo-shot' }

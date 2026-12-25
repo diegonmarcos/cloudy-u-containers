@@ -11,10 +11,14 @@
 #                   (geo_fence) + handle_errors text answers requests whose client IP is forced
 #                   through X-Forwarded-For (test instance only; the production config has no
 #                   trusted proxies, which a static check asserts).
-# Mutation proofs : an allow-list without US must deny a US address; removing `order error first`
+# Page checks     : the 403 page (#2401) equals a fresh render of src/geo-page/gen.py, links linktree and
+#                   stays under its size budget; served, its CSS is intact, the live fields are filled
+#                   in and markup in the request is not echoed.
+# Mutation proofs : a country added to allowed_countries without regenerating the page goes red; an allow-list without US must deny a US address; removing `order error first`
 #                   must be caught by the static check.
 # Env: CADDY (caddy built with the image plugins), GEO_DB_FILE (the pinned .mmdb),
-#      EDGE_JSON (build-caddy-edge.json) or EDGE_CADDYFILE (an already rendered Caddyfile).
+#      EDGE_JSON (build-caddy-edge.json) or EDGE_CADDYFILE (an already rendered Caddyfile),
+#      GEO_SHOT (optional directory: phone screenshot of the served page; needs python playwright).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -62,6 +66,18 @@ grep -qF "ARG GEOIP_SHA256=$SHA" "$DF" || fail "Dockerfile GEOIP_SHA256 differs 
 grep -qF -- "--with $MOD" "$DF" || fail "Dockerfile does not build the module $MOD"
 grep -q 'sha256sum -c' "$DF" || fail "Dockerfile does not verify the database checksum"
 ok "Dockerfile pins equal the declaration"
+
+# 2b. the 403 page is generated from the declarations (#2401)
+GEN="$SRC/geo-page/gen.py"; PAGE="$SRC/snippets/geo-restricted.html.tpl"
+python3 -I "$GEN" --check || fail "region page is not a fresh render of the declarations"
+jq '.allowed_countries += ["CA"]' "$J" > "$W/fence.mut.json"
+if python3 -I "$GEN" --check --fence "$W/fence.mut.json" > "$W/gen.mut" 2>&1; then fail "mutation (country added, page not regenerated) was not detected"; fi
+grep -q '^STALE:' "$W/gen.mut" || { cat "$W/gen.mut"; fail "mutation (country added) failed for another reason"; }
+ok "region page is current; mutation (country added without regenerating) is detected"
+grep -q 'href="https://linktree.diegonmarcos.com"' "$PAGE" || fail "region page does not link linktree"
+# the page is inlined once per site block, so it counts several times against the adapted-config budget
+PB=$(wc -c < "$PAGE"); [ "$PB" -le 24576 ] || fail "region page is $PB bytes (budget 24576)"
+ok "region page links linktree and is $PB bytes"
 
 # 3. render the edge Caddyfile
 if [ -n "${EDGE_CADDYFILE:-}" ]; then cp "$EDGE_CADDYFILE" "$W/Caddyfile"; else
@@ -158,7 +174,37 @@ expect 10.0.0.5 200 "mesh 10.0.0.0/24 exempt"
 expect 10.1.0.2 200 "wg-public 10.1.0.0/24 exempt"
 H="$(probe 77.88.8.8 'text/html,application/xhtml+xml')"
 case "$H" in "403|text/html"*"<!doctype html>"*) ok "denied HTML client gets the explanation page";; *) fail "HTML denial page wrong: $H";; esac
-grep -q 'Europe and the United States' "$W/body" || fail "denial page lacks the explanation"
+grep -q 'from <b>Europe</b> and the <b>United States</b>' "$W/body" || fail "denial page lacks the explanation"
+[ "$(sed -n '/^<style>$/,/^<\/style>$/p' "$W/body")" = "$(sed -n '/^<style>$/,/^<\/style>$/p' "$PAGE")" ] && grep -q '^</style>$' "$W/body" || fail "served CSS differs from the page (braces eaten by placeholder replacement)"
+grep -qF '<span class="v">77.88.8.8</span>' "$W/body" || fail "client IP is not filled in"
+grep -qE '<span class="v">[A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9:]{8} GMT</span>' "$W/body" || fail "check time is not filled in"
+if grep -qE '\{(http\.|client_ip|geo_uri|time\.)' "$W/body"; then fail "an unreplaced placeholder is left in the page"; fi
+curl -sg -o "$W/body" -H 'X-Forwarded-For: 77.88.8.8' -H 'Accept: text/html' 'http://127.0.0.1:18080/some/page?a=1' || fail "request failed"
+grep -qF 'id="req-url">https://127.0.0.1/some/page?a=1</span>' "$W/body" || fail "requested host and URI are not filled in"
+curl -sg -o "$W/body" -H 'X-Forwarded-For: 77.88.8.8' -H 'Accept: text/html' 'http://127.0.0.1:18080/?q=<img/onerror=x>{env.HOME}' || fail "request failed"
+grep -qF 'id="req-url">https://127.0.0.1/?q=</span>' "$W/body" || fail "unsafe URI is not cut before the first unsafe character"
+if grep -q '<img' "$W/body"; then fail "markup from the request is echoed into the page"; fi
+ok "served page: CSS intact, client IP, time and URL filled in, markup not echoed"
+if [ -n "${GEO_SHOT:-}" ]; then
+  mkdir -p "$GEO_SHOT"
+  python3 - "$GEO_SHOT" <<'PY' || fail "screenshot of the served page"
+import sys
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={"width": 412, "height": 915}, extra_http_headers={"X-Forwarded-For": "77.88.8.8"})
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    r = pg.goto("http://127.0.0.1:18080/")
+    assert r.status == 403 and not errors, (r.status, errors)
+    assert pg.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(10, 10, 15)", "CSS not applied"
+    assert pg.evaluate("document.documentElement.scrollWidth") <= 412, "page overflows a phone"
+    pg.screenshot(path=sys.argv[1] + "/geo-403-phone.png")
+    pg.screenshot(path=sys.argv[1] + "/geo-403-phone-full.png", full_page=True)
+    b.close()
+PY
+  ok "phone screenshot written"
+fi
 A="$(probe 77.88.8.8 'application/json')"
 case "$A" in "403|"*"Forbidden") ok "denied API client gets a plain 403";; *) fail "API denial wrong: $A";; esac
 RC="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/)"; [ "$RC" = 200 ] || fail "loopback without a forwarded address must be exempt, got $RC"
