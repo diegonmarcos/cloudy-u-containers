@@ -50,12 +50,15 @@ function authTier(url, auth) {
 }
 
 // #2459 what the Declared page reads beyond the catalog; a field the build.json does not declare is left out (never defaulted).
-// run_class and idle_after_min are #2460's (service level, a container may override).
-export function declaredOps({ c, b }) {
+// run_class and idle_after_min are #2460's: the build.json value (service level, a container may override) once that service's rollout
+// added it, else its row of _shared/run-classes.json, marked by run_class_source (a declaration nothing enforces yet).
+export function declaredOps({ c, b, dir }, table = {}) {
   const out = {};
+  const row = table[dir] || {};
   const put = (k, v) => { if (v !== undefined && v !== null && v !== "") out[k] = String(v); };
-  put("run_class", c.run_class ?? b.run_class);
-  put("idle_after_min", c.idle_after_min ?? b.idle_after_min);
+  put("run_class", c.run_class ?? b.run_class ?? row.run_class);
+  put("idle_after_min", c.idle_after_min ?? b.idle_after_min ?? row.idle_after_min);
+  if (out.run_class) out.run_class_source = c.run_class ?? b.run_class ? "build.json" : "run-classes.json";
   put("mem_limit", (c.resources && c.resources.mem_limit) ?? (b.resources && b.resources.mem_limit));
   put("volumes", (c.volumes || []).map((v) => String((typeof v === "string" ? v : v && (v.name || v.source)) || "").split(":")[0]).filter(Boolean).join(", "));
   put("depends_on", (Array.isArray(c.depends_on) ? c.depends_on : Object.keys(c.depends_on || {})).join(", "));
@@ -65,6 +68,8 @@ export function declaredOps({ c, b }) {
 
 export function derive(root) {
   const vocab = JSON.parse(fs.readFileSync(path.join(root, "_shared", "containers-taxonomy.json"), "utf8"));
+  const classes = path.join(root, "_shared", "run-classes.json");
+  const table = fs.existsSync(classes) ? JSON.parse(fs.readFileSync(classes, "utf8")).services : {};
   const items = loadServices(root).flatMap(entriesOf).map((e) => ({
     name: e.name, kind: e.kind, service: e.b.name, role: e.role, dir: e.dir,
     group: e.tax ? e.tax.group : null, category: e.tax ? e.tax.category : null,
@@ -78,7 +83,7 @@ export function derive(root) {
     db_engine: e.c.db_engine || "",
     legacy_category: e.b.category || "",
     ...(() => { const p = publicOf(e.c, e.b); return { public_url: p.url, auth: p.auth, auth_type: authTier(p.url, p.auth) }; })(),
-    ...declaredOps(e),
+    ...declaredOps(e, table),
   }));
   const containers = items.filter((i) => i.kind === "container");
   const artifacts = items.filter((i) => i.kind === "artifact");

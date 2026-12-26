@@ -82,4 +82,7 @@ check("V3 a retention that did not finish posts and fails", verdict(block, "offs
 check("M5 no verdict is red", verdict("true", "RETENTION_FAILED x") != (1, 1))
 check("V4 no age-based delete is left in the DAG", not re.search(r"-mtime \+\d+ -delete", cmd))
 check("V5 retention runs only after a successful upload", re.search(r'if restic backup .*?; then\n.*?backup_retention .*?\n\s*else', cmd, re.S) is not None)
+# the forget is the last command of the remote script: its status must not decide the step (the verdicts would be lost)
+check("V6 a failed bucket forget cannot swallow the upload and retention verdicts",
+      re.search(r'restic forget --tag databases .*--prune 2>/dev/null \|\| echo ', cmd) is not None)
 print("FAILED" if fails else "PASS"); sys.exit(1 if fails else 0)
