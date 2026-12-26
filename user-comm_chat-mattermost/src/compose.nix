@@ -327,6 +327,8 @@ in
         # #2243 the original source feed of a channel (Channel Info RSS URL 1); the notify topic feeds follow it
         MM_CHANNEL_SOURCES              = builtins.toJSON (buildJson.channel_sources or {});
         MM_SIDEBAR_RESET                = builtins.toJSON buildJson.sidebar_reset;
+        # #2457 one-time move of saved stock light themes to the fleet dark theme
+        MM_THEME_MIGRATION              = builtins.toJSON (buildJson.theme_migration or {});
         # #2184 #2201 the declared alert routing (host channels, errors only, the Alerts layout) and the declared mesh peers
         # (container.mesh_peers, derived from mesh.json by cloudy-t-infra: every non-retired peer, never a hand list).
         MM_ALERT_ROUTING                = builtins.toJSON buildJson.alert_routing;

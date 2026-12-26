@@ -122,6 +122,8 @@ class FakeMM:
         if method == "POST" and (x := m(r"/users/(.+)/preferences/delete")):
             for p in j: self.cprefs.pop((x.group(1), p["category"], p["name"]), None)
             return R(200, {})
+        if method == "GET" and (x := m(r"/users/([^/]+)/preferences")):
+            return R(200, [{"user_id": u, "category": c, "name": n, "value": v} for (u, c, n), v in self.cprefs.items() if u == x.group(1)])
         if method == "GET" and (x := m(r"/users/(.+)/preferences/([a-z_]+)")):
             return R(200, [{"user_id": x.group(1), "category": x.group(2), "name": n, "value": v} for (u, c, n), v in self.cprefs.items() if u == x.group(1) and c == x.group(2)])
         if method == "GET" and (x := m(r"/users/(.+)/tokens")): return R(200, [{"id": t, "description": d} for t, d in self.tokens.items()])
@@ -732,6 +734,62 @@ class Tree(unittest.TestCase):
         self.assertEqual(src["name"], "c3_obsv_health", "the former channel is left alone")
         self.assertEqual(src["delete_at"], 0, "never archived")
         self.assertEqual(fake.by_name["c3-obsv-alerts-critical"]["id"], tgt["id"], "the existing target is kept, never overwritten")
+
+
+class Theme(unittest.TestCase):
+    """#2457 saved stock light themes become dark once; a chosen theme stays."""
+    DECL = CHAT["theme_migration"]
+    LIGHT = json.dumps({"type": "Denim", "sidebarBg": "#1e325c", "centerChannelBg": "#FFFFFF", "linkColor": "#1c58d9"})
+    KEPT = {"u-custom": json.dumps({"type": "custom", "sidebarBg": "#1e325c", "centerChannelBg": "#ffffff"}),
+            "u-preset": json.dumps({"type": "Quartz", "sidebarBg": "#f4f4f6", "centerChannelBg": "#ffffff"}),
+            "u-edited": json.dumps({"type": "Denim", "sidebarBg": "#000000", "centerChannelBg": "#ffffff"})}
+
+    def check(self, decl):
+        fake, prov, _ = build()
+        for uid, value in dict(self.KEPT, **{OWNER: self.LIGHT, "u-team": self.LIGHT}).items():
+            fake.users[uid] = uid
+            fake.cprefs[(uid, "theme", "t1" if uid == "u-team" else "")] = value
+        state = {}
+        P.migrate_theme(prov, decl, state)
+        for uid, name in ((OWNER, ""), ("u-team", "t1")):
+            self.assertEqual(json.loads(fake.cprefs[(uid, "theme", name)]), decl["to"], "a light default becomes dark")
+        for uid, value in self.KEPT.items():
+            self.assertEqual(fake.cprefs[(uid, "theme", "")], value, "a chosen theme is kept")
+        fake.cprefs[(OWNER, "theme", "")] = self.LIGHT           # the user picks light again afterwards
+        self.assertEqual(P.migrate_theme(prov, decl, state), 0)
+        self.assertEqual(fake.cprefs[(OWNER, "theme", "")], self.LIGHT, "it does not run twice")
+
+    def test_migration(self):
+        self.check(self.DECL)
+
+    def test_mutants_are_caught(self):
+        mutants = {"every theme is light": ("stock_light", lambda v, s: True), "nothing is light": ("stock_light", lambda v, s: False)}
+        real = P.migrate_theme
+        mutants["no marker"] = ("migrate_theme", lambda prov, decl, state, path="": real(prov, decl, {}, path))
+        for label, (name, mutant) in mutants.items():
+            keep = getattr(P, name)
+            setattr(P, name, mutant)
+            try:
+                with self.assertRaises(AssertionError, msg=label):
+                    self.check(self.DECL)
+            finally:
+                setattr(P, name, keep)
+
+    def test_recorded_only_after_a_clean_pass_and_run_by_the_pass(self):
+        fake, prov, agents = build()
+        fake.cprefs[(OWNER, "theme", "")] = self.LIGHT
+        api, state = prov.mm.api, {}
+        prov.mm.api = lambda m, path, **kw: R(500) if m == "PUT" else api(m, path, **kw)
+        P.migrate_theme(prov, self.DECL, state)
+        self.assertNotIn("theme_migration", state, "a failed write is retried")
+        prov.mm.api = api
+        P.run_once(prov, dict(CFG, theme_migration=self.DECL), ROWS, agents)
+        self.assertEqual(json.loads(fake.cprefs[(OWNER, "theme", "")])["type"], "Onyx")
+        self.assertEqual(prov.state["theme_migration"], self.DECL["id"])
+
+    def test_dark_theme_is_the_plugin_onyx(self):
+        ts = open(os.path.join(HERE, "arm64/cloud-chat-ui/webapp/src/lib/theme.ts")).read()
+        self.assertEqual(self.DECL["to"], dict(re.findall(r"(\w+): '([^']*)'", re.search(r"ONYX = \{(.*)\};", ts).group(1))))
 
 
 if __name__ == "__main__":

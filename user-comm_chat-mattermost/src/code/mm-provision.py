@@ -20,6 +20,8 @@ user-comm_chat-mattermost/build.json and read from the environment compose.nix s
      per agent, both in the Agents category; the bot answers through the same backend the Telegram gateway uses
      (cloudy-ai-agents-api POST /v1/chat/completions, header x-agent-mode). Tokens are minted through the Mattermost API at start,
      kept in memory, previous ones of the same description revoked, never printed.
+  5. DARK THEME (build.json#theme_migration, #2457): once per id, every account whose saved theme is the stock light preset gets the
+     fleet dark theme. A custom or any other saved theme is left alone.
 Idempotent: a second pass issues no write. Pure planning (plan_channels, plan_categories, ...) is covered by test-provision.py.
 """
 import os, sys, json, re, time, logging, threading, hashlib
@@ -485,6 +487,54 @@ def ws_origin(site_url, dial_url):
 def chunk_text(text, size=POST_MAX_RUNES):
     text = text or ""
     return [text[i:i + size] for i in range(0, len(text), size)] or [""]
+
+
+def stock_light(value, stock):
+    """True when a saved `theme` preference is an unedited stock light preset: it matches every declared key of one of `stock`.
+    Mattermost's theme editor turns an edited theme into type "custom", which matches none. Pure."""
+    try:
+        theme = json.loads(value)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(theme, dict) and any(all(str(theme.get(k, "")).lower() == v.lower() for k, v in s.items()) for s in stock or [])
+
+
+def migrate_theme(prov, decl, state, state_path=""):
+    """#2457 one-time: every account whose saved theme (any team) is stock light gets the declared dark theme. The id is recorded in the
+    state only after a pass with no failed call, so a partial one is retried. Returns the number of write calls."""
+    rid = (decl or {}).get("id")
+    if not rid or state.get("theme_migration") == rid:
+        return 0
+    users, page = [], 0
+    while True:
+        r = prov.mm.api("GET", f"/users?page={page}&per_page=200")
+        if not r.ok:
+            log.warning("Theme migration %s: users not listed (%s), retried next pass", rid, r.status_code)
+            return 0
+        users += r.json()
+        if len(r.json()) < 200:
+            break
+        page += 1
+    writes, moved, failed, dark = 0, 0, 0, json.dumps((decl or {})["to"])
+    for u in users:
+        r = prov.mm.api("GET", f"/users/{u['id']}/preferences")
+        if not r.ok:
+            failed += 1
+            continue
+        put = [{"user_id": u["id"], "category": "theme", "name": p.get("name", ""), "value": dark}
+               for p in r.json() if p.get("category") == "theme" and stock_light(p.get("value"), decl.get("from"))]
+        if put:
+            writes += 1
+            if prov.mm.api("PUT", f"/users/{u['id']}/preferences", json=put).ok:
+                moved += 1
+            else:
+                failed += 1
+    log.info("Theme migration %s: %d of %d account(s) moved to dark, %d failed", rid, moved, len(users), failed)
+    if not failed:
+        state["theme_migration"] = rid
+        if state_path:
+            save_state(state_path, state)
+    return writes
 
 
 # ── Mattermost access ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1615,7 +1665,7 @@ def load_cfg(env=os.environ):
     j = lambda k: json.loads(env.get(k) or "{}")
     return {"alert_groups": j("MM_ALERT_GROUPS"), "hidden_channels": json.loads(env.get("MM_HIDDEN_CHANNELS") or "[]"),
             "agent_bots": j("MM_AGENT_BOTS"), "chat_groups": j("MM_CHAT_GROUPS"), "sidebar": j("MM_SIDEBAR_CATEGORIES"),
-            "sidebar_reset": j("MM_SIDEBAR_RESET"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t],
+            "sidebar_reset": j("MM_SIDEBAR_RESET"), "theme_migration": j("MM_THEME_MIGRATION"), "alert_url": env.get("MM_ALERT_CHANNELS_URL", ""), "bridge_topics": [t for t in (env.get("TOPICS") or "").split(",") if t],
             "routing": j("MM_ALERT_ROUTING"), "peers": json.loads(env.get("MM_MESH_PEERS") or "[]"),
             "declared_url": env.get("MM_DECLARED_CONTAINERS_URL", ""), "chat_tree": j("MM_CHAT_TREE"), "channel_sources": j("MM_CHANNEL_SOURCES")}
 
@@ -1660,6 +1710,7 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
     state = state if state is not None else prov.state
     prov.refresh_channels()
     writes += prov.apply_hidden()
+    writes += migrate_theme(prov, cfg.get("theme_migration"), state, state_path)
     anchor = cfg["sidebar"].get("agents", "AGENTS")
     want = OrderedDict()                       # channel id -> declared category name
     routing = cfg.get("routing") or {}
