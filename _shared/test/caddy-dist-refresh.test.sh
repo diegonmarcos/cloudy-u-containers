@@ -26,4 +26,46 @@ ck "it renders both Caddyfile dists through render-dist without a Ship (courier=
 ck "one render-dist run per service (render-dist refuses several with reinject_secret_mounts: every run failed until this)" "$(grep -c 'exactly ONE service' $wf)$(grep -c -- '-f service="\$svc"' $wf)" 11
 ck "the marker is written only after the render succeeded (a failed render exits before the commit step)" "$(grep -c 'the marker is NOT written' $wf)" 1
 ck "the commit message carries [skip ci]" "$([ "$(grep -c '\[skip ci\]' $wf)" -ge 1 ] && echo yes || echo no)" yes
+# run the render step itself against a stub gh: what does each render-dist outcome do to the run and to the marker?
+python3 - "$wf" <<'PY'
+import os, subprocess, sys, tempfile, yaml
+SRC = open(sys.argv[1]).read()
+def problems(src):
+    steps = yaml.safe_load(src)["jobs"]["refresh"]["steps"]
+    render = next(s for s in steps if s.get("name", "").startswith("Render both"))
+    commit = next(s for s in steps if s.get("name") == "Commit the marker")
+    cond = commit.get("if", "")
+    bad = []
+    with tempfile.TemporaryDirectory() as w:
+        for name, body in (("gh", 'case "$*" in "workflow run"*) ;; *runs?event*) echo 1 ;; *) echo "$ST" ;; esac'), ("sleep", ":")):
+            p = os.path.join(w, name); open(p, "w").write("#!/bin/sh\n" + body + "\n"); os.chmod(p, 0o755)
+        for st, red, marker in (("completed success", False, True), ("completed cancelled", False, False),
+                                ("completed failure", True, False), ("completed timed_out", True, False),
+                                ("completed skipped", True, False), ("in_progress ", True, False)):
+            out = os.path.join(w, "out"); open(out, "w").close()
+            env = dict(os.environ, PATH=w + ":" + os.environ["PATH"], ST=st, GITHUB_REPOSITORY="o/r", GITHUB_OUTPUT=out)
+            r = subprocess.run(["bash", "-c", render["run"]], env=env, capture_output=True, text=True)
+            cancelled = "cancelled=true" in open(out).read()
+            # the commit step runs only after a green render step, and unless its condition excludes a cancelled render
+            wrote = r.returncode == 0 and not (cancelled and "steps.render.outputs.cancelled != 'true'" in cond and render.get("id") == "render")
+            if (r.returncode != 0) != red or wrote != marker:
+                bad.append(f"'{st}': red={r.returncode != 0} marker={wrote}, want red={red} marker={marker}")
+            if st == "completed cancelled" and "::notice::" not in r.stdout:
+                bad.append("a cancelled render posts no notice")
+    return bad
+if problems(SRC):
+    sys.exit("  FAIL " + "; ".join(problems(SRC)))
+print("  ok   success writes the marker; cancelled is green without it; every other outcome is red")
+for name, old, new in (
+    ("cancelled is red again", '"completed cancelled")', '"never")'),
+    ("cancelled writes the marker", "&& steps.render.outputs.cancelled != 'true'", ""),
+    ("failure is green", '"completed cancelled")', '"completed cancelled"|"completed failure")'),
+    ("any outcome is green", '"completed cancelled")', '*)'),
+):
+    assert old in SRC, f"mutant '{name}' no longer applies"
+    if not problems(SRC.replace(old, new, 1)):
+        sys.exit(f"  FAIL mutant '{name}' passes")
+    print(f"  ok   mutant is red: {name}")
+PY
+ck "render outcomes and their mutants" $? 0
 echo "caddy-dist-refresh: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

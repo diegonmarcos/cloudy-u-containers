@@ -33,6 +33,7 @@ jobs:
         run: bash _shared/caddy-dist-refresh.sh decide . | tee -a "$GITHUB_OUTPUT"
 
       - name: Render both Caddyfile dists (no Ship) and wait for each result
+        id: render
         if: steps.decide.outputs.stale == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,11 +58,16 @@ jobs:
               st=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '.status + " " + (.conclusion // "")')
               case "$st" in completed*) break;; esac
             done
-            case "$st" in "completed success") echo "render-dist $svc run $run_id: success";; *) echo "::error::render-dist run $run_id ($svc) ended '$st': the marker is NOT written, the next tick retries"; exit 1;; esac
+            case "$st" in
+              "completed success") echo "render-dist $svc run $run_id: success";;
+              # superseded by a newer push in render-dist's concurrency group: not a failure, no marker, the next tick retries
+              "completed cancelled") echo "::notice::render-dist run $run_id ($svc) was cancelled (superseded): no marker, the next tick retries"; echo "cancelled=true" >> "$GITHUB_OUTPUT"; exit 0;;
+              *) echo "::error::render-dist run $run_id ($svc) ended '$st': the marker is NOT written, the next tick retries"; exit 1;;
+            esac
           done
 
       - name: Commit the marker
-        if: steps.decide.outputs.stale == 'true'
+        if: steps.decide.outputs.stale == 'true' && steps.render.outputs.cancelled != 'true'
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
