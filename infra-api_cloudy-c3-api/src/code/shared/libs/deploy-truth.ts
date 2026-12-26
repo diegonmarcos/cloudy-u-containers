@@ -49,7 +49,7 @@ const epoch = (s: unknown) => (typeof s === "string" ? Math.floor(Date.parse(s) 
 export const hmPaths = (vm: string) => [`b_infra/nixhm-sudo-${vm}`, "b_infra/_shared"];
 
 /** [vms] (aliases) -> the revision each runs (the "hm-deployed-source <vm> <sha>" notice of its newest successful Ship) and what main changed since. */
-export async function hmDeploys(vms: string[], json: (path: string) => Promise<any>, maxRuns = 12): Promise<Record<string, HmDeploy>> {
+export async function hmDeploys(vms: string[], json: (path: string) => Promise<any>, maxRuns = 60): Promise<Record<string, HmDeploy>> {
   const out: Record<string, HmDeploy> = {};
   for (const vm of vms) out[vm] = { flake: `b_infra/nixhm-sudo-${vm}`, image: `ghcr.io/diegonmarcos/nixhm-sudo-${vm}`, deployed_sha: null, run_number: null, run_id: null, run_at: null, url: null, latest_sha: null, behind_commits: null, behind_since: null, note: null };
   const fail = (why: string) => { for (const v of vms) out[v].note ??= why; return out; };
@@ -64,6 +64,8 @@ export async function hmDeploys(vms: string[], json: (path: string) => Promise<a
     try { jobs = (await json(`${REPO}/actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? []; } catch { continue; }
     for (const job of jobs) {
       if (!open.has(job.name)) continue;
+      // most runs skip a VM: only a job whose Ship step succeeded can carry the record (no annotation read for the others)
+      if (job.steps && !job.steps.some((s: any) => s.name === "Ship" && s.conclusion === "success")) continue;
       let notes: any;
       try { notes = await json(`${REPO}/check-runs/${job.id}/annotations`); }
       catch (e) { out[job.name].note = `deploy record not read: ${(e as Error).message}`; continue; }

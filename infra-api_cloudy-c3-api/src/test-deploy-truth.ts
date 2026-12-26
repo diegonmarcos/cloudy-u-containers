@@ -54,4 +54,11 @@ await t("home-manager: the deployed revision, current when main changed nothing 
   const down = (await hmDeploys(["oci-apps"], async () => { throw new Error("github 403"); }))["oci-apps"];
   assert.match(down.note!, /403/); assert.equal(down.behind_commits, null);
 });
+await t("home-manager: a run that skipped the VM costs no annotation read", async () => {
+  const asked: string[] = [];
+  const base = gh([]);
+  const skipped = async (path: string) => { asked.push(path); return path.includes("/jobs") ? { jobs: [{ id: 5, name: "oci-apps", steps: [{ name: "Ship", conclusion: "skipped" }] }] } : base(path); };
+  assert.equal((await hmDeploys(["oci-apps"], skipped))["oci-apps"].deployed_sha, null);
+  assert.ok(!asked.some((p) => p.includes("/annotations")));
+});
 console.log(`PASS ${n}`);

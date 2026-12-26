@@ -15,7 +15,7 @@ import { PROBE_CMD, parseProbe, unreachable, type VmRes } from "../../shared/lib
 import { etagOf } from "../../shared/libs/phone-store.ts";
 import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, withWaker, type WakerStatus, type HostView, type DeclaredApk, type DeclaredService } from "../../shared/libs/host-factory.ts";
 import { hmDeploys, registryDigest, type Fetch, type HmDeploy, type Latest } from "../../shared/libs/deploy-truth.ts";
-import { ghHeaders } from "./shipProgress.js";
+import { readers } from "./shipProgress.js";
 import { stores } from "./stores.js";
 import { phoneStores } from "./phoneStore.js";
 
@@ -49,11 +49,9 @@ function latestOf(ref: string): Promise<Latest> {
 function hmOf(): Promise<Record<string, HmDeploy>> {
   if (hm && Date.now() - hm.at < 1_800_000) return hm.val;
   const vms = Object.keys(getConfig().vms).map(getVmSshAlias);
-  const val = hmDeploys(vms, async (path) => {
-    const r = await fetch(`https://api.github.com${path}`, { headers: ghHeaders(process.env.GITHUB_TOKEN), signal: AbortSignal.timeout(20_000) });
-    if (!r.ok) throw new Error(`github ${r.status}`);
-    return r.json();
-  });
+  // runs and jobs through git-proxy (no quota), the rest from GitHub, like /ship/progress
+  const read = readers(process.env.GITHUB_TOKEN, () => {});
+  const val = hmDeploys(vms, (path) => read.json(path));
   hm = { at: Date.now(), val };
   return val;
 }
