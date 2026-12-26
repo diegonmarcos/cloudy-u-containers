@@ -456,6 +456,11 @@ steps:
           d="/var/backups/databases/\$(basename "\$c")"
           [ -f "\$c" ] && [ -f "\$d" ] && [ ! "\$c" -ef "\$d" ] && cmp -s "\$c" "\$d" && ln -f "\$d" "\$c"
         done
+        # #2452 a dump an earlier failed run never linked is uploaded (and so can be verified) too
+        for f in /var/backups/databases/*.gz; do
+          [ -f "\$f" ] || continue
+          [ -e "/var/backups/collected/\$(basename "\$f")" ] || ln "\$f" /var/backups/collected/
+        done
         true
       REMOTE
 
@@ -487,14 +492,16 @@ steps:
 
         # only a missing repository is initialised; init refuses an existing one
         restic cat config >/dev/null 2>&1 || restic init
-        restic backup /var/backups/collected/ --tag "databases" --tag "${STAMP}" && \
-          echo "offsite upload OK" || echo "offsite upload FAILED"
+        # #2452 the retention function (lib/backup-retention.sh), inlined so it runs on the collector with restic's environment
+        $(cat "${BACKUP_LIB:-/var/lib/dagu/dags/lib}/backup-retention.sh")
+        if restic backup /var/backups/collected/ --tag "databases" --tag "${STAMP}"; then
+          echo "offsite upload OK"
+          backup_retention "${STAMP}"
+        else
+          echo "offsite upload FAILED"
+        fi
 
         restic forget --tag databases --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune 2>/dev/null
-
-        # Clean local dumps older than 3 days
-        find /var/backups/databases -name "*.gz" -mtime +3 -delete 2>/dev/null
-        find /var/backups/collected -name "*.gz" -mtime +3 -delete 2>/dev/null
       REMOTE
       )
       printf '%s\n' "$UPLOAD_OUT"
@@ -506,11 +513,24 @@ steps:
           mkdir -p "${ALERT_STATE_DIR:-/var/lib/dagu/data/alert-state}" && date +%s > "${ALERT_STATE_DIR:-/var/lib/dagu/data/alert-state}/offsite-db-ok" ;;
         *)
           curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Offsite DB backup FAILED" -H "Priority: 5" -H "Tags: rotating_light,floppy_disk" \
-            -d "The restic upload of the database dumps to OCI (cloud-backups-db) failed: the only copies are the local dumps on oci-apps (3 days). See the DAG log." || true
+            -d "The restic upload of the database dumps to OCI (cloud-backups-db) failed: the only copies are the local dumps on oci-apps (kept until a bucket copy is verified). See the DAG log." || true
           echo "ERROR: offsite upload failed" >&2
           exit 1 ;;
       esac
       # <<< offsite-verdict
+      # >>> retention-verdict
+      case "$UPLOAD_OUT" in
+        *RETENTION_FAILED*) RETENTION_BAD=$(printf '%s\n' "$UPLOAD_OUT" | grep RETENTION_FAILED | head -8) ;;
+        *RETENTION_DONE*) RETENTION_BAD="" ;;
+        *) RETENTION_BAD="the retention step did not finish" ;;
+      esac
+      if [ -n "$RETENTION_BAD" ]; then
+        curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: DB backup verification FAILED" -H "Priority: 4" -H "Tags: rotating_light,floppy_disk" \
+          -d "$RETENTION_BAD" || true
+        echo "ERROR: unverified bucket copy, local dumps kept" >&2
+        exit 1
+      fi
+      # <<< retention-verdict
 
   # ── Phase 3: Notify ────────────────────────────────────────────────
   - name: notify
