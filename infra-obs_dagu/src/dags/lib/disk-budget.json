@@ -385,6 +385,16 @@
           "image_gb": 0.23,
           "rw_gb": 0.1
         },
+        "infra-ops_idle-waker": {
+         "containers": [
+          "idle-waker"
+         ],
+         "volumes": [
+          "idle-waker-state"
+         ],
+         "image_gb": 0.15,
+         "rw_gb": 0.1
+        },
         "infra-ops_disk-janitor": {
           "containers": [
             "disk-janitor"
@@ -776,6 +786,7 @@
         }
       },
       "volumes": {
+        "idle-waker-state": 0.01,
         "am-api-data": 0.25,
         "cloud-git-tree": 13.5,
         "c3-ml-data": 0.25,
