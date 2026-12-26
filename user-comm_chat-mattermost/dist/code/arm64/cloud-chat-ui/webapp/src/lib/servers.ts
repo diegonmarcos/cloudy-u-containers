@@ -64,7 +64,7 @@ export function browserServer(origin: string, siteUrl: string, siteName: string)
 /** The route a server is reached by, and how long its probe took. The server in use says the route it really is on; another one says
  *  the first of its routes that answered. */
 export function routeOf(s: Server, probes: Record<string, Probe | undefined>, inUse?: string): {route: string; ms?: number} {
-    const url = (inUse && [s.mesh, s.public].includes(inUse) ? inUse : urlsOf(s).find((u) => probes[u]?.ok)) || '';
+    const url = (inUse === s.mesh || inUse === s.public ? inUse : urlsOf(s).find((u) => probes[u]?.ok)) || '';
     const route = url ? (url === s.mesh ? 'mesh' : 'public') : s.route === 'auto' ? [s.mesh && 'mesh', s.public && 'public'].filter(Boolean).join('/') : s.route;
     return {route, ms: probes[url]?.ok ? probes[url]!.ms : undefined};
 }
