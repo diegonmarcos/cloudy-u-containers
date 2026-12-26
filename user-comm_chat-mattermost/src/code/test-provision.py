@@ -123,7 +123,8 @@ class FakeMM:
             for p in j: self.cprefs.pop((x.group(1), p["category"], p["name"]), None)
             return R(200, {})
         if method == "GET" and (x := m(r"/users/([^/]+)/preferences")):
-            return R(200, [{"user_id": u, "category": c, "name": n, "value": v} for (u, c, n), v in self.cprefs.items() if u == x.group(1)])
+            have = [{"user_id": u, "category": c, "name": n, "value": v} for (u, c, n), v in self.cprefs.items() if u == x.group(1)]
+            return R(200, have or None)          # the server answers null, not [], for a user with no preference
         if method == "GET" and (x := m(r"/users/(.+)/preferences/([a-z_]+)")):
             return R(200, [{"user_id": x.group(1), "category": x.group(2), "name": n, "value": v} for (u, c, n), v in self.cprefs.items() if u == x.group(1) and c == x.group(2)])
         if method == "GET" and (x := m(r"/users/(.+)/tokens")): return R(200, [{"id": t, "description": d} for t, d in self.tokens.items()])

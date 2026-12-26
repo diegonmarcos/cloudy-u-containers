@@ -522,7 +522,7 @@ def migrate_theme(prov, decl, state, state_path=""):
             failed += 1
             continue
         put = [{"user_id": u["id"], "category": "theme", "name": p.get("name", ""), "value": dark}
-               for p in r.json() if p.get("category") == "theme" and stock_light(p.get("value"), decl.get("from"))]
+               for p in r.json() or [] if p.get("category") == "theme" and stock_light(p.get("value"), decl.get("from"))]
         if put:
             writes += 1
             if prov.mm.api("PUT", f"/users/{u['id']}/preferences", json=put).ok:
