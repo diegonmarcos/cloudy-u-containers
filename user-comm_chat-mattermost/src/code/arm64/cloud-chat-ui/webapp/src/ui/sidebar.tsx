@@ -11,6 +11,7 @@ import {categorySheet, channelSheet, folderSheet} from './menus';
 import {Columns, React, pressable} from './common';
 import {addGroup} from './groups';
 import {openPage} from './overlay';
+import {ServerSelector} from './selector';
 import {GROUP_TYPE, groupKey} from '../lib/grouped';
 
 import type {Filter} from '../lib/types';
@@ -152,6 +153,7 @@ export function makeSidebar(details: (id: string) => void) {
                 className='c3-side'
                 data-testid='c3-sidebar'
             >
+                <ServerSelector store={store}/>
                 <div className='c3-totals' data-testid='c3_slack.header_totals'>
                     <button type='button' className='c3-servers-icon' data-testid='c3-servers-icon' title='Your servers' onClick={() => openPage({kind: 'servers'})}>{'▤'}</button>
                     <span><b>{totals.channels}</b>{' ch · '}<b>{totals.unread}</b>{' unread · '}<b>{errors1h}</b>{' errors 1h · '}<b>{totals.mentions}</b>{' @'}</span>

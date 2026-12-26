@@ -69,6 +69,10 @@ RUN mkdir -p /mattermost/data /mattermost/plugins /mattermost/client/plugins \
   && curl -L $MM_PACKAGE | tar -xvz \
   && chown -R mattermost:mattermost /mattermost /mattermost/data /mattermost/plugins /mattermost/client/plugins
 
+# LOCAL ADDITION (#2457): dark login and signup pages
+COPY cloud-chat-ui/login-dark.sh cloud-chat-ui/login-dark.css /tmp/c3-login/
+RUN sh /tmp/c3-login/login-dark.sh /mattermost/client && rm -rf /tmp/c3-login
+
 # Create PostgreSQL client SSL directory structure for ssl_mode=require
 RUN mkdir -p /mattermost/.postgresql \
   && chmod 700 /mattermost/.postgresql

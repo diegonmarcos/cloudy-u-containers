@@ -42,8 +42,8 @@ test.describe('desktop', () => {
         await server.click();
         const status = (k) => page.getByTestId(`server.status.${k}`);
         await expect(status('public')).toContainText(/reachable in \d+ ms/);
-        await expect(status('version')).toContainText('11.8.0');
-        await expect(status('plugin')).toContainText('0.2.0 · enabled');
+        await expect(status('version')).toContainText((await (await page.request.get('/api/v4/config/client?format=old')).json()).Version);
+        await expect(status('plugin')).toContainText('0.3.0 · enabled');
         await expect(status('websocket')).toContainText('connected since');
         await expect(status('user')).toContainText('admin');
         await page.getByTestId('server.field.mesh').fill('http://127.0.0.1:1');
@@ -96,8 +96,14 @@ test.describe('phone', () => {
         await expect(page.getByTestId('profile.servers').locator('[data-testid^="server.localhost"]').first()).toBeVisible();
         const bar = page.getByTestId(`stats.channel.${target.id}`);
         await expect(bar).toHaveAttribute('data-count', pill);
-        const groups = await page.locator('[data-testid^="stats.group."]').evaluateAll((els) => els.map((e) => Number(e.dataset.count)));
-        expect(groups).toEqual([...groups].sort((a, b) => b - a));
+        // projects largest first, and the categories inside each project too
+        const desc = (l) => expect(l).toEqual([...l].sort((a, b) => b - a));
+        const counts = (l) => l.evaluateAll((els) => els.map((e) => Number(e.dataset.count)));
+        const stats = page.getByTestId('c3-profile');
+        desc(await counts(stats.locator('[data-testid^="stats.project."]')));
+        for (const block of await stats.getByTestId('stats.projectblock').all()) {
+            desc(await counts(block.locator('[data-testid^="stats.group."]')));
+        }
         await shot(page, 'phone-5-profile');
         await page.getByTestId('stats.toggle').click();
         await expect(page.getByTestId('stats.table')).toContainText(pill);

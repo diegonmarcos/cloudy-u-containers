@@ -23,6 +23,9 @@ UNIT = [  # (file under the plugin, find, replace, directory, test command)
     ("webapp/src/lib/model.ts", "crt ? (t.root || 0)", "!crt ? (t.root || 0)", WEB, JEST.format("view")),
     ("webapp/src/ui/overlay.tsx", "window.addEventListener('popstate', () => setTimeout(then), {once: true});", "then();", WEB, JEST.format("overlay")),
     ("webapp/src/ui/overlay.tsx", "stack.filter((p) => open.includes(p.key))", "stack.slice(0, open.length)", WEB, JEST.format("overlay")),
+    ("webapp/src/lib/theme.ts", "!keys.some(", "keys.some(", WEB, JEST.format("dark")),
+    ("webapp/src/lib/info.ts", "category2: labels[1] || ''", "category2: labels[0] || ''", WEB, JEST.format("dark")),
+    ("webapp/src/lib/unread.ts", "project.count += g.count;", "project.count = g.count;", WEB, JEST.format("dark")),
     ("server/plugin.go", "kind = pollType", "kind = checklistType", PLUGIN / "server", "go test ./..."),
 ]
 
@@ -30,6 +33,9 @@ E2E_MUTANTS = [  # (file, find, replace, playwright -g)
     ("webapp/src/ui/pages.tsx", "data-status={state}", "data-status='up'", "stops answering"),
     ("webapp/src/ui/shell.ts", "store([...all.filter((s) => s.id !== next.id), next]);", "store(all);", "edits persist"),
     ("webapp/src/ui/pages.tsx", "data-count={count}", "data-count={count + 1}", "Stats chart"),
+    ("webapp/src/index.tsx", "savePref(store, 'theme', '', JSON.stringify(ONYX));", "", "dark by default"),
+    ("webapp/src/index.tsx", "if (state === 'channel-info') {", "if (!state) {", "stock Channel Info"),
+    ("webapp/src/ui/account.tsx", "<Stats store={store}/>", "", "account menu"),
     ("webapp/src/ui/groups.tsx", "Promise.all(ids.map(", "Promise.all(ids.slice(0, 1).map(", "group rail"),
     ("webapp/src/ui/menu.tsx", "if (e.target === e.currentTarget && down.current) {", "if (down.current && !e) {", "right-click menu"),
 ]
@@ -86,7 +92,7 @@ def main(kind):
             f, original = mutate(path, find, replace)
             try:
                 deploy()
-                code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs -g '{grep}' --output=mutant-results", E2E)
+                code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs account.spec.mjs -g '{grep}' --output=mutant-results", E2E)
             finally:
                 f.write_text(original)
             # red must be a failed test, not an empty selection or a broken server
@@ -97,7 +103,7 @@ def main(kind):
                 print(out[-1500:])
         deploy()
         greps = "|".join(m[3] for m in E2E_MUTANTS)
-        code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs -g '{greps}' --output=mutant-results", E2E)
+        code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs account.spec.mjs -g '{greps}' --output=mutant-results", E2E)
         print(f"{'GREEN' if not code else 'RED  '} the same tests on the real bundle again")
         if code:
             print(out[-3000:])

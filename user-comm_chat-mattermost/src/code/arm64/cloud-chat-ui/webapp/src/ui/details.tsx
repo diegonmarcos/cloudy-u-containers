@@ -1,7 +1,7 @@
 // #2243 Channel details, the mock's fourth screen: "# name", folder path and health, quick buttons, tabs, the key/value table and the
 // posts-per-hour chart. Shown in the right-hand sidebar (which is the whole page on a phone width).
 
-import {channelDescription, channelFeeds, channelGroup} from '../lib/info';
+import {channelDescription, channelFeeds, channelGroup, channelTopics, lastItemAt, placeFields} from '../lib/info';
 import {shortName} from '../lib/rows';
 import {movesFromPreferences, treePaths} from '../lib/tree';
 import {chatPrefs, displayName, teammateId, treeOf} from '../lib/model';
@@ -19,6 +19,32 @@ export function setDetailsChannel(id: string | null) {
     listeners.forEach((fn) => fn());
 }
 
+// each subscribed feed, asked from this client: its newest item and whether it could be read at all (never guessed)
+function useFeedStates(urls: string[]) {
+    const [states, setStates] = React.useState({});
+    React.useEffect(() => {
+        let live = true;
+        const set = (url: string, text: string) => live && setStates((old: any) => ({...old, [url]: text}));
+        urls.forEach(async (url) => {
+            try {
+                const r = await fetch(url, {cache: 'no-store'});
+                if (!r.ok) {
+                    set(url, `HTTP ${r.status}`);
+                    return;
+                }
+                const at = lastItemAt(await r.text());
+                set(url, at ? `ok · last item ${new Date(at).toLocaleString()}` : 'ok · no items');
+            } catch {
+                set(url, 'not readable from this client');
+            }
+        });
+        return () => {
+            live = false;
+        };
+    }, [urls.join(' ')]);
+    return states as Record<string, string>;
+}
+
 export function Details() {
     const {useStore, useSelector} = (window as any).ReactRedux;
     const store = useStore();
@@ -29,6 +55,7 @@ export function Details() {
     const [tab, setTab] = React.useState('about');
     const [data, setData] = React.useState({members: [], pinned: [], files: [], creator: '', count: 0});
     const id = chosen || currentId;
+    const feedStates = useFeedStates(channelFeeds(chatPrefs(store.getState()), store.getState().entities.channels.channels[id]?.name));
 
     React.useEffect(() => {
         const fn = () => redraw((n: number) => n + 1);
@@ -94,10 +121,13 @@ export function Details() {
     const url = chatUrl(state, channel.name);
     const bots = data.members.filter((m: any) => m.is_bot).length;
     const created = [channel.create_at ? new Date(channel.create_at).toDateString().slice(4) : '', data.creator && `by ${data.creator}`].filter(Boolean).join(' · ');
+    const place = placeFields(group ? group.split(' › ') : []);
+    const topics = channelTopics(prefs, channel.name);
+    const subscribers = data.members.map((m: any) => `@${m.username}`).join(', ');
     const peak = Math.max(1, ...(stats?.hours || []));
     const plus = stats?.capped ? '+' : '';
     const team = state.entities.teams.teams[state.entities.teams.currentTeamId]?.name;
-    const project = group ? ` (project ${group.split(' › ')[0]})` : '';
+    const project = group ? ` (project ${place.project})` : '';
 
     const row = (key: string, label: string, value: string) => (
         <div
@@ -108,10 +138,13 @@ export function Details() {
             onClick={() => value && copy(value)}
         >
             <span className='k'>{label}</span>
-            <span className={`v${value.startsWith('http') ? ' c3-link' : ''}`}>{value || '-'}</span>
+            <span className={`v${value.startsWith('http') ? ' c3-link' : ''}`}>{value || 'not set'}</span>
         </div>
     );
-    const rss = [row('rss1', 'RSS 1', feeds[0] || ''), row('rss2', 'RSS 2', feeds[1] || '')];
+    const rss = [...Array(Math.max(2, feeds.length))].flatMap((_, i) => [
+        row(`rss${i + 1}`, `RSS URL ${i + 1}`, feeds[i] || ''),
+        row(`rss${i + 1}_state`, `RSS ${i + 1} state`, feeds[i] ? feedStates[feeds[i]] || 'asking…' : ''),
+    ]);
     const open = (post: any) => history().push(`/${team}/pl/${post.id}`);
 
     let body;
@@ -122,12 +155,23 @@ export function Details() {
                     {row('name', 'Name', channel.name)}
                     {row('display', 'Display', display)}
                     {row('group', 'Group', group ? group + project : '')}
+                    {row('project', 'Project', place.project)}
+                    {row('category1', 'Category 1', place.category1)}
+                    {row('category2', 'Category 2', place.category2)}
+                    {row('category3', 'Category 3', place.category3)}
                     {row('description', 'Description', channelDescription(channel.purpose))}
+                    {row('purpose', 'Purpose', channel.purpose || '')}
                     {row('header', 'Header', channel.header || '')}
-                    {row('created', 'Created', created)}
+                    {row('created', 'Date created', created)}
+                    {row('creator', 'Creator', data.creator)}
+                    {row('id', 'ID', channel.id)}
                     {row('url', 'Chat URL', url)}
                     {row('subscribers', 'Subscribers', data.count ? `${data.count} members${bots ? ` · ${bots} bots` : ''}` : '')}
+                    {row('subscriber_list', 'Subscriber list', subscribers)}
                     {rss}
+                    {row('topic', 'Notify topic', topics.join(', '))}
+                    {row('pinned', 'Pinned messages', String(data.pinned.length))}
+                    {row('files', 'Files', String(data.files.length))}
                     {row('routing', 'Routing', '')}
                     {row('notify', 'Notify', member ? `mobile ${member.notify_props?.push || 'default'} · muted ${muted ? 'yes' : 'no'}` : '')}
                 </div>

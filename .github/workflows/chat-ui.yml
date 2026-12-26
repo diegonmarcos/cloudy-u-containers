@@ -11,6 +11,10 @@ on:
       - 'user-comm_chat-mattermost/src/code/ntfy-bridge.py'
       - '.github/workflows/chat-ui.yml'
   workflow_dispatch:
+    inputs:
+      mm_package:
+        description: 'test another Mattermost package (arm64 tarball URL) before pinning it'
+        required: false
 
 permissions:
   contents: read
@@ -55,9 +59,11 @@ jobs:
           MM_PLUGINSETTINGS_ENABLEUPLOADS: 'true'
           MM_PLUGINSETTINGS_REQUIREPLUGINSIGNATURE: 'false'   # as compose.nix sets it
           MM_PLUGINSETTINGS_PLUGINSTATES: '{"cloud-chat-ui":{"Enable":true}}'
+          MM_PACKAGE_INPUT: ${{ inputs.mm_package }}
         run: |
-          url=$(jq -r .docker.build_args.MM_PACKAGE ../../build.json 2>/dev/null || jq -r .docker.build_args.MM_PACKAGE ../build.json)
+          url=${MM_PACKAGE_INPUT:-$(jq -r .docker.build_args.MM_PACKAGE ../../build.json 2>/dev/null || jq -r .docker.build_args.MM_PACKAGE ../build.json)}
           curl -fsSL "${url/arm64/amd64}" | tar -xz -C "$RUNNER_TEMP"
+          sh arm64/cloud-chat-ui/login-dark.sh "$RUNNER_TEMP/mattermost/client"
           cp arm64/cloud-chat-ui/out/cloud-chat-ui.tar.gz arm64/cloud-chat-ui/server/dist-seed/seed "$RUNNER_TEMP/mattermost/"
           (cd "$RUNNER_TEMP/mattermost" && C3_PLUGIN_BUNDLE="$PWD/cloud-chat-ui.tar.gz" nohup ./seed bin/mattermost server > "$RUNNER_TEMP/mm.log" 2>&1 &)
           for i in $(seq 60); do curl -fs localhost:8065/api/v4/system/ping && break; sleep 2; done

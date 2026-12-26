@@ -2,15 +2,15 @@
 
 import {categoriesOf, chatPrefs, treeOf} from '../lib/model';
 import {movesFromPreferences, parseCollapsed, treePaths, PREF_CATEGORY, PREF_COLLAPSED} from '../lib/tree';
-import {dot, urlsOf, type Server} from '../lib/servers';
-import {unreadGroups, type UnreadGroup} from '../lib/unread';
+import {dot, routeOf, urlsOf, type Server} from '../lib/servers';
+import {unreadGroups, unreadProjects, type UnreadGroup} from '../lib/unread';
 
 import {api, base, figures, history, openChannel, savePref} from './api';
 import {React} from './common';
 import {closeAll, onPop, openPage, closePage, topPage, subscribePages, Form, PageFrame} from './overlay';
 import {hasShell, post, probe, probes, removeServer, saveServer, servers, shellState, subscribeShell} from './shell';
 
-const useRedraw = () => {
+export const useRedraw = () => {
     const [, redraw] = React.useState(0);
     React.useEffect(() => {
         const fn = () => redraw((n: number) => n + 1);
@@ -23,23 +23,23 @@ const useRedraw = () => {
     }, []);
 };
 
-const siteServers = (store: any) => {
+export const siteServers = (store: any) => {
     const c = store.getState().entities.general.config;
     return servers(c.SiteURL, c.SiteName || 'Mattermost');
 };
-const activeId = (list: Server[]) => shellState()?.active.id || list[0]?.id;
-const activeUrl = () => shellState()?.active.url || window.location.origin;
+export const activeId = (list: Server[]) => shellState()?.active.id || list[0]?.id;
+export const activeUrl = () => shellState()?.active.url || window.location.origin;
 const at = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString() : '-');
 
 /** Probes every route once when it first shows, and again on request. */
-function useProbes(list: Server[]) {
+export function useProbes(list: Server[]) {
     const urls = [...new Set(list.flatMap((s) => [s.mesh, s.public]).filter(Boolean))].join(' ');
     React.useEffect(() => {
         urls.split(' ').filter(Boolean).forEach(probe);
     }, [urls]);
 }
 
-function ServerList({store}: {store: any}) {
+export function ServerList({store}: {store: any}) {
     const list = siteServers(store);
     useProbes(list);
     const add = () => openPage({kind: 'form', title: 'Add a server', fields: [{key: 'name', label: 'Display name', value: ''}, {key: 'mesh', label: 'Mesh URL', value: ''}, {key: 'public', label: 'Public URL', value: ''}], submit: (v) => (saveServer(v, list) ? null : 'Give at least one server address')});
@@ -47,10 +47,11 @@ function ServerList({store}: {store: any}) {
         <>
             {list.map((s) => {
                 const state = dot(s, probes);
+                const {route, ms} = routeOf(s, probes, s.id === activeId(list) ? activeUrl() : undefined);
                 return (
                     <button type='button' key={s.id} className='c3-srow' data-testid={`server.${s.id}`} data-status={state} onClick={() => openPage({kind: 'server', id: s.id})}>
                         <span className={`c3-dot c3-${state}`} title={state}/>
-                        <span><b>{s.name}</b><i>{urlsOf(s).map((u) => u.split('://')[1]).join(' · ')}</i></span>
+                        <span><b>{s.name}</b><i>{urlsOf(s).map((u) => u.split('://')[1]).join(' · ')}</i><i data-testid={`server.route.${s.id}`}>{`${route} route · ${ms === undefined ? 'latency unknown' : `${ms} ms`}`}</i></span>
                         <span className='c3-tag'>{s.id === activeId(list) ? 'in use' : state}</span>
                     </button>
                 );
@@ -150,12 +151,13 @@ function ServerPage({store, id}: {store: any; id: string}) {
 }
 
 /** Horizontal bars in one hue with the count on each, grouped by folder, largest first; the same figures as a table. */
-function Stats({store}: {store: any}) {
+export function Stats({store}: {store: any}) {
     const [table, setTable] = React.useState(false);
     const state = store.getState();
     const prefs = chatPrefs(state);
     const groups = unreadGroups(categoriesOf(state), treeOf(prefs), movesFromPreferences(prefs));
-    const max = Math.max(1, ...groups.map((g) => g.count));
+    const projects = unreadProjects(groups);
+    const max = Math.max(1, ...projects.map((p) => p.count));
     const open = (id: string) => {
         closeAll(() => openChannel(store, id));
     };
@@ -184,14 +186,19 @@ function Stats({store}: {store: any}) {
             {!groups.length && <p>{'No unread messages.'}</p>}
             {table && groups.length > 0 && (
                 <table className='c3-table' data-testid='stats.table'>
-                    <thead><tr><th>{'Group'}</th><th>{'Channel'}</th><th>{'Unread'}</th></tr></thead>
-                    <tbody>{groups.flatMap((g) => g.channels.map((c) => <tr key={c.id}><td>{g.label}</td><td>{c.name}</td><td>{c.count}</td></tr>))}</tbody>
+                    <thead><tr><th>{'Project'}</th><th>{'Category'}</th><th>{'Channel'}</th><th>{'Unread'}</th></tr></thead>
+                    <tbody>{projects.flatMap((p) => p.groups.flatMap((g) => g.channels.map((c) => <tr key={c.id}><td>{p.label}</td><td>{g.label}</td><td>{c.name}</td><td>{c.count}</td></tr>)))}</tbody>
                 </table>
             )}
-            {!table && groups.map((g) => (
-                <div key={g.id}>
-                    {bar(`group.${g.id}`, g.label, g.count, () => openGroup(g))}
-                    {g.channels.map((c) => bar(`channel.${c.id}`, c.name, c.count, () => open(c.id), true))}
+            {!table && projects.map((p) => (
+                <div key={p.label} data-testid='stats.projectblock'>
+                    {bar(`project.${p.label}`, p.label, p.count, () => openGroup(p.groups[0]))}
+                    {p.groups.map((g) => (
+                        <div key={g.id}>
+                            {bar(`group.${g.id}`, g.label, g.count, () => openGroup(g), true)}
+                            {g.channels.map((c) => bar(`channel.${c.id}`, c.name, c.count, () => open(c.id), true))}
+                        </div>
+                    ))}
                 </div>
             ))}
         </section>

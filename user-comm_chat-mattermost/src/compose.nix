@@ -86,6 +86,9 @@ in
         MM_SERVICESETTINGS_ENABLEBOTACCOUNTCREATION          = "true";
         MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS            = "true";
         MM_DISPLAYSETTINGS_EXPERIMENTALTIMEZONE              = "true";
+        # #2457 dark is the default theme. The client gets this from a licensed server only, so the cloud-chat-ui plugin saves the
+        # same theme for a user who has none, and login-dark.sh (image build) styles the login and signup pages.
+        MM_THEMESETTINGS_DEFAULTTHEME                        = "onyx";
         MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE          = "en";
         MM_DISPLAYSETTINGS_CLOCKFORMAT                       = "24h";
         MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS = "localhost,${selfWgIp}";

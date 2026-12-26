@@ -173,19 +173,24 @@ def plan_category_order(order, categories, tree_names):
 
 
 def channel_feeds(rows, plan, sources=None):
-    """{channel name: [RSS URL 1, RSS URL 2]}: the declared original source of the channel first (sources), then the feeds of the
+    """{channel name: [RSS URL 1, RSS URL 2, ...]}: the declared original source of the channel first (sources), then the feeds of the
     notify topics that post into it (a catalogue row's rss). A channel with no feed has no key. Pure."""
     by_topic = {r["topic"]: r["rss"] for r in rows or [] if r.get("topic") and r.get("rss")}
     by_id = {str(r.get("id")): r["rss"] for r in rows or [] if r.get("rss")}
     out = {}
     for p in plan or []:
         urls = [(sources or {}).get(p["name"])] + [by_topic.get(t) for t in p.get("topics") or []] + [by_id.get(p.get("id"))]
-        urls = list(OrderedDict.fromkeys(u for u in urls if u))[:2]
+        urls = list(OrderedDict.fromkeys(u for u in urls if u))
         if urls:
             out[p["name"]] = urls
     for name, url in (sources or {}).items():
         out.setdefault(name, [url])
     return out
+
+
+def channel_topics(plan):
+    """{channel name: [notify topic, ...]} the channel mirrors, for Channel Info. A channel with none has no key. Pure."""
+    return {p["name"]: list(p["topics"]) for p in plan or [] if p.get("topics")}
 
 
 def tree_preference_values(tree, limit=PREF_VALUE_MAX_RUNES, name=PREF_TREE):
@@ -1710,7 +1715,7 @@ def run_once(prov, cfg, rows, agents=None, state=None, state_path=""):
         if anchor not in tree_order:
             tree_order.insert(0, anchor)
     users = list(accounts) + (prov.humans(accounts) if tree_order else [])
-    feeds = tree_preference_values({"v": 1, "feeds": channel_feeds(rows, plan, cfg.get("channel_sources"))}, name=PREF_FEEDS) if rows else {}
+    feeds = tree_preference_values({"v": 1, "feeds": channel_feeds(rows, plan, cfg.get("channel_sources")), "topics": channel_topics(plan)}, name=PREF_FEEDS) if rows else {}
     for uid in users:
         mine = OrderedDict(want)
         if uid == prov.owner_id:

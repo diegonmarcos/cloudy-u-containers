@@ -571,7 +571,8 @@ class Tree(unittest.TestCase):
         plan = [{"name": "commits", "id": "infra:dev_commits", "topics": ["dev_commits", "ci"]}, {"name": "c3-svc-app-x", "id": "app:x", "topics": []},
                 {"name": "quiet", "id": "layout:quiet", "topics": []}]
         self.assertEqual(P.channel_feeds(rows, plan, {"commits": "https://github.com/u.atom"}),
-                         {"commits": ["https://github.com/u.atom", "https://r/c/dev_commits.atom"], "c3-svc-app-x": ["https://r/c/x.atom"]})
+                         {"commits": ["https://github.com/u.atom", "https://r/c/dev_commits.atom", "https://r/c/ci.atom"], "c3-svc-app-x": ["https://r/c/x.atom"]})
+        self.assertEqual(P.channel_topics(plan), {"commits": ["dev_commits", "ci"]})
         v = P.tree_preference_values({"v": 1, "feeds": {f"c{i}": ["u" * 50] for i in range(100)}}, name=P.PREF_FEEDS)
         self.assertGreater(json.loads(v["channel_feeds"])["parts"], 1)
         self.assertEqual(sorted(v)[0:2], ["channel_feeds", "channel_feeds.1"])

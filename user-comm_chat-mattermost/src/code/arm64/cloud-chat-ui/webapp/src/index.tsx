@@ -1,6 +1,8 @@
 // #2339 Cloud Chat UI in the Mattermost web client, through the plugin API only (no webapp patch).
 
-import {api, openChannel} from './ui/api';
+import {ONYX, wantsDefaultTheme} from './lib/theme';
+import {AccountSections} from './ui/account';
+import {api, openChannel, savePref} from './ui/api';
 import {React} from './ui/common';
 import {Details, setDetailsChannel} from './ui/details';
 import {GroupRail} from './ui/groups';
@@ -14,6 +16,8 @@ import {CSS} from './ui/styles';
 export const PLUGIN_ID = 'cloud-chat-ui';
 
 class Plugin {
+    off: Array<() => void> = [];
+
     initialize(registry: any, store: any) {
         const style = document.createElement('style');
         style.id = 'c3-style';
@@ -28,6 +32,30 @@ class Plugin {
                 store.dispatch({type: 'CLOSE_LHS'}); // a phone shows the panel as a full page
             }
         };
+        // #2457 the stock Channel Info (header button, menu item, deep link) is replaced by the full table: whenever the client opens
+        // it, show this panel instead; the same button on an open panel closes it
+        let shown = store.getState().views?.rhs?.rhsState;
+        this.off.push(store.subscribe(() => {
+            const state = store.getState().views?.rhs?.rhsState;
+            const was = shown;
+            shown = state;
+            if (state === 'channel-info') {
+                setDetailsChannel(null);
+                store.dispatch(was === 'plugin' ? rhs.hideRHSPlugin : rhs.showRHSPlugin);
+            }
+        }));
+        // #2457 dark by default, saved once for a user who has no theme
+        let themed = false;
+        const theme = () => {
+            const state = store.getState();
+            if (!themed && state.entities.users.currentUserId && wantsDefaultTheme(state.entities.preferences.myPreferences)) {
+                themed = true;
+                savePref(store, 'theme', '', JSON.stringify(ONYX));
+            }
+        };
+        this.off.push(store.subscribe(theme));
+        theme();
+        registry.registerRootComponent(AccountSections);
         registry.registerLeftSidebarHeaderComponent(makeSidebar(details));
         registry.registerRootComponent(MenuRoot);
         registry.registerRootComponent(Pages);
@@ -65,6 +93,7 @@ class Plugin {
     }
 
     uninitialize() {
+        this.off.forEach((off) => off());
         document.getElementById('c3-style')?.remove();
     }
 }
