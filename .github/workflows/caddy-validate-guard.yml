@@ -11,7 +11,16 @@ name: caddy validate guard (plugin build)
 # #1897 incident: test-two-caddy-chain.sh runs BOTH committed Caddyfiles as the real chain (front edge layer4 passthrough
 # -> hub layer4 :443 -> hub :8443) in network namespaces, with the live image binaries and the xcaddy build; with the
 # live binaries it must be red on the incident pair (hub ab0d1a95 + edge 9004ff89), and green on main with both.
+# #2458 Ship gate: cloudy-t-infra ship.yml calls this workflow with the containers commit it is about to deploy (`sha`) and
+# deploys Caddy (hub or edge) only when it is green. The gate run renders both dists from that commit first, as the Ship does,
+# so what is validated is what gets deployed.
 on:
+  workflow_call:
+    inputs:
+      sha:
+        description: "containers commit the Ship is about to deploy"
+        required: true
+        type: string
   push:
     branches: [main]
     paths: ['infra-sec_caddy/**', 'infra-sec_caddy-public/**', '_shared/edge-auth.*', '.github/workflows/caddy-validate-guard.yml']
@@ -19,6 +28,11 @@ on:
     workflows: ["render-dist (re-render one service's committed dist/ in CI and push it)"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "Optional: run exactly what the Ship gate runs for this containers commit (no deploy)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -31,7 +45,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          repository: diegonmarcos/cloudy-u-containers
+          ref: ${{ inputs.sha || github.sha }}
       - uses: actions/checkout@v4
         with:
           repository: diegonmarcos/cloudy-t-infra
@@ -50,6 +65,24 @@ jobs:
           echo "plugins: $plugins"
           "$(go env GOPATH)/bin/xcaddy" build $plugins --output "$RUNNER_TEMP/caddy"
           "$RUNNER_TEMP/caddy" version
+      - name: Build the dist of this commit, the one the Ship deploys (Ship gate only)
+        if: ${{ inputs.sha != '' }}
+        env:
+          MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
+        run: |
+          set -euo pipefail
+          bj=infra-sec_caddy/build.json
+          for t in infra-sec_caddy:caddyfile.nix:caddyRoutes:build-caddy.json infra-sec_caddy-public:caddyfile-public.nix:caddyPublic:build-caddy-edge.json; do
+            IFS=: read -r svc nix arg json <<< "$t"
+            jq --argjson s "$(jq -c .caddy_config.security_snippets $bj)" --argjson g "$(jq -c .caddy_config.global $bj)" \
+              '.security_snippets=$s|.global=$g' "$MULTI_SSO_JSON_DIR/$json" > "$RUNNER_TEMP/$arg.json"
+            nix --extra-experimental-features 'nix-command flakes' eval --impure --raw --expr \
+              "let lib=(builtins.getFlake \"github:NixOS/nixpkgs/nixos-24.11\").lib; $arg=builtins.fromJSON (builtins.readFile $RUNNER_TEMP/$arg.json); in import $PWD/$svc/src/$nix { inherit lib $arg; }" > "$RUNNER_TEMP/$arg.caddy"
+            d="$svc/dist/configs/Caddyfile"
+            { sed '/^{$/,$d' "$d"; cat "$RUNNER_TEMP/$arg.caddy"; } > "$RUNNER_TEMP/$arg.dist"
+            cp "$RUNNER_TEMP/$arg.dist" "$d"
+          done
+          git diff --stat -- '*/dist/configs/Caddyfile'
       - name: Validate dist + render, runtime check of the authenticated rate limit
         env:
           MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
@@ -57,7 +90,7 @@ jobs:
       - name: Rendered-text guard (#1896)
         env:
           MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
-          ALLOW_STALE_DIST: ${{ github.event_name == 'push' && '1' || '0' }}
+          ALLOW_STALE_DIST: ${{ inputs.sha == '' && github.event_name == 'push' && '1' || '0' }}
         run: bash infra-sec_caddy/src/test/test-authed-rate-limit.sh
       - name: Fetch the edge's pinned country database (checksum verified, _shared/geo-fence.json)
         run: |
@@ -69,7 +102,7 @@ jobs:
       - name: Real client IP guard (#1897) - rendered text, both validates, runtime
         env:
           MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
-          ALLOW_STALE_DIST: ${{ github.event_name == 'push' && '1' || '0' }}
+          ALLOW_STALE_DIST: ${{ inputs.sha == '' && github.event_name == 'push' && '1' || '0' }}
         run: CADDY="$RUNNER_TEMP/caddy" GEO_DB_FILE="$RUNNER_TEMP/country.mmdb" bash infra-sec_caddy/src/test/test-real-client-ip.sh
       - name: Live image binaries (the hub's incident-reference image, the edge's image) for the chain test
         if: ${{ !cancelled() }}
