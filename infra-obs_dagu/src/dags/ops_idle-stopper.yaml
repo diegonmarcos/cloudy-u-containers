@@ -13,10 +13,18 @@ steps:
   - name: sweep-idle-services
     command: |
       . "$ALERT_LIB"
-      OUT=$(curl -sf -m 600 -X POST "$WAKER_URL/sweep") || {
-        alert_fire idle-waker-down health_containers 4 "Idle waker does not answer" \
-          "POST $WAKER_URL/sweep failed: managed idle-class services can neither be stopped nor woken." "warning"
-        exit 1
-      }
+      # A Ship recreates the waker and it refuses connections for some seconds; one such miss is not an outage.
+      # A sweep that ran into its time limit (curl 28) is not repeated.
+      try=1
+      until OUT=$(curl -sf -m 600 -X POST "$WAKER_URL/sweep"); do
+        rc=$?
+        if [ "$rc" = 28 ] || [ "$try" -ge 7 ]; then
+          alert_fire idle-waker-down health_containers 4 "Idle waker does not answer" \
+            "POST $WAKER_URL/sweep failed: managed idle-class services can neither be stopped nor woken." "warning"
+          exit 1
+        fi
+        try=$((try + 1))
+        sleep 20
+      done
       alert_clear idle-waker-down health_containers "Idle waker OK" "The idle waker answers again."
       echo "$OUT"
