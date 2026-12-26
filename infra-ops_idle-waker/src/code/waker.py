@@ -222,23 +222,33 @@ class Waker:
     def __init__(self, cfg, docker):
         self.cfg, self.docker = cfg, docker
         self.stopped = set()
+        saved = {}
         self.conns = set()  # the loop holds tasks only weakly: a half-closed splice would be collected mid-flight
         try:
             with open(cfg["state_file"]) as f:
-                self.stopped = set(json.load(f))
-        except (KeyError, OSError, ValueError):
+                state = json.load(f)
+            self.stopped, saved = set(state["stopped"]), state["last"]
+        except (KeyError, TypeError, OSError, ValueError):
             pass
         boot = time.time()
         self.t = {t["name"]: dict(t, state=IDLE, ready=False, last=boot, last_request=None, active=0, wakes=0,
                                   wake_seconds=None, error=None, task=None, lock=asyncio.Lock(), checked=0.0,
                                   started=0.0) for t in cfg["targets"]}
+        for name, t in self.t.items():
+            if name in saved:
+                t["last"], t["last_request"] = saved[name]
+
+    def save(self):
+        """Request times survive a redeploy of the waker: otherwise each one restarts every idle clock."""
+        if self.cfg.get("state_file"):
+            with open(self.cfg["state_file"], "w") as f:
+                json.dump({"stopped": sorted(self.stopped), "last": {n: [t["last"], t["last_request"]] for n, t in self.t.items()}}, f)
 
     def remember(self, name, stopped=True):
         before = set(self.stopped)
         (self.stopped.add if stopped else self.stopped.discard)(name)
-        if before != self.stopped and self.cfg.get("state_file"):
-            with open(self.cfg["state_file"], "w") as f:
-                json.dump(sorted(self.stopped), f)
+        if before != self.stopped:
+            self.save()
 
     def forget(self, name):
         self.remember(name, False)
@@ -543,7 +553,9 @@ async def main():
                 await asyncio.wait_for(stop.wait(), 30)
             except asyncio.TimeoutError:
                 await asyncio.to_thread(apply_rules, cfg)
+                waker.save()
     finally:
+        waker.save()
         remove_rules()
 
 

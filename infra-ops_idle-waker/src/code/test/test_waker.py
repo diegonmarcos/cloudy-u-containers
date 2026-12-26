@@ -241,6 +241,10 @@ class Proxy(unittest.IsolatedAsyncioTestCase):
             await w.sweep()
             again = waker.Waker(w.cfg, d)
             self.assertEqual(again.stopped, {"s"})
+            w.t["s"]["last"] = 1234.0
+            w.save()
+            again = waker.Waker(w.cfg, d).t["s"]
+            self.assertEqual((again["last"], again["last_request"]), (1234.0, None), "a redeploy must not restart the idle clock")
 
 
 if __name__ == "__main__":
