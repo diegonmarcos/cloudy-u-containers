@@ -141,11 +141,13 @@ steps:
         curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Git Sync FAILED" -H "Priority: 4" -H "Tags: warning,git" \
           -d "Not synced into $REPOS_VOLUME (consumers read a stale tree): $BAD" || true
         echo "FAIL: not synced: $BAD"
+        : > "$FAILED_LIST.open"
         exit 1
       fi
-      # #2348 a success is a report: the info channel, tagged from-ops_backups so it still resolves an open "Git Sync FAILED"
+      # errors only: a success posts nothing, unless a "Git Sync FAILED" is open (then the recovery, tagged from-ops_backups)
+      [ -f "$FAILED_LIST.open" ] || exit 0
       curl -sf -d "Central git-sync + prune complete (octocode_repos)" \
         -H "Title: Git Sync" \
         -H "Priority: 2" \
         -H "Tags: arrows_counterclockwise,white_check_mark,from-ops_backups" \
-        "$NTFY_URL/alert_resolve" 2>/dev/null || true
+        "$NTFY_URL/alert_resolve" 2>/dev/null && rm -f "$FAILED_LIST.open" || true

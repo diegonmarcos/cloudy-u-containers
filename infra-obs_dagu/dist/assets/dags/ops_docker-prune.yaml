@@ -87,7 +87,7 @@ steps:
       curl -sf -d "Docker prune complete:$(echo -e "$REPORT")" \
         -H "Title: Docker Prune" \
         -H "Priority: 2" \
-        -H "Tags: broom" \
+        -H "Tags: broom,from-ops_reports" \
         "$NTFY_URL/alert_resolve" 2>/dev/null || true
 
       if [ -n "$UNREACHABLE" ]; then

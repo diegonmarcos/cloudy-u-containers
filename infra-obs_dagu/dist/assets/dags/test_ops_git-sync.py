@@ -23,7 +23,7 @@ def stub(path, body):
     os.chmod(path, 0o755)
 
 
-def run(pull, notify, broken):
+def run(pull, notify, broken, was_open=False):
     """pull-repos then notify with three repos; `broken` names the one whose sync exits 1. Returns (rc, posts, log)."""
     with tempfile.TemporaryDirectory() as t:
         stub(f"{t}/ssh", f'case "$*" in *"/repos/{broken} "*) exit 1;; esac\nexit 0\n')
@@ -34,6 +34,7 @@ def run(pull, notify, broken):
         env = dict(os.environ, PATH=f"{t}:{os.environ['PATH']}", SSH=f"{t}/ssh", OCI_APPS="h", LIB=f"{t}/lib",
                    REPOS_VOLUME="v", GIT_IMAGE="i", NTFY_URL="http://n", GITEA_BASE="g", PRIVATE_SKIP="",
                    REPO_MAP="a:a b:b c:c", FAILED_LIST=f"{t}/failed", SYNC_RETRY_SECONDS="0")
+        if was_open: open(f"{t}/failed.open", "w").close()
         a = subprocess.run(["sh", "-c", pull], env=env, capture_output=True, text=True)
         b = subprocess.run(["sh", "-c", notify], env=env, capture_output=True, text=True)
         posts = open(f"{t}/posts").read() if os.path.exists(f"{t}/posts") else ""
@@ -45,7 +46,12 @@ if rc != (0, 1): fail(f"one broken repo: pull goes on and notify fails the run, 
 if "Git Sync FAILED" not in posts or " b " not in posts or "complete" in posts: fail("the alert must name b and not claim success: " + posts)
 if "Syncing c" not in log: fail("the repos after the broken one were not synced")
 rc, posts, log = run(STEPS["pull-repos"], STEPS["notify"], "none")
-if rc != (0, 0) or "FAILED" in posts or "complete" not in posts: fail(f"all synced: success, got {rc} {posts}")
+if rc != (0, 0) or posts: fail(f"all synced with nothing open: no post, got {rc} {posts}")
+rc, posts, log = run(STEPS["pull-repos"], STEPS["notify"], "none", was_open=True)
+if rc != (0, 0) or "FAILED" in posts or "complete" not in posts: fail(f"recovery after a failure, got {rc} {posts}")
+silent = STEPS["notify"].replace('[ -f "$FAILED_LIST.open" ] || exit 0', ":")
+assert silent != STEPS["notify"]
+if not run(STEPS["pull-repos"], silent, "none")[1]: fail("mutant (success always posts) not caught")
 if "/alert_resolve" not in posts or "/ops " in posts + " " or "/ops_backups" in posts: fail("#2348 a success goes to alert_resolve only: " + posts)
 if "from-ops_backups" not in posts: fail("#2348 the success must still resolve the FAILED post: " + posts)
 if "/ops_backups" not in run(STEPS["pull-repos"], STEPS["notify"], "b")[1]: fail("#2348 a failed sync must still alert")
