@@ -880,7 +880,7 @@
     "dockerfile": "Dockerfile",
     "arch": "arm64",
     "build_args": {
-      "MM_PACKAGE": "https://releases.mattermost.com/11.8.0-rc5/mattermost-team-11.8.0-rc5-linux-arm64.tar.gz"
+      "MM_PACKAGE": "https://releases.mattermost.com/12.2.1/mattermost-team-12.2.1-linux-arm64.tar.gz"
     },
     "_plugin_note": "Plugin list moved to src/code/arm64/plugins.json (data-driven, FIRE RULE 4). Add plugins by editing that file — no build.json or Dockerfile changes required. Auto-enable per plugin: env vars in compose.nix."
   },
