@@ -428,6 +428,7 @@ class Waker:
         return {
             "targets": {n: {"run_class": t["run_class"], "state": t["state"], "containers": t["containers"],
                             "idle_after_min": t["idle_after_min"], "last_request": _iso(t["last_request"]),
+                            "last_request_at": int(t["last_request"]) if t["last_request"] else None,
                             "quiet_seconds": int(now - t["last"]), "active_connections": t["active"], "wakes": t["wakes"],
                             "last_wake_seconds": t["wake_seconds"], "error": t["error"]} for n, t in self.t.items()},
             "idle_containers": idle_containers(self.cfg["targets"], {n: t["state"] for n, t in self.t.items()}),

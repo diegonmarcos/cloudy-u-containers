@@ -13,7 +13,7 @@ import { getDeployHistory } from "../../shared/libs/db.js";
 import { onDemandSet, STOPPED_ON_DEMAND } from "../../shared/libs/health-match.js";
 import { PROBE_CMD, parseProbe, unreachable, type VmRes } from "../../shared/libs/fleet-resources.js";
 import { etagOf } from "../../shared/libs/phone-store.ts";
-import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, type HostView, type DeclaredApk, type DeclaredService } from "../../shared/libs/host-factory.ts";
+import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, withWaker, type WakerStatus, type HostView, type DeclaredApk, type DeclaredService } from "../../shared/libs/host-factory.ts";
 import { hmDeploys, registryDigest, type Fetch, type HmDeploy, type Latest } from "../../shared/libs/deploy-truth.ts";
 import { ghHeaders } from "./shipProgress.js";
 import { stores } from "./stores.js";
@@ -25,6 +25,16 @@ const probes = new Map<string, { at: number; res: VmRes; err?: string }>();
 // #2459 Deployed: the registry digest of each running tag (5 min) and each VM's deployed home-manager revision (30 min: GitHub allows 60 anonymous reads an hour)
 const digests = new Map<string, { at: number; val: Promise<Latest> }>();
 let hm: { at: number; val: Promise<Record<string, HmDeploy>> } | null = null;
+
+// #2460 the idle waker runs on oci-apps only; another VM's items carry no waker fields
+const WAKER_URL = process.env.WAKER_STATUS_URL ?? "http://10.0.0.6:4198/status";
+async function wakerStatus(alias: string): Promise<WakerStatus | null> {
+  if (alias !== "oci-apps") return null;
+  try {
+    const r = await fetch(WAKER_URL, { signal: AbortSignal.timeout(5_000) });
+    return r.ok ? await r.json() as WakerStatus : null;
+  } catch { return null; }
+}
 
 const dial: Fetch = (url, init) => fetch(url, { ...init, redirect: "follow", signal: AbortSignal.timeout(15_000) });
 
@@ -133,7 +143,7 @@ export async function registerHostFactoryRoutes(app: FastifyInstance) {
       row.latest_note = l.note;
     }));
     const deploy = (await hmOf())[getVmSshAlias(host)] ?? null;
-    return send(req, reply, { ...body, hm: deploy });
+    return send(req, reply, { ...body, items: withWaker(body.items, await wakerStatus(getVmSshAlias(host))), hm: deploy });
   };
   type Q = { Params: { host: string }; Querystring: { fresh?: string } };
   // one literal route each: test-hierarchy.ts reads the registered paths from the source, and the declared hierarchy owns each separately

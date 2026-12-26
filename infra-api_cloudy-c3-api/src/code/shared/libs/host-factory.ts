@@ -115,3 +115,14 @@ export function phoneHistory(host: string, rep: PhoneReport | null, limit = 100)
   ]).filter((r) => r.at > 0).sort((a, b) => b.at - a.at).slice(0, limit).map((r) => ({ ...r, source: "cloud-store" as const, duration_ms: null }));
   return { host, kind: "phone" as const, count: rows.length, items: rows, note: rep ? undefined : "not reported: Cloud Store has not posted its install state for this phone" };
 }
+
+/** #2460 the idle waker's /status (infra-ops_idle-waker) onto a VM's installed items: each managed container gets
+ *  waker_state (running | idle | starting | error) and, once it was asked for, last_request_at (epoch seconds). */
+export type WakerStatus = { targets?: Record<string, { state?: string; containers?: string[]; last_request_at?: number | null }> };
+export function withWaker<T extends Record<string, unknown>>(items: T[], status: WakerStatus | null): Record<string, unknown>[] {
+  const by = new Map(Object.values(status?.targets ?? {}).flatMap((t) => (t.containers ?? []).map((c) => [c, t] as const)));
+  return items.map((row) => {
+    const t = by.get(String(row.name));
+    return t ? { ...row, waker_state: t.state ?? null, ...(t.last_request_at ? { last_request_at: t.last_request_at } : {}) } : row;
+  });
+}

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parseProbe } from "./code/shared/libs/fleet-resources.ts";
-import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, type DeclaredService } from "./code/shared/libs/host-factory.ts";
+import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, withWaker, type DeclaredService } from "./code/shared/libs/host-factory.ts";
 import { resolveHostName, hostKeys } from "./code/shared/libs/host-resolve.ts";
 import { parsePhoneReport } from "./code/shared/libs/phone-store.ts";
 
@@ -146,4 +146,11 @@ mutant("a route removed", (s) => s.replace('"/hosts/:host/history"', '"/hosts/:h
 mutant("unknown host answers 200", (s) => s.replace("reply.code(404)", "reply.code(200)"));
 mutant("a write route added", (s) => s + '\napp.post("/hosts/:host/x", async () => ({}));');
 mutant("no probe cache", (s) => s.replace("PROBE_TTL_MS = 30_000", "PROBE_TTL_MS = 0"));
+// #2460 the waker's state and last request reach the items it manages, and only those
+{
+  const rows = withWaker([{ name: "a" }, { name: "b" }], { targets: { x: { state: "idle", containers: ["a"], last_request_at: 7 } } });
+  assert.deepEqual(rows, [{ name: "a", waker_state: "idle", last_request_at: 7 }, { name: "b" }]);
+  assert.deepEqual(withWaker([{ name: "a" }], null), [{ name: "a" }]);
+  n++; console.log("ok - waker fields merged");
+}
 console.log(`PASS ${n} checks`);
