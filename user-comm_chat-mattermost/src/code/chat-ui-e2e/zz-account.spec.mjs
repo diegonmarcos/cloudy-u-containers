@@ -1,3 +1,4 @@
+// Named to run last: opening channels marks them read, which the unread counts of chat-ui.spec.mjs depend on.
 // #2457 dark by default (login included), the server selector, the full Channel Info from the stock button, Servers and Stats in the
 // stock account menu, and the plugin registered.
 import {expect, test} from '@playwright/test';
@@ -22,6 +23,13 @@ test.describe('desktop', () => {
 
     test('dark by default for a user with no theme, and the plugin is registered', async ({page}) => {
         await login(page);
+        // no theme saved, whatever an earlier run left: the client has to save it itself
+        const me = (await (await page.request.get('/api/v4/users/me')).json()).id;
+        const saved = (await (await page.request.get('/api/v4/users/me/preferences')).json()).filter((p) => p.category === 'theme');
+        if (saved.length) {
+            expect((await page.request.post(`/api/v4/users/${me}/preferences/delete`, {headers: {'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': (await page.context().cookies()).find((c) => c.name === 'MMCSRF').value}, data: saved})).ok()).toBeTruthy();
+            await page.reload();
+        }
         expect((await (await page.request.get('/api/v4/plugins/webapp')).json()).map((p) => p.id)).toContain('cloud-chat-ui');
         await expect(page.locator('#c3-style')).toHaveCount(1);
         await expect.poll(async () => {

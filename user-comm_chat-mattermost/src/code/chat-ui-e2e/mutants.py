@@ -92,7 +92,7 @@ def main(kind):
             f, original = mutate(path, find, replace)
             try:
                 deploy()
-                code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs account.spec.mjs -g '{grep}' --output=mutant-results", E2E)
+                code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs zz-account.spec.mjs -g '{grep}' --output=mutant-results", E2E)
             finally:
                 f.write_text(original)
             # red must be a failed test, not an empty selection or a broken server
@@ -103,7 +103,7 @@ def main(kind):
                 print(out[-1500:])
         deploy()
         greps = "|".join(m[3] for m in E2E_MUTANTS)
-        code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs account.spec.mjs -g '{greps}' --output=mutant-results", E2E)
+        code, out = run(f"npx playwright test chat-ui.spec.mjs pages.spec.mjs zz-account.spec.mjs -g '{greps}' --output=mutant-results", E2E)
         print(f"{'GREEN' if not code else 'RED  '} the same tests on the real bundle again")
         if code:
             print(out[-3000:])
