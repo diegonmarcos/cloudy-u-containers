@@ -6,7 +6,7 @@ name: fleet addressing guard
 on:
   push:
     branches: [main]
-    paths: ['*/build.json', '_shared/fleet-addressing.json', '_shared/test-fleet-addressing.mjs', 'infra-sec_caddy/dist/configs/Caddyfile', '_shared/geo-fence.json', '_shared/test/c3-pub-waf-geo-set.sh', '.github/workflows/fleet-addressing-guard.yml']
+    paths: ['*/build.json', '_shared/fleet-addressing.json', '_shared/test-fleet-addressing.mjs', 'infra-sec_caddy/dist/configs/Caddyfile', '_shared/geo-fence.json', '_shared/test/c3-pub-waf-geo-set.sh', '_shared/run-classes.json', '_shared/test-run-classes.mjs', '.github/workflows/fleet-addressing-guard.yml']
   pull_request:
     paths: ['*/build.json', '_shared/fleet-addressing.json', '_shared/test-fleet-addressing.mjs', 'infra-sec_caddy/dist/configs/Caddyfile', '_shared/geo-fence.json', '_shared/test/c3-pub-waf-geo-set.sh']
   workflow_dispatch:
@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node _shared/test-fleet-addressing.mjs
+      - name: "#2460 every service has a container class; no dependency below its consumer (with mutants)"
+        run: node _shared/test-run-classes.mjs
       - name: "c3-pub WAF country set equals geo-fence.json (push only, needs the cloud-infra read token)"
         if: github.event_name != 'pull_request'
         env:
