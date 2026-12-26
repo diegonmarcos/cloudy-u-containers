@@ -20,7 +20,7 @@
    "LicenseRef-NoLicenseGranted": 1
   },
   "dir": {
-   "LicenseRef-NoLicenseGranted": 136,
+   "LicenseRef-NoLicenseGranted": 137,
    "AGPL-3.0-or-later OR LicenseRef-Fincept-Commercial": 1
   },
   "docker": {
@@ -1268,7 +1268,7 @@
    "version": "1",
    "scope": "build",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "crates.io 1.15.0",
+   "licence_source": "crates.io 1.16.0",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:chacha20poly1305": {
@@ -3068,6 +3068,14 @@
    "licence": "LicenseRef-NoLicenseGranted",
    "licence_source": "licenses/curated.json::directories"
   },
+  "dir:infra-ops_idle-waker": {
+   "kind": "dir",
+   "declared_in": [
+    "(tree)"
+   ],
+   "licence": "LicenseRef-NoLicenseGranted",
+   "licence_source": "licenses/curated.json::directories"
+  },
   "dir:infra-sec_auth-broker": {
    "kind": "dir",
    "declared_in": [
@@ -3566,6 +3574,8 @@
     "infra-ops_disk-janitor/dist/code/arm64/Dockerfile",
     "infra-ops_disk-janitor/src/build.json",
     "infra-ops_disk-janitor/src/code/Dockerfile",
+    "infra-ops_idle-waker/build.json",
+    "infra-ops_idle-waker/src/build.json",
     "user-ai_db-agent/build.json",
     "user-ai_db-agent/dist/code/amd64/Dockerfile",
     "user-ai_db-agent/src/build.json",
@@ -4965,6 +4975,7 @@
     "infra-sec_mcp-oauth-go/src/build.json",
     "user-comm_chat-mattermost-go/build.json",
     "user-comm_chat-mattermost-go/src/build.json",
+    "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
     "user-news_capital-stack-news-gdelt-go-api/build.json",
     "user-news_capital-stack-news-gdelt-go-api/src/build.json"
@@ -5182,6 +5193,7 @@
     "infra-ops_c3bot-relay/build.json",
     "infra-ops_c3bot-relay/dist/code/arm64/Dockerfile",
     "infra-ops_c3bot-relay/src/build.json",
+    "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
     "user-comm_cloud-webmail/build.json",
     "user-comm_cloud-webmail/src/code/arm64/Dockerfile",
@@ -5531,6 +5543,7 @@
     "infra-ops_c3bot-relay-go/src/flake.nix",
     "infra-ops_c3bot-relay/src/flake.nix",
     "infra-ops_disk-janitor/src/flake.nix",
+    "infra-ops_idle-waker/src/flake.nix",
     "infra-sec_auth-broker-go/src/flake.nix",
     "infra-sec_auth-broker/src/flake.nix",
     "infra-sec_authelia/src/flake.nix",
@@ -5681,6 +5694,7 @@
   "go:github.com/mattermost/mattermost/server/public": {
    "kind": "go",
    "declared_in": [
+    "user-comm_chat-mattermost/dist/code/arm64/cloud-chat-ui/server/go.mod",
     "user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/server/go.mod"
    ],
    "version": "v0.1.21",
@@ -6623,6 +6637,7 @@
    "declared_in": [
     "infra-net_wireguard-mesh/dist/code/arm64/package.json",
     "infra-net_wireguard-mesh/src/code/package.json",
+    "user-comm_chat-mattermost/dist/code/arm64/cloud-chat-ui/webapp/package.json",
     "user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
@@ -6775,6 +6790,7 @@
   "npm:jest": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_chat-mattermost/dist/code/arm64/cloud-chat-ui/webapp/package.json",
     "user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/package.json"
    ],
    "version": "29.7.0",
@@ -6830,7 +6846,7 @@
    "version": "^3.7.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.15.10)",
+   "licence_source": "registry.npmjs.org latest (3.15.13)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:next": {
@@ -6868,7 +6884,7 @@
    "version": "^6.9.16",
    "scope": "shipped",
    "licence": "MIT-0",
-   "licence_source": "registry.npmjs.org latest (11.1.0)",
+   "licence_source": "registry.npmjs.org latest (11.3.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:nunjucks": {
@@ -7398,7 +7414,7 @@
    "version": "fastapi==0.115.6",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 0.168.4 license_expression",
+   "licence_source": "pypi.org 0.168.5 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:fastembed": {
@@ -7940,7 +7956,7 @@
    "version": "python-dotenv>=1.1.0",
    "scope": "shipped",
    "licence": "BSD-3-Clause",
-   "licence_source": "pypi.org 1.2.4 license",
+   "licence_source": "pypi.org 1.2.5 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "google-workspace-mcp"
   },

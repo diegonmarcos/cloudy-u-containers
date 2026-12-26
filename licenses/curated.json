@@ -219,6 +219,9 @@
   "infra-ops_disk-janitor": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
+  "infra-ops_idle-waker": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
   "infra-obs_configs-sync": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
