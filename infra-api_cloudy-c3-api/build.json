@@ -134,6 +134,11 @@
       "cwd": "src",
       "_doc": "#2149 P4 Cloud Store's per-app install-state report of a phone: schema, the caller rule (mesh without bearer or the public route with the fleet bearer, never anonymous), the four derived stages (Fetch, Download with progress and size, Install with the installer result, Verify = installed versionCode == built) with the parity check, ETag, rate limit, staleness and mutations."
     },
+    "deploy-truth": {
+      "cmd": "node test-deploy-truth.ts",
+      "cwd": "src",
+      "_doc": "#2459 what Deployed calls up to date: the registry digest of each running tag and each VM's deployed home-manager revision against main's commits to its paths."
+    },
     "host-factory": {
       "cmd": "node test-host-factory.ts",
       "cwd": "src",

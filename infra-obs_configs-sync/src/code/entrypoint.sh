@@ -22,7 +22,7 @@ pass() {
   clone "$CONTAINERS_REPO" "$W/containers" || { log "clone containers failed"; return 1; }
   clone "$DATA_REPO" "$W/data" || { log "clone data failed"; return 1; }
   OUT="$W/out"; rm -rf "${OUT:?}"; mkdir -p "$OUT"
-  node "$APP/containers-declared.mjs" "$W/containers" "$OUT/containers-declared.json" || return 1
+  SOURCE_COMMIT="$(git -C "$W/containers" rev-parse --short HEAD)" node "$APP/containers-declared.mjs" "$W/containers" "$OUT/containers-declared.json" || return 1
   # guard BEFORE publishing: no stale or overlapping container names ever reach the data repo
   node "$APP/containers-guard.mjs" "$W/containers" "$OUT/containers-declared.json" || { log "guard failed; nothing published"; return 1; }
   if [ "${MODE:-full}" = full ]; then

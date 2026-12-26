@@ -17,6 +17,8 @@ export interface ContainerRes {
   writable_bytes: number | null;
   /** named volumes mounted by this container (their full size; a volume shared by two containers counts for both) */
   volume_bytes: number | null;
+  /** #2459 the digest ("sha256:...") of the image the container was made from, as the host's docker recorded it from the registry; null when it has none */
+  running_digest?: string | null;
   mem_bytes: number | null;
   mem_limit_bytes: number | null;
   cpu_pct: number | null;
@@ -34,6 +36,14 @@ export interface VmRes {
   disk_used_bytes: number | null;
   disk_total_bytes: number | null;
   containers: ContainerRes[];
+  /** #2459 what the VM itself is: os-release PRETTY_NAME, `uname -srm`, uptime, and the active home-manager generation with the time it was activated */
+  os_release?: string | null;
+  uname?: string | null;
+  uptime_s?: number | null;
+  hm_generation?: number | null;
+  hm_activated_at?: number | null;
+  /** #2459 the image references present on the host (repository:tag), running or not */
+  images?: string[];
 }
 
 export const PROBE_CMD = [
@@ -46,6 +56,11 @@ export const PROBE_CMD = [
   // #2178 `docker system df -v` sizes every volume: on oci-mail (large mail volumes) it takes longer than the 25 s probe budget, so the
   // whole probe timed out and /hosts/oci-mail/installed hung ("not read"). Bounded: past 12 s the volume sizes are left out, the rest answers.
   "echo '===VOL===' && (timeout 12 docker system df -v 2>/dev/null | sed -n '/Local Volumes space usage/,/^$/p' || true)",
+  // #2459 the VM rows of Cloud C3 > Stores > Deployed and the image digest each container runs
+  "echo '===OS===' && ((. /etc/os-release 2>/dev/null && echo \"$PRETTY_NAME\" || echo) && uname -srm && cut -d' ' -f1 /proc/uptime || true)",
+  "echo '===HM===' && (p=\"$HOME/.local/state/nix/profiles/home-manager\"; [ -e \"$p\" ] || p=\"/nix/var/nix/profiles/per-user/$(id -un)/home-manager\"; readlink \"$p\" && stat -c %Y \"$p\" || true)",
+  "echo '===INSP===' && (docker inspect -f '{{.Name}}|{{.Image}}|{{.Config.Image}}' $(docker ps -aq) 2>/dev/null || true)",
+  "echo '===IMG===' && (docker image ls --no-trunc --digests --format '{{.ID}}|{{.Repository}}|{{.Tag}}|{{.Digest}}' 2>/dev/null || true)",
   "echo '===END==='",
 ].join(" && ");
 
@@ -58,6 +73,13 @@ export function toBytes(s: string | undefined): number | null {
   const mult = UNITS[m[2].toLowerCase()];
   const v = parseFloat(m[1]);
   return mult === undefined || Number.isNaN(v) ? null : Math.round(v * mult);
+}
+
+/** "ghcr.io/o/svc:tag" or "...@sha256:x" -> "ghcr.io/o/svc". */
+export function imageRepoOf(ref: string): string {
+  const bare = ref.split("@")[0];
+  const colon = bare.indexOf(":", bare.lastIndexOf("/") + 1);
+  return colon >= 0 ? bare.slice(0, colon) : bare;
 }
 
 export function block(out: string, from: string, to: string): string {
@@ -111,7 +133,7 @@ export function parseProbe(vm: string, alias: string, out: string, onDemand: Set
     const cv = parseFloat((c ?? "").replace("%", ""));
     stats.set(name, { cpu: Number.isNaN(cv) ? null : cv, mem: toBytes(u), limit: toBytes(lim) });
   }
-  const vols = parseVolumes(block(out, "VOL", "END"));
+  const vols = parseVolumes(block(out, "VOL", "OS"));
   const mounts = new Map<string, number | null>();
   for (const l of block(out, "MNT", "VOL").split("\n")) {
     const [rawName, names] = l.split("|");
@@ -119,6 +141,19 @@ export function parseProbe(vm: string, alias: string, out: string, onDemand: Set
     const list = (names ?? "").split(",").filter(Boolean);
     mounts.set(rawName.replace(/^\//, ""), list.length === 0 ? 0 : list.every((v) => vols.has(v)) ? list.reduce((s, v) => s + (vols.get(v) ?? 0), 0) : null);
   }
+  const imgs = block(out, "IMG", "END").split("\n").map((l) => l.split("|")).filter((p) => p.length === 4);
+  const digests = new Map<string, string>();
+  for (const l of block(out, "INSP", "IMG").split("\n")) {
+    const [rawName, id, ref] = l.split("|");
+    if (!rawName || !id || !ref) continue;
+    const repo = imageRepoOf(ref);
+    const mine = imgs.filter((p) => p[0] === id && p[3].startsWith("sha256:"));
+    const d = (mine.find((p) => p[1] === repo) ?? mine[0])?.[3];
+    if (d) digests.set(rawName.replace(/^\//, ""), d);
+  }
+  const os = block(out, "OS", "HM").split("\n");
+  const hm = block(out, "HM", "INSP").split("\n");
+  const gen = /-(\d+)-link$/.exec(hm[0] ?? "");
   const containers: ContainerRes[] = [];
   for (const l of block(out, "PS", "STATS").split("\n")) {
     const [name, state, image, size, status] = l.split("|");
@@ -129,7 +164,7 @@ export function parseProbe(vm: string, alias: string, out: string, onDemand: Set
     const odDown = !running && onDemand.has(name);
     const c: ContainerRes = {
       name, run: running ? "running" : "idle", state: odDown ? stoppedOnDemand : state, status: status ?? "", image: image ?? "",
-      image_bytes: sz.image, writable_bytes: sz.writable, volume_bytes: mounts.get(name) ?? null,
+      image_bytes: sz.image, writable_bytes: sz.writable, volume_bytes: mounts.get(name) ?? null, running_digest: digests.get(name) ?? null,
       mem_bytes: running ? (st?.mem ?? null) : null, mem_limit_bytes: running ? (st?.limit ?? null) : null, cpu_pct: running ? (st?.cpu ?? null) : null,
     };
     if (!running) c.note = "not running: no memory or CPU is in use";
@@ -143,6 +178,9 @@ export function parseProbe(vm: string, alias: string, out: string, onDemand: Set
     mem_used_bytes: mem ? num(mem[2]) : null, mem_total_bytes: mem ? num(mem[1]) : null,
     disk_used_bytes: disk.length >= 4 ? num(disk[2]) : null, disk_total_bytes: disk.length >= 4 ? num(disk[1]) : null,
     containers,
+    os_release: os[0] || null, uname: os[1] || null, uptime_s: os[2] ? Math.floor(Number(os[2])) || null : null,
+    hm_generation: gen ? Number(gen[1]) : null, hm_activated_at: gen ? num(hm[1]) : null,
+    images: imgs.filter((p) => p[1] !== "<none>" && p[2] !== "<none>").map((p) => `${p[1]}:${p[2]}`),
   };
 }
 

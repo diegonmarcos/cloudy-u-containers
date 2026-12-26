@@ -14,11 +14,39 @@ import { onDemandSet, STOPPED_ON_DEMAND } from "../../shared/libs/health-match.j
 import { PROBE_CMD, parseProbe, unreachable, type VmRes } from "../../shared/libs/fleet-resources.js";
 import { etagOf } from "../../shared/libs/phone-store.ts";
 import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, type HostView, type DeclaredApk, type DeclaredService } from "../../shared/libs/host-factory.ts";
+import { hmDeploys, registryDigest, type Fetch, type HmDeploy, type Latest } from "../../shared/libs/deploy-truth.ts";
+import { ghHeaders } from "./shipProgress.js";
 import { stores } from "./stores.js";
 import { phoneStores } from "./phoneStore.js";
 
 const PROBE_TTL_MS = 30_000;
 const probes = new Map<string, { at: number; res: VmRes; err?: string }>();
+
+// #2459 Deployed: the registry digest of each running tag (5 min) and each VM's deployed home-manager revision (30 min: GitHub allows 60 anonymous reads an hour)
+const digests = new Map<string, { at: number; val: Promise<Latest> }>();
+let hm: { at: number; val: Promise<Record<string, HmDeploy>> } | null = null;
+
+const dial: Fetch = (url, init) => fetch(url, { ...init, redirect: "follow", signal: AbortSignal.timeout(15_000) });
+
+function latestOf(ref: string): Promise<Latest> {
+  const hit = digests.get(ref);
+  if (hit && Date.now() - hit.at < 300_000) return hit.val;
+  const val = registryDigest(ref, dial);
+  digests.set(ref, { at: Date.now(), val });
+  return val;
+}
+
+function hmOf(): Promise<Record<string, HmDeploy>> {
+  if (hm && Date.now() - hm.at < 1_800_000) return hm.val;
+  const vms = Object.keys(getConfig().vms).map(getVmSshAlias);
+  const val = hmDeploys(vms, async (path) => {
+    const r = await fetch(`https://api.github.com${path}`, { headers: ghHeaders(process.env.GITHUB_TOKEN), signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error(`github ${r.status}`);
+    return r.json();
+  });
+  hm = { at: Date.now(), val };
+  return val;
+}
 
 function declaredApks(): DeclaredApk[] {
   try { return (JSON.parse(readFileSync(new URL("../declared-apks.json", import.meta.url), "utf8")) as { apks: DeclaredApk[] }).apks; } catch { return []; }
@@ -96,7 +124,16 @@ export async function registerHostFactoryRoutes(app: FastifyInstance) {
       return send(req, reply, vmHistory(host, services, rows, stores.feed.filter((e) => hostKeysOf(host).includes(e.host)).slice(-200)));
     }
     const { res, err } = await probeVm(host, req.query.fresh === "1");
-    return send(req, reply, vmInstalled(host, services, res, store, err));
+    const body = vmInstalled(host, services, res, store, err);
+    await Promise.all(body.items.map(async (row) => {
+      const image = row.image as string | null;
+      if (!image || !row.running_digest) return;
+      const l = await latestOf(image);
+      if (l.digest) row.latest_digest = l.digest;
+      row.latest_note = l.note;
+    }));
+    const deploy = (await hmOf())[getVmSshAlias(host)] ?? null;
+    return send(req, reply, { ...body, hm: deploy });
   };
   type Q = { Params: { host: string }; Querystring: { fresh?: string } };
   // one literal route each: test-hierarchy.ts reads the registered paths from the source, and the declared hierarchy owns each separately

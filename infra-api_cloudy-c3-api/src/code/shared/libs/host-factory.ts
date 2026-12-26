@@ -46,6 +46,9 @@ export function vmInstalled(vm: string, services: DeclaredService[], res: VmRes 
     error: res === null ? (resError ?? "host not read") : res.reachable ? null : (res.error ?? "unreachable"),
     host_mem_used_bytes: res?.mem_used_bytes ?? null, host_mem_total_bytes: res?.mem_total_bytes ?? null, host_cpu_pct: res?.cpu_pct ?? null,
     host_disk_used_bytes: res?.disk_used_bytes ?? null, host_disk_total_bytes: res?.disk_total_bytes ?? null,
+    host_uptime_s: res?.uptime_s ?? null,
+    os: res?.reachable ? { os_release: res.os_release ?? null, uname: res.uname ?? null, hm_generation: res.hm_generation ?? null, hm_activated_at: res.hm_activated_at ?? null } : null,
+    images: res?.images ?? [],
     containers_mem_bytes: res?.reachable ? mem : null, count: rows.length, items: rows,
     store: store ? { generated_at: store.generated_at, daemon_version: store.daemon_version } : null,
   };
@@ -57,7 +60,7 @@ function row(name: string, service: string | null, declared: boolean, c: Contain
     name, service, declared, state, status: c?.status ?? null, image: c?.image ?? si?.image ?? null,
     mem_bytes: c?.mem_bytes ?? null, mem_limit_bytes: c?.mem_limit_bytes ?? null, mem_pct: pct(c?.mem_bytes ?? null, c?.mem_limit_bytes ?? null), cpu_pct: c?.cpu_pct ?? null,
     image_bytes: c?.image_bytes ?? null, writable_bytes: c?.writable_bytes ?? null, volume_bytes: c?.volume_bytes ?? null,
-    running_digest: si?.running ?? null, latest_digest: si?.latest ?? null, store_state: si?.state ?? null,
+    running_digest: c?.running_digest ?? si?.running ?? null, latest_digest: si?.latest ?? null, store_state: si?.state ?? null,
     note: c?.note ?? (c === undefined && read ? (declared ? "no such container on the host" : undefined) : (c && c.run === "running" && c.mem_bytes === null ? "docker stats returned no memory for this container" : undefined)),
   };
 }
