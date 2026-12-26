@@ -14,7 +14,14 @@ def step(dag):
 CURL = """#!/bin/sh
 case "$*" in
   *ntfy*) printf '%s\\n' "$*" >> "$POSTS"; exit 0 ;;
-  *"/sweep"*) [ "$WAKER" = up ] || exit 7; echo '{"stopped": []}' ;;
+  *"/sweep"*) echo x >> "$POSTS.tries"
+    case "$WAKER" in
+      up) ;;
+      recreating) [ "$(wc -l < "$POSTS.tries")" -gt 2 ] || exit 7 ;;  # refused twice, then the new container
+      hung) exit 28 ;;
+      *) exit 7 ;;
+    esac
+    echo '{"stopped": []}' ;;
   *"/status"*) [ "$WAKER" = up ] || exit 7; echo "$STATUS" ;;
   *"10.0.0.6:8199"*) echo "$LATEST" ;;
   *) exit 7 ;;
@@ -33,7 +40,12 @@ def run(cmd, **env):
         full = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], POSTS=posts, NTFY_URL="http://ntfy",
                     WAKER_URL="http://waker", JEV_ASK=jev, ALERT_STATE_DIR=os.path.join(tmp, "state"),
                     ALERT_LIB=os.path.join(HERE, "lib/alert-state.sh"), **env)
-        r = subprocess.run(["sh", "-c", cmd], env=full, capture_output=True, text=True)
+        sleep = os.path.join(tmp, "sleep")
+        open(sleep, "w").write("#!/bin/sh\nexit 0\n")
+        os.chmod(sleep, 0o755)
+        r = subprocess.run(["sh", "-c", cmd], env=full, capture_output=True, text=True, timeout=60)
+        tries = posts + ".tries"
+        run.tries = len(open(tries).readlines()) if os.path.exists(tries) else 0
         return r.returncode, r.stdout, open(posts).read() if os.path.exists(posts) else ""
 
 
@@ -49,7 +61,16 @@ sweep = step("ops_idle-stopper.yaml")
 code, out, posts = run(sweep, WAKER="up")
 check("sweep reaches the waker", code == 0 and "stopped" in out and not posts)
 code, out, posts = run(sweep, WAKER="down")
-check("a silent waker is red with one alert", code == 1 and posts.count("health_containers") == 1)
+check("a silent waker is red with one alert", code == 1 and posts.count("health_containers") == 1 and run.tries == 7)
+code, out, posts = run(sweep, WAKER="recreating")
+check("a waker being recreated by a Ship is waited for, no alert", code == 0 and "stopped" in out and not posts and run.tries == 3)
+code, out, posts = run(sweep, WAKER="hung")
+check("a sweep past its time limit is not repeated", code == 1 and run.tries == 1 and "health_containers" in posts)
+# mutant: no retry -> the redeploy gap is reported as an outage again
+mutant = sweep.replace('[ "$try" -ge 7 ]', '[ "$try" -ge 1 ]')
+check("mutant anchor (retry)", mutant != sweep)
+code, out, posts = run(mutant, WAKER="recreating")
+check("mutant: one refused connection stays quiet", code == 1 and "health_containers" in posts)
 
 health = step("health_docker-containers.yaml")
 latest = '{"containers":[{"name":"revealmd_app","health":"exited","status":"Exited (143)"}]}'
