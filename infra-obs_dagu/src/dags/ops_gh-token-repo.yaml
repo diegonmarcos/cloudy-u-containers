@@ -1,0 +1,41 @@
+# #2455 GH_TOKEN_REPO from the vault to the fleet repos, run on the fleet (private-repo Actions are not needed).
+# The token is the container's GITHUB_TOKEN, filled by the Dagu ship from the vault source that
+# cloud-me-pvt-vault Shared/configs/delivery/github-secrets.json names. Hourly: adds the secret where it is missing;
+# after the vault value changes (and Dagu ships it) sets it everywhere and runs propagate-gh-token-repo once.
+# Only the sha256 of the value is kept, to notice a change. A missing secret posts one alert to ops_reports.
+# Dry run (list the target repos, set nothing): start with params DRY=1.
+schedule: "17 * * * *"
+max_active_runs: 1
+labels:
+  - idempotent
+params:
+  - DRY: ""
+env:
+  - LIB: /var/lib/dagu/dags/lib
+  - STATE: /var/lib/dagu/data/gh-token-repo
+  - JOB_IMAGE: alpine:3.20
+  - NTFY_URL: http://10.0.0.6:8090
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: deliver
+    command: |
+      mkdir -p "$STATE"
+      SUM=$(printenv GITHUB_TOKEN | sha256sum | cut -d' ' -f1)
+      CHANGED=0
+      [ "$SUM" = "$(cat "$STATE/value.sha256" 2>/dev/null)" ] || CHANGED=1
+      export CHANGED
+      export GH_TOKEN="$(printenv GITHUB_TOKEN)"
+      export DRY="$(printenv DRY)"
+      RC=0
+      OUT=$(docker run --rm -i -e GH_TOKEN -e CHANGED -e DRY "$JOB_IMAGE" sh -s < "$LIB/gh-token-repo.sh" 2>&1) || RC=$?
+      echo "$OUT"
+      if [ -n "$(printenv DRY)" ]; then exit "$RC"; fi
+      . "$LIB/alert-state.sh"
+      if [ "$RC" -ne 0 ]; then
+        alert_fire gh-token-repo ops_reports 4 "GH_TOKEN_REPO not delivered" "$(echo "$OUT" | grep -E '^(MISSING|ERROR)' || echo "the delivery run failed, see Dagu ops_gh-token-repo")"
+        exit "$RC"
+      fi
+      printf '%s\n' "$SUM" > "$STATE/value.sha256"
+      alert_clear gh-token-repo ops_reports "GH_TOKEN_REPO delivered" "every listed repo has the secret"
