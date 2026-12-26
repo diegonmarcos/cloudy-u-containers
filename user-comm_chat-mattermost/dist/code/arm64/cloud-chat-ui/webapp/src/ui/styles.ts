@@ -124,6 +124,17 @@ body.c3-railed #app-content{padding-left:76px}
 .c3-bar .t{height:9px}.c3-bar .t span{display:block;height:9px;border-radius:0 4px 4px 0;background:var(--c3-info)}.c3-bar .n{text-align:right;font-variant-numeric:tabular-nums}
 .c3-table{width:100%;font-size:12px}.c3-table td,.c3-table th{padding:3px 6px;border-bottom:1px solid var(--c3-line);text-align:left}
 .c3-totals{display:flex;justify-content:space-between;align-items:center}
+.c3-servers{flex:none;max-height:30vh;overflow-y:auto;border-bottom:1px solid var(--c3-line);padding:3px 6px}
+.c3-srv{display:flex;align-items:center;border-radius:6px}.c3-srv.c3-on{background:var(--c3-side2)}
+.c3-side .c3-srv button{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 6px}.c3-side .c3-srv button:first-child{flex:1;min-width:0;text-align:left}
+.c3-srv b{color:var(--c3-bright);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c3-srv i{margin-left:auto;font-style:normal;font-size:9.5px;color:var(--c3-muted);white-space:nowrap}
+.c3-acct{list-style:none;display:block;padding:6px 14px;border-top:1px solid rgba(127,127,127,.3);text-align:left;white-space:normal;min-width:260px;max-width:100vw}
+.c3-acct h3{font-size:12px;text-transform:uppercase;margin:8px 0 4px;color:inherit}.c3-acct button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.c3-acct .c3-srow{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:4px 0}.c3-acct .c3-srow i{display:block;font-size:11px;opacity:.7}.c3-acct .c3-tag{margin-left:auto}
+.c3-acct .c3-bar{display:grid;grid-template-columns:minmax(90px,40%) 1fr 34px;gap:8px;align-items:center;width:100%;text-align:left;padding:3px 0}
+.c3-acct .c3-bar .l,.c3-acct .c3-bar.c3-child .l{color:inherit}
+/* #2457 the free-edition notice of the menus and the header */
+.MenuStartTrial,[id$="editionMenuItem"],.globalHeader-leftControls-productBranding-freeEdition{display:none!important}
 /* the poll and check list components replace the bridge's button attachment */
 .post:has(.c3-poll) .attachment__list,.post:has(.c3-poll) .attachment{display:none!important}
 `;

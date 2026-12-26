@@ -47,3 +47,18 @@ export function unreadGroups(categories: CategoryData[], tree: ChatTree | null, 
     }
     return [...groups.values()].map((g) => ({...g, channels: g.channels.sort(byCount)})).sort(byCount);
 }
+
+export type UnreadProject = {label: string; count: number; groups: UnreadGroup[]};
+
+/** The groups under their project (the top folder; a sidebar category outside the tree is its own), largest first. */
+export function unreadProjects(groups: UnreadGroup[]): UnreadProject[] {
+    const out = new Map<string, UnreadProject>();
+    for (const g of groups) {
+        const label = g.label.split(' › ')[0];
+        const project = out.get(label) || {label, count: 0, groups: []};
+        project.count += g.count;
+        project.groups.push(g);
+        out.set(label, project);
+    }
+    return [...out.values()].sort(byCount);
+}

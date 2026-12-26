@@ -47,14 +47,19 @@ function splitPreference(prefs: Array<{name: string; value: string}>, name: stri
     return chunks.join('');
 }
 
-/** [RSS URL 1, RSS URL 2] of a channel: its original source first, then a second subscribed feed. Empty when it has none. */
-export function channelFeeds(prefs: Array<{name: string; value: string}>, channelName: string): string[] {
+/** [RSS URL 1, RSS URL 2, ...] of a channel: its original source first, then the other subscribed feeds. Empty when it has none. */
+export const channelFeeds = (prefs: Array<{name: string; value: string}>, channelName: string) => listOf(prefs, 'feeds', channelName);
+
+/** The notify topics the channel mirrors. */
+export const channelTopics = (prefs: Array<{name: string; value: string}>, channelName: string) => listOf(prefs, 'topics', channelName);
+
+function listOf(prefs: Array<{name: string; value: string}>, key: 'feeds' | 'topics', channelName: string): string[] {
     const text = splitPreference(prefs, PREF_FEEDS);
     if (!text) {
         return [];
     }
     try {
-        const urls = JSON.parse(text)?.feeds?.[channelName];
+        const urls = JSON.parse(text)?.[key]?.[channelName];
         return Array.isArray(urls) ? urls.filter((u): u is string => typeof u === 'string') : [];
     } catch {
         return [];
@@ -71,4 +76,15 @@ export const channelUrl = (serverUrl: string, teamName: string, channelName: str
 /** The purpose without the machine marker lines the server keeps in it (cloud-chat-...). */
 export function channelDescription(purpose?: string): string {
     return (purpose || '').split('\n').filter((l) => !l.startsWith('cloud-chat-')).join('\n').trim();
+}
+
+/** Group, Project and Category 1..3 of a channel's folder path: the project is the top folder, the group the whole filing path. */
+export function placeFields(labels: string[]) {
+    return {group: labels.join(' › '), project: labels[0] || '', category1: labels[0] || '', category2: labels[1] || '', category3: labels.slice(2).join(' › ')};
+}
+
+/** When the newest entry of an Atom or RSS document was published (ms), 0 when it has none. */
+export function lastItemAt(xml: string): number {
+    const entries = xml.match(/<(entry|item)[\s>][\s\S]*?<\/\1>/g) || [];
+    return Math.max(0, ...entries.map((e) => Date.parse(e.match(/<(updated|published|pubDate|dc:date)[^>]*>([^<]+)</)?.[2] || '') || 0));
 }
