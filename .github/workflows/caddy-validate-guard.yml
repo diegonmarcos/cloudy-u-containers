@@ -28,6 +28,11 @@ on:
     workflows: ["render-dist (re-render one service's committed dist/ in CI and push it)"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "Optional: run exactly what the Ship gate runs for this containers commit (no deploy)"
+        required: false
+        type: string
 
 permissions:
   contents: read
