@@ -62,6 +62,21 @@ class Rules(unittest.TestCase):
         self.assertIn("127.0.0.1/32", v4[2])
 
 
+class Inspect(unittest.TestCase):
+    def test_a_removed_container_is_absent_not_a_crash(self):
+        real = waker.subprocess.run
+
+        class Out:
+            stdout = "\n/a|true|0|img|r:1|2026-12-26T00:00:00Z|healthy\n\n"
+        waker.subprocess.run = lambda *a, **k: Out()
+        try:
+            found = waker.Docker().inspect(["gone", "a"])
+        finally:
+            waker.subprocess.run = real
+        self.assertEqual(list(found), ["a"])
+        self.assertEqual(waker.state_of(["gone"], found), "idle")
+
+
 class FakeDocker:
     def __init__(self, running, images=("img1",), others=()):
         self.running, self.calls, self.others = running, [], list(others)
@@ -133,6 +148,27 @@ class Proxy(unittest.IsolatedAsyncioTestCase):
         out = await self.ask(make(d))
         self.assertTrue(out.endswith(b"ok"), out)
         self.assertEqual(d.calls, ["start"])
+
+    async def test_a_client_that_vanished_does_not_pin_a_silent_upstream(self):
+        async def mute(r, wr):
+            await asyncio.sleep(30)
+        silent = await asyncio.start_server(mute, "127.0.0.1", 0)
+        self.addCleanup(silent.close)
+        self.port = silent.sockets[0].getsockname()[1]
+        w = make(FakeDocker(running=True))
+        w.cfg["linger_s"] = 0.2
+        w.healthy = lambda t: asyncio.sleep(0, True)
+        w.t["s"]["ports"] = [self.port]
+        front = await asyncio.start_server(lambda r, wr: w.handle(self.port, r, wr), "127.0.0.1", 0)
+        self.addCleanup(front.close)
+        r, wr = await asyncio.open_connection("127.0.0.1", front.sockets[0].getsockname()[1])
+        wr.write(b"GET /x HTTP/1.1\r\n\r\n")
+        await wr.drain()
+        await asyncio.sleep(0.1)
+        self.assertEqual(w.t["s"]["active"], 1)
+        wr.close()
+        await asyncio.sleep(0.6)
+        self.assertEqual((w.t["s"]["active"], len(w.conns)), (0, 0))
 
     async def test_a_browser_gets_the_starting_page(self):
         out = await self.ask(make(FakeDocker(running=False)), accept="text/html")
