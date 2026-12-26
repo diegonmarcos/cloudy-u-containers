@@ -1660,7 +1660,12 @@ def ensure_agents_llm_config(headers):
         log.info("Agents plugin LLM backends already up-to-date")
         return
     cfg.setdefault("PluginSettings", {}).setdefault("Plugins", {}).setdefault("mattermost-ai", {})["llmBackends"] = backends
-    r = mm_api("PUT", "/config", headers, timeout=120, json=cfg)
+    try:
+        r = mm_api("PUT", "/config", headers, timeout=120, json=cfg)
+    except requests.Timeout:
+        # #2457 12.x answers this save only after it has restarted the plugins, which can outlast the wait: the bridge goes on
+        log.warning("Agents plugin LLM backends: no answer to the config save, checked again at the next start")
+        return
     if r.ok:
         log.info("Agents plugin LLM backends configured (%d backend(s))", len(backends))
     else:
