@@ -188,6 +188,8 @@ let
   ea = import ../../_shared/edge-auth.nix {
     inherit lib auth wgCidrs introspectUpstream autheliaUpstream;
     edgeAuth = caddyRoutes.edge_auth or {};
+    pagesHosts = map (r: r.domain) (lib.filter (r: (r.apk or null) != null
+      && ((r.landing_only or false) || lib.hasPrefix "https://diegonmarcos.github.io" (r.upstream or ""))) caddyRoutes.routes);
     rateLimit = if !rlOn then null else { route = rlAuthedRoute; denied = rlDenied; };
   };
 
@@ -574,7 +576,7 @@ ${plainOut}${sniMuxBlock}
       gateLine =
         if !isWgOnly then ea.gate route.domain
         else if wgExemptPaths != [] then ea.gateOff route.domain
-        else "";
+        else ea.offmeshLanding route.domain;
 
       # Per-route security bundle override (route.security_import, from the
       # service build.json): lets a vhost swap the shared global rate-limit
@@ -1096,9 +1098,7 @@ ${denyBlock}'';
     flush = if lib.hasSuffix "-mcp" r.container then "        flush_interval -1\n" else "";
   in ''
       handle_path /${r.container}/* {
-${c3PvtStrip r}        reverse_proxy ${r.upstream} {
-          header_up X-Real-IP {http.request.remote.host}
-${flush}        }
+${ea.c3PvtOffmesh r.container "${c3PvtStrip r}        reverse_proxy ${r.upstream} {\n          header_up X-Real-IP {http.request.remote.host}\n${flush}        }"}
       }'';
 
   # #1450: the AI gateway answers on ONE public prefix, /ai/{tokens,embeddings,agents,claude,memory},
@@ -1109,9 +1109,7 @@ ${flush}        }
     in if r == null then throw "c3-pvt alias ${a.path}: no route for container ${a.container}"
        else ''
       handle_path ${a.path}/* {
-        reverse_proxy ${r.upstream} {
-          header_up X-Real-IP {http.request.remote.host}
-        }
+${ea.c3PvtOffmesh a.container "        reverse_proxy ${r.upstream} {\n          header_up X-Real-IP {http.request.remote.host}\n        }"}
       }'') c3PvtAliases;
 
   c3PvtMcpAliasHandles = lib.concatStringsSep "\n" (lib.mapAttrsToList (path: a:

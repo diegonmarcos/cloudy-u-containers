@@ -27,6 +27,9 @@
 # the edge Caddyfile (infra-sec_caddy-public) gets). Set by the hub from build.json security_snippets:
 #   { route = "<named route invoked after auth>"; denied = { zone; key; events; window; }; }
 , rateLimit ? null
+# #2458: hosts that serve a GitHub Pages site (APK web hosts with a Pages or landing-only origin). Their source is
+# public, so they keep the gate and are not turned mesh only.
+, pagesHosts ? []
 }:
 # Fail closed AND loud: a build json without the policy block (e.g. the derive
 # ran from a checkout that predates it) must break the render. Rendering with an
@@ -217,8 +220,31 @@ let
   passHosts = map (e: e.host) (edgeAuth.bearer_passthrough or []);
   wsHosts = map (e: e.host) (lib.filter (e: (e.scope or "") == "websocket") entries);
   argsFor = domain: lib.concatStringsSep " " ([ acmePath ] ++ lib.concatMap pathsOf (hostsOf domain));
+  # #2458 essential exposure (edge_auth.essential): the gate (bearer or cookie) is a public door, kept only for the
+  # hosts and c3-pvt containers a client that cannot join the mesh needs. Every other gated name is mesh only and
+  # answers an off-mesh request with a redirect, so the published URL keeps resolving. Absent block = old render.
+  essential      = edgeAuth.essential or null;
+  essentialHosts = if essential == null then [] else map (e: e.host) essential.gated_hosts ++ pagesHosts;
+  meshOnlyHost   = domain: essential != null && !(lib.all (h: builtins.elem h essentialHosts) (hostsOf domain));
+  offmeshRedirect = domain:
+    let ws = lib.any (h: builtins.elem h wsHosts) (hostsOf domain);
+    in "@ea_offmesh {\n      not remote_ip ${wgCidrs}\n      not path ${argsFor domain}"
+       + (if ws then "\n      not header Upgrade websocket" else "")
+       + "\n    }\n    redir @ea_offmesh ${essential.redirect_to} 302";
 in rec {
   inherit openHosts;
+
+  # #2458: a host that was already behind the WG gate (403) but must answer off-mesh with the redirect.
+  offmeshLanding = domain:
+    if essential != null && lib.any (h: builtins.elem h (essential.redirect_hosts or [])) (hostsOf domain)
+    then offmeshRedirect domain else "";
+
+  # #2458: one c3-pvt container path. A container that is not essential gets the same off-mesh redirect in front of its
+  # proxy, both inside a `handle` (never a site-level redir). `body` is the proxy block.
+  c3PvtOffmesh = container: body:
+    if essential == null || builtins.elem container (map (e: e.container) essential.c3pvt) then body
+    else "        handle {\n        @ea_offmesh not remote_ip ${wgCidrs}\n        redir @ea_offmesh ${essential.redirect_to} 302\n"
+         + body + "\n        }";
 
   # What the auth vhost needs when multi-SSO is on (consumed by caddyfile.nix on the
   # hub and caddyfile-public.nix on the edge). Everything is empty/false when off.
@@ -268,6 +294,7 @@ ${mk "edge_auth_ws" false true}
   # gets edge_auth_ws instead.
   gateKind = kind: domain:
     if isOpen domain || lib.any (h: builtins.elem h heldHosts) (hostsOf domain) then ""
+    else if meshOnlyHost domain then offmeshRedirect domain
     else let hs = hostsOf domain; isWs = lib.any (h: builtins.elem h wsHosts) hs;
          name = if isWs then "edge_auth_ws" else if kind == "offmesh" then "edge_auth_offmesh" else "edge_auth";
     in "import ${name} ${argsFor domain}";
