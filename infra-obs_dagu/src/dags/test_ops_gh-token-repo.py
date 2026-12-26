@@ -22,7 +22,7 @@ case "$*" in
 esac
 '''
 DOCKER = '#!/bin/sh\necho "docker $*" >> "$T/argv"\nexec sh -s\n'
-CURL = '#!/bin/sh\necho "curl $*" >> "$T/posts"\n'
+CURL = '#!/bin/sh\necho "$*" >> "$T/posts"\n'
 
 
 def run(script, step=STEP, has=(), previous=None, dry="", refuse=""):
