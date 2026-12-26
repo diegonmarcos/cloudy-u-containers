@@ -7923,6 +7923,11 @@
       "why": "no public domain and no HTTP port (not a website or web service)"
     },
     {
+      "id": "svc:idle-waker",
+      "source": "cloudy-u-containers infra-ops_idle-waker/build.json",
+      "why": "no public domain and no HTTP port (not a website or web service)"
+    },
+    {
       "id": "svc:auth-broker",
       "source": "cloudy-u-containers infra-sec_auth-broker/build.json",
       "why": "no public domain and no HTTP port (not a website or web service)"
