@@ -67,7 +67,7 @@ async function publish(topic: string, title: string, body: string, priority: num
   try {
     const r = await fetch(`${await chooseBase()}/${topic}`, {
       method: "POST", body,
-      headers: { Title: headerSafe(title), Priority: String(Math.min(5, Math.max(1, priority))), Tags: headerSafe(tags, 60), ...(process.env.NTFY_TOKEN ? { Authorization: `Bearer ${process.env.NTFY_TOKEN}` } : {}) },
+      headers: { Title: headerSafe(title), Priority: String(Math.min(5, Math.max(1, priority))), Tags: headerSafe(tags, 200), ...(process.env.NTFY_TOKEN ? { Authorization: `Bearer ${process.env.NTFY_TOKEN}` } : {}) },
       signal: AbortSignal.timeout(10_000),
     });
     return r.ok;
@@ -77,14 +77,16 @@ async function publish(topic: string, title: string, body: string, priority: num
 /** One post to a channel: redacted, de-duplicated and rate-limited; returns what happened (never throws). */
 export async function postToChannel(c: Channel | undefined, p: PostIn, nowMs = Date.now()): Promise<{ posted: boolean; why: string }> {
   if (!c) return { posted: false, why: "no channel" };
-  // #2398 a channel carries errors only: a recovery or an informational event (priority <= 2) goes to the control topic, which is no channel
+  // errors only: a recovery (priority <= 2) goes to the control topic, which is no channel; an informational event is not posted
+  const low = (p.priority ?? 3) <= 2;
+  if (low && !/recovered|resolved/.test(p.kind)) return { posted: false, why: "informational: not posted" };
   const topic = (p.priority ?? 3) <= 2 ? (cfg().info_topic || "alert_resolve") : channelTopic(c);
   if (!topic) return { posted: false, why: "no topic key held by this API (ALERT_TOPIC_KEY)" };
   const d = gate.decide(c.id, `${p.kind} ${p.title}`, nowMs);
   if (!d.post) return { posted: false, why: d.why };
   const max = Number(cfg().post?.max_body_chars ?? 2000);
   const body = redact(p.message || p.title, max) + (d.repeats ? `\n\n(${d.repeats} similar post(s) held back since the last one)` : "");
-  const ok = await publish(topic, `[${c.label}] ${p.title}`.slice(0, 200), body, p.priority ?? 3, p.tags ?? p.kind);
+  const ok = await publish(topic, `[${c.label}] ${p.title}`.slice(0, 200), body, p.priority ?? 3, low ? `${p.tags ?? p.kind},from-${c.topic ?? c.id}` : p.tags ?? p.kind);
   if (!ok) gate.forget(c.id, `${p.kind} ${p.title}`, nowMs);
   return { posted: ok, why: ok ? "posted" : "ntfy publish failed" };
 }
@@ -105,7 +107,7 @@ const STATE_DIR = join(LOGS_DIR, "alert-channels");
 // v2 (2026-12-14): the first deploy probed mesh URLs from inside the API container, where they do not answer, and marked 72
 // healthy targets down; a fresh state starts every target unknown, so those false downs never post a "recovered".
 const STATE_FILE = join(STATE_DIR, "state.v2.json");
-interface Persisted { targets: Record<string, TargetState>; outcomes: Record<string, ProbeOutcome>; last_report: number; last_run: number; pending?: Record<string, { state: string; post: PostIn }> }
+interface Persisted { targets: Record<string, TargetState>; outcomes: Record<string, ProbeOutcome>; last_report: number; report_down?: boolean; last_run: number; pending?: Record<string, { state: string; post: PostIn }> }
 let _state: Persisted | null = null;
 function state(): Persisted {
   if (!_state) {
@@ -340,8 +342,9 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
     const every = Number(P.report_every_min ?? 60) * 60_000;
     if (!opts.only && (opts.report || nowMs - st.last_report >= every)) {
       const rep = buildReport(Object.values(st.outcomes).filter((o) => channelById(o.id)), new Date(nowMs).toISOString(), Number(P.tls_warn_days ?? 14));
-      const to = reportTarget(rep, cfg().health_report_topic || "health_targets", cfg().info_topic || "alert_resolve");
-      if (await publish(to.topic, rep.title, rep.body, rep.priority, to.tags)) { st.last_report = nowMs; posts.push("report posted"); }
+      const to = reportTarget(rep, cfg().health_report_topic || "health_targets", cfg().info_topic || "alert_resolve", st.report_down);
+      if (!to) st.last_report = nowMs;
+      else if (await publish(to.topic, rep.title, rep.body, rep.priority, to.tags)) { st.last_report = nowMs; st.report_down = rep.priority >= 3; posts.push("report posted"); }
     }
     saveState();
   } finally { if (!opts.only) _probing = false; }

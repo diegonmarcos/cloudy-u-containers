@@ -169,10 +169,11 @@ export function parseCurlLine(line: string): { url: string; r: { status: number;
 
 // ── consolidated report ─────────────────────────────────────────────────────────────────────────────────────────
 export interface ProbeOutcome { id: string; section: string; kind: string; label: string; state: ProbeState; reason: string | null; latency_ms: number | null; http: number | null; tls_days: number | null; release_at: string | null; crashes: number | null }
-/** Errors only: the consolidated report posts to the health topic when something is down; an all-up report goes to the info topic,
- *  tagged from-<health topic> so Cloud Chat still resolves the earlier "N down" post. */
-export function reportTarget(rep: { priority: number; tags: string }, healthTopic: string, infoTopic: string): { topic: string; tags: string } {
-  return rep.priority >= 3 ? { topic: healthTopic, tags: rep.tags } : { topic: infoTopic, tags: `${rep.tags},from-${healthTopic}` };
+/** Errors only: the consolidated report posts to the health topic when something is down. An all-up report is posted only while a
+ *  down report is open ([downOpen]): to the info topic, tagged from-<health topic>, so Cloud Chat resolves it. Else null (dropped). */
+export function reportTarget(rep: { priority: number; tags: string }, healthTopic: string, infoTopic: string, downOpen = false): { topic: string; tags: string } | null {
+  if (rep.priority >= 3) return { topic: healthTopic, tags: rep.tags };
+  return downOpen ? { topic: infoTopic, tags: `${rep.tags},from-${healthTopic}` } : null;
 }
 
 export function buildReport(rows: ProbeOutcome[], nowIso: string, tlsWarnDays = 14): { title: string; body: string; priority: number; tags: string } {

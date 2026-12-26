@@ -22,10 +22,8 @@ CHECK_INTERVAL = 300  # 5 minutes
 TOPIC_COMMITS = 'dev_commits'
 TOPIC_PRS = 'alert_resolve'
 TOPIC_OTHER = 'alert_resolve'
-# #2119 Alerts > "Repos Commits": every push/branch event is copied here as well (dev_commits stays the trigger topic of the Dagu sync DAGs)
-TOPIC_REPOS_COMMITS = 'ci_repos-commits'
-# errors only: a push is not an error, so that copy is published to the info topic tagged from-ci_repos-commits
-TOPIC_INFO = 'alert_resolve'
+# the from-<topic> tag of an event published to the control topic (alert_resolve takes no untagged post)
+ORIGINS = {'pr': 'dev_pull-requests', 'release': 'dev_releases'}
 
 # GitHub feeds to monitor
 GITHUB_FEEDS = [
@@ -209,6 +207,8 @@ def main():
                     'other': 'octocat',
                 }
                 tags = [tag_map.get(event_type, 'octocat'), feed.get('icon', 'octocat')]
+                if topic != TOPIC_COMMITS:
+                    tags.append('from-' + ORIGINS.get(event_type, 'ci_repos-commits'))
 
                 if send_ntfy(
                     topic=topic,
@@ -218,9 +218,6 @@ def main():
                     tags=tags,
                     click=entry['link']
                 ):
-                    if topic == TOPIC_COMMITS:
-                        send_ntfy(topic=TOPIC_INFO, title=f"[{event_type.upper()}] {entry['title'][:100]}",
-                                  message=message, priority='default', tags=tags + [f'from-{TOPIC_REPOS_COMMITS}'], click=entry['link'], mirror_all=False)
                     print(f'Sent [{event_type}] -> {topic}: {entry["title"][:50]}...')
                     seen[entry_key] = time.time()
 

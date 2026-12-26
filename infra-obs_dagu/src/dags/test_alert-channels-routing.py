@@ -3,7 +3,7 @@
   T  infra-obs_ntfy/build.json declares ci_gha (GHA), ci_dagu (Dagu), ci_repos-commits (Repos Commits); both topic scanners list them
   G  dev_gha-status posts to ci_gha (and nowhere else)
   D  the Dagu base config has a failure handler posting to ci_dagu over the mesh address
-  C  the GitHub bridge (Python and Go) copies a push (tagged from-ci_repos-commits, published to alert_resolve) and keeps dev_commits (the sync DAGs trigger on it)
+  C  the GitHub bridge (Python and Go) posts a push to dev_commits only (no alert_resolve copy; the sync DAGs trigger on it)
 Each check is run again against a planted mutation of its source and must turn red.
 Run: python3 src/dags/test_alert-channels-routing.py   (needs yaml)"""
 import json, os, re, sys
@@ -39,8 +39,8 @@ def check(t):
     h = (yaml.safe_load(t["base"].replace("$NOREPLY_PASSWORD", "x")) or {}).get("handler_on", {}).get("failure", {}).get("command", "")
     if "10.0.0.6:8090/ci_dagu" not in h: bad.append("D the Dagu base config has no failure handler posting to ci_dagu")
     if "|| true" not in h: bad.append("D the failure handler can fail the run")
-    if "TOPIC_REPOS_COMMITS = 'ci_repos-commits'" not in t["bridge_py"] or "send_ntfy(topic=TOPIC_INFO" not in t["bridge_py"] or "from-{TOPIC_REPOS_COMMITS}" not in t["bridge_py"]: bad.append("C the Python bridge does not copy a push to ci_repos-commits")
-    if 'TopicReposCommits = "ci_repos-commits"' not in t["bridge_go"] or "n.Topic == TopicCommits" not in t["bridge_go"] or "Topic: TopicInfo" not in t["bridge_go"] or '"from-"+TopicReposCommits' not in t["bridge_go"]: bad.append("C the Go bridge does not copy a push to ci_repos-commits")
+    if "TOPIC_INFO" in t["bridge_py"] or "if topic != TOPIC_COMMITS:" not in t["bridge_py"]: bad.append("C the Python bridge copies a push to the control topic")
+    if "TopicInfo" in t["bridge_go"] or "if topic != TopicCommits {" not in t["bridge_go"]: bad.append("C the Go bridge copies a push to the control topic")
     if 'TOPIC_COMMITS = \'dev_commits\'' not in t["bridge_py"] or "dev_commits" not in json.loads(t["triggers"]): bad.append("C dev_commits is gone (the sync DAGs trigger on it)")
     return bad
 
@@ -55,8 +55,8 @@ mut = [
     ("the GHA DAG posts to the old topic", "gha", lambda s: s.replace("TOPIC=ci_gha\n", "TOPIC=dev_gha-status\n")),
     ("the Dagu failure handler is gone", "base", lambda s: s.replace("handler_on:", "x_handler:")),
     ("the Dagu failure handler can fail the run", "base", lambda s: s.replace("|| true", "")),
-    ("the python bridge stops copying", "bridge_py", lambda s: s.replace("send_ntfy(topic=TOPIC_INFO", "pass  # (topic=TOPIC_INFO")),
-    ("the go bridge stops copying", "bridge_go", lambda s: s.replace("n.Topic == TopicCommits", "false")),
+    ("the python bridge copies a push again", "bridge_py", lambda s: s.replace("if topic != TOPIC_COMMITS:", "send_ntfy(topic=TOPIC_INFO)\n                if topic != TOPIC_COMMITS:")),
+    ("the go bridge copies a push again", "bridge_go", lambda s: s.replace("if topic != TopicCommits {", "_ = TopicInfo\n\tif topic != TopicCommits {")),
 ]
 base = load()
 for name, key, f in mut:

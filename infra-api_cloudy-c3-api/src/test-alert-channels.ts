@@ -362,8 +362,9 @@ function coreSuite(m: ChM, cat: CatM, quiet = false): number {
     const ok = m.buildReport([row("a", "websites", "up")], "t");
     assert.equal(ok.priority, 2); assert.equal(ok.title, "Health: all 1 judged targets up");
   });
-  c("P1b errors only: an all-up report posts to the info topic (tagged from the health topic), a report with something down to the health topic", () => {
-    assert.deepEqual(m.reportTarget({ priority: 2, tags: "white_check_mark" }, "health_targets", "info_digest"), { topic: "info_digest", tags: "white_check_mark,from-health_targets" });
+  c("P1b errors only: an all-up report is dropped unless a down is open (then the info topic, tagged from the health topic), a report with something down to the health topic", () => {
+    assert.deepEqual(m.reportTarget({ priority: 2, tags: "white_check_mark" }, "health_targets", "info_digest", true), { topic: "info_digest", tags: "white_check_mark,from-health_targets" });
+    assert.equal(m.reportTarget({ priority: 2, tags: "white_check_mark" }, "health_targets", "info_digest"), null);
     assert.deepEqual(m.reportTarget({ priority: 4, tags: "warning" }, "health_targets", "info_digest"), { topic: "health_targets", tags: "warning" });
   });
   return fails();
@@ -463,6 +464,8 @@ coreSuite(chM, catM);
     assert.match(e, /const d = gate\.decide\(/); assert.match(e, /const body = redact\(/);
     assert.match(e, /if \(post === "down"\)/); assert.match(e, /else if \(post === "recovered"\)/);
     assert.match(e, /const topic = \(p\.priority \?\? 3\) <= 2 \? \(cfg\(\)\.info_topic \|\| "alert_resolve"\) : channelTopic\(c\);/, "#2398 a channel carries errors only: a recovery is never posted to it");
+    assert.match(e, /if \(low && !\/recovered\|resolved\/\.test\(p\.kind\)\) return/, "an informational event is not posted");
+    assert.match(e, /low \? `\$\{p\.tags \?\? p\.kind\},from-\$\{c\.topic \?\? c\.id\}`/, "a recovery on the control topic is from- tagged");
     assert.ok(!/publish\(topic, [^)]*p\.message[^)]*\)/.test(e), "never publishes an unredacted message");
     // #2119 mesh URLs are probed with curl over ssh on the declared probe VM (the API container cannot reach the mesh names);
     // the probe VM not answering is unknown, never down; the state file is v2 (the false downs of the first deploy never post "recovered")
