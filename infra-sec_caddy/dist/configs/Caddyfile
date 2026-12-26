@@ -1269,7 +1269,11 @@ error @not_wg "Forbidden" 403
 import security
 import request_limits
       request_header -X-WEBAUTH-USER
-
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 @not_wg not remote_ip 10.0.0.0/24 fd0c:1d00::/64
 error @not_wg "Forbidden" 403
@@ -1476,7 +1480,12 @@ error @not_wg "Forbidden" 403
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth_ws /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+      not header Upgrade websocket
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -1920,7 +1929,11 @@ error @not_wg "Forbidden" 403
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth_offmesh /.well-known/acme-challenge/* /api/v4/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 @not_wg {
   not remote_ip 10.0.0.0/24 fd0c:1d00::/64
@@ -2119,7 +2132,11 @@ error @not_wg "Forbidden" 403
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/* /_matrix/federation/* /_matrix/key/* /.well-known/matrix/* /_matrix/client/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/* /_matrix/federation/* /_matrix/key/* /.well-known/matrix/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -2389,7 +2406,11 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth_offmesh /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 @not_wg {
   not remote_ip 10.0.0.0/24 fd0c:1d00::/64
@@ -4272,7 +4293,11 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -4387,7 +4412,11 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -4523,7 +4552,11 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -4659,7 +4692,11 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -4753,7 +4790,11 @@ import edge_auth /.well-known/acme-challenge/*
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -5090,7 +5131,11 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
@@ -6218,7 +6263,11 @@ reverse_proxy https://diegonmarcos.github.io {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/* /umami/script.js /umami/api/send /matomo/matomo.js /matomo/piwik.js /matomo/matomo.php /matomo/piwik.php /matomo/js/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/* /umami/script.js /umami/api/send /matomo/matomo.js /matomo/piwik.js /matomo/matomo.php /matomo/piwik.php /matomo/js/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 handle /matomo/matomo.js {
   uri strip_prefix /matomo
         reverse_proxy 10.0.0.6:8080
@@ -7293,8 +7342,12 @@ import request_limits
         }
       }
       handle_path /c3-public-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8087 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /c3bot-relay/* {
@@ -7303,23 +7356,39 @@ import request_limits
         }
       }
       handle_path /calendar-radicale/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:5232 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /capital-stack-finterm-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8340 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /capital-stack-finterminal-web/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8341 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /capital-stack-news-gdelt-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3019 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /cloud-cgc-pub-mcp/* {
@@ -7347,18 +7416,30 @@ import request_limits
         }
       }
       handle_path /cloud-me-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.4:8124 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /cloud-notes-sync/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8098 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /cloud-notes-web/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8097 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /cloud-services-mcp/* {
@@ -7368,8 +7449,12 @@ import request_limits
         }
       }
       handle_path /cloud-spec/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3080 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /cloud-superapp-mcp/* {
@@ -7379,23 +7464,39 @@ import request_limits
         }
       }
       handle_path /cloud-webmail/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3000 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /cloudy-ai-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:4185 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /cloudy-ai-tokens-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:4184 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /cloudy-all-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8082 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /cloudy-all-mcp/* {
@@ -7417,13 +7518,21 @@ import request_limits
         }
       }
       handle_path /cloudy-browser-headless/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3118 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /cloudy-browser-scrapper-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3020 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /cloudy-c3-api/* {
@@ -7432,55 +7541,95 @@ import request_limits
         }
       }
       handle_path /cloudy-drive-git-proxy-api/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.4:8123 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /code-server/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8443 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /contacts-radicale/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:5233 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /continuwuity/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8008 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /crowdsec/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8088 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /dagu/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8070 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /dbgate/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8086 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /etherpad_app/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3012 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /filebrowser_app/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3015 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /gitea/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         @c3pvt_fleet_jwt header_regexp Authorization "^Bearer eyJ"
         request_header @c3pvt_fleet_jwt -Authorization
         reverse_proxy 10.0.0.6:3002 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /google-personal-mcp/* {
@@ -7496,28 +7645,48 @@ import request_limits
         }
       }
       handle_path /grist_app/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3011 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /hedgedoc_app/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3018 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /matomo-hybrid/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8080 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /matrix-element/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8083 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /mattermost/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8065 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /mcp-oauth/* {
@@ -7533,43 +7702,75 @@ import request_limits
         }
       }
       handle_path /openobserve/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:5080 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /photoprism_app/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3013 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /playlist-syncer/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8101 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /send_app/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3016 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /umami/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:3006 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /vaultwarden/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8880 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /wireguard-mesh/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8084 {
           header_up X-Real-IP {http.request.remote.host}
         }
+        }
       }
       handle_path /ai/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:4185 {
           header_up X-Real-IP {http.request.remote.host}
+        }
         }
       }
       handle_path /c3-infra-mcp/* {
@@ -7730,7 +7931,11 @@ handle @pubsink__mcp_oauth_token {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/* /umami/script.js /umami/api/send /matomo/matomo.js /matomo/piwik.js /matomo/matomo.php /matomo/piwik.php /matomo/js/*
+    @ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/* /umami/script.js /umami/api/send /matomo/matomo.js /matomo/piwik.js /matomo/matomo.php /matomo/piwik.php /matomo/js/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
     @tracking {
       path /matomo/matomo.js /matomo/matomo.php /matomo/piwik.js /matomo/piwik.php /matomo/collect.php /matomo/api.php /matomo/track.php /matomo/js/*
     }
