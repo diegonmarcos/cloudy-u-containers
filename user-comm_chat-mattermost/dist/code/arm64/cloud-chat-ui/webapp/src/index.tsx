@@ -53,7 +53,8 @@ class Plugin {
             shown = state;
             if (state === 'channel-info') {
                 setDetailsChannel(null);
-                store.dispatch(was === 'plugin' ? rhs.hideRHSPlugin : rhs.showRHSPlugin);
+                // hideRHSPlugin acts only while the plugin panel is the open one, which it no longer is here
+                store.dispatch(was === 'plugin' ? {type: 'UPDATE_RHS_STATE', state: null} : rhs.showRHSPlugin);
             }
         }));
         // #2457 dark by default, saved once for a user who has no theme
