@@ -421,7 +421,11 @@ class Waker:
     async def sweep(self):
         stopped = []
         for t in self.t.values():
-            await self.refresh(t, 0)
+            try:
+                await self.refresh(t, 0)
+            except Exception as e:  # one unreadable service must not take the sweep (and the others) down with it
+                log("refresh_failed", service=t["name"], error=str(e)[:500])
+                continue
             # an open connection keeps it awake only while bytes still move (idle keepalives do not)
             if not due(time.time(), t["state"], t["last"], t["started"], t["idle_after_min"], 0.0):
                 continue
@@ -451,7 +455,10 @@ class Waker:
 
     async def status(self):
         for t in self.t.values():
-            await self.refresh(t, 10)
+            try:
+                await self.refresh(t, 10)
+            except Exception as e:
+                t.update(state=ERROR, error=str(e)[:500])
         now = time.time()
         return {
             "targets": {n: {"run_class": t["run_class"], "state": t["state"], "containers": t["containers"],

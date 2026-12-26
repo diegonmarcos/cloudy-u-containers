@@ -221,6 +221,17 @@ class Proxy(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(waker.canaried(["x@sha256:1"], [["x@sha256:1"], ["y@sha256:2"]]), "one unproven container is enough")
         self.assertFalse(waker.canaried([], []))
 
+    async def test_sweep_and_status_answer_when_docker_fails_on_a_service(self):
+        d = FakeDocker(running=True)
+
+        def broken(names):
+            raise ValueError("unreadable")
+        d.inspect = broken
+        w = make(d)
+        w.t["s"]["last"] = 0
+        self.assertEqual(await w.sweep(), [])
+        self.assertEqual((await w.status())["targets"]["s"]["state"], "error")
+
     async def test_stopped_by_the_stopper_survives_a_restart_of_the_waker(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = FakeDocker(running=True)
