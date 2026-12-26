@@ -32,9 +32,9 @@
     {
       "name": "boards",
       "id": "focalboard",
-      "version": "v10.2.0",
-      "url": "https://plugins.releases.mattermost.com/release/mattermost-plugin-boards-v10.2.0-linux-arm64.tar.gz",
-      "sig": "https://plugins.releases.mattermost.com/release/mattermost-plugin-boards-v10.2.0-linux-arm64.tar.gz.sig"
+      "version": "v10.2.1",
+      "url": "https://plugins.releases.mattermost.com/release/mattermost-plugin-boards-v10.2.1-linux-arm64.tar.gz",
+      "sig": "https://plugins.releases.mattermost.com/release/mattermost-plugin-boards-v10.2.1-linux-arm64.tar.gz.sig"
     },
     {
       "name": "jira",

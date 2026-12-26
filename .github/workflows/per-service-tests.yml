@@ -89,3 +89,19 @@ jobs:
           MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist
           AM_SOT_DIR: ${{ github.workspace }}/_git-repos-master/0_claude-sot/agents-memory
         run: bash .github/scripts/run-service-tests.sh
+
+  # #2460 the canary rule: a real stop -> wake cycle per managed service with the waker's own code, on the VM's
+  # architecture. Its printed digests go into infra-ops_idle-waker build.json waker.targets[].canary; the stopper
+  # stops nothing whose running image is not listed there.
+  waker-canary:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stop and wake each canary service on a real Docker daemon
+        run: |
+          set -euo pipefail
+          sudo ip addr add 10.0.0.6/32 dev lo
+          for s in $(jq -r '.waker.targets[] | select(.ci_canary == true) | .name' infra-ops_idle-waker/build.json); do
+            sudo python3 -B infra-ops_idle-waker/src/code/canary.py . "$s"
+          done

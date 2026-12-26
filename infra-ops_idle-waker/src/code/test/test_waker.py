@@ -62,6 +62,21 @@ class Rules(unittest.TestCase):
         self.assertIn("127.0.0.1/32", v4[2])
 
 
+class Inspect(unittest.TestCase):
+    def test_a_removed_container_is_absent_not_a_crash(self):
+        real = waker.subprocess.run
+
+        class Out:
+            stdout = "\n/a|true|0|img|r:1|2026-12-26T00:00:00Z|healthy\n\n"
+        waker.subprocess.run = lambda *a, **k: Out()
+        try:
+            found = waker.Docker().inspect(["gone", "a"])
+        finally:
+            waker.subprocess.run = real
+        self.assertEqual(list(found), ["a"])
+        self.assertEqual(waker.state_of(["gone"], found), "idle")
+
+
 class FakeDocker:
     def __init__(self, running, images=("img1",), others=()):
         self.running, self.calls, self.others = running, [], list(others)
@@ -91,10 +106,14 @@ class FakeDocker:
     def cpu(self, names):
         return 0.0
 
+    def digests(self, names):
+        return [["repo@sha256:aa"] for _ in names]
+
 
 def make(docker, run_class="idle_disk", **extra):
     cfg = {"mesh4": "127.0.0.1", "hold_s": 5, "wake_timeout_s": 5, "targets": [dict(
-        {"name": "s", "containers": ["a"], "ports": [1], "health": "/health", "run_class": run_class, "idle_after_min": 30}, **extra)]}
+        {"name": "s", "containers": ["a"], "ports": [1], "health": "/health", "run_class": run_class, "idle_after_min": 30,
+         "canary": ["repo@sha256:aa"]}, **extra)]}
     return waker.Waker(cfg, docker)
 
 
@@ -134,6 +153,27 @@ class Proxy(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(out.endswith(b"ok"), out)
         self.assertEqual(d.calls, ["start"])
 
+    async def test_a_client_that_vanished_does_not_pin_a_silent_upstream(self):
+        async def mute(r, wr):
+            await asyncio.sleep(30)
+        silent = await asyncio.start_server(mute, "127.0.0.1", 0)
+        self.addCleanup(silent.close)
+        self.port = silent.sockets[0].getsockname()[1]
+        w = make(FakeDocker(running=True))
+        w.cfg["linger_s"] = 0.2
+        w.healthy = lambda t: asyncio.sleep(0, True)
+        w.t["s"]["ports"] = [self.port]
+        front = await asyncio.start_server(lambda r, wr: w.handle(self.port, r, wr), "127.0.0.1", 0)
+        self.addCleanup(front.close)
+        r, wr = await asyncio.open_connection("127.0.0.1", front.sockets[0].getsockname()[1])
+        wr.write(b"GET /x HTTP/1.1\r\n\r\n")
+        await wr.drain()
+        await asyncio.sleep(0.1)
+        self.assertEqual(w.t["s"]["active"], 1)
+        wr.close()
+        await asyncio.sleep(0.6)
+        self.assertEqual((w.t["s"]["active"], len(w.conns)), (0, 0))
+
     async def test_a_browser_gets_the_starting_page(self):
         out = await self.ask(make(FakeDocker(running=False)), accept="text/html")
         self.assertIn(b"503", out)
@@ -161,6 +201,36 @@ class Proxy(unittest.IsolatedAsyncioTestCase):
             w.t["s"]["last"] = 0
             await w.sweep()
             self.assertEqual(d.calls, expected)
+
+    async def test_an_image_no_ci_wake_passed_is_never_stopped(self):
+        for passed in ([], ["repo@sha256:old"]):
+            d = FakeDocker(running=True)
+            w = make(d, "idle_pull", canary=passed)
+            w.t["s"]["last"] = 0
+            self.assertEqual((await w.sweep(), d.calls), ([], []), passed)
+        real = waker.canaried
+        waker.canaried = lambda passed, digests: True  # mutant: the gate removed
+        try:
+            d = FakeDocker(running=True)
+            w = make(d, canary=[])
+            w.t["s"]["last"] = 0
+            await w.sweep()
+            self.assertEqual(d.calls, ["stop"], "without the gate the same service is stopped: the assertion above is what holds it")
+        finally:
+            waker.canaried = real
+        self.assertFalse(waker.canaried(["x@sha256:1"], [["x@sha256:1"], ["y@sha256:2"]]), "one unproven container is enough")
+        self.assertFalse(waker.canaried([], []))
+
+    async def test_sweep_and_status_answer_when_docker_fails_on_a_service(self):
+        d = FakeDocker(running=True)
+
+        def broken(names):
+            raise ValueError("unreadable")
+        d.inspect = broken
+        w = make(d)
+        w.t["s"]["last"] = 0
+        self.assertEqual(await w.sweep(), [])
+        self.assertEqual((await w.status())["targets"]["s"]["state"], "error")
 
     async def test_stopped_by_the_stopper_survives_a_restart_of_the_waker(self):
         with tempfile.TemporaryDirectory() as tmp:

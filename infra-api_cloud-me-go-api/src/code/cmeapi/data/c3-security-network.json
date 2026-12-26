@@ -441,29 +441,9 @@
         "paths": [
           "/_matrix/federation/*",
           "/_matrix/key/*",
-          "/.well-known/matrix/*",
-          "/_matrix/client/*"
+          "/.well-known/matrix/*"
         ],
-        "reason": "Owner decision 2026-10-16: other homeservers federate and discover this one without credentials. Owner decision 22: the Matrix client API (/_matrix/client/*) is open for Element web and token-less clients -- the homeserver does its own auth. Media and everything else stays protected."
-      },
-      {
-        "host": "chat.diegonmarcos.com",
-        "scope": "paths",
-        "paths": [
-          "/api/v4/*"
-        ],
-        "reason": "Owner decision 22: Mattermost mobile login and API -- Mattermost does its own authentication on /api/v4/*. The web UI stays gated."
-      },
-      {
-        "host": "git.diegonmarcos.com",
-        "scope": "paths",
-        "paths": [
-          "/*/*/info/refs",
-          "/*/*/git-upload-pack",
-          "/*/*/git-receive-pack",
-          "/api/v1/*"
-        ],
-        "reason": "Owner decision 22: git-over-HTTPS (smart HTTP) with Basic auth and the Gitea API -- Gitea does its own authentication; git clients cannot do a cookie/bearer handshake. The web UI stays gated."
+        "reason": "Owner decision 2026-10-16: other homeservers federate and discover this one without credentials. #2458: the client API is no longer public (its users can join the mesh); everything else on this host is mesh only."
       },
       {
         "host": "diegonmarcos.com",

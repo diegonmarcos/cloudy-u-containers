@@ -110,6 +110,13 @@ def idle_containers(targets, states):
     return sorted(n for t in targets if states.get(t["name"]) in (IDLE, STARTING) for n in t["containers"])
 
 
+def canaried(passed, digests):
+    """Canary rule: passed = the image digests a CI wake of this service went through (waker.targets canary);
+    digests = per container, the registry digests of the image it runs. Every container must match, else the
+    service is never stopped: an image nobody has woken may not come back."""
+    return bool(digests) and all(set(d) & set(passed) for d in digests)
+
+
 def redirect_rules(cfg, v6=False):
     out = []
     for t in cfg["targets"]:
@@ -159,7 +166,8 @@ class Docker:
                               "{{.Name}}|{{.State.Running}}|{{.State.ExitCode}}|{{.Image}}|{{.Config.Image}}|{{.State.StartedAt}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}", *names],
                              capture_output=True, text=True).stdout
         found = {}
-        for line in out.splitlines():
+        # a name with no container prints an empty line: idle_pull removes them, so that is the normal idle answer
+        for line in (x for x in out.splitlines() if x.count("|") == 6):
             name, running, code, image, ref, started, health = line.split("|")
             found[name.lstrip("/")] = {"running": running == "true", "exit": int(code), "image": image, "ref": ref,
                                        "started": _epoch(started), "health": health}
@@ -168,6 +176,10 @@ class Docker:
     def cpu(self, names):
         out = sh("docker", "stats", "--no-stream", "--format", "{{.CPUPerc}}", *names, timeout=60)
         return sum(float(x.rstrip("%") or 0) for x in out.split())
+
+    def digests(self, names):
+        return [sh("docker", "image", "inspect", "-f", "{{range .RepoDigests}}{{.}} {{end}}", c["image"]).split()
+                for c in self.inspect(names).values()]
 
     def other_images(self):
         ids = sh("docker", "ps", "-aq").split()
@@ -210,6 +222,7 @@ class Waker:
     def __init__(self, cfg, docker):
         self.cfg, self.docker = cfg, docker
         self.stopped = set()
+        self.conns = set()  # the loop holds tasks only weakly: a half-closed splice would be collected mid-flight
         try:
             with open(cfg["state_file"]) as f:
                 self.stopped = set(json.load(f))
@@ -324,6 +337,9 @@ class Waker:
             log("alert_failed", error=str(e))
 
     async def handle(self, port, reader, writer):
+        task = asyncio.current_task()
+        self.conns.add(task)
+        task.add_done_callback(self.conns.discard)
         try:
             sock = writer.get_extra_info("socket")
             orig = original_dst(sock)
@@ -388,7 +404,16 @@ class Waker:
         t["active"] += 1
         try:
             up_w.write(first)
-            await asyncio.gather(pipe(reader, up_w, True), pipe(up_r, writer, False))
+            ways = [asyncio.create_task(pipe(reader, up_w, True)), asyncio.create_task(pipe(up_r, writer, False))]
+            # once one side is done the other gets a bounded time to finish: a vanished client must not pin it open
+            _, pending = await asyncio.wait(ways, return_when=asyncio.FIRST_COMPLETED)
+            if pending:
+                _, pending = await asyncio.wait(pending, timeout=self.cfg.get("linger_s", 300))
+                for way in pending:
+                    way.cancel()
+            for way in ways:
+                if way.done() and not way.cancelled():
+                    way.exception()
         finally:
             t["active"] -= 1
             up_w.close()
@@ -396,7 +421,11 @@ class Waker:
     async def sweep(self):
         stopped = []
         for t in self.t.values():
-            await self.refresh(t, 0)
+            try:
+                await self.refresh(t, 0)
+            except Exception as e:  # one unreadable service must not take the sweep (and the others) down with it
+                log("refresh_failed", service=t["name"], error=str(e)[:500])
+                continue
             # an open connection keeps it awake only while bytes still move (idle keepalives do not)
             if not due(time.time(), t["state"], t["last"], t["started"], t["idle_after_min"], 0.0):
                 continue
@@ -404,6 +433,9 @@ class Waker:
                 try:
                     cpu = await asyncio.to_thread(self.docker.cpu, t["containers"])
                     if not due(time.time(), t["state"], t["last"], t["started"], t["idle_after_min"], cpu):
+                        continue
+                    if not canaried(t.get("canary", []), await asyncio.to_thread(self.docker.digests, t["containers"])):
+                        log("not_canaried", service=t["name"])
                         continue
                     found = await asyncio.to_thread(self.docker.inspect, t["containers"])
                     t.update(ready=False, state=IDLE, checked=0.0)
@@ -423,14 +455,18 @@ class Waker:
 
     async def status(self):
         for t in self.t.values():
-            await self.refresh(t, 10)
+            try:
+                await self.refresh(t, 10)
+            except Exception as e:
+                t.update(state=ERROR, error=str(e)[:500])
         now = time.time()
         return {
             "targets": {n: {"run_class": t["run_class"], "state": t["state"], "containers": t["containers"],
                             "idle_after_min": t["idle_after_min"], "last_request": _iso(t["last_request"]),
                             "last_request_at": int(t["last_request"]) if t["last_request"] else None,
                             "quiet_seconds": int(now - t["last"]), "active_connections": t["active"], "wakes": t["wakes"],
-                            "last_wake_seconds": t["wake_seconds"], "error": t["error"]} for n, t in self.t.items()},
+                            "last_wake_seconds": t["wake_seconds"], "error": t["error"],
+                            "canaried_images": t.get("canary", [])} for n, t in self.t.items()},
             "idle_containers": idle_containers(self.cfg["targets"], {n: t["state"] for n, t in self.t.items()}),
         }
 
