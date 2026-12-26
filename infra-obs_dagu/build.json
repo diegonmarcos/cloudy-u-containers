@@ -130,6 +130,7 @@
     }
   ],
   "tests": {
+    "errors-only-routing": {"cmd": "python3 src/dags/test_errors_only_routing.py", "_doc": "only error posts reach alert topics; alert_resolve takes from- tagged recoveries and reports and is no channel; mutants red."},
     "ops_private-repo-jobs": {"cmd": "python3 src/dags/test_ops_private-repo-jobs.py", "_doc": "#2437 the private-repo jobs off GitHub Actions: backlog build, test, commit and push as the former workflow did; nothing pushed on red; mutants red."},
     "ops_idle-stopper": {"cmd": "python3 src/dags/test_ops_idle-stopper.py", "_doc": "#2460 idle stopper clock; containers stopped by design are not reported down; mutant red."},
     "ops_gh-token-repo": {"cmd": "python3 src/dags/test_ops_gh-token-repo.py", "_doc": "#2455 GH_TOKEN_REPO from the vault to the listed repos: value on stdin only, dry run, one ops_reports error when a repo lacks it; mutants red."},

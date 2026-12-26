@@ -21,12 +21,10 @@ const (
 	TopicCommits = "dev_commits"
 	TopicPRs     = "alert_resolve"
 	TopicOther   = "alert_resolve"
-	// TopicReposCommits is the Alerts > "Repos Commits" channel (#2119): every push/branch event is copied there as well;
-	// dev_commits stays the trigger topic of the Dagu sync DAGs (infra-obs_dagu triggers.json).
-	TopicReposCommits = "ci_repos-commits"
-	// TopicInfo: the alert topics carry errors only, so that copy is published here, tagged from-<TopicReposCommits>.
-	TopicInfo = "alert_resolve"
 )
+
+// origins names the from-<topic> tag of an event published to the control topic (alert_resolve takes no untagged post).
+var origins = map[string]string{"pr": "dev_pull-requests", "release": "dev_releases"}
 
 // Feed is one monitored feed.
 type Feed struct {
@@ -298,12 +296,20 @@ func BuildNotification(e Entry, icon string) Notification {
 	if icon == "" {
 		icon = "octocat"
 	}
+	tags := []string{tagMap[eventType], icon}
+	if topic != TopicCommits {
+		from := origins[eventType]
+		if from == "" {
+			from = "ci_repos-commits"
+		}
+		tags = append(tags, "from-"+from)
+	}
 	return Notification{
 		Topic: topic,
 		Type:  eventType,
 		Title: "[" + strings.ToUpper(eventType) + "] " + runeCut(e.Title, 100),
 		Body:  strings.Join(msg, "\n"),
-		Tags:  []string{tagMap[eventType], icon},
+		Tags:  tags,
 		Click: e.Link,
 	}
 }
@@ -348,14 +354,6 @@ func (b *Bridge) send(n Notification) bool {
 			_ = mp.Mirror(mm, 5*time.Second)
 		} else {
 			_ = b.Pub.Publish(mm, 5*time.Second)
-		}
-	}
-	if ok && n.Topic == TopicCommits {
-		rc := ntfyc.Message{Topic: TopicInfo, Title: n.Title, Body: n.Body, Priority: "default", Tags: append(append([]string{}, n.Tags...), "from-"+TopicReposCommits), Click: n.Click}
-		if mp, isMirror := b.Pub.(ntfyc.Mirrorer); isMirror {
-			_ = mp.Mirror(rc, 5*time.Second)
-		} else {
-			_ = b.Pub.Publish(rc, 5*time.Second)
 		}
 	}
 	return ok

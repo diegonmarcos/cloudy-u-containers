@@ -39,5 +39,5 @@ steps:
       curl -s -X POST "$NTFY_URL/alert_resolve" \
         -H "Title: Daily Deploy Digest ($TOTAL restarts)" \
         -H "Priority: 2" \
-        -H "Tags: rocket" \
+        -H "Tags: rocket,from-deploy_containers" \
         -d "$MSG"

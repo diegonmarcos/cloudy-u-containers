@@ -22,7 +22,7 @@ export function ghHeaders(token: string | undefined): Record<string, string> {
 // git-proxy-api first (mesh, no token); GitHub only as the fallback (shared/libs/ship-readers.ts). Same base as ship-ingest-live.ts.
 const PROXY = (process.env.GIT_PROXY_BASE ?? "http://cloudy-drive-git-proxy-api.mesh.diegonmarcos.com:8123").replace(/\/+$/, "");
 
-function readers(token: string | undefined, note: (source: "proxy" | "github") => void): Readers {
+export function readers(token: string | undefined, note: (source: "proxy" | "github") => void): Readers {
   const dial = (url: string, headers?: Record<string, string>) => fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(30000) });
   return shipReaders((p) => dial(PROXY + p), (p) => dial(GH_API + p, ghHeaders(token)), note);
 }

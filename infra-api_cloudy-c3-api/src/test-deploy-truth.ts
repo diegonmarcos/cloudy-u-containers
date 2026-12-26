@@ -1,7 +1,7 @@
 // #2459 the two "up to date" sources of Cloud C3 > Stores > Deployed: the registry digest of an image tag and the home-manager revision a VM runs
 // against the commits main made to its paths since. Injected transports, no network. Usage: node test-deploy-truth.ts (exit 0 = PASS)
 import assert from "node:assert/strict";
-import { hmDeploys, registryDigest, type Fetch } from "./code/shared/libs/deploy-truth.ts";
+import { hmDeploys, registryDigest, tfVms, type Fetch } from "./code/shared/libs/deploy-truth.ts";
 import { parseProbe } from "./code/shared/libs/fleet-resources.ts";
 
 let n = 0;
@@ -53,5 +53,22 @@ await t("home-manager: the deployed revision, current when main changed nothing 
   assert.deepEqual([old.behind_commits, old.latest_sha, old.behind_since], [1, B, Date.parse("2026-01-03T00:00:00Z") / 1000]);
   const down = (await hmDeploys(["oci-apps"], async () => { throw new Error("github 403"); }))["oci-apps"];
   assert.match(down.note!, /403/); assert.equal(down.behind_commits, null);
+});
+await t("home-manager: a run that skipped the VM costs no annotation read", async () => {
+  const asked: string[] = [];
+  const base = gh([]);
+  const skipped = async (path: string) => { asked.push(path); return path.includes("/jobs") ? { jobs: [{ id: 5, name: "oci-apps", steps: [{ name: "Ship", conclusion: "skipped" }] }] } : base(path); };
+  assert.equal((await hmDeploys(["oci-apps"], skipped))["oci-apps"].deployed_sha, null);
+  assert.ok(!asked.some((p) => p.includes("/annotations")));
+});
+await t("terraform: the declared image and the provider's last apply; no image and no instance are not invented", async () => {
+  const raw = async (file: string) => ({ instances: file.includes("gcloud") ? [{ alias: "gcp-proxy", image: "fedora-42" }] : [{ alias: "oci-apps", image_id: "ocid1.image.x" }] });
+  const commits = async (path: string) => [{ html_url: path.includes("vps_oci") ? "o" : "g", commit: { committer: { date: "2026-01-01T00:00:00Z" } } }];
+  const r = await tfVms(["oci-apps", "gcp-proxy", "gone"], commits, raw);
+  assert.deepEqual([r["gcp-proxy"].image, r["gcp-proxy"].url, r["oci-apps"].image, r["oci-apps"].url], ["fedora-42", "g", null, "o"]);
+  assert.equal(r["oci-apps"].applied_at, Date.parse("2026-01-01T00:00:00Z") / 1000);
+  assert.deepEqual([r.gone.provider, r.gone.applied_at], [null, null]); assert.match(r.gone.note!, /no Terraform instance/);
+  const down = await tfVms(["oci-apps"], async () => { throw new Error("github 403"); }, raw);
+  assert.equal(down["oci-apps"].applied_at, null); assert.match(down["oci-apps"].note!, /403/);
 });
 console.log(`PASS ${n}`);

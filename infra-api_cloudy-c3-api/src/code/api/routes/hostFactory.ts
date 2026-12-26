@@ -14,8 +14,8 @@ import { onDemandSet, STOPPED_ON_DEMAND } from "../../shared/libs/health-match.j
 import { PROBE_CMD, parseProbe, unreachable, type VmRes } from "../../shared/libs/fleet-resources.js";
 import { etagOf } from "../../shared/libs/phone-store.ts";
 import { phoneCatalog, phoneHistory, phoneInstalled, phoneRegistry, vmCatalog, vmHistory, vmInstalled, vmRegistry, withWaker, type WakerStatus, type HostView, type DeclaredApk, type DeclaredService } from "../../shared/libs/host-factory.ts";
-import { hmDeploys, registryDigest, type Fetch, type HmDeploy, type Latest } from "../../shared/libs/deploy-truth.ts";
-import { ghHeaders } from "./shipProgress.js";
+import { hmDeploys, registryDigest, tfVms, type Fetch, type HmDeploy, type Latest, type TfVm } from "../../shared/libs/deploy-truth.ts";
+import { readers } from "./shipProgress.js";
 import { stores } from "./stores.js";
 import { phoneStores } from "./phoneStore.js";
 
@@ -25,6 +25,9 @@ const probes = new Map<string, { at: number; res: VmRes; err?: string }>();
 // #2459 Deployed: the registry digest of each running tag (5 min) and each VM's deployed home-manager revision (30 min: GitHub allows 60 anonymous reads an hour)
 const digests = new Map<string, { at: number; val: Promise<Latest> }>();
 let hm: { at: number; val: Promise<Record<string, HmDeploy>> } | null = null;
+let tf: { at: number; val: Promise<Record<string, TfVm>> } | null = null;
+// a finished job's annotations and a commit never change: read once, the anonymous quota is for what moves
+const fixed = new Map<string, Promise<any>>();
 
 // #2460 the idle waker runs on oci-apps only; another VM's items carry no waker fields
 const WAKER_URL = process.env.WAKER_STATUS_URL ?? "http://10.0.0.6:4198/status";
@@ -46,15 +49,33 @@ function latestOf(ref: string): Promise<Latest> {
   return val;
 }
 
+// runs and jobs through git-proxy (no quota), the rest from GitHub, like /ship/progress
+function gitRead(): (path: string) => Promise<any> {
+  const read = readers(process.env.GITHUB_TOKEN, () => {});
+  return (path) => {
+    if (!/\/annotations$|\/commits\/[0-9a-f]{40}$/.test(path)) return read.json(path);
+    let hit = fixed.get(path);
+    if (!hit) { hit = read.json(path); fixed.set(path, hit); hit.catch(() => fixed.delete(path)); }
+    return hit;
+  };
+}
+
 function hmOf(): Promise<Record<string, HmDeploy>> {
   if (hm && Date.now() - hm.at < 1_800_000) return hm.val;
-  const vms = Object.keys(getConfig().vms).map(getVmSshAlias);
-  const val = hmDeploys(vms, async (path) => {
-    const r = await fetch(`https://api.github.com${path}`, { headers: ghHeaders(process.env.GITHUB_TOKEN), signal: AbortSignal.timeout(20_000) });
+  const val = hmDeploys(Object.keys(getConfig().vms).map(getVmSshAlias), gitRead());
+  hm = { at: Date.now(), val };
+  return val;
+}
+
+// #2459 the Terraform rows: the declared OS image and the provider's last apply
+function tfOf(): Promise<Record<string, TfVm>> {
+  if (tf && Date.now() - tf.at < 1_800_000) return tf.val;
+  const val = tfVms(Object.keys(getConfig().vms).map(getVmSshAlias), gitRead(), async (file) => {
+    const r = await dial(`https://raw.githubusercontent.com/diegonmarcos/cloudy-t-infra/main/${file}`);
     if (!r.ok) throw new Error(`github ${r.status}`);
     return r.json();
   });
-  hm = { at: Date.now(), val };
+  tf = { at: Date.now(), val };
   return val;
 }
 
@@ -143,7 +164,7 @@ export async function registerHostFactoryRoutes(app: FastifyInstance) {
       row.latest_note = l.note;
     }));
     const deploy = (await hmOf())[getVmSshAlias(host)] ?? null;
-    return send(req, reply, { ...body, items: withWaker(body.items, await wakerStatus(getVmSshAlias(host))), hm: deploy });
+    return send(req, reply, { ...body, items: withWaker(body.items, await wakerStatus(getVmSshAlias(host))), hm: deploy, tf: (await tfOf())[getVmSshAlias(host)] ?? null });
   };
   type Q = { Params: { host: string }; Querystring: { fresh?: string } };
   // one literal route each: test-hierarchy.ts reads the registered paths from the source, and the declared hierarchy owns each separately

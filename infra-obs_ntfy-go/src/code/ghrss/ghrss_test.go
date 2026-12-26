@@ -83,11 +83,8 @@ func TestCyclePublishesOnceAndMirrorsToAll(t *testing.T) {
 		t.Fatalf("a dry-run records exactly one publish per event: %+v", msgs)
 	}
 	mirrors := pub.Mirrors()
-	if len(mirrors) != 2 || mirrors[0].Topic != "all" || strings.Join(mirrors[0].Tags, ",") != "arrow_up,octocat,dev_commits" {
+	if len(mirrors) != 1 || mirrors[0].Topic != "all" || strings.Join(mirrors[0].Tags, ",") != "arrow_up,octocat,dev_commits" {
 		t.Fatalf("the universal-inbox copy is kept as a mirror: %+v", mirrors)
-	}
-	if mirrors[1].Topic != TopicInfo || mirrors[1].Title != msgs[0].Title || strings.Join(mirrors[1].Tags, ",") != "arrow_up,octocat,from-ci_repos-commits" {
-		t.Fatalf("#2119 a push is copied for the Repos Commits channel, on the info topic (a push is not an error): %+v", mirrors)
 	}
 	b.Seen["old:x"] = 1
 	b.Seen["new:y"] = 1_800_000_000
@@ -126,6 +123,11 @@ func TestCycleLogLineMatchesPython(t *testing.T) {
 
 // #2117 P4: a feed push title has no "to"; it must reach dev_commits, and a new repository carries its own tag.
 func TestBuildNotificationRoutesFeedTitles(t *testing.T) {
+	for title, from := range map[string]string{"u opened a pull request": "from-dev_pull-requests", "u released v1": "from-dev_releases", "u starred r": "from-ci_repos-commits"} {
+		if n := BuildNotification(Entry{Title: title}, ""); n.Topic != "alert_resolve" || n.Tags[len(n.Tags)-1] != from {
+			t.Fatalf("the control topic takes only from- tagged posts: %+v", n)
+		}
+	}
 	if n := BuildNotification(Entry{Title: "u pushed r"}, ""); n.Topic != TopicCommits || n.Type != "push" || n.Tags[0] != "arrow_up" {
 		t.Fatalf("push: %+v", n)
 	}

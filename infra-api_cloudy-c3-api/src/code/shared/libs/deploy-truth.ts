@@ -49,21 +49,25 @@ const epoch = (s: unknown) => (typeof s === "string" ? Math.floor(Date.parse(s) 
 export const hmPaths = (vm: string) => [`b_infra/nixhm-sudo-${vm}`, "b_infra/_shared"];
 
 /** [vms] (aliases) -> the revision each runs (the "hm-deployed-source <vm> <sha>" notice of its newest successful Ship) and what main changed since. */
-export async function hmDeploys(vms: string[], json: (path: string) => Promise<any>, maxRuns = 12): Promise<Record<string, HmDeploy>> {
+export async function hmDeploys(vms: string[], json: (path: string) => Promise<any>, maxRuns = 100): Promise<Record<string, HmDeploy>> {
   const out: Record<string, HmDeploy> = {};
   for (const vm of vms) out[vm] = { flake: `b_infra/nixhm-sudo-${vm}`, image: `ghcr.io/diegonmarcos/nixhm-sudo-${vm}`, deployed_sha: null, run_number: null, run_id: null, run_at: null, url: null, latest_sha: null, behind_commits: null, behind_since: null, note: null };
   const fail = (why: string) => { for (const v of vms) out[v].note ??= why; return out; };
   let runs: any[];
-  try { runs = (await json(`${REPO}/actions/workflows/ship-home-manager.yml/runs?per_page=${maxRuns}`)).workflow_runs ?? []; }
+  // status= keeps this one read on GitHub: git-proxy caps a run list at 50, which was hours short of the last Ship of quiet VMs
+  try { runs = (await json(`${REPO}/actions/workflows/ship-home-manager.yml/runs?status=completed&per_page=${maxRuns}`)).workflow_runs ?? []; }
   catch (e) { return fail(`ship-home-manager runs not read: ${(e as Error).message}`); }
   const open = new Set(vms);
-  for (const run of runs) {
-    if (!open.size) break;
-    if (run.status !== "completed") continue;
-    let jobs: any[];
-    try { jobs = (await json(`${REPO}/actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? []; } catch { continue; }
-    for (const job of jobs) {
+  // ten job lists at a time (the caller's request waits on this scan), read in run order, newest first
+  const done = runs.filter((r) => r.status === "completed");
+  let page: any[][] = [];
+  for (let n = 0; n < done.length && open.size; n++) {
+    const run = done[n];
+    if (n % 10 === 0) page = await Promise.all(done.slice(n, n + 10).map((r) => json(`${REPO}/actions/runs/${r.id}/jobs?per_page=100`).then((j) => j.jobs ?? [], () => [])));
+    for (const job of page[n % 10]) {
       if (!open.has(job.name)) continue;
+      // most runs skip a VM: only a job whose Ship step succeeded can carry the record (no annotation read for the others)
+      if (job.steps && !job.steps.some((s: any) => s.name === "Ship" && s.conclusion === "success")) continue;
       let notes: any;
       try { notes = await json(`${REPO}/check-runs/${job.id}/annotations`); }
       catch (e) { out[job.name].note = `deploy record not read: ${(e as Error).message}`; continue; }
@@ -92,5 +96,30 @@ export async function hmDeploys(vms: string[], json: (path: string) => Promise<a
       d.behind_since = newer.length ? newer[newer.length - 1][1] : null;
     } catch (e) { d.note = `commits since the deploy not read: ${(e as Error).message}`; }
   }
+  return out;
+}
+
+export interface TfVm { provider: string | null; image: string | null; applied_at: number | null; url: string | null; note: string | null }
+
+export const TF_PROVIDERS = ["oci", "gcloud"];
+
+/** [vms] (aliases) -> the OS image its Terraform instance declares (null = it declares none) and the provider's last apply: the commit of
+ *  the state that apply writes. [raw] reads a cloudy-t-infra file of main. */
+export async function tfVms(vms: string[], json: (path: string) => Promise<any>, raw: (file: string) => Promise<any>): Promise<Record<string, TfVm>> {
+  const out: Record<string, TfVm> = {};
+  for (const vm of vms) out[vm] = { provider: null, image: null, applied_at: null, url: null, note: null };
+  const failed: string[] = [];
+  for (const p of TF_PROVIDERS) {
+    let mine: any[];
+    try { mine = ((await raw(`c_vps/vps_${p}/src/terraform.json`)).instances ?? []).filter((i: any) => out[i.alias]); }
+    catch (e) { failed.push(`${p} declaration not read: ${(e as Error).message}`); continue; }
+    for (const i of mine) Object.assign(out[i.alias], { provider: p, image: i.image ?? null });
+    if (!mine.length) continue;
+    try {
+      const last = (await json(`${REPO}/commits?sha=main&per_page=1&path=c_vps/vps_${p}/src/terraform.tfstate.enc`))[0];
+      for (const i of mine) Object.assign(out[i.alias], { applied_at: epoch(last?.commit?.committer?.date), url: last?.html_url ?? null });
+    } catch (e) { for (const i of mine) out[i.alias].note = `last apply not read: ${(e as Error).message}`; }
+  }
+  for (const vm of vms) if (!out[vm].provider) out[vm].note ??= failed.join("; ") || "no Terraform instance declares this VM";
   return out;
 }

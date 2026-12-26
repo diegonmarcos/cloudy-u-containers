@@ -2,12 +2,14 @@
 """Errors only: a success, recovery or routine report never posts to an alert topic; it goes to alert_resolve (tagged from-<topic>,
 so the Cloud Chat router still resolves the error post). A failure stays in its alert topic.
   S  every DAG: a curl post that is priority 2 or tagged white_check_mark goes to alert_resolve
-  G  dev_gha-status run with a stubbed GitHub API: success / cancelled / skipped -> alert_resolve, failure / timed_out -> ci_gha,
-     the same finished run is posted once
+  G  dev_gha-status run with a stubbed GitHub API: success / cancelled / skipped -> nothing, failure / timed_out -> ci_gha,
+     the success after a failure -> alert_resolve, the same finished run is posted once
   L  alert_clear (lib/alert-state.sh) posts to alert_resolve tagged from-<topic>; alert_fire stays in the alert topic
   P  weekly capacity and connection reports: priority 2 -> alert_resolve, priority 3 (flags something) stays
+  F  every curl post to alert_resolve carries a from-<topic> tag
+  C  no channel declaration lists alert_resolve (ntfy topics, C3 channel catalogue, router topic_channels)
 Each is run again against a planted mutation and must turn red.   Run: python3 src/dags/test_errors_only_routing.py"""
-import json, os, re, subprocess, sys, tempfile
+import datetime, json, os, re, subprocess, sys, tempfile
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,9 +38,35 @@ def static(dags):
     bad = []
     for f, src in dags.items():
         for topic, seg in posts(src):
-            success = re.search(r'Priority: 2"', seg) or "white_check_mark" in seg
+            success = re.search(r'Priority: [12]"', seg) or "white_check_mark" in seg
             if success and ALERT.match(topic): bad.append(f"{f}: a success/routine post goes to {topic}")
     return bad
+
+
+def tagged(dags):
+    return [f"{f}: a post to {INFO} without a from- tag" for f, src in dags.items() for topic, seg in posts(src)
+            if topic == INFO and not re.search(r'Tags: [^"]*\bfrom-[a-z]', seg)]
+
+
+ROOT = os.path.join(HERE, "..", "..", "..")
+
+
+def declared():
+    load = lambda *p: json.load(open(os.path.join(ROOT, *p)))
+    ntfy = load("infra-obs_ntfy", "build.json")
+    return {"ntfy topics": ntfy["topics"], "ntfy infra_extra": ntfy["alert_channels"]["infra_extra"],
+            "C3 channel catalogue": load("infra-api_cloudy-c3-api", "src", "code", "api", "alert-channels.json")["channels"],
+            "router topic_channels": load("user-comm_chat-mattermost", "build.json")["containers"]}
+
+
+def listed(decl):
+    """the declarations naming the control topic as a channel, a topic or an alias"""
+    def has(o, key=None):
+        if isinstance(o, dict):
+            return any((key == "topic_channels" and INFO == k) or has(v, k) for k, v in o.items())
+        if isinstance(o, list): return any(has(v, key) for v in o)
+        return o == INFO and key not in ("info_topic",)
+    return [f"{n} lists {INFO}" for n, o in decl.items() if has(o, n.split()[-1])]
 
 
 STUB_CURL = r'''#!/bin/sh
@@ -54,15 +82,19 @@ esac
 '''
 
 
-def gha(src, runs, times=2):
+def gha(src, runs, times=2, failed=()):
     step = yaml.safe_load(src)["steps"][0]["command"]
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     with tempfile.TemporaryDirectory() as d:
         open(f"{d}/curl", "w").write(STUB_CURL); os.chmod(f"{d}/curl", 0o755)
+        os.makedirs(f"{d}/seen")
         for repo, conclusion in runs.items():
             json.dump({"workflow_runs": [{"name": "w", "status": "completed", "conclusion": conclusion, "head_branch": "main",
-                                          "html_url": f"https://x/{repo}/1"}]}, open(f"{d}/{repo}.json", "w"))
+                                          "created_at": now, "html_url": f"https://x/{repo}/1"}]}, open(f"{d}/{repo}.json", "w"))
+        for repo in failed:
+            open(f"{d}/seen/{repo}.open", "w").write("0 2000-01-01T00:00:00Z\n")
         env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", FIX=d, GH_ORG="o", GH_REPOS=",".join(runs), NTFY_URL="http://n",
-                   GITHUB_TOKEN="x", GHA_STATE_DIR=f"{d}/seen")
+                   GITHUB_TOKEN="x", GHA_STATE_DIR=f"{d}/seen", PROOF_ALWAYS="", PROOF_DISPATCH="")
         for _ in range(times):
             r = subprocess.run(["sh", "-ec", step], env=env, capture_output=True, text=True)
             assert r.returncode == 0, r.stderr
@@ -70,9 +102,8 @@ def gha(src, runs, times=2):
 
 
 def gha_check(src):
-    got = gha(src, {"a": "success", "b": "failure", "c": "cancelled", "e": "timed_out", "f": "skipped"})
-    want = sorted(["alert_resolve|white_check_mark,from-ci_gha", "ci_gha|x", "alert_resolve|no_entry_sign,from-ci_gha",
-                   "ci_gha|hourglass_flowing_sand", "alert_resolve|fast_forward,from-ci_gha"])
+    got = gha(src, {"a": "success", "b": "failure", "c": "cancelled", "e": "timed_out", "f": "skipped", "g": "success"}, failed=("g",))
+    want = sorted(["ci_gha|x", "ci_gha|hourglass_flowing_sand", "alert_resolve|white_check_mark,from-ci_gha"])
     return [] if sorted(got) == want else [f"gha posts {got}"]
 
 
@@ -99,7 +130,8 @@ def prio_check(dags):
 
 
 for name, fn, src in (("S static DAG posts", static, DAGS), ("G dev_gha-status", gha_check, DAGS["dev_gha-status.yaml"]),
-                      ("L alert-state clear/fire", lib_check, LIB), ("P priority decides the report topic", prio_check, DAGS)):
+                      ("L alert-state clear/fire", lib_check, LIB), ("P priority decides the report topic", prio_check, DAGS),
+                      ("F alert_resolve posts are from- tagged", tagged, DAGS), ("C no channel lists alert_resolve", listed, declared())):
     r = fn(src); check(name, not r, r)
 
 
@@ -112,6 +144,13 @@ def mutate(src, old, new):
 MUT = [
     ("a mail OK post returns to the alert topic", static, {**DAGS, "health_mail-full.yaml": mutate(DAGS["health_mail-full.yaml"], '$NTFY_URL/alert_resolve"', '$NTFY_URL/infra_mail-health"')}),
     ("a successful run posts to ci_gha", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'TOPIC=alert_resolve ;;\n            skipped', 'TOPIC=ci_gha ;;\n            skipped')),
+    ("a success with no open failure posts", gha_check, mutate(DAGS["dev_gha-status.yaml"], """'BEGIN { exit !(a > b) }' || continue""", """'BEGIN { exit !(a > b) }' || :""")),
+    ("a cancelled run posts an info message", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'skipped|neutral|cancelled) continue ;;', 'cancelled) PRIORITY=2; TAG=x ;;')),
+    ("an info post on an alert topic", static, {"x.yaml": 'curl -X POST "$NTFY_URL/ci_gha" -H "Priority: 1"'}),
+    ("an untagged post to alert_resolve", tagged, {**DAGS, "ops_docker-prune.yaml": mutate(DAGS["ops_docker-prune.yaml"], ",from-ops_reports", "")}),
+    ("a ntfy topic lists alert_resolve", listed, {"ntfy topics": [{"name": INFO}]}),
+    ("a catalogue channel lists alert_resolve", listed, {"C3 channel catalogue": [{"aliases": [INFO]}]}),
+    ("the router gives alert_resolve a channel", listed, {"router topic_channels": {"routing": {"topic_channels": {INFO: "c3"}}}}),
     ("the same run is re-posted", gha_check, mutate(DAGS["dev_gha-status.yaml"], '&& continue\n', '&& :\n')),
     ("a recovery returns to the alert topic", lib_check, mutate(LIB, '"${ALERT_INFO_TOPIC:-alert_resolve}" "$3"', '"$2" "$3"')),
     ("the clean report returns to the alert topic", prio_check, {**DAGS, "ops_capacity-review.yaml": mutate(DAGS["ops_capacity-review.yaml"], "TOPIC=alert_resolve;", "TOPIC=ops_reports;")}),
