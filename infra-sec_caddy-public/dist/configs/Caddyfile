@@ -1807,7 +1807,12 @@ d.style.cssText='width:'+z+'px;height:'+z+'px;top:'+Math.random()*h+'px;left:'+M
 vpn.diegonmarcos.com {
 import security
 
-import edge_auth_ws /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+      not header Upgrade websocket
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 reverse_proxy 10.0.0.4:8080 {
       header_up X-Real-IP {http.request.remote.host}
     }
@@ -1998,7 +2003,11 @@ d.style.cssText='width:'+z+'px;height:'+z+'px;top:'+Math.random()*h+'px;left:'+M
 matrix.diegonmarcos.com {
 import security
 
-import edge_auth /.well-known/acme-challenge/* /_matrix/federation/* /_matrix/key/* /.well-known/matrix/* /_matrix/client/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/* /_matrix/federation/* /_matrix/key/* /.well-known/matrix/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 reverse_proxy 10.0.0.6:8008 {
       header_up X-Real-IP {http.request.remote.host}
     }
