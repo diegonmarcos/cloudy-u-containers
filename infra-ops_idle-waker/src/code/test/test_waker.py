@@ -106,10 +106,14 @@ class FakeDocker:
     def cpu(self, names):
         return 0.0
 
+    def digests(self, names):
+        return [["repo@sha256:aa"] for _ in names]
+
 
 def make(docker, run_class="idle_disk", **extra):
     cfg = {"mesh4": "127.0.0.1", "hold_s": 5, "wake_timeout_s": 5, "targets": [dict(
-        {"name": "s", "containers": ["a"], "ports": [1], "health": "/health", "run_class": run_class, "idle_after_min": 30}, **extra)]}
+        {"name": "s", "containers": ["a"], "ports": [1], "health": "/health", "run_class": run_class, "idle_after_min": 30,
+         "canary": ["repo@sha256:aa"]}, **extra)]}
     return waker.Waker(cfg, docker)
 
 
@@ -197,6 +201,25 @@ class Proxy(unittest.IsolatedAsyncioTestCase):
             w.t["s"]["last"] = 0
             await w.sweep()
             self.assertEqual(d.calls, expected)
+
+    async def test_an_image_no_ci_wake_passed_is_never_stopped(self):
+        for passed in ([], ["repo@sha256:old"]):
+            d = FakeDocker(running=True)
+            w = make(d, "idle_pull", canary=passed)
+            w.t["s"]["last"] = 0
+            self.assertEqual((await w.sweep(), d.calls), ([], []), passed)
+        real = waker.canaried
+        waker.canaried = lambda passed, digests: True  # mutant: the gate removed
+        try:
+            d = FakeDocker(running=True)
+            w = make(d, canary=[])
+            w.t["s"]["last"] = 0
+            await w.sweep()
+            self.assertEqual(d.calls, ["stop"], "without the gate the same service is stopped: the assertion above is what holds it")
+        finally:
+            waker.canaried = real
+        self.assertFalse(waker.canaried(["x@sha256:1"], [["x@sha256:1"], ["y@sha256:2"]]), "one unproven container is enough")
+        self.assertFalse(waker.canaried([], []))
 
     async def test_stopped_by_the_stopper_survives_a_restart_of_the_waker(self):
         with tempfile.TemporaryDirectory() as tmp:

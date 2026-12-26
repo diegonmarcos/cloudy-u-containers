@@ -110,6 +110,13 @@ def idle_containers(targets, states):
     return sorted(n for t in targets if states.get(t["name"]) in (IDLE, STARTING) for n in t["containers"])
 
 
+def canaried(passed, digests):
+    """Canary rule: passed = the image digests a CI wake of this service went through (waker.targets canary);
+    digests = per container, the registry digests of the image it runs. Every container must match, else the
+    service is never stopped: an image nobody has woken may not come back."""
+    return bool(digests) and all(set(d) & set(passed) for d in digests)
+
+
 def redirect_rules(cfg, v6=False):
     out = []
     for t in cfg["targets"]:
@@ -169,6 +176,10 @@ class Docker:
     def cpu(self, names):
         out = sh("docker", "stats", "--no-stream", "--format", "{{.CPUPerc}}", *names, timeout=60)
         return sum(float(x.rstrip("%") or 0) for x in out.split())
+
+    def digests(self, names):
+        return [sh("docker", "image", "inspect", "-f", "{{range .RepoDigests}}{{.}} {{end}}", c["image"]).split()
+                for c in self.inspect(names).values()]
 
     def other_images(self):
         ids = sh("docker", "ps", "-aq").split()
@@ -419,6 +430,9 @@ class Waker:
                     cpu = await asyncio.to_thread(self.docker.cpu, t["containers"])
                     if not due(time.time(), t["state"], t["last"], t["started"], t["idle_after_min"], cpu):
                         continue
+                    if not canaried(t.get("canary", []), await asyncio.to_thread(self.docker.digests, t["containers"])):
+                        log("not_canaried", service=t["name"])
+                        continue
                     found = await asyncio.to_thread(self.docker.inspect, t["containers"])
                     t.update(ready=False, state=IDLE, checked=0.0)
                     self.remember(t["name"])
@@ -444,7 +458,8 @@ class Waker:
                             "idle_after_min": t["idle_after_min"], "last_request": _iso(t["last_request"]),
                             "last_request_at": int(t["last_request"]) if t["last_request"] else None,
                             "quiet_seconds": int(now - t["last"]), "active_connections": t["active"], "wakes": t["wakes"],
-                            "last_wake_seconds": t["wake_seconds"], "error": t["error"]} for n, t in self.t.items()},
+                            "last_wake_seconds": t["wake_seconds"], "error": t["error"],
+                            "canaried_images": t.get("canary", [])} for n, t in self.t.items()},
             "idle_containers": idle_containers(self.cfg["targets"], {n: t["state"] for n, t in self.t.items()}),
         }
 

@@ -58,7 +58,7 @@
     }
   },
   "waker": {
-    "_doc": "Rollout list: only a service named here is redirected, woken and stopped. containers = what is stopped, in that order (databases are left out and keep running). ports = the host ports dialled. health = the path that must answer below 500 before held requests pass. loopback = also dialled on 127.0.0.1. probe_paths = further polled paths that must not wake. docker_health = also wait for the containers' own healthchecks.",
+    "_doc": "Rollout list: only a service named here is redirected, woken and stopped. containers = what is stopped, in that order (databases are left out and keep running). ports = the host ports dialled. health = the path that must answer below 500 before held requests pass. loopback = also dialled on 127.0.0.1. probe_paths = further polled paths that must not wake. canary = registry digests a CI stop -> wake cycle passed with (job waker-canary, ci_canary = run it); the stopper stops nothing else. docker_health = also wait for the containers' own healthchecks.",
     "control_port": 4198,
     "mesh4": "10.0.0.6",
     "mesh6": "fd0c:1d00::6",
@@ -66,7 +66,7 @@
     "hold_s": 90,
     "wake_timeout_s": 900,
     "targets": [
-      {"name": "user-prod_revealmd", "project": "revealmd", "containers": ["revealmd_app"], "ports": [3014], "health": "/"}
+      {"name": "user-prod_revealmd", "project": "revealmd", "containers": ["revealmd_app"], "ports": [3014], "health": "/", "ci_canary": true, "canary": []}
     ]
   }
 }
