@@ -7,7 +7,9 @@
 //   2. trusted_proxies stays the measured edge address; a CIDR / * fails the build;
 //   3. auto-registration stays off (an unmapped name must not create an account);
 //   4. the user header is stripped at the edge before forward_auth, and the
-//      gate drops it from every peer that is not the edge for this vhost.
+//      gate drops it from every peer that is not the edge for this vhost;
+//   5. git is mesh only (#2458): 1 is exercised from a mesh source, and every
+//      non-mesh request, whatever its identity, gets the landing redirect.
 //
 // Needs `nix` (renders gate.nix, compose.nix, caddyfile.nix + identity.nix) and
 // network on first run (nixpkgs lib at the caddy flake's locked rev, Caddy
@@ -68,10 +70,10 @@ const listen = (s: http.Server, where: number | string) =>
 const port = (s: http.Server) => (s.address() as { port: number }).port;
 
 function req(p: number, path: string, headers: Record<string, string>, localAddress = "127.0.0.1"):
-  Promise<{ status: number; body: string }> {
+  Promise<{ status: number; body: string; location: string }> {
   return new Promise((res, rej) => {
     const r = http.request({ host: "127.0.0.1", port: p, path, headers, localAddress }, (resp) => {
-      let body = ""; resp.on("data", (c) => (body += c)); resp.on("end", () => res({ status: resp.statusCode ?? 0, body }));
+      let body = ""; resp.on("data", (c) => (body += c)); resp.on("end", () => res({ status: resp.statusCode ?? 0, body, location: resp.headers.location ?? "" }));
     });
     r.on("error", rej); r.end();
   });
@@ -178,7 +180,11 @@ try {
   // #2110 tiers.pvt.mcp_aliases: an alias that names a `container` (not a bare `upstream`) needs that container's c3-pvt route too.
   const mcpAliases = JSON.parse(readFileSync(join(here, "../../_shared/fleet-addressing.json"), "utf8")).tiers?.pvt?.mcp_aliases ?? {};
   for (const [k, a] of Object.entries<any>(mcpAliases)) if (k !== "_doc" && a?.container) sinkContainers.add(a.container);
-  fixture.routes = [{ domain, upstream: `127.0.0.1:${port(upstream)}`,
+  // #2458: git is mesh only (the real route is wg_only). Loopback stands for both sides: MESH is the only source
+  // inside wg_cidrs, PUBLIC is outside it. The identity cases run from MESH, where git still authenticates.
+  const MESH = "127.0.0.2", PUBLIC = "127.0.0.1";
+  fixture.global.wg_cidrs = `${MESH}/32`;
+  fixture.routes = [{ domain, upstream: `127.0.0.1:${port(upstream)}`, wg_only: true,
     strip_authorization: build.proxy.primary.strip_authorization, identity },
     ...[...sinkContainers].map((container, i) => ({ domain: `sink${i}.example.invalid`, container, upstream: "127.0.0.1:9" }))];
   const fixtureFile = join(work, "routes.json");
@@ -220,7 +226,9 @@ try {
       if (r && !snippets.includes(r)) snippets.push(r);
     }
   }
-  t("hub: the vhost's gate snippet (edge_auth) is rendered by the hub", snippets.some((b) => b.includes("(edge_auth)")));
+  const landing: string = fixture.edge_auth.essential.redirect_to;
+  t("hub: the vhost's gate is the mesh gate (off-mesh landing redirect + 403), rendered by the hub",
+    vhost.includes(`redir @ea_offmesh ${landing} 302`) && vhost.includes(`error @not_wg "Forbidden" 403`), vhost.slice(0, 400));
   t("hub: user header stripped at site level, before any handle / forward_auth",
     new RegExp(`request_header -${identity.header}\\n`).test(vhost) &&
     vhost.indexOf(`request_header -${identity.header}`) < vhost.indexOf("forward_auth"));
@@ -231,7 +239,7 @@ try {
       // #2124: Authelia's address is derived (172.16.101.3 on oci-apps' auth-net, 172.18.0.3 on gcp-proxy before)
       .replace(/\b\d{1,3}(?:\.\d{1,3}){3}:9091\b/g, `127.0.0.1:${port(authelia)}`);
   procs.push(await startCaddy(harness, hubPort));
-  const hubReq = (h: Record<string, string>) => req(hubPort, "/api/v1/user", { Host: domain, ...h });
+  const hubReq = (h: Record<string, string>, from = MESH) => req(hubPort, "/api/v1/user", { Host: domain, ...h }, from);
   const ok = async (name: string, h: Record<string, string>, want: string) => {
     const r = await hubReq(h); let s: Seen | null = null; try { s = JSON.parse(r.body); } catch { /* not the upstream */ }
     t(name, r.status === 200 && s?.user === want && s?.authz === null, `${r.status} ${r.body.slice(0, 120)}`);
@@ -249,7 +257,19 @@ try {
   await ok("hub: mapped session + forged user header -> forged value replaced", { Cookie: "s=owner", [identity.header]: "root" }, sessionUser);
   await refused("hub: UNMAPPED Authelia user -> 403", { Cookie: "s=guest" });
   await refused("hub: session forging Remote-User -> still its own identity", { Cookie: "s=guest", "Remote-User": sessionId });
-  await refused("hub: anonymous (forged header, no credential) -> portal redirect", { [identity.header]: mappedUser }, 302);
+  const anon = await hubReq({ [identity.header]: mappedUser });
+  t("hub: anonymous (forged header, no credential) -> portal redirect",
+    anon.status === 302 && anon.location === "https://auth.example.invalid/", `${anon.status} ${anon.location}`);
+  for (const [who, h] of Object.entries<Record<string, string>>({
+    anonymous: {}, "forged user header": { [identity.header]: mappedUser },
+    "mapped bearer": { Authorization: "Bearer mapped" }, "unmapped bearer": { Authorization: "Bearer unmapped" },
+    "bearer with no client_id": { Authorization: "Bearer noclient", "X-Auth-User": bearerId },
+    "mapped session": { Cookie: "s=owner" }, "unmapped session": { Cookie: "s=guest", "Remote-User": sessionId },
+  })) {
+    const r = await hubReq(h, PUBLIC);
+    t(`hub: public ${who} -> 302 to the landing page`,
+      r.status === 302 && r.location === landing && !r.body.includes('"user"'), `${r.status} ${r.location}`);
+  }
 
   t("identity.nix refuses a `default` row (Caddy map fallback = a default user)",
     nixThrows(`(import ${caddySrc}/identity.nix { identity = { header = "X"; bearer = { default = "diego"; }; }; }).bearer`));
