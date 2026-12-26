@@ -36,6 +36,7 @@ while [ $# -gt 0 ]; do case "$1" in
 [ "$data" = "@-" ] && data=$(cat)
 case "$url" in
   *:8199/*) printf '%s' "$STUB_LATEST";;
+  *:4198/status) ;;  # #2460 the waker's idle list is a read, not a publish
   *:3110/decide/*) [ -n "$STUB_ANSWER" ] && printf '%s' "$STUB_ANSWER"; [ "$STUB_ANSWER" = DOWN ] && exit 7;;
   *:3110/outcome/*) printf '%s\\n' "$url|$data" >> "$STUB_OUTCOMES";;
   *infra_jev*) ;;

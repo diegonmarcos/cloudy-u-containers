@@ -1,0 +1,22 @@
+# #2460 the idle stopper: every 5 minutes, stop each managed idle-class service that had no request for its
+# idle_after_min (idle_pull: remove its containers and any image nothing else uses; volumes are never touched).
+# The rule runs inside the waker (infra-ops_idle-waker), which knows the request times; this is its clock.
+schedule: "*/5 * * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  - WAKER_URL: http://10.0.0.6:4198
+  - ALERT_LIB: /var/lib/dagu/dags/lib/alert-state.sh
+mail_on:
+  failure: false
+  success: false
+steps:
+  - name: sweep-idle-services
+    command: |
+      . "$ALERT_LIB"
+      OUT=$(curl -sf -m 600 -X POST "$WAKER_URL/sweep") || {
+        alert_fire idle-waker-down health_containers 4 "Idle waker does not answer" \
+          "POST $WAKER_URL/sweep failed: managed idle-class services can neither be stopped nor woken." "warning"
+        exit 1
+      }
+      alert_clear idle-waker-down health_containers "Idle waker OK" "The idle waker answers again."
+      echo "$OUT"

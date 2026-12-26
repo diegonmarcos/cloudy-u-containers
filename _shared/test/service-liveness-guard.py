@@ -69,6 +69,12 @@ def app_containers(b):
     return [b.get("name")]
 
 
+def waker_managed(services):
+    """#2460 containers the idle waker stops by design (its build.json waker.targets): not running is "idle ok"."""
+    waker = services.get("infra-ops_idle-waker") or {}
+    return {c for t in (waker.get("waker") or {}).get("targets", []) for c in t["containers"]}
+
+
 app_container = app_containers  # #2178: the name the owner spec uses; always a list
 
 
@@ -76,13 +82,14 @@ def judge(services, running, channels):
     """Return the list of failures (empty = green): one per missing container, one per down channel."""
     bad = []
     rows = {r["id"]: r for r in (channels or {}).get("rows", [])}
+    managed = waker_managed(services)
     for d, b in sorted(services.items()):
         if not is_active(b):
             continue
         name, host = b.get("name") or d, b["deploy"]["host"]
         if host in running:
             for cn in app_containers(b):
-                if cn not in running[host]:
+                if cn not in running[host] and cn not in managed:
                     bad.append(f"{name}: declared active on {host} but container '{cn}' is not running there")
         for rid in (f"svc:{name}", f"site:{name}"):
             r = rows.get(rid)
@@ -148,6 +155,10 @@ def self_test():
     mm = {"m": {"name": "chat-mattermost", "deploy": {"host": "vm1"}, "dns": "mattermost.mesh.x", "port": 8065}}
     assert judge_v6(mm, {"mattermost.mesh.x:8065": {"aaaa": "fd0c::6", "http6": 0}}) == [], "chat/Mattermost is out of the R3 audit scope"
     assert judge_v6({"a": {**v6svc["a"], "enabled": False}}, {"a.mesh.x:80": {"aaaa": "fd0c::6", "http6": 0}}) == [], "inactive service exempt from R3"
+    # #2460 a stopped idle service is not "down": only what the waker manages is excused
+    managed = {**svc, "infra-ops_idle-waker": {"name": "idle-waker", "deploy": {"host": "local"}, "waker": {"targets": [{"containers": ["a-c"]}]}}}
+    assert judge(managed, {"vm1": []}, up) == [], "a container the waker stopped by design must not be reported"
+    muts["stopped idle service no longer excused"] = lambda: judge(svc, {"vm1": []}, up)
     for m, f in muts.items():
         assert f(), f"mutation not caught: {m}"
     exempt = {

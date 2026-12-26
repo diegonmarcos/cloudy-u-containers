@@ -30,6 +30,28 @@ export function check(table, services) {
     for (const dep of deps)
       if (!rows[app] || !rows[dep] || !(RANK[rows[dep].run_class] >= RANK[rows[app].run_class]))
         errors.push(`${app}: dependency ${dep} is missing or has a lower class`);
+  // #2460 an always-on service that calls an idle_pull one is red: the call would wait for an image download.
+  for (const [app, callees] of Object.entries(table.calls ?? {}))
+    for (const callee of callees)
+      if (!rows[app] || !rows[callee]) errors.push(`${app}: calls ${callee}, one of them has no row`);
+      else if (rows[app].run_class === "always" && rows[callee].run_class === "idle_pull")
+        errors.push(`${app}: always on, calls the idle_pull service ${callee}`);
+  // #2460 the waker manages only idle-class services, with ports and containers their declaration has.
+  const waker = services["infra-ops_idle-waker"];
+  for (const t of waker?.waker?.targets ?? []) {
+    const row = rows[t.name], build = services[t.name];
+    // paca is declared again separately (archived declaration): until then its target stands alone
+    if (t.undeclared) continue;
+    if (!row || !build) { errors.push(`waker: ${t.name} is not a declared service`); continue; }
+    if (row.run_class === "always") errors.push(`waker: ${t.name} is always on and must not be stopped`);
+    const names = Object.values(build.containers ?? {}).filter((c) => !(c.db_engine || STATEFUL.test(c.image ?? ""))).map((c) => c.container_name);
+    for (const c of t.containers) if (!names.includes(c)) errors.push(`waker: ${t.name} stops ${c}, not a non-database container of it`);
+    const declared = [...Object.values(build.ports ?? {}), ...Object.values(build.containers ?? {}).map((c) => c.port)];
+    for (const port of t.ports) if (!declared.includes(port)) errors.push(`waker: ${t.name} port ${port} is not declared by it`);
+    if (`/opt/containers/${t.project}` !== build.deploy?.remote_path) errors.push(`waker: ${t.name} project ${t.project} is not its deploy.remote_path`);
+    for (const port of t.ports)
+      if (!Object.values(waker.ports).includes(20000 + (port % 10000))) errors.push(`waker: listen port for ${port} is not declared in its ports`);
+  }
   return errors;
 }
 
@@ -49,5 +71,8 @@ mutant("service without run_class", (t) => delete t.services["infra-sec_zap"]);
 mutant("database idle under an always-on app", (t, s) => { s["user-comm_chat-mattermost"].containers.db.run_class = "idle_disk"; });
 mutant("dependency below its consumer", (t) => { t.depends["infra-sec_authelia"] = ["infra-sec_zap"]; });
 mutant("build.json contradicts the table", (t, s) => { s["infra-sec_zap"].run_class = "always"; });
+mutant("always-on service calling an idle_pull one", (t) => { t.services["infra-ai_cloudy-ai-embeddings-api"].run_class = "idle_pull"; });
+mutant("waker managing an always-on service", (t) => { t.services["user-prod_revealmd"].run_class = "always"; });
+mutant("waker stopping a database", (t, s) => { s["infra-ops_idle-waker"].waker.targets.push({ name: "user-prod_etherpad", project: "etherpad", containers: ["etherpad_postgres"], ports: [3012] }); });
 if (failed.length) { console.error(failed.join("\n")); process.exit(1); }
-console.log(`run classes OK: ${Object.keys(services).length} services, 4 mutants red`);
+console.log(`run classes OK: ${Object.keys(services).length} services, 7 mutants red`);

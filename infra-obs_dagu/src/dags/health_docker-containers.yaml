@@ -9,6 +9,10 @@ steps:
   - name: check-containers
     command: |
       ALERTS=""
+      # #2460 containers the waker stopped by design are "idle ok", never down. A waker that does not
+      # answer excuses nothing.
+      IDLE_FILE=$(mktemp); trap 'rm -f "$IDLE_FILE"' EXIT
+      curl -sf --max-time 30 "${WAKER_URL:-http://10.0.0.6:4198}/status" 2>/dev/null | jq -r '.idle_containers[]?' > "$IDLE_FILE" || true
       for vm in "10.0.0.1:gcp-proxy" "10.0.0.3:oci-mail" "10.0.0.4:oci-analytics" "10.0.0.6:oci-apps"; do
         ip="${vm%%:*}"
         name="${vm#*:}"
@@ -18,7 +22,8 @@ steps:
           continue
         fi
         UNHEALTHY=$(echo "$DATA" | jq -r '.containers[] | select(.health == "unhealthy") | .name' 2>/dev/null)
-        EXITED=$(echo "$DATA" | jq -r '.containers[] | select(.health == "exited") | "\(.name) (\(.status))"' 2>/dev/null)
+        EXITED=$(echo "$DATA" | jq -r '.containers[] | select(.health == "exited") | "\(.name)\t(\(.status))"' 2>/dev/null)
+        EXITED=$(printf '%s\n' "$EXITED" | awk -F'\t' 'NF{print $1}' | grep -vxF -f "$IDLE_FILE" || true)
         if [ -n "$UNHEALTHY" ]; then
           ALERTS="${ALERTS}${name} UNHEALTHY: ${UNHEALTHY}\n"
         fi
