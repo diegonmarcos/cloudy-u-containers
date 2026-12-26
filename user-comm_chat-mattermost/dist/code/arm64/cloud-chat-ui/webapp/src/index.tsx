@@ -13,6 +13,7 @@
 // #2339 Cloud Chat UI in the Mattermost web client, through the plugin API only (no webapp patch).
 
 import {ONYX, wantsDefaultTheme} from './lib/theme';
+import {noteNotificationUrl} from './lib/notify';
 import {AccountSections} from './ui/account';
 import {api, openChannel, savePref} from './ui/api';
 import {React} from './ui/common';
@@ -57,6 +58,8 @@ class Plugin {
                 store.dispatch(was === 'plugin' ? {type: 'UPDATE_RHS_STATE', state: null} : rhs.showRHSPlugin);
             }
         }));
+        // #2457 a tapped notification opens its channel
+        registry.registerDesktopNotificationHook?.((_post: unknown, _msg: unknown, _channel: unknown, _team: unknown, args: any) => noteNotificationUrl(window as any, args));
         // #2457 dark by default, saved once for a user who has no theme
         let themed = false;
         const theme = () => {
