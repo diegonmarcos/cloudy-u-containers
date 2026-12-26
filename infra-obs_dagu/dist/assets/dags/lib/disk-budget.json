@@ -786,6 +786,7 @@
         }
       },
       "volumes": {
+        "private-repo-jobs": 1,
         "idle-waker-state": 0.01,
         "am-api-data": 0.25,
         "cloud-git-tree": 13.5,
@@ -914,6 +915,7 @@
         "cloudy-all-mcp"
       ],
       "unmanaged_volumes": [
+        "private-repo-jobs",
         "paca_paca_postgres",
         "paca_paca_valkey",
         "paca_paca_backend_plugins",
