@@ -58,12 +58,13 @@ export async function hmDeploys(vms: string[], json: (path: string) => Promise<a
   try { runs = (await json(`${REPO}/actions/workflows/ship-home-manager.yml/runs?status=completed&per_page=${maxRuns}`)).workflow_runs ?? []; }
   catch (e) { return fail(`ship-home-manager runs not read: ${(e as Error).message}`); }
   const open = new Set(vms);
-  for (const run of runs) {
-    if (!open.size) break;
-    if (run.status !== "completed") continue;
-    let jobs: any[];
-    try { jobs = (await json(`${REPO}/actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? []; } catch { continue; }
-    for (const job of jobs) {
+  // ten job lists at a time (the caller's request waits on this scan), read in run order, newest first
+  const done = runs.filter((r) => r.status === "completed");
+  let page: any[][] = [];
+  for (let n = 0; n < done.length && open.size; n++) {
+    const run = done[n];
+    if (n % 10 === 0) page = await Promise.all(done.slice(n, n + 10).map((r) => json(`${REPO}/actions/runs/${r.id}/jobs?per_page=100`).then((j) => j.jobs ?? [], () => [])));
+    for (const job of page[n % 10]) {
       if (!open.has(job.name)) continue;
       // most runs skip a VM: only a job whose Ship step succeeded can carry the record (no annotation read for the others)
       if (job.steps && !job.steps.some((s: any) => s.name === "Ship" && s.conclusion === "success")) continue;
