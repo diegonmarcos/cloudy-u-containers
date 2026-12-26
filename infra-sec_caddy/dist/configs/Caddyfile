@@ -7567,11 +7567,11 @@ import request_limits
           header_up X-Real-IP {http.request.remote.host}
         }
       }
-handle_path /ai/* {
-  reverse_proxy 10.0.0.6:4185 {
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      handle_path /ai/* {
+        reverse_proxy 10.0.0.6:4185 {
+          header_up X-Real-IP {http.request.remote.host}
+        }
+      }
       handle_path /c3-infra-mcp/* {
         reverse_proxy 10.0.0.6:3100 {
           header_up X-Real-IP {http.request.remote.host}
