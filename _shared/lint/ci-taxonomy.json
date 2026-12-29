@@ -1,6 +1,10 @@
 {
  "_doc": "MIRRORED slice of cloudy-u-android 1_cicd/src/data/ci-taxonomy.json by cloud-android-lint-mirror.py sync (#2210). Edit the source there, never this copy.",
  "dagu": {
+  "dev_commits-feed.yaml": {
+   "category": "OPS/Dagu jobs",
+   "group": "dev"
+  },
   "dev_gha-status.yaml": {
    "category": "OPS/Dagu jobs",
    "group": "dev"
@@ -244,7 +248,6 @@
    "cloud-run-images.yml": "PIPELINE/Deploy",
    "cloud-xray-tests.yml": "TESTS/Unit & contract",
    "cloudy-ai-tokens-go-api-tests.yml": "TESTS/Unit & contract",
-   "decl-apply.yml": "DATA/Generated & regen",
    "dispatch-cloud-infra.yml": "OPS/Scheduled maintenance",
    "edge-auth-bearer-passthrough-guard.yml": "SEC/Access",
    "edge-auth-ws-guard.yml": "SEC/Access",
