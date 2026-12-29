@@ -130,7 +130,12 @@ class FakeMM:
         if method == "GET" and (x := m(r"/users/(.+)/tokens")): return R(200, [{"id": t, "description": d} for t, d in self.tokens.items()])
         if method == "POST" and (x := m(r"/users/(.+)/tokens")): t = self.nid("tok"); self.tokens[t] = j["description"]; return R(200, {"token": "secret-" + t, "id": t})
         if method == "POST" and path_only == "/users/tokens/revoke": self.tokens.pop(j["token_id"], None); return R(200, {})
-        if method == "GET" and (x := m(r"/channels/(.+)/posts")): return R(200, {"order": [p for p in self.posts if p["channel_id"] == x.group(1)]})
+        if method == "GET" and (x := m(r"/channels/(.+)/posts")):
+            found = {p.get("id", str(i)): p for i, p in enumerate(self.posts) if p["channel_id"] == x.group(1)}
+            return R(200, {"order": list(found), "posts": found})
+        if method == "GET" and (x := m(r"/posts/(.+)/thread")):
+            found = {p["id"]: p for p in self.posts if x.group(1) in (p.get("id"), p.get("root_id"))}
+            return R(200, {"order": list(found), "posts": found})
         if method == "POST" and path_only == "/posts": self.posts.append(j); return R(201, {})
         if method == "GET" and path_only == "/users": return R(200, [{"id": u, "username": n, "is_bot": u in self.bots} for n, u in self.users.items()] if "page=0" in path else [])
         if method == "GET" and (x := m(r"/users/(.+)/teams/t1/channels")): return R(200, [c for c in self.channels.values() if not c["delete_at"]])   # what the user can still see (no archived channel)
@@ -358,6 +363,43 @@ class Provision(unittest.TestCase):
         self.assertEqual(agents.handle_post("claude", {**post, "message": "/new"}, "D"), "Started a new conversation.")
         self.assertNotIn(b["dm"], agents.history)
 
+
+    def test_agent_sessions_survive_a_restart_and_each_thread_is_its_own(self):
+        fake, prov, agents = build()
+        P.run_once(prov, CFG, ROWS, agents)
+        b = agents.bots["claude"]
+        cid, bot, sent = b["group"], b["user_id"], []
+
+        def say(pid, user, message, root="", **extra):
+            fake.posts.append({"id": pid, "channel_id": cid, "user_id": user, "message": message, "root_id": root, "create_at": len(fake.posts) + 1, **extra})
+            return fake.posts[-1]
+
+        def fake_post(url, headers=None, json=None, timeout=0):
+            sent.append(json["messages"])
+            return types.SimpleNamespace(status_code=200, text="", json=lambda: {"choices": [{"message": {"content": "ok"}}]})
+        agents.ask = (lambda orig: (lambda spec, session, text: orig(spec, session, text, post=fake_post)))(agents.ask)
+        say("p1", OWNER, "old")
+        say("p2", OWNER, "/new")
+        say("p3", bot, "Started a new conversation.")
+        say("p4", OWNER, "one")
+        say("p5", bot, "part a")
+        say("p6", bot, "part b")
+        say("p7", OWNER, "broken")
+        say("p8", bot, "[agent backend error 500] x")
+        say("p9", "u-someone", "not the owner")
+        say("p10", OWNER, "joined", type="system_join_channel")
+        say("t1", OWNER, "topic question")
+        say("t2", bot, "topic answer", root="t1")
+        in_thread = say("t3", OWNER, "topic again", root="t1")
+        top = say("p11", OWNER, "two")
+        say("p12", OWNER, "later than the message being answered")
+        agents.handle_post("claude", top, "O")
+        self.assertEqual([(m["role"], m["content"]) for m in sent[-1]],
+                         [("user", "one"), ("assistant", "part a\npart b"), ("user", "two")], "no /new'd, failed, foreign or thread posts")
+        agents.handle_post("claude", in_thread, "O")
+        self.assertEqual([m["content"] for m in sent[-1]], ["topic question", "topic answer", "topic again"])
+        agents.handle_post("claude", {**top, "id": "p13", "message": "three"}, "O")
+        self.assertEqual([m["content"] for m in sent[-1]], ["one", "part a\npart b", "two", "ok", "three"], "memory wins once loaded")
 
     def test_live_shaped_sidebar_is_cleaned_and_nothing_is_hidden(self):
         """The live sidebars (2026-12-18): a second, empty 'Infra', 40 empty lowercase 'ntfy' categories (one added per bridge start),
