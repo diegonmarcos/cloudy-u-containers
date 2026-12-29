@@ -10,7 +10,7 @@ check=0
 src="${1:-}"
 tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
 if [ -n "$src" ]; then cp "$src" "$tmp"
-else curl -fsSL --retry 3 https://raw.githubusercontent.com/diegonmarcos/cloudy-u-android/main/ac_cloud-c3/data/c3_hierarchy.json -o "$tmp"; fi
+else python3 _shared/lint/cloud_ci_fetch.py https://raw.githubusercontent.com/diegonmarcos/cloudy-u-android/main/ac_cloud-c3/data/c3_hierarchy.json -o "$tmp"; fi
 python3 -c 'import json,sys; json.load(open(sys.argv[1]))["sections"]' "$tmp"
 dst=infra-api_cloudy-c3-api/src/code/shared/c3-hierarchy.json
 if [ "$check" = 1 ]; then
