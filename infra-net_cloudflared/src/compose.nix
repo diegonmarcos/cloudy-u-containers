@@ -18,6 +18,12 @@ in
       network_mode   = app.network_mode;
       read_only      = app.read_only;
       env_file       = [ ".secrets" ];
+      # The engine mounts these for every service with a vault secrets.yaml; declared here so the public render (which
+      # cannot see the vault) equals the Ship render and dist/ does not drift.
+      volumes = [
+        "./.secrets.d:/run/secrets:ro"
+        "./.secrets.json:/run/secrets.json:ro"
+      ];
       environment = {
         TZ = buildJson.timezone or "Europe/Madrid";
       };
