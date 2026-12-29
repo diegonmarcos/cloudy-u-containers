@@ -3553,7 +3553,6 @@
       "legacy_ids": [],
       "address": "rss.diegonmarcos.com",
       "containers": [
-        "capital-stack-news-github-rss-api",
         "capital-stack-news-rss-api",
         "ntfy",
         "syslog-bridge"
