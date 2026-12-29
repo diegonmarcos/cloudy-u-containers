@@ -34,6 +34,32 @@ use tokio_rustls::{
 
 use crate::config::SmtpTarget;
 
+/// A reply other than the expected one, with the SMTP step it answered.
+#[derive(Debug)]
+pub struct SmtpReject {
+    pub code: u16,
+    pub stage: String,
+    pub body: String,
+}
+
+impl std::fmt::Display for SmtpReject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "smtp: refused after {}, got {}: {}", self.stage, self.code, self.body)
+    }
+}
+
+impl std::error::Error for SmtpReject {}
+
+/// #2477 only a 5xx about THIS message (sender, recipient, content) is permanent. Everything else (network, TLS, 4xx,
+/// authentication or protocol-state replies) says nothing about the message, so it is retried.
+pub fn is_permanent(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<SmtpReject>().is_some_and(|r| {
+        matches!(r.stage.as_str(), "MAIL FROM" | "RCPT TO" | "DATA" | "end-of-DATA")
+            && (500..600).contains(&r.code)
+            && !matches!(r.code, 503 | 530 | 535)
+    })
+}
+
 pub async fn deliver_raw(
     target_name: &str,
     target: &SmtpTarget,
@@ -188,7 +214,7 @@ where
     let (got, body) = read_response(s).await
         .with_context(|| format!("smtp: read response after {}", ctx))?;
     if got != want {
-        bail!("smtp: expected {} after {}, got {}: {}", want, ctx, got, body.trim_end());
+        return Err(SmtpReject { code: got, stage: ctx.to_string(), body: body.trim_end().to_string() }.into());
     }
     Ok(())
 }
@@ -265,5 +291,24 @@ impl ServerCertVerifier for NoVerify {
             SignatureScheme::RSA_PSS_SHA512,
             SignatureScheme::ED25519,
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reply(stage: &str, code: u16) -> anyhow::Error {
+        SmtpReject { code, stage: stage.into(), body: "x".into() }.into()
+    }
+
+    #[test]
+    fn only_a_5xx_about_the_message_is_permanent() {
+        assert!(is_permanent(&reply("RCPT TO", 501)));
+        assert!(is_permanent(&reply("end-of-DATA", 554)));
+        assert!(!is_permanent(&reply("RCPT TO", 451)), "4xx is retried");
+        assert!(!is_permanent(&reply("AUTH", 535)), "a wrong password is not the message's fault");
+        assert!(!is_permanent(&reply("MAIL FROM", 530)));
+        assert!(!is_permanent(&anyhow!("smtp connect refused")));
     }
 }

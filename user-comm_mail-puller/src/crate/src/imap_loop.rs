@@ -53,9 +53,11 @@ pub async fn run(src: &Source, mbox: &str, cfg: &Config, state: State) -> Result
     // advancing looked identical to a healthy one at the default info level. Heartbeat
     // every 60th idle cycle instead. Bump if 30s cadence ever makes this noisy.
     let mut idle: u64 = 0;
+    let mut failures: usize = 0;
     loop {
         match one_cycle(src, mbox, cfg, &state).await {
             Ok(delivered) => {
+                failures = 0;
                 if delivered > 0 {
                     idle = 0;
                     tracing::info!(source = %src.id, mailbox = %mbox, delivered, "cycle ok");
@@ -73,9 +75,13 @@ pub async fn run(src: &Source, mbox: &str, cfg: &Config, state: State) -> Result
                 // cause of a multi-day outage behind the bare string "oauth refresh".
                 let chain = format!("{:#}", e);
                 tracing::error!(source = %src.id, mailbox = %mbox, error = %chain, "cycle failed");
+                failures += 1;
             }
         }
-        tokio::time::sleep(interval).await;
+        // #2477 a held message is retried on the declared backoff ladder, never faster than the poll cadence
+        let ladder = &cfg.defaults.reconnect_backoff_secs;
+        let backoff = failures.checked_sub(1).and_then(|i| ladder.get(i.min(ladder.len().saturating_sub(1))));
+        tokio::time::sleep(backoff.map_or(interval, |s| interval.max(Duration::from_secs(*s)))).await;
     }
 }
 
@@ -134,6 +140,9 @@ async fn one_cycle(src: &Source, mbox: &str, cfg: &Config, state: &State) -> Res
     // to throw it away -- 2880 times a day at a 30s cadence, each one a
     // message-sized allocation on a 954MiB box under memory pressure.
     if nothing_new(select.uid_next, from_uid) {
+        // #2477 written on every successful poll, so the state file's age says whether the puller still polls (it was
+        // only written when mail arrived, and looked dead for weeks).
+        state.set_cursor(&src.id, mbox, uidvalidity, from_uid)?;
         let _ = session.logout().await;
         return Ok(0);
     }
@@ -148,6 +157,51 @@ async fn one_cycle(src: &Source, mbox: &str, cfg: &Config, state: &State) -> Res
 /// A server that omits UIDNEXT gets the FETCH (never skip on missing data).
 fn nothing_new(uid_next: Option<u32>, from_uid: u32) -> bool {
     matches!(uid_next, Some(n) if n <= from_uid.saturating_add(1))
+}
+
+/// What became of one fetched message.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Verdict {
+    /// every target has it
+    Done,
+    /// a target refused it for good; recorded and posted
+    Skipped,
+    /// a transient failure: the cursor stays before it
+    Held,
+}
+
+/// #2477 the cursor passes a message only when it is delivered or permanently refused. It used to pass every fetched
+/// message, so a failed delivery was never retried.
+pub(crate) fn next_cursor(from_uid: u32, seen: &[(u32, Verdict)]) -> u32 {
+    let mut sorted = seen.to_vec();
+    sorted.sort_by_key(|(uid, _)| *uid);
+    let mut cursor = from_uid;
+    for (uid, verdict) in sorted {
+        if verdict == Verdict::Held && !cfg!(feature = "mutant-advance-on-failure") {
+            break;
+        }
+        cursor = cursor.max(uid);
+    }
+    cursor
+}
+
+/// Attempts after which a held message is reported (once).
+const STUCK_AFTER: u32 = 5;
+
+async fn alert(cfg: &Config, title: &str, body: String) {
+    let Some(a) = &cfg.alerts else { return };
+    let sent = reqwest::Client::new()
+        .post(&a.url)
+        .header("Title", title)
+        .header("Priority", "4")
+        .header("Tags", "rotating_light,envelope")
+        .timeout(Duration::from_secs(10))
+        .body(body)
+        .send()
+        .await;
+    if let Err(e) = sent.and_then(|r| r.error_for_status()) {
+        tracing::warn!(error = %e, "alert post failed");
+    }
 }
 
 /// Bounded first-run backfill: `UID SEARCH SINCE <date>` and start from the
@@ -194,7 +248,9 @@ async fn fetch_and_deliver(
     let query = format!("{}:*", from_uid.saturating_add(1));
     let mut stream = session.uid_fetch(&query, "(UID ENVELOPE BODY.PEEK[])").await?;
 
-    let mut max_uid = from_uid;
+    let mut seen: Vec<(u32, Verdict)> = Vec::new();
+    let mut held: Option<(u32, String)> = None;
+    let mut skipped: Vec<(u32, String)> = Vec::new();
     let mut count = 0u32;
 
     while let Some(fetch_res) = stream.next().await {
@@ -213,6 +269,7 @@ async fn fetch_and_deliver(
 
         let raw = fetch.body().ok_or_else(|| anyhow!("UID {} missing BODY[]", uid))?.to_vec();
 
+        let mut verdict = Verdict::Done;
         for target_name in &src.targets {
             if let Some(t) = cfg.delivery_targets.get(target_name) {
                 // Dedup gate: messages with no parseable Message-ID can't be
@@ -247,19 +304,38 @@ async fn fetch_and_deliver(
                     Err(e) => {
                         let err = format!("{:#}", e);
                         tracing::error!(source = %src.id, mailbox = %mbox, uid, target = %target_name, error = %err, "deliver failed");
+                        if deliver::is_permanent(&e) {
+                            if verdict != Verdict::Held { verdict = Verdict::Skipped; }
+                            skipped.push((uid, format!("{}: {}", target_name, err)));
+                        } else {
+                            verdict = Verdict::Held;
+                            held = Some((uid, format!("{}: {}", target_name, err)));
+                        }
                     }
                 }
             }
         }
 
-        if uid > max_uid { max_uid = uid; }
+        seen.push((uid, verdict));
+        // nothing after a held message may move the cursor, and it is all fetched again with it
+        if verdict == Verdict::Held { break; }
         count += 1;
         if count >= cfg.defaults.fetch_batch { break; }
     }
     drop(stream);
 
-    if max_uid > from_uid {
-        state.set_cursor(&src.id, mbox, uidvalidity, max_uid)?;
+    for (uid, reason) in &skipped {
+        state.record_skipped(&src.id, mbox, uidvalidity, *uid, reason)?;
+        alert(cfg, "Mail puller skipped a message", format!("{} {} uid {} refused for good: {}", src.id, mbox, uid, reason)).await;
+    }
+    // the cursor is stored after the skips are recorded, never before
+    state.set_cursor(&src.id, mbox, uidvalidity, next_cursor(from_uid, &seen))?;
+    if let Some((uid, reason)) = held {
+        let attempts = state.record_held(&src.id, mbox, uid)?;
+        if attempts == STUCK_AFTER {
+            alert(cfg, "Mail puller is stuck on a message", format!("{} {} uid {} not delivered after {} attempts: {}", src.id, mbox, uid, attempts, reason)).await;
+        }
+        return Err(anyhow!("uid {} held after {} attempt(s): {}", uid, attempts, reason));
     }
     Ok(count)
 }
@@ -276,6 +352,32 @@ mod tests {
         assert!(!nothing_new(Some(5), 0), "uidvalidity reset to 0 must refetch");
         assert!(!nothing_new(None, 100), "no UIDNEXT: never skip");
         assert!(nothing_new(Some(u32::MAX), u32::MAX), "no overflow at the top");
+    }
+
+    #[test]
+    fn a_transient_failure_holds_the_cursor_before_the_message() {
+        use Verdict::*;
+        assert_eq!(next_cursor(100, &[(101, Held)]), 100);
+        assert_eq!(next_cursor(100, &[(101, Done), (102, Held), (103, Done)]), 101);
+        assert_eq!(next_cursor(100, &[(103, Done), (102, Held)]), 100, "order of the fetch does not matter");
+    }
+
+    #[test]
+    fn delivered_and_permanently_refused_messages_are_passed() {
+        use Verdict::*;
+        assert_eq!(next_cursor(100, &[(101, Done), (102, Skipped), (103, Done)]), 103);
+        assert_eq!(next_cursor(100, &[]), 100);
+    }
+
+    #[test]
+    fn a_skip_is_recorded_in_the_state_store() {
+        let dir = std::env::temp_dir().join(format!("mp-state-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = State::open(dir.join("state.db")).unwrap();
+        state.record_skipped("s", "INBOX", 1, 101, "501 no such user").unwrap();
+        assert_eq!(state.record_held("s", "INBOX", 102).unwrap(), 1);
+        assert_eq!(state.record_held("s", "INBOX", 102).unwrap(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

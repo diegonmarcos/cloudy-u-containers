@@ -12,6 +12,9 @@
     ],
     "fetch_batch": 50
   },
+  "alerts": {
+    "url": "http://10.0.0.6:8090/infra_mail-health"
+  },
   "delivery_targets": {
     "maddy": {
       "host": "10.0.0.3",

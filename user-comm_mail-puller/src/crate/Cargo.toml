@@ -39,6 +39,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 anyhow        = "1"
 thiserror     = "1"
 
+[features]
+# #2477 CI only: the cursor passes a failed delivery again; the hold test must then fail.
+mutant-advance-on-failure = []
+
 [profile.release]
 opt-level     = 3
 lto           = "thin"

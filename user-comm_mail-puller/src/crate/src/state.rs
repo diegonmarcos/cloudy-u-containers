@@ -54,6 +54,18 @@ impl State {
                 PRIMARY KEY (source_id, target, message_id)
             );
         "#)?;
+        // #2477 every message given up on, and every one the cursor is being held on.
+        conn.execute_batch(r#"
+            CREATE TABLE IF NOT EXISTS skipped (
+                source_id TEXT NOT NULL, mailbox TEXT NOT NULL, uidvalidity INTEGER NOT NULL, uid INTEGER NOT NULL,
+                reason TEXT NOT NULL, skipped_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+                PRIMARY KEY (source_id, mailbox, uidvalidity, uid)
+            );
+            CREATE TABLE IF NOT EXISTS held (
+                source_id TEXT NOT NULL, mailbox TEXT NOT NULL, uid INTEGER NOT NULL, attempts INTEGER NOT NULL,
+                PRIMARY KEY (source_id, mailbox, uid)
+            );
+        "#)?;
         Ok(Self { conn: Arc::new(Mutex::new(conn)) })
     }
 
@@ -79,6 +91,31 @@ impl State {
             params![source_id, mailbox, uidvalidity as i64, last_uid as i64],
         )?;
         Ok(())
+    }
+
+    pub fn record_skipped(&self, source_id: &str, mailbox: &str, uidvalidity: u32, uid: u32, reason: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO skipped (source_id, mailbox, uidvalidity, uid, reason) VALUES (?, ?, ?, ?, ?)",
+            params![source_id, mailbox, uidvalidity as i64, uid as i64, reason],
+        )?;
+        Ok(())
+    }
+
+    /// Counts one more failed attempt on a held message and returns the total.
+    pub fn record_held(&self, source_id: &str, mailbox: &str, uid: u32) -> Result<u32> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO held (source_id, mailbox, uid, attempts) VALUES (?, ?, ?, 1)
+             ON CONFLICT(source_id, mailbox, uid) DO UPDATE SET attempts = attempts + 1",
+            params![source_id, mailbox, uid as i64],
+        )?;
+        let n = conn.query_row(
+            "SELECT attempts FROM held WHERE source_id = ? AND mailbox = ? AND uid = ?",
+            params![source_id, mailbox, uid as i64],
+            |r| r.get::<_, i64>(0),
+        )?;
+        Ok(n as u32)
     }
 
     /// Has this exact message already been delivered to this target from this

@@ -8,9 +8,9 @@ name: stalwart sorter guard
 on:
   push:
     branches: [main]
-    paths: ['user-comm_tools-stalwart/src/crate/**', 'user-comm_tools-stalwart/dist/assets/mail-rules.json', 'user-comm_cloud-mail-intel-api/src/crate/**', '.github/workflows/stalwart-sorter-guard.yml']
+    paths: ['user-comm_tools-stalwart/src/crate/**', 'user-comm_tools-stalwart/dist/assets/mail-rules.json', 'user-comm_cloud-mail-intel-api/src/crate/**', 'user-comm_mail-puller/src/crate/**', '.github/workflows/stalwart-sorter-guard.yml']
   pull_request:
-    paths: ['user-comm_tools-stalwart/src/crate/**', 'user-comm_cloud-mail-intel-api/src/crate/**']
+    paths: ['user-comm_tools-stalwart/src/crate/**', 'user-comm_cloud-mail-intel-api/src/crate/**', 'user-comm_mail-puller/src/crate/**']
   workflow_dispatch:
 
 permissions:
@@ -104,3 +104,28 @@ jobs:
           n=$(grep -cE "^test (a_notification_address_never_joins_the_owner[a-z_]*|the_no_merge_patterns_are_the_declared[a-z_]*|a_domain_to_domain_path_resolves_past_a_hub[a-z_]*|a_new_graph_epoch_re_reads[a-z_]*) \.\.\. ok$" test.log || true)
           echo "graph fix tests passed: $n"
           test "$n" -ge 4
+
+  mail-puller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: user-comm_mail-puller/src/crate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: user-comm_mail-puller/src/crate
+      - name: puller crate tests (#2477 a failed delivery holds the cursor)
+        run: cargo test 2>&1 | tee test.log; test "${PIPESTATUS[0]}" = 0
+        shell: bash
+      - name: the mutant that passes a failed delivery fails the hold test
+        shell: bash
+        run: |
+          set +e
+          cargo test --features mutant-advance-on-failure a_transient_failure 2>&1 | tee mutant.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          test "$rc" != 0
+          grep -qE "a_transient_failure_holds_the_cursor_before_the_message \.\.\. FAILED" mutant.log

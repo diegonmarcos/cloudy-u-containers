@@ -99,6 +99,14 @@ pub struct Raw {
     pub defaults:         Defaults,
     pub delivery_targets: HashMap<String, SmtpTarget>,
     pub sources:          Vec<Source>,
+    #[serde(default)]
+    pub alerts:           Option<Alerts>,
+}
+
+/// #2477 where one error is posted for a skipped or stuck message (errors only).
+#[derive(Deserialize, Debug, Clone)]
+pub struct Alerts {
+    pub url: String,
 }
 
 #[derive(Debug, Clone)]
@@ -107,6 +115,7 @@ pub struct Config {
     pub delivery_targets: HashMap<String, SmtpTarget>,
     pub sources:          Vec<Source>,
     pub state_db:         PathBuf,
+    pub alerts:           Option<Alerts>,
 }
 
 pub fn load() -> Result<Config> {
@@ -128,6 +137,7 @@ pub fn load() -> Result<Config> {
         defaults: raw.defaults,
         delivery_targets: raw.delivery_targets,
         sources: raw.sources,
+        alerts: raw.alerts,
         state_db: state_db.into(),
     })
 }
