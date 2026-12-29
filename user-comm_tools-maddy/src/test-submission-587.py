@@ -62,6 +62,8 @@ def render(tpl, root, ports):
     for k, v in {"MAIL_DOMAIN": "mail.example.org", "DOMAIN": "example.org", "OCI_RELAY_HOST": "127.0.0.1",
                  "OCI_RELAY_PORT": "1", "LIST_UNSUBSCRIBE_URL": "https://example.org/u", "STALWART_RELAY_HOST": "127.0.0.1", "STALWART_RELAY_PORT": "1"}.items():
         s = s.replace(f"@{k}@", v)
+    s = s.replace("@ALIAS_ENTRIES@", "\n".join(f"        entry {a} {u['name']}@$(primary_domain)"
+                                             for u in BUILD["users"].values() for a in u.get("aliases", [])))
     s = s.replace("/usr/local/bin/mail-sieve-subset-delivery-shadow", "/bin/true")  # image-external filter, delivery only
     s = s.replace("/data/", root + "/")
     return f"state_dir {root}/state\nruntime_dir {root}/run\n" + s

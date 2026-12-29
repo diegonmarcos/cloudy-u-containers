@@ -84,6 +84,8 @@ def render(tpl, root, ports, relay_port):
                  "OCI_RELAY_PORT": str(relay_port), "STALWART_RELAY_HOST": "127.0.0.1", "STALWART_RELAY_PORT": "1",
                  "LIST_UNSUBSCRIBE_URL": URL}.items():
         s = s.replace(f"@{k}@", v)
+    s = s.replace("@ALIAS_ENTRIES@", "\n".join(f"        entry {a} {u['name']}@$(primary_domain)"
+                                             for u in BUILD["users"].values() for a in u.get("aliases", [])))
     # the fake relay speaks neither TLS nor AUTH
     s = s.replace("    auth plain {env:OCI_RELAYUSER} {env:OCI_RELAYPASSWORD}\n    starttls yes\n", "    starttls no\n")
     s = s.replace("/usr/local/bin/mail-sieve-subset-delivery-shadow", "/bin/true")
@@ -151,6 +153,21 @@ def probe(tpl, script):
                            f"From: {SENDER}\r\nTo: someone@elsewhere.example\r\nSubject: {subject}\r\n{extra}\r\n"
                            f"List-Unsubscribe: in the body is not a header\r\n\r\n.dot  line \r\n")
             s.quit()
+            # RCPT on the inbound MX for every declared alias: its owner's mailbox must answer for it
+            for user in BUILD["users"].values():
+                if user.get("aliases"):
+                    run(*maddy, "--config", f"{root}/maddy.conf", "imap-acct", "create", f"{user['name']}@example.org")
+            mx = smtplib.SMTP("127.0.0.1", ports[25], timeout=30)
+            mx.ehlo()
+            refused = []
+            for alias in ["postmaster"] + [a for u in BUILD["users"].values() for a in u.get("aliases", [])]:
+                mx.mail("reports@elsewhere.example")
+                if mx.rcpt(f"{alias}@example.org")[0] != 250:
+                    refused.append(alias)
+                mx.rset()
+            mx.quit()
+            if refused:
+                return f"the MX refuses the declared alias(es) {sorted(set(refused))}"
             for _ in range(120):
                 if len(relay.messages) >= 2:
                     break
@@ -185,6 +202,7 @@ result = probe(TPL, SCRIPT)
 if result:
     fail(result)
 mutants = {
+    "aliases not rendered": (TPL.replace("@ALIAS_ENTRIES@\n", ""), SCRIPT),
     "maddy signs again": (TPL.replace("            deliver_to &remote_queue\n", "            modify {\n                dkim $(primary_domain) $(local_domains) default\n            }\n            deliver_to &remote_queue\n"), SCRIPT),
     "no header command": (re.sub(r"(?m)^ *command /bin/sh /etc/maddy/mail-list-unsubscribe.sh.*\n", "", TPL), SCRIPT),
     "header added even when the sender has one": (TPL, SCRIPT.replace("&& exit 0", "; true")),
