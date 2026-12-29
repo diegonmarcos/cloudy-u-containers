@@ -61,17 +61,19 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # The files are pinned, not the tarball: pikchr.org serialises the same check-in differently over time.
 # Only the verified files are copied into the build directory.
 COPY build-deps.json /tmp/build-deps.json
+COPY fetch-tarball.sh /tmp/fetch-tarball.sh
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make jq && \
     URL=$(jq -r .pikchr.url /tmp/build-deps.json) && \
+    MIRROR=$(jq -r '.pikchr.mirror_url // empty' /tmp/build-deps.json) && \
     DEST=$(jq -r .pikchr.install_path /tmp/build-deps.json) && \
-    curl -fsSL "$URL" -o /tmp/pikchr.tar.gz && \
+    sh /tmp/fetch-tarball.sh /tmp/pikchr.tar.gz "$MIRROR" "$URL" && \
     mkdir -p /tmp/pikchr-src /tmp/pikchr-build && tar xzf /tmp/pikchr.tar.gz -C /tmp/pikchr-src --strip-components=1 && \
     jq -r '.pikchr.files | to_entries[] | "\(.value)  \(.key)"' /tmp/build-deps.json | (cd /tmp/pikchr-src && sha256sum -c --strict -) && \
     jq -r '.pikchr.files | keys[] | "/tmp/pikchr-src/" + .' /tmp/build-deps.json > /tmp/pikchr.files && \
     xargs -a /tmp/pikchr.files cp -t /tmp/pikchr-build && \
     make -C /tmp/pikchr-build pikchr && \
     install -m 0755 /tmp/pikchr-build/pikchr "$DEST" && \
-    rm -rf /tmp/pikchr-src /tmp/pikchr-build /tmp/pikchr.files /tmp/pikchr.tar.gz /tmp/build-deps.json && \
+    rm -rf /tmp/pikchr-src /tmp/pikchr-build /tmp/pikchr.files /tmp/pikchr.tar.gz /tmp/build-deps.json /tmp/fetch-tarball.sh && \
     apt-get purge -y gcc libc6-dev make && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
     # NOTE: jq is intentionally NOT purged here — entrypoint.sh needs it at
     # runtime to derive ~/.ssh/config from cloud-data JSON. Earlier builds
