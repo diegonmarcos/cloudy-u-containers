@@ -3253,8 +3253,7 @@
         {
           "kind": "http",
           "url": "http://motis-api.mesh.diegonmarcos.com:8093/api/v1/health",
-          "via": "mesh-health",
-          "held": true
+          "via": "mesh-health"
         }
       ],
       "channel": "c3-svc-web-motis-api",
@@ -7850,12 +7849,12 @@
     {
       "id": "svc:backup-borg",
       "source": "cloudy-u-containers infra-dat_backup-borg/build.json",
-      "why": "service disabled (enabled: false)"
+      "why": "no public domain and no HTTP port (not a website or web service)"
     },
     {
       "id": "svc:backup-bup",
       "source": "cloudy-u-containers infra-dat_backup-bup/build.json",
-      "why": "service disabled (enabled: false)"
+      "why": "no public domain and no HTTP port (not a website or web service)"
     },
     {
       "id": "svc:postlite",
