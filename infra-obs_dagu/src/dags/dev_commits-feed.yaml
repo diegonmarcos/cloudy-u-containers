@@ -2,7 +2,11 @@
 # updating on 2026-12-26 13:46Z while pushes continued, so commits are polled from the per-repo commits REST API with the
 # read token the container already holds (GITHUB_TOKEN, via DAGU_ENV_PASSTHROUGH). Coverage is the feed's: the owner's
 # public repos. github-rss keeps pull requests and releases and no longer posts pushes. Test: test_dev_commits-feed.py.
+# #2478 no date watermark (a later push of older-dated commits was skipped). Per repo in the state directory: .head (last
+# head SHA, pushed_at), .seen (bounded list of SHAs already queued) and .queue (commits not yet accepted by ntfy). A moved
+# head is listed with the compare API, paged, oldest first; a base GitHub no longer knows falls back to the newest 100.
 schedule: "*/5 * * * *"
+max_active_runs: 1
 env:
   - NTFY_URL: http://10.0.0.6:8090
   - GH_OWNER: diegonmarcos
@@ -14,40 +18,106 @@ steps:
   - name: poll-and-notify
     command: |
       STATE="${COMMITS_STATE_DIR:-/var/lib/dagu/data/commits-feed}"
+      SEEN_MAX="${COMMITS_SEEN_MAX:-5000}"
       mkdir -p "$STATE"
       TMP="/tmp/commits.$$"
-      trap 'rm -f "$TMP.repos" "$TMP.page"' EXIT
+      trap 'rm -f "$TMP.repos" "$TMP.page" "$TMP.cmp" "$TMP.cand" "$TMP.new" "$TMP.page2"' EXIT
       BAD=0
       # a repo seen for the first time starts one hour back, never with its history
       FIRST=$(jq -nr 'now - 3600 | todate')
+      # pushed_at can run ahead of the commits API: a fresh push that shows no new head is read again next run
+      SETTLED=$(jq -nr 'now - 600 | todate')
+      SLIM='{sha, url: .html_url, at: .commit.committer.date, msg: (.commit.message | split("\n")[0][0:200])}'
       get() {
         curl -s -m 30 -o "$2" -w '%{http_code}' -H "Authorization: Bearer $(printenv GITHUB_TOKEN)" \
           -H "Accept: application/vnd.github+json" "$1" || true
+      }
+      remember() {
+        cat >> "$S"
+        tail -n "$SEEN_MAX" "$S" > "$S.tmp"; mv "$S.tmp" "$S"
+      }
+      # the 200 commits reachable from $1 are history, never news: page 1 is in $TMP.cmp, page 2 is read here
+      seed() {
+        HTTP=$(get "$API/commits?sha=$1&per_page=100&page=2" "$TMP.page2")
+        [ "$HTTP" = 200 ] || return 1
+        jq -r 'reverse | .[].sha' "$TMP.page2" | remember
+        jq -r --arg s "$2" 'reverse | .[] | select(.commit.committer.date < $s) | .sha' "$TMP.cmp" | remember
+        rm -f "$TMP.page2"
+      }
+      # fills $TMP.cand, oldest first, with the commits that came in between $base and $head
+      collect() {
+        : > "$TMP.cand"
+        if [ -n "$base" ] && [ ! -f "$H" ]; then
+          # one-time move from the #2243 date watermark: what the last posted SHA reaches was posted before
+          HTTP=$(get "$API/commits?sha=$base&per_page=100" "$TMP.cmp")
+          case "$HTTP" in
+            200) seed "$base" 9999 || return 1 ;;
+            404|422) base="" ;;
+            *) return 1 ;;
+          esac
+        fi
+        if [ -z "$base" ]; then
+          jq -c --arg s "$since" "reverse | .[] | select(.commit.committer.date >= \$s) | $SLIM" "$TMP.page" > "$TMP.cand"
+          cp "$TMP.page" "$TMP.cmp"
+          seed "$head" "$since"
+          return
+        fi
+        [ "$base" != "$head" ] || return 0
+        P=1
+        while :; do
+          HTTP=$(get "$API/compare/$base...$head?per_page=100&page=$P" "$TMP.cmp")
+          # the base is gone (force push, then garbage collected): bounded window, the seen list drops the rest
+          if [ "$HTTP" = 404 ]; then jq -c "reverse | .[] | $SLIM" "$TMP.page" > "$TMP.cand"; return 0; fi
+          [ "$HTTP" = 200 ] || return 1
+          jq -c ".commits[] | $SLIM" "$TMP.cmp" >> "$TMP.cand"
+          [ "$(jq '.commits | length' "$TMP.cmp")" -eq 100 ] || break
+          P=$((P + 1))
+        done
+        # a rewritten branch is bounded to its newest 100
+        if [ "$(jq -r .status "$TMP.cmp")" = diverged ]; then
+          tail -n 100 "$TMP.cand" > "$TMP.new"; cp "$TMP.new" "$TMP.cand"
+        fi
       }
       HTTP=$(get "$GH_API/users/$GH_OWNER/repos?sort=pushed&direction=desc&per_page=100" "$TMP.repos")
       [ "$HTTP" = 200 ] || { echo "ERROR: repo list: HTTP ${HTTP:-none}" >&2; exit 1; }
       # pushed_at moves only on a push: an idle repo costs no commits call
       for line in $(jq -r '.[] | select(.private != true) | "\(.name)|\(.pushed_at)"' "$TMP.repos"); do
         repo=${line%%|*}; pushed=${line#*|}
-        F="$STATE/$repo"
-        [ -f "$F" ] || printf '%s\n%s\n' "$FIRST" "" > "$F"
-        since=$(sed -n 1p "$F"); last=$(sed -n 2p "$F")
-        jq -ne --arg p "$pushed" --arg s "$since" '$p > $s' >/dev/null || continue
-        HTTP=$(get "$GH_API/repos/$GH_OWNER/$repo/commits?since=$since&per_page=100" "$TMP.page")
-        [ "$HTTP" = 409 ] && continue   # empty repository
-        [ "$HTTP" = 200 ] || { echo "ERROR: $repo commits: HTTP ${HTTP:-none}" >&2; BAD=1; continue; }
-        N=$(jq --arg l "$last" '[.[] | .sha] as $s | ($s | index($l)) as $i | if $i == null then length else $i end' "$TMP.page")
-        [ "$N" -gt 0 ] || continue
-        MSG=$(jq -r --argjson n "$N" --arg r "$GH_OWNER/$repo" \
-          '"Repo: " + $r + "\n" + ([.[0:$n][0:10][] | .sha[0:9] + " " + (.commit.message | split("\n")[0])] | join("\n"))
-           + (if $n > 10 then "\n... and \($n - 10) more" else "" end) + "\nLink: " + .[0].html_url' "$TMP.page")
-        TITLE="[PUSH] $GH_OWNER pushed $repo ($N commits)"
-        LINK=$(jq -r '.[0].html_url' "$TMP.page")
-        curl -sf -m 10 -X POST "$NTFY_URL/dev_commits" -H "Title: $TITLE" -H "Tags: arrow_up,octocat" -H "Click: $LINK" -d "$MSG" >/dev/null \
-          || { echo "ERROR: $repo: ntfy refused the post" >&2; BAD=1; continue; }
-        curl -sf -m 10 -X POST "$NTFY_URL/all" -H "Title: $TITLE" -H "Tags: arrow_up,octocat,dev_commits" -H "Click: $LINK" -d "$MSG" >/dev/null || true
-        # the watermark moves only after the post
-        jq -r '(.[0].commit.committer.date) + "\n" + .[0].sha' "$TMP.page" > "$F"
-        echo "posted $repo: $N commit(s)"
+        API="$GH_API/repos/$GH_OWNER/$repo"
+        H="$STATE/$repo.head"; S="$STATE/$repo.seen"; Q="$STATE/$repo.queue"; OLD="$STATE/$repo"
+        [ -f "$H" ] || [ -f "$OLD" ] || printf '%s\n%s\n' "$FIRST" "" > "$OLD"
+        touch "$S" "$Q"
+        if [ -f "$H" ]; then base=$(sed -n 1p "$H"); read_at=$(sed -n 2p "$H"); since="$FIRST"
+        else base=$(sed -n 2p "$OLD"); read_at=""; since=$(sed -n 1p "$OLD"); fi
+        if [ "$pushed" != "$read_at" ]; then
+          HTTP=$(get "$API/commits?per_page=100" "$TMP.page")
+          [ "$HTTP" = 409 ] && continue   # empty repository
+          [ "$HTTP" = 200 ] || { echo "ERROR: $repo commits: HTTP ${HTTP:-none}" >&2; BAD=1; continue; }
+          head=$(jq -r '.[0].sha // empty' "$TMP.page")
+          [ -n "$head" ] || continue
+          collect || { echo "ERROR: $repo compare: HTTP ${HTTP:-none}" >&2; BAD=1; continue; }
+          # queue first, then seen, then head: an interrupted run repeats this and nothing is lost or queued twice
+          jq -sc --rawfile seen "$S" 'INDEX($seen | split("\n")[]; .) as $h | .[] | select($h[.sha] | not)' "$TMP.cand" > "$TMP.new"
+          cat "$Q" "$TMP.new" | jq -sc 'reduce .[] as $c ({k: {}, o: []}; if .k[$c.sha] then . else .k[$c.sha] = true | .o += [$c] end) | .o[]' > "$Q.tmp"
+          mv "$Q.tmp" "$Q"
+          jq -r .sha "$TMP.new" | remember
+          keep=$pushed
+          if [ "$head" = "$base" ] && jq -ne --arg p "$pushed" --arg s "$SETTLED" '$p > $s' >/dev/null; then keep=""; fi
+          printf '%s\n%s\n' "$head" "$keep" > "$H"
+          rm -f "$OLD"
+        fi
+        # every queued commit is listed once, ten to a post, and leaves the queue only when ntfy took it
+        while [ -s "$Q" ]; do
+          N=$(head -n 10 "$Q" | wc -l | tr -d ' ')
+          LINK=$(head -n 10 "$Q" | jq -sr '.[-1].url')
+          MSG=$(head -n 10 "$Q" | jq -sr --arg r "$GH_OWNER/$repo" \
+            '"Repo: " + $r + "\n" + ([.[] | .sha[0:9] + " " + .msg] | join("\n")) + "\nLink: " + .[-1].url')
+          TITLE="[PUSH] $GH_OWNER pushed $repo ($N commits)"
+          curl -sf -m 10 -X POST "$NTFY_URL/dev_commits" -H "Title: $TITLE" -H "Tags: arrow_up,octocat" -H "Click: $LINK" -d "$MSG" >/dev/null \
+            || { echo "ERROR: $repo: ntfy refused the post" >&2; BAD=1; break; }
+          tail -n +11 "$Q" > "$Q.tmp"; mv "$Q.tmp" "$Q"
+          curl -sf -m 10 -X POST "$NTFY_URL/all" -H "Title: $TITLE" -H "Tags: arrow_up,octocat,dev_commits" -H "Click: $LINK" -d "$MSG" >/dev/null || true
+          echo "posted $repo: $N commit(s)"
+        done
       done
       exit $BAD
