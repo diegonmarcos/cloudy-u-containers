@@ -25,10 +25,15 @@ in
       environment = {
         TZ = buildJson.timezone or "UTC";
       };
+      # #2428: the vault holds a secrets.yaml for this service, so Ship writes .secrets and the engine mounts it. Declared
+      # here too, so the public render (which cannot see the vault) equals the Ship render and dist/ does not drift.
+      env_file = [ ".secrets" ];
       volumes = [
         "./configs/init.sh:/init.sh:ro"
         "./assets/authorized_keys:/configs/authorized_keys:ro"
         "bup_data:/backup/databases"
+        "./.secrets.d:/run/secrets:ro"
+        "./.secrets.json:/run/secrets.json:ro"
       ];
       # Override fleet restart policy — container-init owns lifecycle.
       restart = "no";
