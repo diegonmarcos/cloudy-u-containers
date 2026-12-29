@@ -30,7 +30,7 @@ on:
         required: false
         default: ""
       reinject_secret_mounts:
-        description: "Optional: true = after the render, put back the secret mounts (volumes /run/secrets, env_file .secrets) that the committed compose has and the public render dropped, so the compose is re-rendered (names, ports, healthchecks) and the mounts stay. Use instead of keep_committed when the compose itself changed."
+        description: "No effect any more: every render puts back the secret mounts (volumes /run/secrets, env_file .secrets) that the committed compose has and the public render dropped. Kept so existing dispatches stay valid."
         required: false
         default: "false"
       repo:
@@ -165,9 +165,9 @@ jobs:
         with: { node-version: '24' }
       - uses: cachix/install-nix-action@v27
       # One service at a time, each all the way through (build, secret mounts, keep_committed, stray paths, guard);
-      # a failed one is listed and discarded, the others go on (#2412). Chained runs (the courier handed a push over)
-      # always reinject: nobody is there to pick the flag, and the helper only restores secret mounts the COMMITTED
-      # compose already has (no-op for a service without them; dagu 2026-11-18 run 44403379762).
+      # a failed one is listed and discarded, the others go on (#2412). Every run
+      # reinjects: a manual multi-service dispatch cannot pass a flag, and the helper only restores secret mounts the
+      # COMMITTED compose already has (no-op for a service without them; dagu 2026-11-18 run 44403379762).
       - name: Render the chunk's services, one by one
         working-directory: infra/a_solutions
         run: |

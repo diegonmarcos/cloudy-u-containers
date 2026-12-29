@@ -93,7 +93,7 @@ fixture() { # repo dir: svc-good renders, svc-bad half-writes its dist then fail
   git -C "$d" add -A; git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
 }
 # the chunk script reaches the secret-mount guard beside itself, so a mutant copy lives in a copy of the layout
-mkdir -p "$t/shared/test"; cp "$here/test/render-dist-secret-mounts-guard.sh" "$t/shared/test/"
+mkdir -p "$t/shared/test"; cp "$here/test/render-dist-secret-mounts-guard.sh" "$t/shared/test/"; cp "$here/render-dist-reinject-secret-mounts.sh" "$t/shared/"
 fixture "$t/c"; REINJECT="" COURIER_BEFORE="" bash "$one" "$t/c" "$t/out" svc-bad svc-good svc-stray >/dev/null && echo "PASS a failing service does not fail the chunk" || { echo "FAIL chunk exit"; fail=1; }
 check "one service failing still renders the others" "$(cat "$t/out/ok")" "svc-good"
 check "the failure list names each failed service and its step" "$(cut -f1,2 "$t/out/failed" | tr '\t\n' ': ')" "svc-bad:build svc-stray:stray "
@@ -114,6 +114,19 @@ sed '/rm -f -- "${repo:?}\/${svc:?}\/build.log"/d' "$one" > "$t/shared/render-di
 cmp -s "$t/shared/render-dist-chunk.sh" "$one" && { echo "FAIL the build.log mutant is not a mutant"; fail=1; }
 logs "$t/c4"; REINJECT="" COURIER_BEFORE="" bash "$t/shared/render-dist-chunk.sh" "$t/c4" "$t/out4" svc-good svc-bad >/dev/null 2>&1 || true
 [ "$(cat "$t/out4/ok")" = "svc-good svc-bad" ] && { echo "FAIL the mutant that keeps build.log went unnoticed"; fail=1; } || echo "PASS the mutant that keeps build.log is caught"
+
+# A manual dispatch of several services (no courier, no reinject flag): the public render drops the vault mounts of a
+# committed compose; they are restored and the service renders (run 52616476319).
+mounts() { fixture "$1"; mkdir -p "$1/svc-good/dist/compose"
+  printf '# gen\n{"services":{"a":{"env_file":[".secrets"],"image":"x","volumes":["./.secrets.d:/run/secrets:ro"]}}}' > "$1/svc-good/dist/compose/docker-compose.yml"
+  printf '%s\n' "printf '# gen\\n{\"services\":{\"a\":{\"image\":\"y\"}}}' > dist/compose/docker-compose.yml" > "$1/svc-good/build.sh"
+  git -C "$1" add -A; git -C "$1" -c user.name=t -c user.email=t@t commit -qm mounts; }
+mounts "$t/c5"; REINJECT=false COURIER_BEFORE="" bash "$one" "$t/c5" "$t/out5" svc-good >/dev/null 2>&1 || true
+check "a manual run restores the committed secret mounts" "$(cat "$t/out5/ok")" "svc-good"
+sed 's/^  steps="build reinject keep stray secrets"$/  steps="build keep stray secrets"/' "$one" > "$t/shared/render-dist-chunk.sh"
+cmp -s "$t/shared/render-dist-chunk.sh" "$one" && { echo "FAIL the reinject mutant is not a mutant"; fail=1; }
+mounts "$t/c6"; REINJECT=false COURIER_BEFORE="" bash "$t/shared/render-dist-chunk.sh" "$t/c6" "$t/out6" svc-good >/dev/null 2>&1 || true
+check "the mutant without the reinject is refused by the guard" "$(cut -f1,2 "$t/out6/failed" | tr '\t' ':')" "svc-good:secrets"
 
 # ── render-dist.yml wiring ──
 # (the job text goes through a file: `awk | grep -q` dies of SIGPIPE under pipefail once grep has its match)

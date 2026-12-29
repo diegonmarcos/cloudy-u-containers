@@ -3,7 +3,7 @@
 # mounts, keep_committed, a change outside its dist/) is discarded whole and listed; the others are still rendered.
 #
 #   usage: render-dist-chunk.sh <repo checkout> <out dir> <service>...
-#   env:   REINJECT (true), COURIER_BEFORE (chained run: reinject), KEEP_COMMITTED (single-service runs only)
+#   env:   KEEP_COMMITTED (single-service runs only); secret mounts are always reinjected
 #   out:   ok        services rendered (written last, so it only exists when the chunk ran to its end)
 #          failed    one line per failed service: <service><TAB><step><TAB><error line>
 #          dist.patch `git diff --cached --binary` of the rendered services' dist/
@@ -37,9 +37,9 @@ step_secrets()  { bash "$here/test/render-dist-secret-mounts-guard.sh" "$repo" "
 
 for svc in "$@"; do
   echo "::group::render $svc"
-  steps="build"
-  if [ "${REINJECT:-}" = "true" ] || [ -n "${COURIER_BEFORE:-}" ]; then steps="$steps reinject"; fi
-  steps="$steps keep stray secrets"
+  # reinject on every run: a public render always drops the vault mounts, and a manual multi-service dispatch cannot pass
+  # the reinject flag (run 52616476319). It only restores mounts the committed compose already has.
+  steps="build reinject keep stray secrets"
   bad=""
   for s in $steps; do
     # a step runs in its own `set -e` shell: `if cmd` would switch errexit off inside it
