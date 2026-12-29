@@ -1,0 +1,37 @@
+# #2462 the clock of the configs-sync engine (infra-obs_configs-sync). It runs as the data repo workflow configs-sync.yml;
+# GitHub's own cron for it (*/15) fires only every few hours, so containers-declared.json stayed stale. Every 15 minutes this
+# starts that workflow, and it fails when GitHub refuses the start or the last finished run did not succeed. The workflow is the
+# only publisher; its concurrency group keeps one run at a time. Guard: test_ops_configs-sync.py.
+schedule: "*/15 * * * *"
+max_active_runs: 1
+labels:
+  - idempotent
+env:
+  - LIB: /var/lib/dagu/dags/lib
+  - NTFY_URL: http://10.0.0.6:8090
+  - GH_WORKFLOW: diegonmarcos/cloudy_db_infra-ops-obsv_configs-sync/actions/workflows/configs-sync.yml
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: dispatch
+    command: |
+      . "$LIB/alert-state.sh"
+      API="https://api.github.com/repos/$GH_WORKFLOW"
+      # the token goes to curl on stdin: never on a command line, never printed
+      gh_curl() { printf 'Authorization: Bearer %s\n' "$(printenv GITHUB_TOKEN)" | curl -s -m 30 -H @- -H "Accept: application/vnd.github+json" "$@"; }
+      FAIL=""
+      HTTP=$(gh_curl -o /dev/null -w '%{http_code}' -X POST -d '{"ref":"main"}' "$API/dispatches" || true)
+      if [ "$HTTP" = 204 ]; then echo "configs-sync run started"; else FAIL="GitHub refused to start the run: HTTP ${HTTP:-none}."; fi
+      LAST=$(gh_curl "$API/runs?status=completed&per_page=1" | jq -r '.workflow_runs[0] | select(. != null) | "\(.conclusion) \(.html_url)"' || true)
+      echo "last finished run: ${LAST:-unreadable}"
+      case "$LAST" in
+        "success "*) ;;
+        *) FAIL="$FAIL Last finished run: ${LAST:-unreadable}." ;;
+      esac
+      if [ -n "$FAIL" ]; then
+        alert_fire configs-sync ops_reports 4 "configs-sync does not publish" "$FAIL"
+        echo "ERROR: $FAIL" >&2
+        exit 1
+      fi
+      alert_clear configs-sync ops_reports "configs-sync publishes" "the run is started and the last one succeeded"
