@@ -68,10 +68,7 @@ MODEL=${5:-sonnet}
 # #508: `claude` shares goose's ROOT on purpose — both containers mount the same cloud-git-tree
 # volume at the same path. The tester points DISPATCH_ROOT at a scratch tree; nothing in
 # production sets it.
-case "$ENGINE" in
-  hermes) ROOT=/opt/data/git ;;
-  *)      ROOT=/home/appuser/git ;;
-esac
+ROOT=${AGENT_GIT_TREE:-/home/appuser/git}
 ROOT=${DISPATCH_ROOT:-$ROOT}
 
 echo "=== $ENGINE $SLOT START $(date -u +%FT%TZ)"
@@ -112,6 +109,93 @@ if [ ! -r "$PROMPT" ]; then
   exit 89
 fi
 
+# #2415: every engine starts inside its slot worktree, not only claude.
+# #633 — ISOLATION. This used to be one fail-open line, two defects in twelve words:
+#     cd /home/appuser/git/_work/"$SLOT" 2>/dev/null || true
+# The path is the SLOT directory, one level ABOVE the workspace prep.sh actually creates
+# ($ROOT/_work/$SLOT/<repo>), so the cd "succeeded" into a directory that is not a checkout
+# at all; and `|| true` forgave it when even that was missing. Either way the agent started
+# outside any worktree, read its brief's absolute ~/git/<repo> path, and worked in the
+# SHARED tree beside every sibling. Three collisions were measured on 2026-09-29: an
+# agent's edits vanished when a sibling's `./build.sh workflow` regenerated ~27 dist files
+# wholesale, another agent's in-progress FleetIdentity.kt and Fleet.kt were swept into a
+# SIBLING's commit (ad211a7f8, so those files are attributed to the wrong ticket), and
+# .git/index.lock contended twice.
+#
+# prep.sh has made these slots detached, LOCKED worktrees since #487. The isolation was
+# already built and simply never entered. So enter it — and REFUSE the slot when what is
+# there is not a linked worktree. The test is exact: a linked worktree's own git dir lives
+# under <source>/.git/worktrees/, which the shared checkout's never does. That is what
+# makes two agents in one tree unfireable rather than merely discouraged.
+#
+# Nothing here relaxes a guard. `worktree add --detach` creates NO branch, so the
+# no-branches rule and the branch guard are untouched; the per-worktree pre-push hook
+# (#481) and the source repo's own hooks still apply inside the workspace.
+#
+# #717/#658: one worktree PER REPO. A brief that spans repos used to get a slot for one of
+# them and the SHARED checkout for the rest — and the shared index is where staged work was
+# swept into a sibling's commit, where an aborted rebase's autostash went dangling and took
+# 15 files with it, and where a stale index nearly reverted a shipped feature. fire.sh now
+# preps every repo it is given into this slot and names them in DISPATCH_REPOS; EVERY
+# workspace here must be a linked worktree, and the first named is where the agent starts.
+WS=; WSL=; N=0; REASON=
+for c in "$ROOT"/_work/"$SLOT"/*; do
+  [ -e "$c/.git" ] || continue
+  N=$((N + 1)); WSL="$WSL $c"
+  GD=$(git -C "$c" rev-parse --absolute-git-dir 2>/dev/null)
+  case "$GD" in
+    */.git/worktrees/*) ;;
+    *) REASON="$c is not a linked worktree (git dir: ${GD:-none}); an agent there would share a tree with its siblings" ;;
+  esac
+done
+OIFS=$IFS; IFS=,
+for r in ${DISPATCH_REPOS:-}; do
+  [ -n "$WS" ] || WS=$ROOT/_work/$SLOT/$r
+  [ -e "$ROOT/_work/$SLOT/$r/.git" ] || REASON="no workspace for $r under $ROOT/_work/$SLOT — prep.sh never made one"
+done
+IFS=$OIFS
+case "$N" in
+  0) REASON="no workspace under $ROOT/_work/$SLOT — prep.sh never made one" ;;
+  1) [ -n "$WS" ] || WS=${WSL# } ;;
+  *) [ -n "$WS" ] || REASON="$N candidate workspaces under $ROOT/_work/$SLOT and no DISPATCH_REPOS naming where to start — ambiguous" ;;
+esac
+# The staging guard is part of the workspace, so a missing one refuses the slot too —
+# otherwise the enforcement below would fail open exactly the way this cd did.
+SHIMBIN=$ROOT/_dispatch/bin
+if [ -z "$REASON" ] && [ ! -x "$SHIMBIN/git" ]; then
+  REASON="no staging guard at $SHIMBIN/git — prep.sh declares it; re-run prep for this slot"
+fi
+[ -n "$REASON" ] || cd "$WS" || REASON="cannot enter $WS"
+if [ -n "$REASON" ]; then
+  echo
+  echo "################################################################"
+  echo "##  NOT ISOLATED — $ENGINE $SLOT NOT FIRED"
+  echo "##  $REASON"
+  echo "##  Two agents in one tree wipe each other's edits and commit"
+  echo "##  each other's files (#633). Nothing was spent. Run prep.sh"
+  echo "##  for this slot, then re-fire."
+  echo "################################################################"
+  echo "=== $ENGINE $SLOT END rc=91 NOT_ISOLATED $(date -u +%FT%TZ)"
+  exit 91
+fi
+PATH=$SHIMBIN:$PATH
+export PATH
+# #717: start each workspace from what is SHIPPED. prep.sh adds the worktree at the shared
+# checkout's LOCAL main, which is exactly as stale as that checkout — measured 2026-10-01: 8
+# commits behind origin, its pull refused by siblings' dirty files. An agent building on that
+# base re-ships the old content of every file it touches: the stale-base revert of #658.
+# Moved ONLY when the workspace is clean and the move is a fast-forward, so a re-fired slot
+# never loses work. A failed fetch is logged, not fatal — the agent is still isolated.
+for w in $WSL; do
+  B="not refreshed"
+  if [ -z "$(git -C "$w" status --porcelain 2>/dev/null)" ] \
+     && git -C "$w" fetch -q origin main 2>/dev/null \
+     && git -C "$w" merge-base --is-ancestor HEAD origin/main 2>/dev/null \
+     && git -C "$w" checkout -q --detach origin/main 2>/dev/null; then
+    B="origin/main"
+  fi
+  echo "--- workspace $w at $(git -C "$w" rev-parse --short HEAD 2>/dev/null) ($B)"
+done
 if [ "$ENGINE" != claude ] && [ -f "$TRACKER" ]; then
   track started
   ( while sleep 60; do track working; done ) > /dev/null 2>&1 &
@@ -122,7 +206,7 @@ fi
 # back tee's exit status instead of the engine's under a shell with no pipefail.
 case "$ENGINE" in
   hermes)
-    /opt/hermes/bin/hermes --yolo --in /opt/data/git \
+    /opt/hermes/bin/hermes --yolo --in "$WS" \
       -z "Read $PROMPT in full and carry out exactly what it specifies. That file is your complete instruction set." 2>&1
     RC=$?
     ;;
@@ -142,92 +226,6 @@ case "$ENGINE" in
     # Recorded because a slot's model is otherwise unrecoverable after the fact, and "which
     # engine actually ran this?" is a question I have had to answer from log shape alone.
     echo "--- claude model=$MODEL effort=high"
-    # #633 — ISOLATION. This used to be one fail-open line, two defects in twelve words:
-    #     cd /home/appuser/git/_work/"$SLOT" 2>/dev/null || true
-    # The path is the SLOT directory, one level ABOVE the workspace prep.sh actually creates
-    # ($ROOT/_work/$SLOT/<repo>), so the cd "succeeded" into a directory that is not a checkout
-    # at all; and `|| true` forgave it when even that was missing. Either way the agent started
-    # outside any worktree, read its brief's absolute ~/git/<repo> path, and worked in the
-    # SHARED tree beside every sibling. Three collisions were measured on 2026-09-29: an
-    # agent's edits vanished when a sibling's `./build.sh workflow` regenerated ~27 dist files
-    # wholesale, another agent's in-progress FleetIdentity.kt and Fleet.kt were swept into a
-    # SIBLING's commit (ad211a7f8, so those files are attributed to the wrong ticket), and
-    # .git/index.lock contended twice.
-    #
-    # prep.sh has made these slots detached, LOCKED worktrees since #487. The isolation was
-    # already built and simply never entered. So enter it — and REFUSE the slot when what is
-    # there is not a linked worktree. The test is exact: a linked worktree's own git dir lives
-    # under <source>/.git/worktrees/, which the shared checkout's never does. That is what
-    # makes two agents in one tree unfireable rather than merely discouraged.
-    #
-    # Nothing here relaxes a guard. `worktree add --detach` creates NO branch, so the
-    # no-branches rule and the branch guard are untouched; the per-worktree pre-push hook
-    # (#481) and the source repo's own hooks still apply inside the workspace.
-    #
-    # #717/#658: one worktree PER REPO. A brief that spans repos used to get a slot for one of
-    # them and the SHARED checkout for the rest — and the shared index is where staged work was
-    # swept into a sibling's commit, where an aborted rebase's autostash went dangling and took
-    # 15 files with it, and where a stale index nearly reverted a shipped feature. fire.sh now
-    # preps every repo it is given into this slot and names them in DISPATCH_REPOS; EVERY
-    # workspace here must be a linked worktree, and the first named is where the agent starts.
-    WS=; WSL=; N=0; REASON=
-    for c in "$ROOT"/_work/"$SLOT"/*; do
-      [ -e "$c/.git" ] || continue
-      N=$((N + 1)); WSL="$WSL $c"
-      GD=$(git -C "$c" rev-parse --absolute-git-dir 2>/dev/null)
-      case "$GD" in
-        */.git/worktrees/*) ;;
-        *) REASON="$c is not a linked worktree (git dir: ${GD:-none}); an agent there would share a tree with its siblings" ;;
-      esac
-    done
-    OIFS=$IFS; IFS=,
-    for r in ${DISPATCH_REPOS:-}; do
-      [ -n "$WS" ] || WS=$ROOT/_work/$SLOT/$r
-      [ -e "$ROOT/_work/$SLOT/$r/.git" ] || REASON="no workspace for $r under $ROOT/_work/$SLOT — prep.sh never made one"
-    done
-    IFS=$OIFS
-    case "$N" in
-      0) REASON="no workspace under $ROOT/_work/$SLOT — prep.sh never made one" ;;
-      1) [ -n "$WS" ] || WS=${WSL# } ;;
-      *) [ -n "$WS" ] || REASON="$N candidate workspaces under $ROOT/_work/$SLOT and no DISPATCH_REPOS naming where to start — ambiguous" ;;
-    esac
-    # The staging guard is part of the workspace, so a missing one refuses the slot too —
-    # otherwise the enforcement below would fail open exactly the way this cd did.
-    SHIMBIN=$ROOT/_dispatch/bin
-    if [ -z "$REASON" ] && [ ! -x "$SHIMBIN/git" ]; then
-      REASON="no staging guard at $SHIMBIN/git — prep.sh declares it; re-run prep for this slot"
-    fi
-    [ -n "$REASON" ] || cd "$WS" || REASON="cannot enter $WS"
-    if [ -n "$REASON" ]; then
-      echo
-      echo "################################################################"
-      echo "##  NOT ISOLATED — claude $SLOT NOT FIRED"
-      echo "##  $REASON"
-      echo "##  Two agents in one tree wipe each other's edits and commit"
-      echo "##  each other's files (#633). Nothing was spent. Run prep.sh"
-      echo "##  for this slot, then re-fire."
-      echo "################################################################"
-      echo "=== $ENGINE $SLOT END rc=91 NOT_ISOLATED $(date -u +%FT%TZ)"
-      exit 91
-    fi
-    PATH=$SHIMBIN:$PATH
-    export PATH
-    # #717: start each workspace from what is SHIPPED. prep.sh adds the worktree at the shared
-    # checkout's LOCAL main, which is exactly as stale as that checkout — measured 2026-10-01: 8
-    # commits behind origin, its pull refused by siblings' dirty files. An agent building on that
-    # base re-ships the old content of every file it touches: the stale-base revert of #658.
-    # Moved ONLY when the workspace is clean and the move is a fast-forward, so a re-fired slot
-    # never loses work. A failed fetch is logged, not fatal — the agent is still isolated.
-    for w in $WSL; do
-      B="not refreshed"
-      if [ -z "$(git -C "$w" status --porcelain 2>/dev/null)" ] \
-         && git -C "$w" fetch -q origin main 2>/dev/null \
-         && git -C "$w" merge-base --is-ancestor HEAD origin/main 2>/dev/null \
-         && git -C "$w" checkout -q --detach origin/main 2>/dev/null; then
-        B="origin/main"
-      fi
-      echo "--- workspace $w at $(git -C "$w" rev-parse --short HEAD 2>/dev/null) ($B)"
-    done
     # #510 (a): PRE-FLIGHT the credential before spending the slot. 2026-09-24 the OAuth login
     # had expired and seven agents each died in 9 seconds with rc=1 and a ~190-byte log; it was
     # seen only because Diego read the logs by hand. One tiny haiku turn with no MCP servers

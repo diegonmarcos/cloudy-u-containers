@@ -513,5 +513,17 @@ git clone -q "$F/origin.git" "$T/ffdemo"; echo 3 > "$F/up/f"; gu commit -qam thr
 CALLS=$T/_dispatch/logs/ff.calls MAIN_OUT=ok PATH="$T/bin:$PATH" DISPATCH_ROOT=$T sh "$T/_dispatch/fire.sh" goose ff1 ffdemo > /dev/null 2>&1
 ck "(#2380) fire.sh fast-forwards the dispatched repo first" "$(git -C "$T/ffdemo" rev-parse HEAD)" "$(git -C "$F/up" rev-parse HEAD)"
 
+echo "── #2415 every engine starts in its slot worktree; the tree path is declared once"
+sed -i 's|^echo "\$\*" >> "\$CALLS"; printf|echo "$*" >> "$CALLS"; pwd -P >> "${PWDLOG:-/dev/null}"; printf|' "$T/bin/goose"
+: > "$T/pwds"; MAIN_OUT=ok; run goose g1 > /dev/null
+ck "(#2415) goose ran inside its slot worktree" "$(tail -1 "$T/pwds")" "$(cd "$RT/_work/g1/demo" && pwd -P)"
+rm -rf "$RT/_work/g1/demo"; : > "$T/calls"
+PATH="$T/bin:$PATH" CALLS="$T/calls" DISPATCH_ROOT=$RT sh "$T/_dispatch/run.sh" goose g1 "$BRIEF" "$RT/_dispatch/logs/r-g1b.log" > "$RT/_dispatch/logs/r-g1b.log" 2>&1
+ck "(#2415) goose outside a workspace is refused, nothing spent" "rc=$? calls=$(wc -l < "$T/calls" | tr -d ' ')" "rc=91 calls=0"
+hard() { grep -l '/opt/data/git' "$@" 2>/dev/null | wc -l | tr -d ' '; }
+ck "(#2415) no script hardcodes /opt/data/git" "$(hard "$HERE/fire.sh" "$HERE/prep.sh" "$HERE/run.sh" "$HERE/reap.sh")" "0"
+printf 'ROOT=/opt/data/git\n' > "$T/mutant.sh"
+ck "(#2415) mutant 'hardcoded path' is red" "$(hard "$T/mutant.sh")" "1"
+
 echo "--- $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

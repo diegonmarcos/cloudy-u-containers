@@ -30,8 +30,7 @@ BRIEF=${5:-}
 # #508: `claude` shares goose's ROOT on purpose — my-ai-api (goose) and my-ai_claude-api
 # (claude) mount the SAME cloud-git-tree volume at the same path, and both exec as 10001:999.
 case "$ENGINE" in
-  hermes) ROOT=/opt/data/git ;;
-  goose|claude) ROOT=/home/appuser/git ;;
+  hermes|goose|claude) ROOT=${AGENT_GIT_TREE:-/home/appuser/git} ;;
   *) echo "prep: unknown engine: $ENGINE" >> "$M"; exit 64 ;;
 esac
 # The tester points this at a scratch tree; nothing in production sets it.
@@ -167,7 +166,7 @@ fi
 #
 # Its paths are still ABSOLUTE (git 2.47 has no relative worktree paths), so a worktree made here
 # is only valid in THIS engine's mount (#484's lesson again). Consequence for prune: from goose, a
-# hermes worktree's gitdir (/opt/data/git/...) looks MISSING, and a bare `git worktree prune`
+# hermes worktree's gitdir (under the tree it was created in) looks MISSING, and a bare `git worktree prune`
 # would delete its metadata out from under a running hermes agent. So every dispatch worktree is
 # added LOCKED, and prune first unlocks only the ones under THIS engine's $ROOT whose directory is
 # really gone. Another engine's worktrees are never ours to judge.

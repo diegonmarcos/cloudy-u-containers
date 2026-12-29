@@ -28,8 +28,7 @@ REPO=$3
 MODEL=${4:-sonnet}
 
 case "$ENGINE" in
-  hermes) D=/opt/data/git/_dispatch ;;
-  goose|claude) D=/home/appuser/git/_dispatch ;;
+  hermes|goose|claude) D=${AGENT_GIT_TREE:-/home/appuser/git}/_dispatch ;;
   *) echo "fire: unknown engine: $ENGINE" >&2; exit 64 ;;
 esac
 # The tester points this at a scratch tree; nothing in production sets it.

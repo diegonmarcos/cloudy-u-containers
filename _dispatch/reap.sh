@@ -23,8 +23,7 @@ set -u
 
 ENGINE=$1
 case "$ENGINE" in
-  hermes) ROOT=/opt/data/git ;;
-  goose|claude) ROOT=/home/appuser/git ;;
+  hermes|goose|claude) ROOT=${AGENT_GIT_TREE:-/home/appuser/git} ;;
   *) echo "reap: unknown engine: $ENGINE"; exit 64 ;;
 esac
 # The tester points this at a scratch tree; nothing in production sets it.
