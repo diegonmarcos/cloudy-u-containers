@@ -1,7 +1,8 @@
 {
   "name": "backup-bup",
   "taxonomy": {"group": "Infra Apps", "category": "Ops-Backup"},
-  "enabled": false,
+  "enabled": true,
+  "_enabled_doc": "#2428: declared as running; it is the bup target of db-agent and runs on oci-apps.",
   "description": "Database Backups SSH Server (bup)",
   "category": "data",
   "deploy": {
