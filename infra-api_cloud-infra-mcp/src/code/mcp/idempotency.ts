@@ -1,7 +1,7 @@
 // idempotency.ts (#2427): a tool call that carries an idempotency key runs once. A repeat of the same key for the same
 // tool inside the window gets the first call's result (also while it is still running). A call that threw is forgotten,
 // so it can be tried again. No key (a client that is not the router) = no change.
-export const KEY_META = "c3/idempotencyKey";
+export const KEY_META = "c3/idempotencyKey"; // gitleaks:allow (a _meta field name, not a credential)
 export const WINDOW_MS = 10 * 60_000;
 const MAX = 500;
 const seen = new Map<string, { at: number; result: unknown }>();

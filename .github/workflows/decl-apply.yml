@@ -1,0 +1,152 @@
+name: decl-apply (C3 app Caddy and mesh DNS commit)
+
+# #2468 The C3 app's Commit button for Caddy routes / gates and mesh (hickory) DNS records. The app sends a structured change list,
+# never a patch: cloudy-t-infra 1_cicd/src/scripts/cloud-decl-apply.py re-plans it against the declaration and refuses a delete, a
+# base_sha whose declaration files moved, an ungated public route and any changed path outside the allowlist. This commits the source,
+# renders the dists (render-dist courier=false: NO Ship) and validates. Nothing is deployed here: Caddy stays behind Ship's #2458 gate,
+# and a mesh DNS commit carries infra-net_hickory-dns/dns-apply-pending, which holds hickory out of every automatic Ship until this is
+# dispatched with confirm_dns_apply=true and the service is then Shipped by name.
+run-name: "decl-apply ${{ inputs.request_id }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "caddy | dns-mesh"
+        required: true
+      ops:
+        description: 'JSON [{op, key, fields}]'
+        required: false
+        default: "[]"
+      base_sha:
+        description: "commit of this repo the app's declarations were generated from"
+        required: false
+        default: ""
+      request_id:
+        description: "the app's id for this commit (names the run)"
+        required: false
+        default: ""
+      confirm_dns_apply:
+        description: "true (target dns-mesh, no ops) = release the pending mesh DNS change, so an explicit Ship may deploy it. Never sent by the app."
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+  actions: write   # dispatch render-dist
+  packages: read   # the caddy validate guard
+
+concurrency:
+  group: decl-apply
+  cancel-in-progress: false
+
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      services: ${{ steps.plan.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          path: c
+      - uses: actions/checkout@v4
+        with:
+          repository: diegonmarcos/cloudy-t-infra
+          path: infra
+          sparse-checkout: |
+            1_cicd
+      - name: Plan and write (refuses a stale base, a delete, a path outside the allowlist)
+        id: plan
+        env:
+          DECL_OPS: ${{ inputs.ops }}
+          TARGET: ${{ inputs.target }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          CONFIRM: ${{ inputs.confirm_dns_apply }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in caddy|dns-mesh) ;; *) echo "::error::target must be caddy or dns-mesh"; exit 1;; esac
+          release=""; [ "$CONFIRM" != true ] || release=--release
+          python3 -I infra/1_cicd/src/scripts/cloud-decl-apply.py --target "$TARGET" --root c --base-sha "$BASE_SHA" --request-id "$REQUEST_ID" $release
+      - name: Commit and push (GITHUB_TOKEN starts no workflow; a moved main refuses the push)
+        working-directory: c
+        env:
+          FILES: ${{ steps.plan.outputs.files }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          git add -A -- $FILES
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "$TARGET: app change to the declaration (#2468) [skip ci]"
+          git push origin HEAD:main || { echo "::error::main moved while committing: nothing pushed, commit again"; exit 1; }
+          { echo "### Committed"; git show --stat --format='%H' HEAD; } >> "$GITHUB_STEP_SUMMARY"
+
+  render:
+    needs: commit
+    if: needs.commit.outputs.services != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Render each dist (render-dist courier=false, no Ship) and wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVICES: ${{ needs.commit.outputs.services }}
+        run: |
+          set -euo pipefail
+          for svc in $SERVICES; do
+            [ -d "$svc/dist" ] || [ -f "$svc/src/flake.nix" ] || { echo "$svc has nothing to render"; continue; }
+            started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run render-dist.yml --ref main -f service="$svc" -f courier=false -f reinject_secret_mounts=true
+            run_id=""
+            for _ in $(seq 1 30); do
+              sleep 10
+              run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/render-dist.yml/runs?event=workflow_dispatch&per_page=10" \
+                --jq "[.workflow_runs[] | select(.created_at >= \"${started}\")] | sort_by(.created_at) | last | .id // empty")
+              [ -n "$run_id" ] && break
+            done
+            [ -n "$run_id" ] || { echo "::error::the render-dist run for $svc did not appear"; exit 1; }
+            echo "render-dist $svc run $run_id"
+            st=""
+            for _ in $(seq 1 120); do
+              sleep 20
+              st=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '.status + " " + (.conclusion // "")')
+              case "$st" in completed*) break;; esac
+            done
+            [ "$st" = "completed success" ] || { echo "::error::render-dist run $run_id ($svc) ended '$st': the source is committed, its dist is not"; exit 1; }
+          done
+      - name: The commit that now holds source and dist
+        id: head
+        run: git fetch -q origin main && echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: render
+    if: inputs.target == 'caddy'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/caddy-validate-guard.yml
+    with:
+      sha: ${{ needs.render.outputs.sha }}
+
+  validate-mesh:
+    name: validate
+    needs: render
+    if: inputs.target == 'dns-mesh'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.render.outputs.sha }}
+      - run: bash _shared/test/hickory-mesh-split-horizon-guard.sh
+      - run: node _shared/test-hickory-owned-aaaa.mjs
+      - run: node _shared/test-hickory-public-hosts.mjs
