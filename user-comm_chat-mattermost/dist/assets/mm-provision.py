@@ -902,7 +902,7 @@ class AgentBots:
         self.p, self.cfg = prov, cfg.get("agent_bots") or {}
         self.api_url = (self.cfg.get("api_url") or "").rstrip("/")
         self.bots = {}            # slug -> {"user_id", "token", "dm", "group"}
-        self.history = {}         # channel id -> deque of messages
+        self.history = {}         # session (channel id, or channel id/thread root id) -> deque of messages
         self.busy = set()
         self.lock = threading.Lock()
 
@@ -999,6 +999,37 @@ class AgentBots:
         hist.append({"role": "assistant", "content": reply})
         return reply
 
+    def recall(self, b, channel_id, root_id, before_id):
+        """#2163 a session not in memory (a restart) is rebuilt from the posts Mattermost keeps: the topic's (thread's), or the
+        channel's top-level ones, back to the last /new. None when they cannot be read, so the next message tries again."""
+        path = f"/posts/{root_id}/thread" if root_id else f"/channels/{channel_id}/posts?per_page=100"
+        r = self.p.mm._call("GET", path, {"Authorization": f"Bearer {b['token']}"})
+        if not r.ok:
+            return None
+        turns, asked = [], []
+        for p in sorted((r.json().get("posts") or {}).values(), key=lambda p: p.get("create_at") or 0):
+            text = (p.get("message") or "").strip()
+            if p.get("id") == before_id:
+                break
+            if not text or p.get("type") or p.get("delete_at") or (not root_id and p.get("root_id")):
+                continue
+            if p.get("user_id") == self.p.owner_id:
+                if text.lower() in ("/new", "/clear"):
+                    turns, asked = [], []
+                else:
+                    asked.append({"role": "user", "content": text})
+            elif p.get("user_id") == b["user_id"]:
+                if text.startswith("[agent "):
+                    asked = []                       # a failed turn is not part of the conversation
+                elif text.startswith(("Still working on", "Started a new conversation.", "Hi, I am ")):
+                    continue
+                elif turns and not asked and turns[-1]["role"] == "assistant":
+                    turns[-1] = {"role": "assistant", "content": turns[-1]["content"] + "\n" + text}     # a chunked reply
+                else:
+                    turns += asked + [{"role": "assistant", "content": text}]
+                    asked = []
+        return deque(turns, maxlen=20)
+
     def handle_post(self, slug, post, channel_type):
         """The decision + the reply for one `posted` event. Returns the reply or None (not for this bot)."""
         b = self.bots.get(slug)
@@ -1010,10 +1041,16 @@ class AgentBots:
         text = (post.get("message") or "").strip()
         if not text:
             return None
+        root = post.get("root_id") or ""
+        session = f"{cid}/{root}" if root else cid        # #2163 each thread is a topic with a session of its own
         if text.lower() in ("/new", "/clear"):
-            self.history.pop(cid, None)
+            self.history.pop(session, None)
             return "Started a new conversation."
-        return self.ask(b["spec"], cid, text)
+        if session not in self.history:
+            past = self.recall(b, cid, root, post.get("id"))
+            if past is not None:
+                self.history[session] = past
+        return self.ask(b["spec"], session, text)
 
     def listen(self, slug):
         import websocket
@@ -1038,20 +1075,21 @@ class AgentBots:
                 return
 
             def work():
-                key = (slug, post["channel_id"])
+                root = post.get("root_id") or ""
+                key = (slug, post["channel_id"], root)
                 with self.lock:
                     if key in self.busy:
-                        self.post(b["token"], post["channel_id"], "Still working on the previous message.")
+                        self.post(b["token"], post["channel_id"], "Still working on the previous message.", root)
                         return
                     self.busy.add(key)
                 try:
-                    self.p.mm._call("POST", f"/users/{b['user_id']}/typing", {"Authorization": f"Bearer {b['token']}"}, json={"channel_id": post["channel_id"]})
+                    self.p.mm._call("POST", f"/users/{b['user_id']}/typing", {"Authorization": f"Bearer {b['token']}"}, json={"channel_id": post["channel_id"], "parent_id": root})
                     reply = self.handle_post(slug, post, data["data"].get("channel_type", ""))
                     if reply:
-                        self.post(b["token"], post["channel_id"], reply)
+                        self.post(b["token"], post["channel_id"], reply, root)
                 except Exception as e:
                     log.warning("agent %s turn failed: %s", slug, e)
-                    self.post(b["token"], post["channel_id"], f"[agent error] {e}")
+                    self.post(b["token"], post["channel_id"], f"[agent error] {e}", root)
                 finally:
                     with self.lock:
                         self.busy.discard(key)
