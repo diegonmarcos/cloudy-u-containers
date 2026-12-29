@@ -6,6 +6,8 @@ so the Cloud Chat router still resolves the error post). A failure stays in its 
      the success after a failure -> alert_resolve, the same finished run is posted once
   L  alert_clear (lib/alert-state.sh) posts to alert_resolve tagged from-<topic>; alert_fire stays in the alert topic
   P  weekly capacity and connection reports: priority 2 -> alert_resolve, priority 3 (flags something) stays
+  H  a failed Ship whose Deploy gate is annotated verdict='held' -> one priority-2 deploy_ship post with the dispatch
+     line and no priority-4 post; any other failed Ship (or unreadable annotations) -> ci_gha and deploy_ship
   F  every curl post to alert_resolve carries a from-<topic> tag
   C  no channel declaration lists alert_resolve (ntfy topics, C3 channel catalogue, router topic_channels)
 Each is run again against a planted mutation and must turn red.   Run: python3 src/dags/test_errors_only_routing.py"""
@@ -107,6 +109,54 @@ def gha_check(src):
     return [] if sorted(got) == want else [f"gha posts {got}"]
 
 
+STUB_SHIP = r'''#!/bin/sh
+out=; url=; prio=; body=
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out=$2; shift ;; -H) case "$2" in "Priority: "*) prio=${2#Priority: } ;; esac; shift ;; -d) body=$2; shift ;; -w|-X|-m) shift ;; http*) url=$1 ;; esac
+  shift
+done
+case "$url" in
+  */annotations) cat "$FIX/annotations.json" ;;
+  */jobs\?*) cat "$FIX/jobs.json" ;;
+  https://api.github.com/*) cat "$FIX/runs.json" > "$out"; printf 200 ;;
+  *) echo "${url##*/}|$prio|$(printf '%s' "$body" | tr '\n' ' ')" >> "$FIX/posts" ;;
+esac
+'''
+
+
+def ship_posts(src, message, annotations_ok=True):
+    step = yaml.safe_load(src)["steps"][0]["command"]
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with tempfile.TemporaryDirectory() as d:
+        open(f"{d}/curl", "w").write(STUB_SHIP); os.chmod(f"{d}/curl", 0o755)
+        os.makedirs(f"{d}/seen")
+        json.dump({"workflow_runs": [{"id": 7, "run_attempt": 1, "name": "Ship", "status": "completed", "conclusion": "failure",
+                                      "head_branch": "main", "created_at": now, "updated_at": now, "html_url": "https://x/7",
+                                      "path": ".github/workflows/ship.yml", "event": "repository_dispatch"}]}, open(f"{d}/runs.json", "w"))
+        json.dump({"jobs": [{"id": 9, "name": "Deploy gate", "conclusion": "failure"}]}, open(f"{d}/jobs.json", "w"))
+        open(f"{d}/annotations.json", "w").write(json.dumps([{"message": message}]) if annotations_ok else '{"message": "Forbidden"}')
+        env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", FIX=d, GH_ORG="o", GH_REPOS="cloudy-t-infra", NTFY_URL="http://n",
+                   GITHUB_TOKEN="x", GHA_STATE_DIR=f"{d}/seen", PROOF_ALWAYS="", PROOF_DISPATCH="",
+                   DEPLOY_WORKFLOWS="cloudy-t-infra/ship.yml")
+        for _ in range(2):
+            r = subprocess.run(["sh", "-ec", step], env=env, capture_output=True, text=True)
+            assert r.returncode == 0, r.stderr
+        return open(f"{d}/posts").read().splitlines() if os.path.exists(f"{d}/posts") else []
+
+
+def held_check(src):
+    held = ("verdict='held': every changed service is auth plane (infra-sec_caddy) and was held out of the automatic Ship (#1886). "
+            "Nothing was deployed. Ship it with an approved workflow_dispatch: services=infra-sec_caddy.")
+    bad = []
+    got = ship_posts(src, held)
+    line = "gh workflow run ship.yml -R o/cloudy-t-infra -f services=infra-sec_caddy"
+    if len(got) != 1 or not got[0].startswith("deploy_ship|2|") or line not in got[0]: bad.append(f"held posts {got}")
+    for label, args in (("real failure", ("detect required a ship (verdict='ship')",)), ("unreadable annotations", (held, False))):
+        got = sorted(p.split("|")[0] + "|" + p.split("|")[1] for p in ship_posts(src, *args))
+        if got != ["ci_gha|4", "deploy_ship|4"]: bad.append(f"{label} posts {got}")
+    return bad
+
+
 def lib_check(lib):
     with tempfile.TemporaryDirectory() as d:
         open(f"{d}/lib.sh", "w").write(lib)
@@ -130,6 +180,7 @@ def prio_check(dags):
 
 
 for name, fn, src in (("S static DAG posts", static, DAGS), ("G dev_gha-status", gha_check, DAGS["dev_gha-status.yaml"]),
+                      ("H held Ship is one info, not an error", held_check, DAGS["dev_gha-status.yaml"]),
                       ("L alert-state clear/fire", lib_check, LIB), ("P priority decides the report topic", prio_check, DAGS),
                       ("F alert_resolve posts are from- tagged", tagged, DAGS), ("C no channel lists alert_resolve", listed, declared())):
     r = fn(src); check(name, not r, r)
@@ -144,6 +195,7 @@ def mutate(src, old, new):
 MUT = [
     ("a mail OK post returns to the alert topic", static, {**DAGS, "health_mail-full.yaml": mutate(DAGS["health_mail-full.yaml"], '$NTFY_URL/alert_resolve"', '$NTFY_URL/infra_mail-health"')}),
     ("a successful run posts to ci_gha", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'TOPIC=alert_resolve ;;\n            skipped', 'TOPIC=ci_gha ;;\n            skipped')),
+    ("a held Ship is posted as a failure again", held_check, mutate(DAGS["dev_gha-status.yaml"], 'if [ -n "$HELD" ]; then', 'if false; then')),
     ("a success with no open failure posts", gha_check, mutate(DAGS["dev_gha-status.yaml"], """'BEGIN { exit !(a > b) }' || continue""", """'BEGIN { exit !(a > b) }' || :""")),
     ("a cancelled run posts an info message", gha_check, mutate(DAGS["dev_gha-status.yaml"], 'skipped|neutral|cancelled) continue ;;', 'cancelled) PRIORITY=2; TAG=x ;;')),
     ("an info post on an alert topic", static, {"x.yaml": 'curl -X POST "$NTFY_URL/ci_gha" -H "Priority: 1"'}),

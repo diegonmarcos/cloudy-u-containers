@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as d:
     saved = STEP
     for name, old, new in (("deploy results not posted", '"$NTFY_URL/deploy_ship"', '"$NTFY_URL/alert_resolve"'), ("every workflow is a deploy", "DEPLOY=0\n", "DEPLOY=1\n")):
         assert old in saved, name
-        STEP = saved.replace(old, new, 1)
+        STEP = saved.replace(old, new)   # every deploy_ship post: the #1886 held info is one too
         (_, got_d), _ = ship_poll(ships)
         check("D mutant caught: " + name, got_d != want, got_d)
     STEP = saved

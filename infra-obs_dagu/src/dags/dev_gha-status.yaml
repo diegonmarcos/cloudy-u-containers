@@ -65,6 +65,36 @@ steps:
           | @tsv' "$TMP.runs" > "$TMP.tsv"
 
         while IFS="$(printf '\t')" read -r KEY WF CREATED CONCLUSION BRANCH HTML_URL WF_NAME AGE FILE EVENT FRESH <&3; do
+          # A Ship whose Deploy gate says verdict='held' (#1886: only auth-plane services changed) is not an error: one
+          # priority-2 info to deploy_ship carries the dispatch line, and neither priority-4 post is made. An unreadable
+          # job list or annotation falls through to the error posts.
+          if [ "$repo/$FILE" = "cloudy-t-infra/ship.yml" ] && [ "$CONCLUSION" = failure ] && [ "$AGE" = recent ] &&
+             ! grep -qxF "$KEY" "$STATE/$repo.posted"; then
+            RUN_API="https://api.github.com/repos/${GH_ORG}/${repo}"
+            GATE=$(curl -sf -H "Authorization: Bearer $(printenv GITHUB_TOKEN)" -H "Accept: application/vnd.github+json" \
+              "$RUN_API/actions/runs/${KEY%.*}/attempts/${KEY##*.}/jobs?per_page=100" |
+              jq -r '[.jobs[]? | select(.name == "Deploy gate" and .conclusion == "failure") | .id][0] // empty' || true)
+            HELD=""
+            if [ -n "$GATE" ]; then
+              HELD=$(curl -sf -H "Authorization: Bearer $(printenv GITHUB_TOKEN)" -H "Accept: application/vnd.github+json" \
+                "$RUN_API/check-runs/$GATE/annotations" |
+                jq -r '[.[]? | .message | select(test("verdict=.held.")) | capture("services=(?<s>[A-Za-z0-9_,-]+)").s][0] // empty' || true)
+            fi
+            if [ -n "$HELD" ]; then
+              if curl -sf -o /dev/null -X POST "$NTFY_URL/deploy_ship" \
+                -H "Title: [${repo}] ${WF_NAME}: held" \
+                -H "Priority: 2" \
+                -H "Tags: lock,rocket" \
+                -H "Click: ${HTML_URL}" \
+                -d "$(printf "Held auth-plane services, not deployed (#1886): %s\n\nDispatch when approved:\ngh workflow run ship.yml -R %s/%s -f services=%s\n\nRun: %s" "$HELD" "$GH_ORG" "$repo" "$HELD" "$HTML_URL")"; then
+                printf '%s\n' "$KEY" >> "$STATE/$repo.deployed"
+                printf '%s\n' "$KEY" >> "$STATE/$repo.posted"
+              else
+                echo "ERROR: ntfy held post for ${repo} run ${KEY} failed" >&2; BAD=1
+              fi
+              continue
+            fi
+          fi
           # #2398 a failed Ship / deploy goes to deploy_ship as well as to ci_gha below
           DEPLOY=0
           set -f
