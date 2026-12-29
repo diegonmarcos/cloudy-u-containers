@@ -24,6 +24,13 @@ in
       # VM INPUT policy is DROP except 10.0.0.0/24+lo, so :${port} stays
       # reachable only over the mesh. Mirrors how SnappyMail was exposed.
       network_mode = "host";
+      # The vault holds a secrets.yaml for this service (SESSION_SECRET), so Ship writes .secrets and the engine mounts
+      # it. Declared here too, so the public render (which cannot see the vault) equals the Ship render.
+      env_file = [ ".secrets" ];
+      volumes = [
+        "./.secrets.d:/run/secrets:ro"
+        "./.secrets.json:/run/secrets.json:ro"
+      ];
       environment = {
         # Runtime config (read at request time by /api/config — no rebuild
         # needed to change these). See src/code/arm64/webapp/.env.example.
