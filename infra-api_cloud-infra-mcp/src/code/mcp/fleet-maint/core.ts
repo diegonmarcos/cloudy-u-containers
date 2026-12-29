@@ -266,7 +266,7 @@ df -Pm / | awk 'NR==2{print $2" "$4}'
 echo @@BURSTS
 sudo -n cat ${q(ship.burst_record)} || echo unreadable
 echo @@END`, 60_000));
-        return { c, h };
+        return { c, h, host };
       })();
       preflight.catch(() => {});
       const s = sections(await onVm(alias, `${SYSTEM_PATH}
@@ -284,7 +284,7 @@ cat "$t/docker"
 echo @@DIRS
 for n in $(seq 1 $i); do cat "$t/$n"; done
 echo @@END`, 45_000));
-      const { c, h } = await preflight;
+      const { c, h, host } = await preflight;
       if (!s.END) throw new Error("incomplete disk report from the VM");
       const dirs: Record<string, { path: string; bytes: number }[]> = {};
       const incomplete: string[] = [];
