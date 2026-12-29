@@ -4,6 +4,18 @@
   "model": "typesafe/jev-1.13",
   "_model_doc": "Pinned release, not the ~typesafe/jev-latest alias: the thresholds below were chosen against 1.13, and the docs recommend pinning when thresholds must stay stable.",
   "timeout_s": 6,
+  "gateway": {
+    "_doc": "#2217 G5: the C3 ML Routing gateway (c3-ml-routing-api, oci-apps wg0 10.0.0.6:4190, owned Hickory row) is asked FIRST for every Decisions call, keyless, as the declared gateway service `service` (X-C3-Service; X-C3-Purpose jev-gate:<use>): it holds the provider key, redacts, enforces the per-service budget and keeps the one cost ledger. The direct call to `endpoint` with this host's own key follows a transport failure (no mesh, gateway down) or one of the gateway's error types in `fall_through`; any other gateway answer is the answer (blocked_pii is never retried elsewhere). Every gateway cap starts at 0 USD, so until the owner sets one the gateway answers over_budget and the call goes direct, exactly as before. timeout_s bounds the gateway and the direct call together. An empty url is the switch back (the gateway is not asked; the journal is exactly the pre-gateway one); JEV_GATE_GATEWAY_URL, when set (even empty), overrides url for one host. Journal fields: via (gateway | direct) and gateway_fall_through (network | the type) when the gateway was asked.",
+    "url": "http://c3-ml-routing-api.mesh.diegonmarcos.com:4190/v1/decisions",
+    "service": "jev-sidecar",
+    "fall_through": [
+      "switched_off",
+      "over_budget",
+      "lane_busy",
+      "no_key",
+      "auth_unavailable"
+    ]
+  },
   "_timeout_doc": "Per Decisions call, and never more than what is left of a code_graph budget. Below every host's own hook timeout (claude registrations: 12s PermissionRequest / 25s UserPromptSubmit; goose: 12s / 25s), so the gate always answers 'no opinion' itself instead of being killed mid-request.",
   "key_env": [
     "OPENROUTER_API_KEY"
