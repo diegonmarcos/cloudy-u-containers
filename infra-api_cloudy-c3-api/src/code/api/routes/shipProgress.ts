@@ -31,6 +31,14 @@ let cache: { at: number; limit: number; body: unknown; ttl: number } | null = nu
 const TTL_MS = 8000;
 const TTL_ANON_MS = 90000; // anonymous GitHub reads are 60/hour: cache longer
 
+/** The same feed for another route (GET /events takes its runner events from it); null when it cannot be read. */
+export async function shipFeed(limit: number): Promise<any | null> {
+  if (cache && cache.limit === limit && Date.now() - cache.at < cache.ttl) return cache.body;
+  try {
+    return await loadShipProgress(readers(process.env.GITHUB_TOKEN, () => {}), { repo: SHIP_REPO, workflow: SHIP_WORKFLOW, limit, nowS: Math.floor(Date.now() / 1000) });
+  } catch { return null; }
+}
+
 export const registerShipProgressRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { limit?: string } }>(
     "/ship/progress",

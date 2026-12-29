@@ -55,7 +55,7 @@ import {
 import { resolveVmId, getConfig } from "../../shared/libs/config.js";
 import { endpointList, filterEndpoints } from "../../shared/libs/endpoint-list.js";
 import { DAGU_API, DAGU_API_PATH, daguHeaders } from "../../shared/libs/ops.js";
-import { pollerEvents, getLastFleetHealthSnapshot, getTickTimings, getHostReadings, getLastPaths, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
+import { pollerEvents, getLastFleetHealthSnapshot, getTickTimings, getHostReadings, getLastPaths, getLastEdge, type FleetHealthSnapshot } from "../../shared/libs/poller.js";
 import { phaseSummary } from "../../shared/libs/tick-phases.js";
 import { SEVERITIES, durationS, reconcile, sortIncidents, type Severity } from "../../shared/libs/incidents.js";
 import { classifyExpiry, collectTlsExpiry, sortTlsRows, tlsHosts, type TlsRow } from "../../shared/libs/tls-expiry.js";
@@ -731,7 +731,11 @@ export const registerObservabilityRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/v2/health/paths", {
     schema: { tags: ["Observability v2"], summary: "#2248 mesh path matrix: every VM's pings of every other (IPv6, IPv4), its public edge time, mesh DNS time and v6 listeners" },
-  }, async () => getLastPaths() ?? { at: null, sources: [], reason: "no path probe has completed since the API started" });
+  }, async () => getLastPaths() ?? { at: null, sources: [], devices: [], reason: "no path probe has completed since the API started" });
+
+  app.get("/v2/health/edge", {
+    schema: { tags: ["Observability v2"], summary: "#2248 the edge's (Caddy) status codes of the last 15 minutes, in all and per host, most 5xx first" },
+  }, async () => getLastEdge() ?? { at: null, status: null, reason: "the edge log has not been read since the API started" });
 
   // #1977 per-SERVICE history: the poller stores one service_events row per container CHANGE (service-events.ts)
   app.get("/v2/health/services/history", {
