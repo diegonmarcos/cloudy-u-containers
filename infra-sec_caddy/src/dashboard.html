@@ -283,7 +283,7 @@ tr:hover td{background:#0d0d15}
 <hr>
 <h2>Email Authentication</h2>
 <table><thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Purpose</th></tr></thead><tbody>
-<tr><td>TXT</td><td><code>@</code></td><td><code>v=spf1 include:_spf.mx.cloudflare.net a:smtp.diegonmarcos.com ~all</code></td><td>SPF</td></tr>
+<tr><td>TXT</td><td><code>@</code></td><td><code>v=spf1 ip4:130.110.251.193 include:_spf.mx.cloudflare.net include:_spf.google.com include:amazonses.com include:eu.rp.oracleemaildelivery.com -all</code></td><td>SPF</td></tr>
 <tr><td>TXT</td><td><code>_dmarc</code></td><td><code>v=DMARC1; p=reject; rua=mailto:postmaster@diegonmarcos.com</code></td><td>DMARC</td></tr>
 <tr><td>TXT</td><td><code>dkim._domainkey</code></td><td><code>v=DKIM1; k=rsa; p=...</code></td><td>Mailu DKIM (primary)</td></tr>
 <tr><td>TXT</td><td><code>cf2024-1._domainkey</code></td><td><code>v=DKIM1; h=sha256; k=rsa; p=...</code></td><td>Cloudflare DKIM</td></tr>

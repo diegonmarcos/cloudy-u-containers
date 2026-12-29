@@ -110,7 +110,7 @@ in
         MM_EMAILSETTINGS_FEEDBACKEMAIL                       = "me@diegonmarcos.com";
         MM_EMAILSETTINGS_FEEDBACKNAME                        = "Mattermost";
         MM_EMAILSETTINGS_REPLYTOADDRESS                      = "me@diegonmarcos.com";
-        MM_EMAILSETTINGS_SMTPSERVER                          = "smtp.diegonmarcos.com";
+        MM_EMAILSETTINGS_SMTPSERVER                          = "smtps.diegonmarcos.com";
         MM_EMAILSETTINGS_SMTPPORT                            = "2465";
         MM_EMAILSETTINGS_CONNECTIONSECURITY                  = "TLS";
         MM_EMAILSETTINGS_SMTPUSERNAME                        = "me@diegonmarcos.com";
