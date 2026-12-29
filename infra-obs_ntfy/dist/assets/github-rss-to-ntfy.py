@@ -180,6 +180,12 @@ def main():
                 # Classify and route
                 topic, event_type = classify_event(entry['title'])
 
+                # #2243 pushes come from the commits API now (infra-obs_dagu dev_commits-feed): the public feed stopped
+                # on 2026-12-26, and posting them here too would double every push if it resumes.
+                if topic == TOPIC_COMMITS:
+                    seen[entry_key] = time.time()
+                    continue
+
                 # Build repo name from link
                 repo = ''
                 if entry['link']:
