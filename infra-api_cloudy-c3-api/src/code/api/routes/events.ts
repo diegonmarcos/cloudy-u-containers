@@ -7,11 +7,16 @@
 //     GET /workflows — there is no persisted table for CI runs, so this
 //     reuses the existing live source rather than fabricating one)
 //                                                      -> type "ci"
+//   - Dagu DAG runs of the last day (#2248)            -> type "dag"
+//   - Ship jobs and the runner that took each (#2248)  -> type "runner"
 
 import { FastifyPluginAsync } from "fastify";
 import { getDeployHistory, getAlertHistory, getAuditLog } from "../../shared/libs/db.js";
+import { DAGU_API, DAGU_API_PATH, daguHeaders } from "../../shared/libs/ops.js";
+import { dagEvents, runnerEvents } from "../../shared/libs/health-signals.js";
+import { shipFeed } from "./shipProgress.js";
 
-export type EventType = "deploy" | "alert" | "ops" | "ci";
+export type EventType = "deploy" | "alert" | "ops" | "ci" | "dag" | "runner";
 
 export interface TimelineEvent {
   type: EventType;
@@ -20,7 +25,15 @@ export interface TimelineEvent {
   detail: Record<string, unknown>;
 }
 
-const VALID_TYPES = new Set<EventType>(["deploy", "alert", "ops", "ci"]);
+const VALID_TYPES = new Set<EventType>(["deploy", "alert", "ops", "ci", "dag", "runner"]);
+
+async function fetchDagEvents(): Promise<TimelineEvent[]> {
+  try {
+    const from = Math.floor(Date.now() / 1000) - 86_400;
+    const resp = await fetch(`${DAGU_API}${DAGU_API_PATH}/dag-runs?fromDate=${from}&limit=200`, { headers: daguHeaders(), signal: AbortSignal.timeout(10_000) });
+    return resp.ok ? dagEvents(await resp.json()) : [];
+  } catch { return []; } // best effort, like the CI runs
+}
 
 async function fetchCiEvents(): Promise<TimelineEvent[]> {
   try {
@@ -60,13 +73,13 @@ export const registerEventsRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: {
         tags: ["Events"],
-        summary: "Unified timeline: deploys, alerts, ops actions, and CI runs",
+        summary: "Unified timeline: deploys, alerts, ops actions, CI runs, DAG runs and runner jobs",
         querystring: {
           type: "object" as const,
           properties: {
             from: { type: "string" as const, description: "ISO timestamp lower bound" },
             to: { type: "string" as const, description: "ISO timestamp upper bound" },
-            type: { type: "string" as const, enum: ["deploy", "alert", "ops", "ci"] },
+            type: { type: "string" as const, enum: ["deploy", "alert", "ops", "ci", "dag", "runner"] },
             limit: { type: "string" as const },
           },
         },
@@ -119,6 +132,9 @@ export const registerEventsRoutes: FastifyPluginAsync = async (app) => {
       if (wantTypes.has("ci")) {
         events.push(...await fetchCiEvents());
       }
+
+      if (wantTypes.has("dag")) events.push(...await fetchDagEvents());
+      if (wantTypes.has("runner")) events.push(...runnerEvents(await shipFeed(6)));
 
       const filtered = events
         .filter((e) => inWindow(e.ts, from, to))

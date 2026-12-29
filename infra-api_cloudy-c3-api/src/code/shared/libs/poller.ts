@@ -41,6 +41,7 @@ import {
 } from "./db.js";
 import { sendNotification } from "./notify.js";
 import { healthRecordFor, parseFreeMem } from "./health-history.js";
+import { deviceTargets, edgeCmd, parseEdge, type EdgeStatus } from "./health-signals.js";
 import { TickRing, timePhase, type TickTiming } from "./tick-phases.js";
 import { reconcile, type Observation } from "./incidents.js";
 import { runAlertProbes, catalogue as alertCatalogue, channelForContainer, postToChannel } from "./alert-engine.js";
@@ -90,9 +91,10 @@ export function getHostReadings(): ReadonlyMap<string, HostNow> {
 
 /** #2248 mesh paths: every VM pings every other on the mesh, v4 and v6; detached from the tick, every PATH_EVERY_N_TICKS ticks. */
 const PATH_EVERY_N_TICKS = Number(process.env.C3_PATH_EVERY_N_TICKS ?? 5);
-let _paths: { at: string; sources: PathSource[] } | null = null;
+let _paths: { at: string; sources: PathSource[]; devices: DevicePath[] } | null = null;
 let _pathsRunning = false;
-export function getLastPaths(): { at: string; sources: PathSource[] } | null {
+export interface DevicePath { id: string; ip: string; from: string; loss_pct: number | null; rtt_ms: number | null }
+export function getLastPaths(): { at: string; sources: PathSource[]; devices: DevicePath[] } | null {
   return _paths;
 }
 
@@ -109,7 +111,42 @@ async function samplePaths(): Promise<void> {
     if (!r.ok && !r.stdout.includes("PUB ")) return { vm: id, reachable: false, peers: [], public_ms: null, public_http: null, dns_ms: null, shim_listeners: null };
     return parsePaths(id, r.stdout, others);
   }));
-  _paths = { at: new Date().toISOString(), sources };
+  // #2248 the declared devices, probed by the hub and kept apart from the VM matrix: a sleeping phone is not a broken path
+  const devs = deviceTargets((getConfig() as any)?.native?.mesh_peers);
+  const hubId = vms.find(([, v]) => (v as { wg_role?: string }).wg_role === "hub")?.[0];
+  let devices: DevicePath[] = [];
+  if (hubId && devs.length) {
+    const r = await sshExecAsync(hubId, pathCmd(devs, PATH_PROBE.publicUrl, hub, PATH_PROBE.dnsName, PATH_PROBE.v6Prefix), 60_000);
+    devices = parsePaths(hubId, r.stdout, devs).peers.map((p) => ({ id: p.to, ip: devs.find((d) => d.to === p.to)!.ip, from: hubId, loss_pct: p.loss_pct, rtt_ms: p.rtt_ms }));
+  }
+  _paths = { at: new Date().toISOString(), sources, devices };
+}
+
+/** #2248 the edge's status codes of the last window, read from the VM the caddy service is declared on; null until read. */
+let _edge: { at: string; status: EdgeStatus } | null = null;
+export function getLastEdge(): { at: string; status: EdgeStatus } | null {
+  return _edge;
+}
+async function sampleEdge(): Promise<void> {
+  const vm = (getConfig().services as Record<string, { vm?: string }> | undefined)?.caddy?.vm;
+  if (!vm) return;
+  const status = parseEdge((await sshExecAsync(vm, edgeCmd(), 30_000)).stdout);
+  if (status) _edge = { at: new Date().toISOString(), status };
+}
+
+/** #2248 30 s host figures: the host block alone, half way between two ticks, so containers, alerts and history keep the tick's cadence. */
+async function sampleHosts(): Promise<void> {
+  const vmIds = Object.keys(getConfig().vms).filter((id) => id !== "local" && id !== "all");
+  await Promise.all(vmIds.map(async (vmId) => {
+    const r = await sshExecAsync(vmId, `${HOST_CMD} && echo '===MEM===' && (free -m 2>/dev/null || true)`, 10_000);
+    if (r.stdout.includes("===HOST===")) recordHost(vmId, extractBlock(r.stdout, "===HOST===", "===MEM==="), parseFreeMem(extractBlock(r.stdout, "===MEM===", null)), new Date().toISOString());
+  }));
+}
+
+function recordHost(vmId: string, block: string, mem: { usedMb: number } | null, at: string): void {
+  const host = hostNow(parseHost(block), _hosts.get(vmId), at);
+  _hosts.set(vmId, host);
+  for (const [metric, value] of hostSamples(host, mem?.usedMb ?? null)) recordMetricSample(vmId, metric as MetricName, value);
 }
 /** #1977 the last ticks' per-phase timings (newest first via list()) */
 const _tickTimings = new TickRing(Number(process.env.C3_TICK_TIMINGS_KEEP ?? 120));
@@ -185,9 +222,7 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
       const mem = parseFreeMem(memBlock);
       snapshot.vms.push({ vm: vmId, reachable: true, containers, latency_ms: latencyMs, mem });
       if (result.stdout.includes("===HOST===")) {
-        const host = hostNow(parseHost(extractBlock(result.stdout, "===HOST===", "===STATS===")), _hosts.get(vmId), snapshot.timestamp);
-        _hosts.set(vmId, host);
-        for (const [metric, value] of hostSamples(host, mem?.usedMb ?? null)) recordMetricSample(vmId, metric as MetricName, value);
+        recordHost(vmId, extractBlock(result.stdout, "===HOST===", "===STATS==="), mem, snapshot.timestamp);
       }
       safeRecord(healthRecordFor({
         vm: vmId, ok: true, latencyMs, containersUp: containers.length, containersTotal: containers.length,
@@ -363,6 +398,7 @@ async function runTick(): Promise<void> {
   if (_running) return; // never overlap ticks
   _running = true;
   _tickCount++;
+  setTimeout(() => void sampleHosts().catch((err) => process.stderr.write(`[c3-api] host sample failed: ${err instanceof Error ? err.message : String(err)}\n`)), TICK_INTERVAL_MS / 2).unref?.();
   // #1977 per-phase timings of this tick (kept in memory, GET /v2/health/phases)
   const timing: TickTiming = { tick: _tickCount, started: new Date().toISOString(), total_ms: 0, phases: {}, vms: {} };
   const t0 = Date.now();
@@ -392,7 +428,7 @@ async function runTick(): Promise<void> {
     }
     if (_tickCount % PATH_EVERY_N_TICKS === 1 % PATH_EVERY_N_TICKS && !_pathsRunning) {
       _pathsRunning = true;
-      void samplePaths()
+      void Promise.all([samplePaths(), sampleEdge()])
         .catch((err) => process.stderr.write(`[c3-api] path probe failed: ${err instanceof Error ? err.message : String(err)}\n`))
         .finally(() => { _pathsRunning = false; });
     }
