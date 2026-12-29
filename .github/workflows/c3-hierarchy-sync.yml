@@ -1,0 +1,58 @@
+name: "c3 hierarchy — the vendored copy follows its source"
+
+# The one Cloud C3 hierarchy is generated in cloudy-u-android (ac_cloud-c3/data) and vendored here. Every six hours and on
+# dispatch this takes the source, runs both testers and commits copy and pins when they pass; a source the testers refuse
+# (a page moved: its old tree path needs an alias in hierarchy.ts) stays red here instead of drifting silently.
+# STALENESS GUARD: a push that touches the copy must be byte-equal to the source.
+
+on:
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'infra-api_cloudy-c3-api/src/code/shared/c3-hierarchy.json'
+      - '.github/scripts/sync-c3-hierarchy.sh'
+      - '.github/workflows/c3-hierarchy-sync.yml'
+
+permissions:
+  contents: write
+  actions: write   # a GITHUB_TOKEN push triggers nothing: render-dist is dispatched, and it dispatches the Ship courier
+
+concurrency:
+  group: c3-hierarchy-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The pushed copy is the source
+        if: github.event_name == 'push'
+        run: bash .github/scripts/sync-c3-hierarchy.sh --check
+      - name: Take the source, test it, commit
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/sync-c3-hierarchy.sh
+          if git diff --quiet; then echo "the copy is current"; exit 0; fi
+          (cd infra-api_cloudy-c3-api/src && node test-hierarchy.ts)
+          (cd infra-api_cloud-infra-mcp/src/code && node --experimental-strip-types test-c3-tree.mts)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "c3 hierarchy: the vendored copy follows cloudy-u-android" -- infra-api_cloudy-c3-api/src/code/shared/c3-hierarchy.json infra-api_cloudy-c3-api/src/test-hierarchy.ts infra-api_cloud-infra-mcp/src/code/test-c3-tree.mts
+          git pull --rebase origin main
+          git push origin HEAD:main
+          for svc in infra-api_cloudy-c3-api infra-api_cloud-infra-mcp; do
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/render-dist.yml/dispatches" -f ref=main -f "inputs[service]=$svc"
+          done

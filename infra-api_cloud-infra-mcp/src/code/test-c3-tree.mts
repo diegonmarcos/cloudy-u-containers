@@ -11,7 +11,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator), in the same release. */
-const HIERARCHY_SHA256 = "b8dd4cae957cabd130410f3dee46388751531a7fec8376a2ee65b668dd63336b";
+const HIERARCHY_SHA256 = "03e93d2a271a6b4ff891e79d8259aaa1fbfbd4ced5879e88e0e8ffa9de81bb82";
 
 /** The tool names of every register*Tools in mcp/tools (meta.ts is the retired stdio server's, not in the registry). */
 function toolNames(): string[] {
@@ -34,7 +34,7 @@ t("the hierarchy file is the pinned one (same bytes as cloudy-c3-api, generated 
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
   assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "agi", "stores", "ops", "configs"]); // #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab
-  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row"]);
+  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["prov_services", "prov_domains", "prov_self", "hosts_users", "hosts_kernel", "hosts_container", "st_shared", "st_host"]);
   assert.deepEqual(h.sections.find((s) => s.id === "ops")!.children!.map((g) => g.id), ["alerts", "ops_health", "self_healing", "analytics", "obs"]);
   assert.deepEqual(h.containers.filters.map((f: any) => f.id), ["mcp", "api", "apps", "db", "repo"]);
 });
@@ -55,7 +55,7 @@ t("no mapping pattern is dead: each one matches a registered tool", () => {
 
 t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "obs.finops.cloud_summary"), "home");
-  assert.equal(ownerOfTool(h, "obs.finops.oci_costs"), "infra/bare/providers");
+  assert.equal(ownerOfTool(h, "obs.finops.oci_costs"), "infra/prov_services/providers");
   assert.equal(ownerOfTool(h, "obs.health.mail_up"), "projects/prj-unix/prj-unix-cloudy/docs/services/svc_mail/mail/tables");
   assert.equal(ownerOfTool(h, "obs.health.drift"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.health.cloud"), "ops/ops_health/summary");
@@ -64,10 +64,10 @@ t("an exact pattern beats a prefix, a longer prefix beats a shorter", () => {
   assert.equal(ownerOfTool(h, "devops.workflows.gha_trigger"), "stores/workflows/stores_workflows");
   assert.equal(ownerOfTool(h, "devops.build.secrets_status"), "network/home/net/security");
   assert.equal(ownerOfTool(h, "devops.build.ship"), "stores/releases/stores_releases");
-  assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/bare/storage");
+  assert.equal(ownerOfTool(h, "devops.docker.volume_ls"), "infra/st_shared/storage");
   assert.equal(ownerOfTool(h, "devops.docker.ps"), "containers/all/table");
   assert.equal(ownerOfTool(h, "obs.debug.docker_logs_search"), "ops/obs/logs");
-  assert.equal(ownerOfTool(h, "obs.debug.phone_logs"), "infra/personal/gadgets");
+  assert.equal(ownerOfTool(h, "obs.debug.phone_logs"), "infra/hosts_users/gadgets");
   assert.equal(ownerOfTool(h, "no.such.tool"), null);
 });
 
@@ -98,8 +98,8 @@ t("peers-control: the merged cloudy-android-mcp tools are all in the registry an
   const peers = names.filter((x) => x.startsWith("peers.")).map((x) => x.slice(6)).sort();
   assert.deepEqual(peers, ["adb_autoconnect", "adb_pair", "adb_status", "app_action", "app_screenshot", "app_ui_tree", "apps", "call", "crashes", "docs", "force_stop", "grant", "input", "logcat", "logcat_full", "mesh_call", "mesh_health", "mesh_tools", "opendive_run_goal", "screencap", "shell", "versions", "wake",
     "webbrain_run_goal", "webview_click", "webview_fill", "webview_navigate", "webview_read", "webview_screenshot", "webview_scroll", "webview_status", "webview_stop", "webview_tabs"]);
-  for (const p of peers) assert.equal(ownerOfTool(h, `peers.${p}`), "infra/personal/gadgets");
-  for (const p of ["phone_public", "phone_mesh", "phone_logs"]) assert.equal(ownerOfTool(h, `obs.debug.${p}`), "infra/personal/gadgets");
+  for (const p of peers) assert.equal(ownerOfTool(h, `peers.${p}`), "infra/hosts_users/gadgets");
+  for (const p of ["phone_public", "phone_mesh", "phone_logs"]) assert.equal(ownerOfTool(h, `obs.debug.${p}`), "infra/hosts_users/gadgets");
 });
 
 t("every node a tool lives on is a real leaf of the tree, scoped containers pages inherit", () => {

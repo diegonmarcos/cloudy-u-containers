@@ -79,7 +79,7 @@
    "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib": 1,
    "Apache-2.0 AND Python-2.0": 1,
    "Apache-2.0 OR BSD-3-Clause": 1,
-   "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0": 1,
+   "BSD-3-Clause AND 0BSD AND MIT AND CC0-1.0": 1,
    "GPL-2.0-only": 1,
    "MIT License, Apache License, Version 2.0": 1,
    "MIT-CMU": 1,
@@ -107,6 +107,11 @@
   "cloud-webmail": {
    "path": "user-comm_cloud-webmail/src/code/arm64/webapp",
    "upstream": "Bulwark Webmail (fork lineage root-fr/jmap-webmail, MIT)",
+   "licence": "AGPL-3.0-only"
+  },
+  "cloud-webmail-rendered": {
+   "path": "user-comm_cloud-webmail/dist/code/arm64/webapp",
+   "upstream": "Bulwark Webmail (fork lineage root-fr/jmap-webmail, MIT), the rendered copy of the src tree",
    "licence": "AGPL-3.0-only"
   },
   "google-workspace-mcp": {
@@ -304,6 +309,7 @@
     "user-ai_cloudy-ai-agents-api/src/code/Dockerfile",
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
     "user-ai_cloudy-ai-claude-api/src/code/Dockerfile",
+    "user-ai_cloudy-ai-memory-api/dist/code/arm64/Dockerfile",
     "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
@@ -357,6 +363,7 @@
     "user-ai_cloudy-ai-agents-api/src/code/Dockerfile",
     "user-ai_cloudy-ai-claude-api/dist/code/arm64/Dockerfile",
     "user-ai_cloudy-ai-claude-api/src/code/Dockerfile",
+    "user-ai_cloudy-ai-memory-api/dist/code/arm64/Dockerfile",
     "user-ai_hermes-agent/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
@@ -1140,7 +1147,7 @@
    "version": "0.1",
    "scope": "shipped",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "crates.io 0.1.92",
+   "licence_source": "crates.io 0.1.95",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:aws-config": {
@@ -1451,7 +1458,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "crates.io 1.1.11",
+   "licence_source": "crates.io 1.2.0",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:fs2": {
@@ -1628,7 +1635,7 @@
    "version": "0.1",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "crates.io 0.1.22",
+   "licence_source": "crates.io 0.1.23",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:insta": {
@@ -1652,7 +1659,7 @@
    "version": "0.11",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "crates.io 0.11.26",
+   "licence_source": "crates.io 0.11.27",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:libc": {
@@ -1675,7 +1682,7 @@
    "version": "0.12",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "crates.io 0.19.2",
+   "licence_source": "crates.io 0.19.3",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:magika": {
@@ -1864,7 +1871,7 @@
    "version": "0.27",
    "scope": "shipped",
    "licence": "BSD-3-Clause",
-   "licence_source": "crates.io 1.8.5",
+   "licence_source": "crates.io 1.8.6",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:regex": {
@@ -1906,7 +1913,7 @@
    "version": "0.12",
    "scope": "shipped",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "crates.io 0.13.5",
+   "licence_source": "crates.io 0.13.6",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:rusqlite": {
@@ -2123,7 +2130,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "MIT OR Apache-2.0",
-   "licence_source": "crates.io 2.0.24",
+   "licence_source": "crates.io 2.0.27",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:tiktoken-rs": {
@@ -2183,7 +2190,7 @@
    "version": "1",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "crates.io 1.55.0",
+   "licence_source": "crates.io 1.55.1",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "cargo:tokio-rustls": {
@@ -3545,10 +3552,13 @@
   "docker:alpine": {
    "kind": "docker",
    "declared_in": [
+    "infra-bld_cloud-builder-x/dist/code/amd64/Dockerfile",
     "infra-bld_gha-runner/dist/code/arm64/Dockerfile",
     "infra-dat_backup-borg/build.json",
+    "infra-dat_backup-borg/dist/code/arm64/Dockerfile",
     "infra-dat_backup-borg/src/build.json",
     "infra-dat_backup-bup/build.json",
+    "infra-dat_backup-bup/dist/code/arm64/Dockerfile",
     "infra-dat_backup-bup/src/build.json",
     "infra-net_mesh-v6-shim-analytics/build.json",
     "infra-net_mesh-v6-shim-analytics/dist/code/amd64/Dockerfile",
@@ -3568,6 +3578,7 @@
     "infra-obs_dagu/dist/code/arm64/Dockerfile",
     "infra-obs_dagu/src/code/Dockerfile",
     "infra-ops_agents-tmp-reaper/build.json",
+    "infra-ops_agents-tmp-reaper/dist/code/arm64/Dockerfile",
     "infra-ops_agents-tmp-reaper/src/build.json",
     "infra-ops_agents-tmp-reaper/src/code/Dockerfile",
     "infra-ops_disk-janitor/build.json",
@@ -3575,6 +3586,7 @@
     "infra-ops_disk-janitor/src/build.json",
     "infra-ops_disk-janitor/src/code/Dockerfile",
     "infra-ops_idle-waker/build.json",
+    "infra-ops_idle-waker/dist/code/arm64/Dockerfile",
     "infra-ops_idle-waker/src/build.json",
     "user-ai_db-agent/build.json",
     "user-ai_db-agent/dist/code/amd64/Dockerfile",
@@ -3649,6 +3661,7 @@
    "kind": "docker",
    "declared_in": [
     "infra-net_cloudflared/build.json",
+    "infra-net_cloudflared/dist/code/amd64/Dockerfile",
     "infra-net_cloudflared/src/build.json"
    ],
    "version": "cloudflare/cloudflared:2026.9.3",
@@ -3714,6 +3727,8 @@
     "infra-obs_matomo/src/code/Dockerfile",
     "infra-obs_reports/src/Dockerfile",
     "user-ai_cloudy-ai-memory-api/build.json",
+    "user-ai_cloudy-ai-memory-api/dist/code/arm64/Dockerfile",
+    "user-ai_cloudy-ai-memory-api/src/build.json",
     "user-comm_cloud-mail-intel-api/build.json",
     "user-comm_cloud-mail-intel-api/dist/code/arm64/Dockerfile",
     "user-comm_cloud-mail-intel-api/src/build.json",
@@ -4343,7 +4358,8 @@
   "docker:ghcr.io/diegonmarcos/cloud-webmail-binaries": {
    "kind": "docker",
    "declared_in": [
-    "user-comm_cloud-webmail/build.json"
+    "user-comm_cloud-webmail/build.json",
+    "user-comm_cloud-webmail/src/build.json"
    ],
    "version": "ghcr.io/diegonmarcos/cloud-webmail-binaries:latest",
    "scope": "runtime",
@@ -4366,7 +4382,8 @@
   "docker:ghcr.io/diegonmarcos/cloudy-ai-api-binaries": {
    "kind": "docker",
    "declared_in": [
-    "infra-ai_cloudy-ai-api/build.json"
+    "infra-ai_cloudy-ai-api/build.json",
+    "infra-ai_cloudy-ai-api/src/build.json"
    ],
    "version": "ghcr.io/diegonmarcos/cloudy-ai-api-binaries:latest",
    "scope": "runtime",
@@ -4389,7 +4406,8 @@
   "docker:ghcr.io/diegonmarcos/cloudy-ai-memory-api": {
    "kind": "docker",
    "declared_in": [
-    "user-ai_cloudy-ai-memory-api/build.json"
+    "user-ai_cloudy-ai-memory-api/build.json",
+    "user-ai_cloudy-ai-memory-api/src/build.json"
    ],
    "version": "ghcr.io/diegonmarcos/cloudy-ai-memory-api:latest",
    "scope": "runtime",
@@ -5121,6 +5139,8 @@
     "infra-ai_am-api/dist/code/arm64/Dockerfile",
     "infra-ai_am-api/src/build.json",
     "infra-ai_cloudy-ai-api/build.json",
+    "infra-ai_cloudy-ai-api/dist/code/arm64/Dockerfile",
+    "infra-ai_cloudy-ai-api/src/build.json",
     "infra-api_c3-public-api/build.json",
     "infra-api_c3-public-api/dist/code/arm64/Dockerfile",
     "infra-api_c3-public-api/src/Dockerfile.native",
@@ -5196,6 +5216,8 @@
     "user-comm_chat-mattermost/dist/code/arm64/Dockerfile",
     "user-comm_chat-mattermost/src/code/arm64/Dockerfile",
     "user-comm_cloud-webmail/build.json",
+    "user-comm_cloud-webmail/dist/code/arm64/Dockerfile",
+    "user-comm_cloud-webmail/src/build.json",
     "user-comm_cloud-webmail/src/code/arm64/Dockerfile",
     "user-news_capital-stack-news-gdelt-api/build.json",
     "user-news_capital-stack-news-gdelt-api/dist/code/arm64/Dockerfile",
@@ -5942,6 +5964,7 @@
   "npm:@dnd-kit/core": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^6.3.1",
@@ -5949,11 +5972,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (6.3.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@dnd-kit/sortable": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^10.0.0",
@@ -5961,11 +5985,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (10.0.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@dnd-kit/utilities": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.2.2",
@@ -5973,11 +5998,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.2.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@eslint/js": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^9.39.4",
@@ -5985,7 +6011,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (10.0.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@fastify/cors": {
    "kind": "npm",
@@ -6106,6 +6132,7 @@
    "kind": "npm",
    "declared_in": [
     "user-comm_chat-mattermost/src/code/chat-ui-e2e/package.json",
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "1.49.1",
@@ -6117,6 +6144,7 @@
   "npm:@tailwindcss/postcss": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^4.2.4",
@@ -6124,19 +6152,20 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (4.3.5)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tanstack/react-virtual": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.13.24",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.15.4)",
+   "licence_source": "registry.npmjs.org latest (3.15.5)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tesseract.js-data/deu": {
    "kind": "npm",
@@ -6207,6 +6236,7 @@
   "npm:@testing-library/dom": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^10.4.1",
@@ -6214,11 +6244,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (10.4.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@testing-library/jest-dom": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^6.9.1",
@@ -6226,11 +6257,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (8.0.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@testing-library/react": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^16.3.1",
@@ -6238,11 +6270,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (16.3.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-color": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6250,11 +6283,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-image": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6262,11 +6296,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-link": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6274,11 +6309,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-placeholder": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6286,11 +6322,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-table": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6298,11 +6335,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-table-cell": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6310,11 +6348,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-table-header": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6322,11 +6361,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-table-row": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6334,11 +6374,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-text-align": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6346,11 +6387,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-text-style": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6358,11 +6400,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/extension-underline": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6370,11 +6413,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/pm": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6382,11 +6426,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/react": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6394,11 +6439,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@tiptap/starter-kit": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.22.4",
@@ -6406,7 +6452,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.35.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@types/better-sqlite3": {
    "kind": "npm",
@@ -6451,6 +6497,7 @@
     "infra-api_cloudy-c3-api/src/code/package.json",
     "infra-api_google-personal-mcp/src/code/package.json",
     "user-ai_cloud-cgc-pub-mcp/src/code/package.json",
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json",
     "user-news_capital-stack-news-gdelt-api/src/code/package.json"
    ],
@@ -6489,6 +6536,7 @@
   "npm:@types/qrcode": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^1.5.6",
@@ -6496,11 +6544,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (1.5.6)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@types/react": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^19.2.7",
@@ -6508,11 +6557,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (19.3.4)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@types/react-dom": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^19.2.3",
@@ -6520,35 +6570,38 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (19.3.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@typescript-eslint/eslint-plugin": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^8.59.0",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (8.77.0)",
+   "licence_source": "registry.npmjs.org latest (8.79.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@typescript-eslint/parser": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^8.59.0",
    "scope": "dev",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (8.77.0)",
+   "licence_source": "registry.npmjs.org latest (8.79.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@vitejs/plugin-react": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^6.0.1",
@@ -6556,11 +6609,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (6.4.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:@vitest/ui": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^4.1.5",
@@ -6568,11 +6622,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (5.1.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:asn1js": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.0.10",
@@ -6580,7 +6635,7 @@
    "licence": "BSD-3-Clause",
    "licence_source": "registry.npmjs.org latest (4.1.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:better-sqlite3": {
    "kind": "npm",
@@ -6599,6 +6654,7 @@
   "npm:clsx": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^2.1.1",
@@ -6606,11 +6662,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (2.1.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:date-fns": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^4.1.0",
@@ -6618,11 +6675,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (4.4.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:dompurify": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.4.12",
@@ -6630,7 +6688,7 @@
    "licence": "(MPL-2.0 OR Apache-2.0)",
    "licence_source": "registry.npmjs.org latest (3.5.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:esbuild": {
    "kind": "npm",
@@ -6639,6 +6697,7 @@
     "infra-net_wireguard-mesh/src/code/package.json",
     "user-comm_chat-mattermost/dist/code/arm64/cloud-chat-ui/webapp/package.json",
     "user-comm_chat-mattermost/src/code/arm64/cloud-chat-ui/webapp/package.json",
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^0.20.0",
@@ -6650,6 +6709,7 @@
   "npm:eslint": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^9.39.4",
@@ -6657,11 +6717,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (10.17.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:eslint-plugin-react": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^7.37.5",
@@ -6669,11 +6730,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (7.37.5)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:eslint-plugin-react-hooks": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^7.1.1",
@@ -6681,11 +6743,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (7.1.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:fake-indexeddb": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^6.2.5",
@@ -6693,7 +6756,7 @@
    "licence": "Apache-2.0",
    "licence_source": "registry.npmjs.org latest (6.2.9)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:fast-xml-parser": {
    "kind": "npm",
@@ -6741,6 +6804,7 @@
   "npm:globals": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^17.5.0",
@@ -6748,11 +6812,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (17.15.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:husky": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^9.1.7",
@@ -6760,7 +6825,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (9.1.7)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:imapflow": {
    "kind": "npm",
@@ -6772,12 +6837,13 @@
    "version": "^1.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (2.15.2)",
+   "licence_source": "registry.npmjs.org latest (2.15.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:jalaali-js": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^2.0.0",
@@ -6785,7 +6851,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (2.0.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:jest": {
    "kind": "npm",
@@ -6802,6 +6868,7 @@
   "npm:jsdom": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json",
     "user-data_cloudy-browser-headless/src/code/package.json"
    ],
@@ -6810,11 +6877,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (31.3.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:jszip": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.10.1",
@@ -6822,11 +6890,12 @@
    "licence": "(MIT OR GPL-3.0-or-later)",
    "licence_source": "registry.npmjs.org latest (3.10.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:lucide-react": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^1.8.0",
@@ -6834,7 +6903,7 @@
    "licence": "ISC",
    "licence_source": "registry.npmjs.org latest (1.96.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:mailparser": {
    "kind": "npm",
@@ -6846,12 +6915,13 @@
    "version": "^3.7.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (3.15.13)",
+   "licence_source": "registry.npmjs.org latest (3.15.17)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:next": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^16.2.6",
@@ -6859,11 +6929,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (16.5.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:next-intl": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^4.13.3",
@@ -6871,7 +6942,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (4.17.5)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:nodemailer": {
    "kind": "npm",
@@ -6884,7 +6955,7 @@
    "version": "^6.9.16",
    "scope": "shipped",
    "licence": "MIT-0",
-   "licence_source": "registry.npmjs.org latest (11.3.0)",
+   "licence_source": "registry.npmjs.org latest (11.4.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:nunjucks": {
@@ -6896,12 +6967,13 @@
    "version": "^3.2.4",
    "scope": "shipped",
    "licence": "BSD-2-Clause",
-   "licence_source": "registry.npmjs.org latest (3.2.4)",
+   "licence_source": "registry.npmjs.org latest (3.2.5)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:otpauth": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^9.5.0",
@@ -6909,11 +6981,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (9.6.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:pdfjs-dist": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^6.0.227",
@@ -6921,7 +6994,7 @@
    "licence": "Apache-2.0",
    "licence_source": "registry.npmjs.org latest (6.5.438)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:pino": {
    "kind": "npm",
@@ -6937,6 +7010,7 @@
   "npm:pkijs": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.4.0",
@@ -6944,7 +7018,7 @@
    "licence": "BSD-3-Clause",
    "licence_source": "registry.npmjs.org latest (4.0.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:playwright-core": {
    "kind": "npm",
@@ -6960,18 +7034,20 @@
   "npm:postal-mime": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^2.7.4",
    "scope": "shipped",
    "licence": "MIT-0",
-   "licence_source": "registry.npmjs.org latest (4.3.0)",
+   "licence_source": "registry.npmjs.org latest (4.3.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:pvtsutils": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^1.3.6",
@@ -6979,11 +7055,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (1.3.6)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:qrcode": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^1.5.4",
@@ -6991,11 +7068,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (1.5.4)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:react": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^19.2.5",
@@ -7003,11 +7081,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (19.3.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:react-dom": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^19.2.5",
@@ -7015,7 +7094,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (19.3.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:sass": {
    "kind": "npm",
@@ -7032,6 +7111,7 @@
   "npm:sonner": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^2.0.7",
@@ -7039,11 +7119,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (2.0.8)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:tailwind-merge": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^3.4.0",
@@ -7051,11 +7132,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (3.7.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:tailwindcss": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^4.2.4",
@@ -7063,7 +7145,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (4.3.5)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:tesseract.js": {
    "kind": "npm",
@@ -7101,7 +7183,7 @@
    "version": "^4.19.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "registry.npmjs.org latest (4.23.16)",
+   "licence_source": "registry.npmjs.org latest (4.23.18)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "npm:turndown": {
@@ -7129,6 +7211,7 @@
   "npm:tw-animate-css": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^1.4.0",
@@ -7136,7 +7219,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (1.5.0)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:typescript": {
    "kind": "npm",
@@ -7156,6 +7239,7 @@
     "infra-net_wireguard-mesh/dist/code/arm64/package.json",
     "infra-net_wireguard-mesh/src/code/package.json",
     "user-ai_cloud-cgc-pub-mcp/src/code/package.json",
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json",
     "user-news_capital-stack-news-gdelt-api/src/code/package.json"
    ],
@@ -7179,6 +7263,7 @@
   "npm:vitest": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^4.1.5",
@@ -7186,11 +7271,12 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (5.1.2)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:webcrypto-liner": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^1.4.3",
@@ -7198,7 +7284,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (1.4.3)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "npm:wrangler": {
    "kind": "npm",
@@ -7271,6 +7357,7 @@
   "npm:zustand": {
    "kind": "npm",
    "declared_in": [
+    "user-comm_cloud-webmail/dist/code/arm64/webapp/package.json",
     "user-comm_cloud-webmail/src/code/arm64/webapp/package.json"
    ],
    "version": "^5.0.12",
@@ -7278,7 +7365,7 @@
    "licence": "MIT",
    "licence_source": "registry.npmjs.org latest (5.1.1)",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
-   "within_upstream_module": "cloud-webmail"
+   "within_upstream_module": "cloud-webmail-rendered"
   },
   "pypi:accelerate": {
    "kind": "pypi",
@@ -7325,7 +7412,7 @@
    "version": "any-llm-sdk>=1.0.0; python_version >= '3.11'",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.59.3 license",
+   "licence_source": "pypi.org 1.60.0 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:ast-grep-cli": {
@@ -7349,7 +7436,7 @@
    "version": "boto3>=1.28.0",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 1.45.8 license",
+   "licence_source": "pypi.org 1.45.9 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:click": {
@@ -7414,7 +7501,7 @@
    "version": "fastapi==0.115.6",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 0.168.5 license_expression",
+   "licence_source": "pypi.org 0.170.3 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:fastembed": {
@@ -7437,7 +7524,7 @@
    "version": "fastmcp>=3.1.1",
    "scope": "shipped",
    "licence": "Apache-2.0",
-   "licence_source": "pypi.org 4.2.11 license_expression",
+   "licence_source": "pypi.org 4.2.12 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)",
    "within_upstream_module": "google-workspace-mcp"
   },
@@ -7465,7 +7552,7 @@
    "version": "flask-cors==4.0.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 6.0.5 license_expression",
+   "licence_source": "pypi.org 6.1.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:gallery-dl": {
@@ -7591,7 +7678,7 @@
    "version": "instaloader==4.14.1",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 4.16.1 license",
+   "licence_source": "pypi.org 4.16.2 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:jinja2": {
@@ -7615,7 +7702,7 @@
    "version": "langchain-core>=1.3.3,<4.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 1.9.6 license",
+   "licence_source": "pypi.org 1.9.8 license",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:langchain-ollama": {
@@ -7735,8 +7822,8 @@
    ],
    "version": "numpy>=1.24.0",
    "scope": "shipped",
-   "licence": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
-   "licence_source": "pypi.org 2.5.5 license_expression",
+   "licence": "BSD-3-Clause AND 0BSD AND MIT AND CC0-1.0",
+   "licence_source": "pypi.org 2.6.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:ollama": {
@@ -8218,7 +8305,7 @@
    "version": "tree-sitter-language-pack>=0.10.0",
    "scope": "shipped",
    "licence": "MIT",
-   "licence_source": "pypi.org 2.2.0 license_expression",
+   "licence_source": "pypi.org 2.3.0 license_expression",
    "transitive": "not resolved (needs a package-manager resolution; see script docstring)"
   },
   "pypi:twine": {

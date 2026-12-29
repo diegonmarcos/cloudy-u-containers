@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "b8dd4cae957cabd130410f3dee46388751531a7fec8376a2ee65b668dd63336b";
+const HIERARCHY_SHA256 = "03e93d2a271a6b4ff891e79d8259aaa1fbfbd4ced5879e88e0e8ffa9de81bb82";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -78,8 +78,8 @@ t("every route is also served under its tree path: tree -> legacy round-trips fo
 t("the tree of the owner: Infra, Containers, Ops, and the other top sections, with example canonical paths", () => {
   assert.equal(canonicalPath(h, "/workflows/gha"), "/stores/workflows/stores_workflows/workflows/gha");
   assert.equal(canonicalPath(h, "/workflows/dagu"), "/stores/workflows/stores_workflows/workflows/dagu");
-  assert.equal(canonicalPath(h, "/cloud/oci/costs"), "/infra/bare/providers/cloud/oci/costs");
-  assert.equal(canonicalPath(h, "/ai/usage"), "/infra/apis/api_ai/ai/usage");
+  assert.equal(canonicalPath(h, "/cloud/oci/costs"), "/infra/prov_services/providers/cloud/oci/costs");
+  assert.equal(canonicalPath(h, "/ai/usage"), "/infra/prov_services/api_ai/ai/usage");
   assert.equal(canonicalPath(h, "/security/scan"), "/network/home/net/security/security/scan");
   assert.equal(canonicalPath(h, "/security/wireguard"), "/network/home/net/wgmesh/security/wireguard");
   assert.equal(canonicalPath(h, "/services"), "/containers/all/table/services");
@@ -92,6 +92,11 @@ t("the tree of the owner: Infra, Containers, Ops, and the other top sections, wi
   // #2149 a nested page (Stores > Factory > By host > Catalog / Installed / History) and a deep Projects leaf keep their routes under the full tree path
   assert.equal(canonicalPath(h, "/mail/stack"), "/projects/prj-unix/prj-unix-cloudy/docs/services/svc_mail/mail/tables/mail/stack");
   assert.equal(rewriteTreeUrl(h, "/projects/prj-unix/prj-unix-cloudy/docs/services/svc_mail/mail/tables/mail/stack", L), "/mail/stack");
+});
+
+t("#2468 a tree path of the Infra layout before the regrouping keeps serving", () => {
+  assert.equal(rewriteTreeUrl(h, "/infra/bare/providers/cloud/oci/costs", L), "/cloud/oci/costs");
+  assert.equal(rewriteTreeUrl(h, "/infra/apis/api_ai/ai/usage?n=1", L), "/ai/usage?n=1");
 });
 
 t("#2149 the factory pages own the per-host endpoints, the c3-store routes and the phone reports, and every tree path round-trips", () => {
@@ -146,7 +151,7 @@ t("Containers filters and projects: kind by name rule then category, project by 
 
 t("the sections are the Cloud-C3 app's, in the app's order", () => {
   assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "agi", "stores", "ops", "configs"]  /* #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab */);
-  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["bare", "personal", "apis", "domains_row"]);
+  assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["prov_services", "prov_domains", "prov_self", "hosts_users", "hosts_kernel", "hosts_container", "st_shared", "st_host"]);
   assert.deepEqual(h.sections.find((s) => s.id === "ops")!.children!.map((g) => g.id), ["alerts", "ops_health", "self_healing", "analytics", "obs"]);
   assert.deepEqual(h.sections.find((s) => s.id === "stores")!.children!.map((g) => g.id), ["tickets", "agents", "workflows", "releases", "deployments"]);
 });
@@ -166,7 +171,7 @@ t("#2168 Stores pins: Workflows | Releases | Deployments with their pages, and e
     ["agents", ["stores_agents_active", "stores_agents_idle", "stores_agents_history"]],
     ["workflows", ["stores_commits", "stores_workflows", "stores_queues", "stores_builds"]],
     ["releases", ["stores_releases", "stores_images", "stores_bin"]],
-    ["deployments", ["stores_deployments", "stores_drift"]],
+    ["deployments", ["stores_deployments", "stores_drift", "stores_wasm", "stores_js", "stores_deploy_actions"]],
   ]);
   // every old way of writing a Stores page path resolves, through the rename, to the route the page owns today
   const old: [string, string][] = [

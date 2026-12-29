@@ -29,6 +29,15 @@
    "pin_doc": "user-comm_cloud-webmail/VENDOR.md (tag 1.9.2)"
   },
   {
+   "id": "cloud-webmail-rendered",
+   "path": "user-comm_cloud-webmail/dist/code/arm64/webapp",
+   "upstream": "Bulwark Webmail (fork lineage root-fr/jmap-webmail, MIT), the rendered copy of the src tree",
+   "licence": "AGPL-3.0-only",
+   "repo": "https://github.com/bulwarkmail/webmail.git",
+   "ref": "2f1192bb3285dea2c8b8ece461d52967fe0e6706",
+   "pin_doc": "user-comm_cloud-webmail/VENDOR.md (tag 1.9.2)"
+  },
+  {
    "id": "google-workspace-mcp",
    "path": "infra-api_google-workspace-mcp/src/code",
    "upstream": "google_workspace_mcp (Taylor Wilsdon)",
