@@ -148,7 +148,7 @@
       "params_mode": "object",
       "urls": [
         "http://cloudy-c3-api.mesh.diegonmarcos.com:8081/mcp/stores",
-        "https://api.diegonmarcos.com/cloudy-c3-api/mcp/stores"
+        "https://c3-pvt.diegonmarcos.com/cloudy-c3-api/mcp/stores"
       ]
     }
   },

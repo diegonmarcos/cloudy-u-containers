@@ -8,7 +8,8 @@
 //   C  a write or admin tool sits in a read-only group
 //   D  the router's tools/list is not exactly search_tools/describe_tool/call_tool/list_servers, or is over
 //      the byte budget (about 500 tokens), or router-tools.ts lists anything but SURFACE
-//   E  a router server or -mcp alias has no c3-pvt route in the rendered hub Caddyfile (vault excepted)
+//   E  a router server or -mcp alias has no c3-pvt route in the rendered hub Caddyfile (vault excepted), or a public
+//      url is not on c3-pvt (the retired api. host redirects to another origin, which drops the bearer: 401)
 //   F  a fresh agent cannot find "grant a GCP IAM role" / "list phone apps" as the top hit of one search
 // Every rule is proven by a planted mutant that must turn the check red.
 import { readFileSync } from "node:fs";
@@ -71,6 +72,7 @@ export function check({ fresh, cat, goCatText, md, surface, routerSrc, httpSrc, 
   // E
   const paths = c3pvtPaths(caddy);
   for (const [name, s] of Object.entries(cat.servers)) {
+    for (const u of s.urls.filter((x) => x.startsWith("https://") && !x.startsWith("https://c3-pvt.diegonmarcos.com/"))) bad.push(`E ${name}: public url ${u} is not on c3-pvt`);
     for (const u of s.urls.filter((x) => x.startsWith("https://c3-pvt.diegonmarcos.com/"))) {
       const p = u.split("/")[3];
       if (!paths.has(p)) bad.push(`E ${name}: public url path /${p} has no c3-pvt route`);
@@ -118,6 +120,7 @@ const mutants = [
   ["D router-tools lists more than SURFACE", (c) => { c.routerSrc = c.routerSrc.replace("tools: SURFACE as any", "tools: [...SURFACE, extra] as any"); }, "D"],
   ["D legacy surface served by default", (c) => { c.httpSrc = c.httpSrc.replace('process.env.ROUTER_SURFACE === "legacy"', "true"); }, "D"],
   ["E alias route removed", (c) => { c.caddy = c.caddy.replace("handle_path /cloudy-c3-mcp/*", "handle_path /cloudy-c3-mcp-gone/*"); }, "E"],
+  ["E public url back on the retired api host", (c) => { c.cat.servers["c3-stores"].urls[1] = "https://api.diegonmarcos.com/cloudy-c3-api/mcp/stores"; }, "E"],
   ["E vault exposed on c3-pvt", (c) => { c.caddy = c.caddy.replace("      handle_path /cloudy-all-mcp/*", "      handle_path /cloud-vault-mcp/* {}\n      handle_path /cloudy-all-mcp/*"); }, "E"],
   ["F grant wrapper removed", (c) => { c.cat.tools = c.cat.tools.filter((t) => t.name !== "gcp.iam.grant_role"); }, "F"],
 ];

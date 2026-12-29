@@ -131,7 +131,7 @@
    "identity": "the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates",
    "urls": [
     "http://cloudy-c3-api.mesh.diegonmarcos.com:8081/mcp/stores",
-    "https://api.diegonmarcos.com/cloudy-c3-api/mcp/stores"
+    "https://c3-pvt.diegonmarcos.com/cloudy-c3-api/mcp/stores"
    ],
    "params_mode": "object"
   }

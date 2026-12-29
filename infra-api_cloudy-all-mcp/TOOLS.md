@@ -20,7 +20,7 @@ Tools: 621 in 121 groups. Access: read = changes nothing; write = changes fleet/
 | google-workspace-mcp | g-workspace, workspace | the owner's Google Workspace account, through google-workspace-mcp's own OAuth grant (the router forwards the call and never sees a token); pass user_google_email = the owner's Workspace address | http://g-workspace-mcp.mesh.diegonmarcos.com:3104/mcp<br>https://c3-pvt.diegonmarcos.com/google-workspace-mcp/mcp |
 | google-personal-mcp | g-personal | the owner's personal Gmail accounts, with the app passwords held by google-personal-mcp | http://g-personal-mcp.mesh.diegonmarcos.com:3106/mcp<br>https://c3-pvt.diegonmarcos.com/google-personal-mcp/mcp |
 | services | cloud-services-mcp | the per-service API credentials held by cloud-services-mcp | http://c3-services-mcp.mesh.diegonmarcos.com:3101/mcp<br>https://c3-pvt.diegonmarcos.com/cloud-services-mcp/mcp |
-| c3-stores | c3-store, cloudy-c3-stores | the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates | http://cloudy-c3-api.mesh.diegonmarcos.com:8081/mcp/stores<br>https://api.diegonmarcos.com/cloudy-c3-api/mcp/stores |
+| c3-stores | c3-store, cloudy-c3-stores | the c3 API (cloudy-c3-api on oci-apps): mesh-trusted callers or the fleet bearer; writes dispatch only the existing CI workflows with the fleet GitHub token and never bypass disk, consent or provenance gates | http://cloudy-c3-api.mesh.diegonmarcos.com:8081/mcp/stores<br>https://c3-pvt.diegonmarcos.com/cloudy-c3-api/mcp/stores |
 
 ## Groups
 
