@@ -47,7 +47,9 @@ hostname $(hostname)
 table.chain local_rewrites {
     optional_step regexp "(.+)\+(.+)@(.+)" "$1@$3"
     optional_step static {
-        entry postmaster postmaster@$(primary_domain)
+        # every declared build.json#users.*.aliases: the alias local part delivers to that user's mailbox
+        entry postmaster me@$(primary_domain)
+        entry noreply no-reply@$(primary_domain)
     }
 }
 
