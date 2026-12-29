@@ -1,7 +1,8 @@
 {
   "name": "backup-borg",
   "taxonomy": {"group": "Infra Apps", "category": "Ops-Backup"},
-  "enabled": false,
+  "enabled": true,
+  "_enabled_doc": "#2428: declared as running; the daily vault-db-backup on oci-apps writes into borg-server.",
   "description": "Media Backups SSH Server (Borg deduplication)",
   "category": "data",
   "deploy": {

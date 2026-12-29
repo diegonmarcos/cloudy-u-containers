@@ -172,7 +172,7 @@ export function parseShipLog(text: string): ParsedLog {
 // ── jobs and runs ────────────────────────────────────────────────────────
 
 export interface GhStep { number: number; name: string; status: string; conclusion: string | null; started_at?: string | null; completed_at?: string | null }
-export interface GhJob { id: number; name: string; status: string; conclusion: string | null; created_at?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: GhStep[] }
+export interface GhJob { id: number; name: string; status: string; conclusion: string | null; created_at?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: GhStep[]; runner_name?: string | null }
 export interface GhRun { id: number; run_number: number; display_title?: string; status: string; conclusion: string | null; event?: string; head_sha: string; created_at?: string | null; run_started_at?: string | null; updated_at?: string | null; html_url?: string }
 
 export type JobState = "queued" | "running" | "success" | "failure" | "skipped" | "cancelled";
@@ -194,6 +194,7 @@ export interface JobView {
   runS: number | null;           // completed - started (or now - started while it runs)
   steps: { n: number; name: string; state: JobState; startedAt: number | null; completedAt: number | null }[];
   stepNow: string;               // "step 7/12 - Ship via cloud-builder" for a running job, else ""
+  runner: string;                // GitHub's runner_name, "" until a runner took the job
   log: ParsedLog | null;
 }
 
@@ -209,7 +210,7 @@ export function jobView(j: GhJob, log: ParsedLog | null, nowS: number): JobView 
     id: j.id, kind: k.kind, vm: k.vm, name: j.name, state, url: j.html_url ?? "", createdAt, startedAt, completedAt,
     queuedS: createdAt !== null ? (startedAt !== null ? Math.max(0, startedAt - createdAt) : state === "queued" ? Math.max(0, nowS - createdAt) : null) : null,
     runS: startedAt !== null ? Math.max(0, (completedAt ?? (state === "running" ? nowS : startedAt)) - startedAt) : null,
-    steps, stepNow: cur ? `step ${Math.min(steps.length, done + 1)}/${steps.length} - ${cur.name}` : "", log,
+    steps, stepNow: cur ? `step ${Math.min(steps.length, done + 1)}/${steps.length} - ${cur.name}` : "", runner: j.runner_name ?? "", log,
   };
 }
 
