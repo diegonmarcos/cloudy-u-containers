@@ -274,7 +274,10 @@
   "users": {
     "admin": {
       "name": "me",
-      "pass_env": "ME_PASSWORD"
+      "pass_env": "ME_PASSWORD",
+      "aliases": [
+        "postmaster"
+      ]
     },
     "noreply": {
       "name": "no-reply",
@@ -417,6 +420,7 @@
     "proxy-listeners": { "cmd": "python3 test-apply-listeners.py", "cwd": "src" },
     "session-tracer": { "cmd": "python3 test-apply-tracers.py", "cwd": "src" },
     "mailbox-tree": { "cmd": "python3 test-apply-mailbox-tree.py", "cwd": "src" },
-    "tls-cert-reload": { "cmd": "python3 test-apply-tls-cert.py", "cwd": "src" }
+    "tls-cert-reload": { "cmd": "python3 test-apply-tls-cert.py", "cwd": "src" },
+    "aliases": { "cmd": "python3 test-apply-aliases.py", "cwd": "src" }
   }
 }

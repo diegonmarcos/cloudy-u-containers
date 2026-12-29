@@ -44,21 +44,24 @@ check "every chunk green -> the union of the dists is staged" "$(staged)" "svc-a
 check "nothing outside dist is staged" "$(g diff --cached --name-only | grep -cv '/dist/' || true)" 0
 clean
 
-res="$t/r2"; chunk "$res/0" svc-a svc-b; chunk "$res/1" svc-c; rm "$res/1/ok"
-bash "$collect" "$r" "$res" 2 svc-a svc-b svc-c >/dev/null 2>&1 && { echo "FAIL a failed chunk was collected"; fail=1; } || echo "PASS a failed chunk (no ok marker) refuses the run"
-check "a failed chunk -> nothing is staged, not even the green chunks" "$(staged)" ""
+# #2412: a chunk that never reported fails only its own services; the green chunk is still staged and the rest named.
+res="$t/r2"; chunk "$res/0" svc-a svc-b; mkdir -p "$res/1"
+FAILED_OUT="$t/f2" bash "$collect" "$r" "$res" 2 svc-a svc-b svc-c >/dev/null 2>&1 && echo "PASS an unfinished chunk does not refuse the others" || { echo "FAIL unfinished chunk refused the run"; fail=1; }
+check "an unfinished chunk -> only the green chunk is staged" "$(staged)" "svc-a/dist/c svc-b/dist/bin svc-b/dist/c"
+check "an unfinished chunk -> its service is listed" "$(cut -f1 "$t/f2" | tr '\n' ' ')" "svc-c "
 clean
 
 res="$t/r3"; chunk "$res/0" svc-a svc-b
-bash "$collect" "$r" "$res" 2 svc-a svc-b svc-c >/dev/null 2>&1 && { echo "FAIL a missing chunk was collected"; fail=1; } || echo "PASS a chunk that never reported refuses the run"
-check "a missing chunk -> nothing is staged" "$(staged)" ""
+FAILED_OUT="$t/f3" bash "$collect" "$r" "$res" 2 svc-a svc-b svc-c >/dev/null 2>&1 || { echo "FAIL a missing chunk refused the run"; fail=1; }
+check "a missing chunk -> its service is listed" "$(cut -f1 "$t/f3" | tr '\n' ' ')" "svc-c "
 clean
 
 res="$t/r4"; chunk "$res/0" svc-a svc-b; chunk "$res/1" svc-c
 bash "$collect" "$r" "$res" 2 svc-a svc-b >/dev/null 2>&1 && { echo "FAIL a foreign service was collected"; fail=1; } || echo "PASS a chunk with a service the run was not given refuses the run"
 clean
 res="$t/r5"; chunk "$res/0" svc-a
-bash "$collect" "$r" "$res" 1 svc-a svc-c >/dev/null 2>&1 && { echo "FAIL an uncovered service was accepted"; fail=1; } || echo "PASS a service no chunk rendered refuses the run"
+FAILED_OUT="$t/f5" bash "$collect" "$r" "$res" 1 svc-a svc-c >/dev/null 2>&1 || { echo "FAIL an uncovered service refused the run"; fail=1; }
+check "a service no chunk rendered is listed as failed" "$(cut -f1 "$t/f5")" "svc-c"
 clean
 
 res="$t/r6"; mkdir -p "$res/0"; echo 9 > "$r/svc-a/src/c"; echo 2 > "$r/svc-a/dist/c"; g add -A
@@ -72,29 +75,53 @@ bash "$collect" "$r" "$res" 2 svc-a svc-b svc-c >/dev/null && echo "PASS every d
 check "every dist already fresh -> nothing staged" "$(staged)" ""
 clean
 
-# mutant: a collect whose refusals do not stop it (no gate) commits the green chunks of a red run
-mut=$(mktemp); sed -e 's/^set -euo pipefail$/set -uo pipefail/' -e 's/ exit 1; }$/ }/' "$collect" > "$mut"
+# mutant: a collect whose refusals do not stop it stages a patch that reaches outside dist
+mut="$t/collect-mutant.sh"; sed -e 's/^set -euo pipefail$/set -uo pipefail/' -e 's/ exit 1; }$/ }/' "$collect" > "$mut"
 grep -q 'nothing is committed" >&2; exit 1; }' "$mut" && { echo "FAIL the gate mutant is not a mutant"; fail=1; }
-res="$t/r8"; chunk "$res/0" svc-a svc-b; chunk "$res/1" svc-c; rm "$res/1/ok"
-bash "$mut" "$r" "$res" 2 svc-a svc-b svc-c >/dev/null 2>&1 || true
-[ -n "$(staged)" ] && echo "PASS the mutant without the gate is caught (it stages a red run)" || { echo "FAIL the mutant went unnoticed"; fail=1; }
-rm -f "$mut"; clean
+bash "$mut" "$r" "$t/r6" 1 svc-a >/dev/null 2>&1 || true
+[ -n "$(staged)" ] && echo "PASS the mutant without the gate is caught (it stages a stray path)" || { echo "FAIL the mutant went unnoticed"; fail=1; }
+clean
+
+# ── render-dist-chunk.sh: each service on its own (#2412) ──
+one="$here/render-dist-chunk.sh"
+fixture() { # repo dir: svc-good renders, svc-bad half-writes its dist then fails, svc-stray writes outside dist
+  local d=$1 s; mkdir -p "$d"; git -C "$d" init -q -b main
+  for s in svc-good svc-bad svc-stray; do mkdir -p "$d/$s/src" "$d/$s/dist"; echo 1 > "$d/$s/dist/c"; echo 1 > "$d/$s/src/c"; done
+  echo 'echo 2 > dist/c' > "$d/svc-good/build.sh"
+  echo 'set -e; echo half > dist/c; echo new > dist/partial; echo "error: secret mount missing"; false; true' > "$d/svc-bad/build.sh"
+  echo 'set -e; echo 2 > dist/c; echo 2 > src/c' > "$d/svc-stray/build.sh"
+  git -C "$d" add -A; git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+}
+# the chunk script reaches the secret-mount guard beside itself, so a mutant copy lives in a copy of the layout
+mkdir -p "$t/shared/test"; cp "$here/test/render-dist-secret-mounts-guard.sh" "$t/shared/test/"
+fixture "$t/c"; REINJECT="" COURIER_BEFORE="" bash "$one" "$t/c" "$t/out" svc-bad svc-good svc-stray >/dev/null && echo "PASS a failing service does not fail the chunk" || { echo "FAIL chunk exit"; fail=1; }
+check "one service failing still renders the others" "$(cat "$t/out/ok")" "svc-good"
+check "the failure list names each failed service and its step" "$(cut -f1,2 "$t/out/failed" | tr '\t\n' ': ')" "svc-bad:build svc-stray:stray "
+grep -q 'secret mount missing' "$t/out/failed" && echo "PASS the failure list carries the error line" || { echo "FAIL no error line"; fail=1; }
+check "a failed service leaves its dist untouched" "$(cat "$t/c/svc-bad/dist/c"; ls "$t/c/svc-bad/dist")" "$(printf '1\nc')"
+check "the patch holds only the rendered service" "$(git -C "$t/c" apply --numstat "$t/out/dist.patch" | cut -f3)" "svc-good/dist/c"
+# mutant: without the discard, the failed service's half-written dist survives
+sed '/back to the index: nothing of this service stays/d' "$one" > "$t/shared/render-dist-chunk.sh"
+fixture "$t/c2"; REINJECT="" COURIER_BEFORE="" bash "$t/shared/render-dist-chunk.sh" "$t/c2" "$t/out2" svc-bad svc-good >/dev/null 2>&1 || true
+[ "$(cat "$t/c2/svc-bad/dist/c")" = 1 ] && { echo "FAIL the no-discard mutant went unnoticed"; fail=1; } || echo "PASS the no-discard mutant is caught"
 
 # ── render-dist.yml wiring ──
 # (the job text goes through a file: `awk | grep -q` dies of SIGPIPE under pipefail once grep has its match)
 jobhas() { job "$1" > "$t/job.txt"; grep -q${3:-} -- "$2" "$t/job.txt"; }
 job() { awk -v j="$1" '/^jobs:/{in_jobs=1; next} in_jobs && /^  [a-z][a-z0-9_-]*:/{cur=$1; sub(":","",cur)} in_jobs && cur==j' "$wf"; }
-check "the workflow has the plan, render, commit and courier jobs" \
-  "$(awk '/^jobs:/{f=1;next} f && /^  [a-z][a-z0-9_-]*:/{sub(":","",$1); printf "%s ", $1}' "$wf" | sed 's/ $//')" "plan render commit courier"
+check "the workflow has the plan, render, commit, report and courier jobs" \
+  "$(awk '/^jobs:/{f=1;next} f && /^  [a-z][a-z0-9_-]*:/{sub(":","",$1); printf "%s ", $1}' "$wf" | sed 's/ $//')" "plan render commit report courier"
 jobhas render 'fail-fast: false' && echo "PASS render is a matrix that does not cancel its sibling chunks" || { echo "FAIL render fail-fast"; fail=1; }
 jobhas render 'chunk: ${{ fromJSON(needs.plan.outputs.chunks) }}' && echo "PASS the render matrix is the plan's chunks" || { echo "FAIL render matrix"; fail=1; }
 jobhas render 'ref: ${{ needs.plan.outputs.src_full }}' && echo "PASS every chunk renders the same source commit" || { echo "FAIL chunk ref"; fail=1; }
-jobhas commit "if: needs.render.result == 'success'" && echo "PASS the commit job runs only when every chunk succeeded" || { echo "FAIL commit condition"; fail=1; }
+jobhas render 'render-dist-chunk.sh' && echo "PASS each chunk renders through render-dist-chunk.sh" || { echo "FAIL chunk script not wired"; fail=1; }
+jobhas report 'exit 1' && echo "PASS the run goes red when a service did not render" || { echo "FAIL report job"; fail=1; }
+jobhas commit "needs.plan.result == 'success'" && echo "PASS the commit job runs even when a service failed" || { echo "FAIL commit condition"; fail=1; }
 jobhas commit 'render-dist-collect.sh' && echo "PASS the commit job stages through render-dist-collect.sh" || { echo "FAIL collect not wired"; fail=1; }
-for j in plan render courier; do
+for j in plan render report courier; do
   jobhas "$j" 'git (push|commit)|git/refs' E && { echo "FAIL the $j job writes to the repository"; fail=1; } || echo "PASS the $j job never commits, pushes or records refs"
 done
-jobhas courier "needs.render.result == 'success' && needs.commit.result == 'success'" && echo "PASS the courier reports a red chunk as a failed render" || { echo "FAIL courier JOB_OK"; fail=1; }
+jobhas courier "needs.render.result == 'success' && needs.commit.result == 'success'" && echo "PASS the courier reports a failed commit job as a failed render" || { echo "FAIL courier JOB_OK"; fail=1; }
 jobhas plan 'repository: diegonmarcos/cloudy-t-infra' && echo "PASS plan checks out 1_cicd, so the build.sh symlink check resolves (51271031156)" || { echo "FAIL plan lacks the 1_cicd checkout"; fail=1; }
 jobhas render 'timeout-minutes: 45' && echo "PASS each chunk keeps the 45-minute cap" || { echo "FAIL chunk timeout"; fail=1; }
 

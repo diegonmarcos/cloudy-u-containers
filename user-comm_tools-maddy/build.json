@@ -99,7 +99,8 @@
   "users": {
     "admin": {
       "name": "me",
-      "pass_env": "ME_PASSWORD"
+      "pass_env": "ME_PASSWORD",
+      "aliases": ["postmaster"]
     },
     "noreply": {
       "name": "no-reply",

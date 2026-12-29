@@ -199,4 +199,18 @@ grep -q 'shared_consumers "$from"' "$mut" && { echo "FAIL the _shared mutant is 
 want "the mutant without _shared consumers is caught" "$(bash "$mut" push "$s4" "$s5" "$t")" action ship
 rm -f "$mut"
 
+# #2412 partial render: svc-p rendered, svc-q did not -> Ship with svc-q deferred, watermark kept, no re-render loop.
+for n in p q; do mkdir -p "$t/svc-$n/src" "$t/svc-$n/dist"; echo '{}' > "$t/svc-$n/build.json"; echo '#!/bin/sh' > "$t/svc-$n/build.sh"; echo 1 > "$t/svc-$n/src/c"; echo 1 > "$t/svc-$n/dist/c"; done
+g add -A; g commit -qm "svc-p svc-q"; p0=$(g rev-parse HEAD)
+echo 2 > "$t/svc-p/src/c"; echo 2 > "$t/svc-q/src/c"; g commit -qam "both src"; p1=$(g rev-parse HEAD)
+echo 2 > "$t/svc-p/dist/c"; g commit -qam "ci(render-dist): svc-p"; p2=$(g rev-parse HEAD)
+partial() { RENDER_FAILED=svc-q RENDERED=svc-p RENDERED_FROM=$p1 bash "$1" workflow_dispatch "$p0" "$p2" "$t"; }
+out=$(partial "$decide")
+check "partial render -> ship, nothing re-rendered" ship "" "$p2" "$out"
+printf '%s\n' "$out" | grep -qx 'defer=svc-q' && echo "PASS partial render defers only the failed service" || { echo "FAIL partial defer: $out"; fail=1; }
+printf '%s\n' "$out" | grep -qx 'mark=' && echo "PASS partial render keeps the watermark" || { echo "FAIL partial mark: $out"; fail=1; }
+pm="$t/decide-mutant.sh"; sed "s/^  ''|true|false) ;;\$/  *) ;;/" "$decide" > "$pm"
+cmp -s "$pm" "$decide" && { echo "FAIL the partial mutant is not a mutant"; fail=1; }
+partial "$pm" | grep -qx 'action=ship' && { echo "FAIL the mutant that drops the partial case went unnoticed"; fail=1; } || echo "PASS the mutant that drops the partial case is caught"
+
 [ "$fail" = 0 ] && echo "courier-decide: all cases pass" || { echo "courier-decide: FAILED"; exit 1; }
