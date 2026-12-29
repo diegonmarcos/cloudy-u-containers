@@ -20,6 +20,7 @@
 // fleet's own repositories and nothing else.
 
 import { FastifyPluginAsync } from "fastify";
+import { publishingOff } from "../../shared/libs/dispatch-guard.js";
 
 const GH_API = "https://api.github.com";
 
@@ -168,6 +169,9 @@ export const registerWorkflowsRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: `repo not allowlisted: ${repo}` });
       if (!WORKFLOW_ID.test(workflow))
         return reply.code(400).send({ error: `invalid workflow id: ${workflow}` });
+      const off = publishingOff(inputs);
+      if (off.length)
+        return reply.code(400).send({ error: `publishing off is never dispatched: ${off.join(", ")} must be "true"` });
 
       const token = process.env.GITHUB_TOKEN;
       if (!token)

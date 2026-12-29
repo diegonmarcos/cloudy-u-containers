@@ -57,6 +57,7 @@
     "path": "/c3-infra-api/health"
   },
   "tests": {
+    "dispatch-guard": {"cmd": "node test-dispatch-guard.ts", "cwd": "src", "_doc": "POST /workflows/dispatch refuses any publish input that is not true."},
     "health-signals": {"cmd": "node test-health-signals.ts", "cwd": "src", "_doc": "#2248 edge status codes from the Caddy log, the declared devices the hub probes, DAG and runner events."},
     "host-probe": {
       "cmd": "node test-host-probe.ts",
