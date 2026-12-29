@@ -239,6 +239,7 @@
    "authelia-totp-repro.yml": "TESTS/Unit & contract",
    "build-json-links-guard.yml": "GUARDS/Repo rules",
    "c3-execd-test.yml": "TESTS/Unit & contract",
+   "c3-hierarchy-sync.yml": "DATA/Generated & regen",
    "c3-ml-routing-tests.yml": "TESTS/Unit & contract",
    "caddy-dist-refresh.yml": "DATA/Generated & regen",
    "caddy-liveness-image-guard.yml": "GUARDS/Repo rules",
