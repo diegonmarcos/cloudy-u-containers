@@ -168,7 +168,7 @@ describe('oauth token route - access token cache (#552)', () => {
   });
 
   it('preserves dots inside a JWT access token', async () => {
-    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJl';
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJl'; // gitleaks:allow (fixture: unsigned-looking test JWT, claim sub only)
     cookieStore.set('jmap_rt', 'refresh-token');
     seedCachedToken(jwt, 1500);
 

@@ -74,7 +74,7 @@ describe('JMAPClient resilience', () => {
       return client;
     }
 
-    // bearer
+    // bearer client
     fetchSpy.mockResolvedValueOnce(mockFetchResponse(200, session));
     const client = JMAPClient.withBearer('https://mail.example.com', 'token123', 'user@test.com');
     await client.connect();
