@@ -329,7 +329,6 @@
         },
         "infra-obs_ntfy": {
           "containers": [
-            "capital-stack-news-github-rss-api",
             "capital-stack-news-rss-api",
             "ntfy",
             "syslog-bridge"
