@@ -1,0 +1,29 @@
+# ops_backup-mail (#2235 #2473) - the only mailbox store (stalwart_stalwart_data on oci-apps) had no backup job.
+#   Google Drive B10_Backup/E1_Mail/stalwart-<date>.tar.gz.enc   (AES-256, the restic repository password)
+# Drive is used because OCI object storage is past Always Free: no new billed data. Newest 7 copies are kept.
+# Stalwart is paused only for the local copy of the volume (a crash-consistent RocksDB), never for the upload.
+schedule: "30 4 * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  - SSH: ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=30 -o ServerAliveInterval=60
+  - OCI_APPS: ubuntu@10.0.0.6
+  - LIB: /var/lib/dagu/dags/lib
+mail_on:
+  failure: true
+  success: false
+type: graph
+steps:
+  - name: backup-mail
+    command: |
+      tar -C "$LIB" -c mail-backup.sh mail-backup.py git-drive-backup.py \
+        | $SSH "$OCI_APPS" 'mkdir -p /var/tmp/mail-backup && tar -x -C /var/tmp/mail-backup' || exit 1
+      # the password goes over stdin, never on a command line
+      if ! $SSH "$OCI_APPS" bash -s <<REMOTE
+      export MAIL_BACKUP_PASSWORD="$(printenv RUSTIC_PASSWORD)"
+      exec bash /var/tmp/mail-backup/mail-backup.sh
+      REMOTE
+      then
+        curl -s -X POST "$NTFY_URL/ops_backups" -H "Title: Mail backup FAILED" -H "Priority: 5" -H "Tags: rotating_light,floppy_disk" \
+          -d "No new encrypted copy of the Stalwart mail store reached Google Drive. See the DAG log." || true
+        exit 1
+      fi
