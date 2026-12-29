@@ -135,6 +135,10 @@ let
                 + "_TYPES / _BRIEFING. Delete the field.")
     else null;
 
+  # #2414 the briefing names $AM_PROPOSE_TOKEN. Published through a compose `environment`, an unescaped `$` is
+  # substituted and the live token lands in the model context; `$$` reaches the container as a literal `$`.
+  composeLiteral = builtins.replaceStrings [ "$" ] [ "$$" ];
+
 in
 {
   inherit dir index entries pointer types briefing apiUrl;
@@ -147,7 +151,7 @@ in
     AGENT_MEMORY_INDEX    = index;
     AGENT_MEMORY_ENTRIES  = entries;
     AGENT_MEMORY_TYPES    = typesStr;
-    AGENT_MEMORY_BRIEFING = briefing;
+    AGENT_MEMORY_BRIEFING = composeLiteral briefing;
     # #2098 where container agents propose and recall (mesh, the oci-apps wg0 bind); the bearer
     # AM_PROPOSE_TOKEN comes from each container's own sops fragment, never from here.
     AM_API_URL            = apiUrl;
@@ -162,5 +166,5 @@ in
   # told three different things.
   aliasEnv = agentSpec:
     let a = agentSpec.memory_briefing_env or null;
-    in if a == null then {} else { "${a}" = briefing; };
+    in if a == null then {} else { "${a}" = composeLiteral briefing; };
 }
