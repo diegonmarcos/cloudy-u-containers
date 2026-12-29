@@ -15,6 +15,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, type ZodRawShape } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
+import { once } from "./idempotency.js";
 import { arrange, dispatcherOf, leaves, legacyOrchMethod, LEGACY_ORCH_DISPATCHER, loadHierarchy, type Hier } from "./tree.js";
 
 export interface ToolDef {
@@ -33,7 +34,9 @@ export class ToolRegistry {
     if (typeof rest[0] === "string") description = rest.shift();
     if (rest[0] && typeof rest[0] === "object") shape = rest.shift();
     if (this.defs.has(name)) throw new Error(`duplicate tool: ${name}`);
-    this.defs.set(name, { name, description, shape, handler });
+    // #2427 a repeated idempotency key (sent by the router in _meta) gets the first result instead of acting again.
+    const guarded = (...a: any[]) => once(name, a[a.length - 1], () => handler(...a));
+    this.defs.set(name, { name, description, shape, handler: guarded });
   }
 }
 

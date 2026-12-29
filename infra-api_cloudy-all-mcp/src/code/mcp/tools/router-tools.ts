@@ -20,7 +20,10 @@ export function registerRouterTools(server: Server, router: Router, facade: Faca
     switch (req.params.name) {
       case "search_tools": return passthrough(facade.search(a.query, a.limit));
       case "describe_tool": return passthrough(facade.describe(a.name));
-      case "call_tool": return passthrough(await facade.call(a.name, a.args, ctx));
+      case "call_tool": {
+        const key = (req.params._meta as Record<string, unknown> | undefined)?.["c3/idempotencyKey"];
+        return passthrough(await facade.call(a.name, a.args, { meshDirect: ctx?.meshDirect === true, idempotencyKey: typeof key === "string" ? key : undefined }));
+      }
       case "list_servers": return text(facade.listServers());
       // Hidden legacy surface (pre-#2110 clients, fetch-backends.mjs): not in tools/list.
       case "list_tools": return passthrough(await router.listTools(a.server));

@@ -72,7 +72,7 @@ mut("a feed under a non-open licence", (b) => { b.runtime.gtfs_feeds[0].license 
 mut("a keyed feed", (b) => { b.runtime.gtfs_feeds[0].url += "?api_key=x"; });
 mut("a feed with an auth header", (b) => { b.runtime.gtfs_feeds[0].headers = { Authorization: "x" }; });
 mut("a feed over http", (b) => { b.runtime.gtfs_feeds[0].rt = ["http://example.org/rt.pb"]; });
-mut("the hold dropped with no measurement", (b) => { delete b.build.ship_hold; });
+mut("the hold dropped with no measurement", (b) => { delete b.build.ship_hold; delete b.runtime.disk_gate.measured_free_gb; });
 mut("the gate lowered to 5 GB", (b) => { b.runtime.disk_gate.min_free_gb = 5; });
 mut("a published port", (b, hk, c) => c.replace('network_mode   = "host";', 'network_mode   = "host";\n      ports = [ "8093:8093" ];'));
 mut("the server starts before the import", (b, hk, c) => c.replace('condition = "service_completed_successfully"', 'condition = "service_started"'));

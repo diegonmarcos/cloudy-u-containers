@@ -2,6 +2,8 @@ package router
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"os"
@@ -52,7 +54,7 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r2)
 }
 
-func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, timeout time.Duration, fn func(context.Context, *mcp.ClientSession) error) error {
+func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, timeout time.Duration, retrySent bool, fn func(context.Context, *mcp.ClientSession) error) error {
 	var errs []string
 	for _, url := range e.URLs {
 		isPublic := strings.HasPrefix(url, "https://")
@@ -65,6 +67,7 @@ func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, timeout 
 		if isPublic {
 			hc.Transport = bearerTransport{token: tok}
 		}
+		sent := false
 		err := func() error {
 			cctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
@@ -74,12 +77,18 @@ func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, timeout 
 				return err
 			}
 			defer cs.Close()
+			sent = true
 			return fn(cctx, cs)
 		}()
 		if err == nil {
 			return nil
 		}
 		errs = append(errs, url+": "+err.Error())
+		// #2427: a sent write (or a call of unknown access) may be running: never send it again.
+		if sent && !retrySent {
+			errs = append(errs, "not retried: the call was already sent and may still be running; check the backend's audit log before calling again")
+			break
+		}
 	}
 	if len(errs) == 0 {
 		return errors.New("no endpoint configured")
@@ -90,7 +99,7 @@ func (c *ClientBackend) withSession(ctx context.Context, e ServerEntry, timeout 
 // ListTools pages through the child's tools/list.
 func (c *ClientBackend) ListTools(ctx context.Context, e ServerEntry) ([]ToolInfo, error) {
 	out := []ToolInfo{}
-	err := c.withSession(ctx, e, c.Timeout, func(ctx context.Context, cs *mcp.ClientSession) error {
+	err := c.withSession(ctx, e, c.Timeout, true, func(ctx context.Context, cs *mcp.ClientSession) error {
 		out = out[:0]
 		cursor := ""
 		for {
@@ -113,8 +122,12 @@ func (c *ClientBackend) ListTools(ctx context.Context, e ServerEntry) ([]ToolInf
 // CallTool forwards one tools/call and returns the child's *mcp.CallToolResult untouched.
 func (c *ClientBackend) CallTool(ctx context.Context, e ServerEntry, tool string, args map[string]any) (any, error) {
 	var res *mcp.CallToolResult
-	err := c.withSession(ctx, e, c.callTimeout(), func(ctx context.Context, cs *mcp.ClientSession) error {
-		r, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
+	o := callOptions(ctx)
+	if o.Key == "" {
+		o.Key = newKey()
+	}
+	err := c.withSession(ctx, e, c.callTimeout(), o.Read, func(ctx context.Context, cs *mcp.ClientSession) error {
+		r, err := cs.CallTool(ctx, &mcp.CallToolParams{Meta: mcp.Meta{"c3/idempotencyKey": o.Key}, Name: tool, Arguments: args})
 		res = r
 		return err
 	})
@@ -129,4 +142,10 @@ func (c *ClientBackend) callTimeout() time.Duration {
 		return c.CallTimeout
 	}
 	return c.Timeout
+}
+
+func newKey() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }

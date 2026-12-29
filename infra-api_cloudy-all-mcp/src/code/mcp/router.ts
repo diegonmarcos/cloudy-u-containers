@@ -11,6 +11,7 @@
 // Old names (cloud-mail-mcp, cloud-infra-mcp, ...) resolve through `aliases`
 // for one release after the rebrand (#1450).
 
+import { randomUUID } from "node:crypto";
 import { mayCarrySecrets, redactResult, redactText } from "./redact.ts";
 
 export interface ServerEntry {
@@ -29,8 +30,11 @@ export interface ToolInfo {
 
 export interface Backend {
   listTools(entry: ServerEntry): Promise<ToolInfo[]>;
-  callTool(entry: ServerEntry, tool: string, args: Record<string, unknown>): Promise<unknown>;
+  callTool(entry: ServerEntry, tool: string, args: Record<string, unknown>, opts?: CallOptions): Promise<unknown>;
 }
+
+/** #2427: `read` = the tool's catalogued access is read, so a sent call may be retried; `key` = the idempotency key. */
+export interface CallOptions { read?: boolean; key?: string }
 
 export type RouterError = { isError: true; content: Array<{ type: "text"; text: string }> };
 
@@ -90,7 +94,7 @@ export class Router {
     }
   }
 
-  async call(server: unknown, tool: unknown, args: unknown): Promise<unknown> {
+  async call(server: unknown, tool: unknown, args: unknown, opts: CallOptions = {}): Promise<unknown> {
     const e = this.resolve(server);
     if ("isError" in e) return e;
     if (typeof tool !== "string" || !tool.trim()) return fail("tool is required (see list_tools)");
@@ -105,7 +109,7 @@ export class Router {
         const near = tools.map((t) => t.name).filter((n) => n.includes(tool) || tool.includes(n)).slice(0, 8);
         return fail(`${e.name} has no tool '${tool}'.${near.length ? ` Similar: ${near.join(", ")}.` : ""} Use list_tools.`);
       }
-      const out = await this.backend.callTool(e, tool, a);
+      const out = await this.backend.callTool(e, tool, a, { read: opts.read === true, key: opts.key ?? randomUUID() });
       return mayCarrySecrets(e.name, tool, a) ? redactResult(out) : out;
     } catch (err) {
       // a failed command's message can quote its output

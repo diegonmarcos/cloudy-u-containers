@@ -222,6 +222,11 @@
     ]
   },
   "tests": {
+    "nonblocking": {
+      "cmd": "node --experimental-strip-types --no-warnings test-nonblocking.mts",
+      "cwd": "src/code",
+      "_doc": "#2427 tools use the async SSH path, one transport per request, a repeated idempotency key acts once."
+    },
     "fleet-maint": {
       "cmd": "node --experimental-strip-types --no-warnings test-fleet-maint.mts",
       "cwd": "src/code"
