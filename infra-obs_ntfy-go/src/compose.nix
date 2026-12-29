@@ -2,11 +2,10 @@
 # engine.nix serialises it via lib.generators.toYAML, merging compose-defaults.json.
 #
 # Shadow stage of ticket #1878: the Go port of the six ntfy Python sidecars runs beside the live ones on the same host,
-# one container per role from ONE image (the single static binary, subcommand as the command). NTFY_DRY_RUN=1 on every
-# sender: they log what they WOULD publish and never reach a topic, so no notification is duplicated. rss-gateway and
+# one container per role from ONE image (the single static binary, subcommand as the command). rss-gateway and
 # topic-scanner only read (ntfy poll over the WG address, cache.db opened read-only) and listen on their own ports on
-# the oci-apps WG IP. notify-broker and topic-scanner are LIVE (their Python originals run nowhere) and so is syslog-bridge;
-# github-rss stays dry-run until its 7-day parity run is clean. No Caddy route, no client, no secret mount. Host network: the live ntfy answers on 10.0.0.6:8090.
+# the oci-apps WG IP. notify-broker and topic-scanner are LIVE (their Python originals run nowhere) and so are syslog-bridge
+# and github-rss. No Caddy route, no client, no secret mount. Host network: the live ntfy answers on 10.0.0.6:8090.
 { buildJson, container }:
 
 let
@@ -81,7 +80,7 @@ in
         LISTEN = "${bind}:${toString buildJson.ports.notify_broker}";
         # LIVE (#1878, 2026-12-14): no Python notify-broker runs on any VM (checked on oci-apps, oci-analytics, oci-mail and
         # gcp-proxy: no container, process or unit; the .py is only an asset of the ntfy image), so there is no live sender
-        # to duplicate. NTFY_DRY_RUN stays on the senders that still have a live Python twin (github-rss, syslog-bridge).
+        # to duplicate.
         NOTIFY_POLICY_PATH = "/app/build-notify.json";
         NOTIFY_STATE_PATH = "/state/notify-state.json";
       };
@@ -98,7 +97,7 @@ in
       volumes = [ "github_rss_state:/state" ];
       environment = {
         TZ = "Europe/Paris";
-        NTFY_DRY_RUN = "1";
+        # LIVE (#1878, 2026-12-29): the Python twin is retired. Commits are not posted here (dev_commits-feed DAG).
         NTFY_URL = ntfy;
         SEEN_FILE = "/state/github-seen.json";
       };

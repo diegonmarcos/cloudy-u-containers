@@ -410,6 +410,12 @@ func (b *Bridge) Cycle() {
 				continue
 			}
 			n := BuildNotification(e, f.Icon)
+			// #2243 commits come from the commits API (infra-obs_dagu dev_commits-feed); posting them here too would
+			// post every push twice. Marked seen, as the Python bridge did.
+			if n.Topic == TopicCommits {
+				b.Seen[k] = float64(now().UnixNano()) / 1e9
+				continue
+			}
 			if b.send(n) {
 				// Same line as the Python bridge ("Sent [other] -> dev_releases: <title[:50]>..."): event type, lowercase.
 				b.logf("Sent [%s] -> %s: %s...", n.Type, n.Topic, runeCut(e.Title, 50))

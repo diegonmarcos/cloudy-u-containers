@@ -306,6 +306,7 @@
   "backup": {
     "enabled": true
   },
+  "_doc_github_rss": "#1878 2026-12-29: the Python github-rss sender is retired; ntfy-go-github-rss (infra-obs_ntfy-go) sends pull requests and releases, the dev_commits-feed DAG sends commits. src/code/github-rss-to-ntfy.py stays until 2027-01-12: rollback is reverting the commit and setting NTFY_DRY_RUN=1 on the Go sender.",
   "containers": {
     "app": {
       "container_name": "ntfy",
@@ -386,31 +387,6 @@
         "./assets/rss-gateway.py:/app/rss-gateway.py:ro",
         "./assets/profiles-config.json:/etc/ntfy/profiles-config.json:ro",
         "./assets/channels-config.json:/etc/ntfy/channels-config.json:ro"
-      ],
-      "env_file": false,
-      "depends_on": [
-        "app"
-      ],
-      "resources": {
-        "reservations": {
-          "memory": "8M"
-        }
-      },
-      "read_only": false
-    },
-    "github-rss": {
-      "container_name": "capital-stack-news-github-rss-api",
-      "image": "python:3.11-slim",
-      "port": null,
-      "port_env": null,
-      "dns": null,
-      "public": false,
-      "proxy": null,
-      "healthcheck": null,
-      "monitoring": null,
-      "volumes": [
-        "./github-rss-to-ntfy.py:/app/github-rss-to-ntfy.py:ro",
-        "./cache:/var/cache/ntfy"
       ],
       "env_file": false,
       "depends_on": [

@@ -11,7 +11,6 @@
     ntfyJson     = builtins.fromJSON (builtins.readFile ./build-ntfy.json);
     cNtfy        = ntfyJson.container;
     cSyslog      = (builtins.fromJSON (builtins.readFile ./build-syslog-bridge.json)).container;
-    cGithubRss   = (builtins.fromJSON (builtins.readFile ./build-capital-stack-news-github-rss-api.json)).container;
     cRssGateway  = buildJson.containers."rss-gateway";
     usersJson    = (builtins.fromJSON (builtins.readFile ./users.json)).users;
 
@@ -103,7 +102,7 @@
           }
         ];
         composeSpec = import ./compose.nix {
-          inherit buildJson cNtfy cSyslog cGithubRss cRssGateway;
+          inherit buildJson cNtfy cSyslog cRssGateway;
           # Pass full ntfy container JSON so compose can read svc.<name>.ip
           # for the Tier-3 wg-only bind (cloud-data-driven; never hardcoded).
           containerNtfy = ntfyJson;

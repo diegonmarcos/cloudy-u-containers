@@ -135,3 +135,23 @@ func TestBuildNotificationRoutesFeedTitles(t *testing.T) {
 		t.Fatalf("repo: %+v", n)
 	}
 }
+
+// #2243 the dev_commits-feed DAG is the one sender of commits: a whole cycle posts no push or branch event (and no inbox
+// copy of one), marks it seen, and still posts the other activity.
+func TestCycleLeavesCommitsToTheCommitsFeed(t *testing.T) {
+	entry := func(id, title string) string {
+		return `<entry><id>` + id + `</id><title>` + title + `</title><link href="https://github.com/o/r"/></entry>`
+	}
+	feed := `<feed xmlns="http://www.w3.org/2005/Atom">` + entry("1", "u pushed r") + entry("2", "u created a branch b") + entry("3", "u released v1") + `</feed>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, feed) }))
+	defer srv.Close()
+	pub := &ntfyc.DryRun{}
+	b := &Bridge{Feeds: []Feed{{Name: "f", URL: srv.URL, Icon: "octocat"}}, Pub: pub, Seen: map[string]float64{}}
+	b.Cycle()
+	if m := pub.Messages(); len(m) != 1 || m[0].Topic != TopicPRs || len(pub.Mirrors()) != 0 {
+		t.Fatalf("only the release is posted: %+v mirrors %+v", m, pub.Mirrors())
+	}
+	if len(b.Seen) != 3 {
+		t.Fatalf("every event is marked seen: %v", b.Seen)
+	}
+}
