@@ -21,9 +21,13 @@ on:
         description: "containers commit the Ship is about to deploy"
         required: true
         type: string
+      derive_run:
+        description: "#2468 cloudy-t-infra decl-derive run whose build-caddy*.json are validated instead of the committed ones"
+        required: false
+        type: string
   push:
     branches: [main]
-    paths: ['infra-sec_caddy/**', 'infra-sec_caddy-public/**', '_shared/edge-auth.*', '.github/workflows/caddy-validate-guard.yml']
+    paths: ['infra-sec_caddy/**', 'infra-sec_caddy-public/**', '_shared/edge-auth.*', '.github/workflows/caddy-validate-guard.yml', '.github/workflows/decl-apply.yml', '_shared/test/decl-apply-derive.test.sh']
   workflow_run:
     workflows: ["render-dist (re-render one service's committed dist/ in CI and push it)"]
     types: [completed]
@@ -65,6 +69,17 @@ jobs:
           echo "plugins: $plugins"
           "$(go env GOPATH)/bin/xcaddy" build $plugins --output "$RUNNER_TEMP/caddy"
           "$RUNNER_TEMP/caddy" version
+      - name: decl-apply derives before it validates (#2468)
+        run: bash _shared/test/decl-apply-derive.test.sh && bash _shared/test/decl-apply-derive.test.sh --selftest
+      - name: Take the documents derived from this commit (decl-apply only)
+        if: ${{ inputs.derive_run != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.CLOUD_INFRA_DISPATCH_TOKEN }}
+          RUN: ${{ inputs.derive_run }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN" -R diegonmarcos/cloudy-t-infra -n decl-derive -D "$RUNNER_TEMP/derived"
+          cp "$RUNNER_TEMP"/derived/build-caddy*.json _cloud-infra/1_cloud-configs/dist/
       - name: Build the dist of this commit, the one the Ship deploys (Ship gate only)
         if: ${{ inputs.sha != '' }}
         env:
