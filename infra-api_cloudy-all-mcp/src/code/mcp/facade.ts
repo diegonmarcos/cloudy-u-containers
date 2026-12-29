@@ -11,7 +11,7 @@ import { SearchIndex, type CatTool, type Catalogue } from "./search.ts";
 import { mailSwitches } from "./mail-switches.ts";
 
 /** What the transport knows about one request (never taken from the arguments). */
-export interface CallContext { meshDirect: boolean }
+export interface CallContext { meshDirect: boolean; idempotencyKey?: string }
 
 export class Facade {
   readonly index: SearchIndex;
@@ -87,7 +87,7 @@ export class Facade {
     const a = (args ?? {}) as Record<string, unknown>;
     const t = this.resolve(name);
     if ("isError" in t) return t;
-    if ("raw" in t) return this.router.call(t.raw.server, t.raw.tool, a);
+    if ("raw" in t) return this.router.call(t.raw.server, t.raw.tool, a, { key: ctx.idempotencyKey });
     // Tools the router serves itself (params_mode local): no backend call.
     if (t.backend.params_mode === "local") {
       if (t.name === "mail.intel.switches") return mailSwitches(a, { meshDirect: ctx.meshDirect, bearer: process.env.ROUTER_BEARER || process.env.FLEET_BEARER });
@@ -95,7 +95,7 @@ export class Facade {
     }
     const c = this.backendCall(t, a);
     if ("isError" in c) return c;
-    return this.router.call(c.server, c.tool, c.args);
+    return this.router.call(c.server, c.tool, c.args, { read: t.access === "read", key: ctx.idempotencyKey });
   }
 
   listServers() {

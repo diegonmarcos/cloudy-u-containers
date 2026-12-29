@@ -6,7 +6,7 @@ import { z } from "zod";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { exec } from "../../shared/libs/exec.js";
-import { sshExec } from "../../shared/libs/ssh.js";
+import { sshExecAsync } from "../../shared/libs/ssh.js";
 import { getConfig, getServiceDir, getServiceFolder, isSolutionTreeMissing, resolveVmId, getVmSshAlias, composeCd } from "../../shared/libs/config.js";
 import { BUILD_SCRIPT, SOLUTIONS_DIR, getSolutionRoots } from "../../shared/libs/paths.js";
 import { audit } from "../../shared/libs/audit.js";
@@ -313,7 +313,7 @@ export function registerDeliveryTools(server: McpServer) {
 
       const cmd = `${composeCd(remotePath)} && (docker compose run --rm backup-${backupType} 2>&1 || docker compose run --rm backup 2>&1)`;
 
-      const result = sshExec(vmId, cmd, 300_000);
+      const result = await sshExecAsync(vmId, cmd, 300_000);
       audit("devops.build.backup", `${backupType} ${service}@${getVmSshAlias(vmId)}`, result.ok ? "OK" : `FAILED (exit ${result.exitCode})`);
 
       return {

@@ -323,7 +323,9 @@ func (f *Facade) Call(ctx context.Context, name, args any) any {
 	if fl != nil {
 		return fl
 	}
-	return f.Router.Call(ctx, c.Server, c.Tool, c.Args)
+	o := callOptions(ctx)
+	o.Read = t.Access == "read"
+	return f.Router.Call(WithCallOptions(ctx, o), c.Server, c.Tool, c.Args)
 }
 
 // ServerRow is one row of the 2.0.0 list_servers.

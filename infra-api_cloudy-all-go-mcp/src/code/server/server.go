@@ -112,7 +112,8 @@ func New(r *router.Router, f *router.Facade) *mcp.Server {
 		},
 		"call_tool": func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			a := argsOf(req.Params.Arguments)
-			return passthrough(f.Call(ctx, a["name"], argValue(a))), nil
+			key, _ := req.Params.Meta["c3/idempotencyKey"].(string)
+			return passthrough(f.Call(router.WithCallOptions(ctx, router.CallOptions{Key: key}), a["name"], argValue(a))), nil
 		},
 		"list_servers": func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return text(f.ListServers()), nil
