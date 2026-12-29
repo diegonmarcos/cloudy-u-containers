@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "9abec1102a2098540cb6aaea20dca12c30d26530fd7c2554e2264f2eb1438bea";
+const HIERARCHY_SHA256 = "03e93d2a271a6b4ff891e79d8259aaa1fbfbd4ced5879e88e0e8ffa9de81bb82";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
