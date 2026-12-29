@@ -133,7 +133,8 @@ jobs:
         run: |
           set -euo pipefail
           git fetch -q origin +refs/courier/announced:refs/courier/announced 2>/dev/null || echo "no watermark yet"
-          export WATERMARK="$(git rev-parse -q --verify refs/courier/announced || true)"
+          # the ref points at an orphan commit holding the sha in its one file (a legacy ref still points at the commit itself)
+          export WATERMARK="$(git cat-file -p refs/courier/announced:sha 2>/dev/null || git rev-parse -q --verify refs/courier/announced || true)"
           bash _shared/courier-decide.sh "$EVENT" "$BEFORE" "$AFTER" . | tee -a "$GITHUB_OUTPUT"
 
       - name: Hand off to render-dist (no Ship dispatch from this push)
@@ -204,10 +205,16 @@ jobs:
           MARK: ${{ steps.decide.outputs.mark }}
         run: |
           set -euo pipefail
-          cur=$(git rev-parse -q --verify refs/courier/announced || true)
+          cur=$(git cat-file -p refs/courier/announced:sha 2>/dev/null || git rev-parse -q --verify refs/courier/announced || true)
           if [ -n "$cur" ] && git merge-base --is-ancestor "$MARK" "$cur"; then echo "watermark already at or past ${MARK}"; exit 0; fi
-          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/courier/announced" -f sha="$MARK" -F force=true >/dev/null 2>&1 \
-            || gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref=refs/courier/announced -f sha="$MARK" >/dev/null
+          # GITHUB_TOKEN may not point a ref at a commit whose workflow files differ from main's (403), so the ref gets
+          # an orphan commit whose tree is the one file `sha` holding $MARK.
+          api="repos/${GITHUB_REPOSITORY}/git"
+          blob=$(gh api -X POST "$api/blobs" -f content="$MARK" -f encoding=utf-8 --jq .sha)
+          tree=$(jq -n --arg s "$blob" '{tree:[{path:"sha",mode:"100644",type:"blob",sha:$s}]}' | gh api -X POST "$api/trees" --input - --jq .sha)
+          commit=$(jq -n --arg t "$tree" --arg m "courier watermark ${MARK}" '{message:$m,tree:$t,parents:[]}' | gh api -X POST "$api/commits" --input - --jq .sha)
+          gh api -X PATCH "$api/refs/courier/announced" -f sha="$commit" -F force=true >/dev/null \
+            || gh api -X POST "$api/refs" -f ref=refs/courier/announced -f sha="$commit" >/dev/null
           echo "watermark -> ${MARK}"
 
       # #401: a green courier is not a green build. This step finds the
