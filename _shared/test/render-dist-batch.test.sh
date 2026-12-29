@@ -105,6 +105,16 @@ sed '/back to the index: nothing of this service stays/d' "$one" > "$t/shared/re
 fixture "$t/c2"; REINJECT="" COURIER_BEFORE="" bash "$t/shared/render-dist-chunk.sh" "$t/c2" "$t/out2" svc-bad svc-good >/dev/null 2>&1 || true
 [ "$(cat "$t/c2/svc-bad/dist/c")" = 1 ] && { echo "FAIL the no-discard mutant went unnoticed"; fail=1; } || echo "PASS the no-discard mutant is caught"
 
+# Two good services that each leave the engine's build.log: the first one's log is not the second one's stray path.
+logs() { fixture "$1"; for s in svc-good svc-bad; do echo 'set -e; echo 2 > dist/c; echo log > build.log' > "$1/$s/build.sh"; done; git -C "$1" -c user.name=t -c user.email=t@t commit -qam logs; }
+logs "$t/c3"; REINJECT="" COURIER_BEFORE="" bash "$one" "$t/c3" "$t/out3" svc-good svc-bad >/dev/null 2>&1 || true
+check "two services leaving build.log both render" "$(cat "$t/out3/ok")" "svc-good svc-bad"
+check "no failure is listed for them" "$(cat "$t/out3/failed")" ""
+sed '/rm -f -- "${repo:?}\/${svc:?}\/build.log"/d' "$one" > "$t/shared/render-dist-chunk.sh"
+cmp -s "$t/shared/render-dist-chunk.sh" "$one" && { echo "FAIL the build.log mutant is not a mutant"; fail=1; }
+logs "$t/c4"; REINJECT="" COURIER_BEFORE="" bash "$t/shared/render-dist-chunk.sh" "$t/c4" "$t/out4" svc-good svc-bad >/dev/null 2>&1 || true
+[ "$(cat "$t/out4/ok")" = "svc-good svc-bad" ] && { echo "FAIL the mutant that keeps build.log went unnoticed"; fail=1; } || echo "PASS the mutant that keeps build.log is caught"
+
 # ── render-dist.yml wiring ──
 # (the job text goes through a file: `awk | grep -q` dies of SIGPIPE under pipefail once grep has its match)
 jobhas() { job "$1" > "$t/job.txt"; grep -q${3:-} -- "$2" "$t/job.txt"; }

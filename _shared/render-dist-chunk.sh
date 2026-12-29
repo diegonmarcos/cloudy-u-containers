@@ -54,6 +54,8 @@ for svc in "$@"; do
     echo "::error::$svc: $bad failed: ${line:-exit $rc}"
     git -C "$repo" checkout -q -- . ; git -C "$repo" clean -qfd   # back to the index: nothing of this service stays
   else
+    # its engine run log is not a render output and must not count as the NEXT service's stray path (run 52582932467)
+    rm -f -- "${repo:?}/${svc:?}/build.log"
     git -C "$repo" add -A -- "$svc/dist"
     done_ok="${done_ok:+$done_ok }$svc"
   fi
