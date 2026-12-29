@@ -60,6 +60,9 @@ export function declaredOps({ c, b, dir }, table = {}) {
   put("idle_after_min", c.idle_after_min ?? b.idle_after_min ?? row.idle_after_min);
   if (out.run_class) out.run_class_source = c.run_class ?? b.run_class ? "build.json" : "run-classes.json";
   put("mem_limit", (c.resources && c.resources.mem_limit) ?? (b.resources && b.resources.mem_limit));
+  // #2464 the CPU limit and framework columns of the Cloud C3 container pages
+  put("cpus", (c.resources && c.resources.cpus) ?? (b.resources && b.resources.cpus));
+  put("framework", c.framework ?? b.framework);
   put("volumes", (c.volumes || []).map((v) => String((typeof v === "string" ? v : v && (v.name || v.source)) || "").split(":")[0]).filter(Boolean).join(", "));
   put("depends_on", (Array.isArray(c.depends_on) ? c.depends_on : Object.keys(c.depends_on || {})).join(", "));
   if (b.backup && b.backup.enabled !== false) put("backup", (b.backup.volumes || []).join(", ") || "enabled");
