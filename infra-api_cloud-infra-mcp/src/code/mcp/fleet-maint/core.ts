@@ -254,7 +254,21 @@ export function createHandlers(deps: Deps) {
     disk: (a: { vm: string }, extra?: unknown) => run("disk.report", a.vm, extra, async () => {
       const { id, alias } = deps.vm(a.vm);
       const roots = (decl.data_roots as string[]).map(q).join(" ");
-      // every du runs at once and is cut at du_timeout_s: an MCP client gives up on a call after 60 s
+      // every du runs at once and is cut at du_timeout_s, and the preflight inputs are read while it runs: an MCP
+      // client gives up on a call after 60 s
+      const preflight = (async () => {
+        let yml = "";
+        try { yml = await github(`contents/.github/workflows/${ship.workflow}`, { accept: "application/vnd.github.raw+json" }); } catch { /* the declared fallback, named in the output */ }
+        const c = preflightConstants(yml, ship.preflight);
+        const host = deps.vm(ship.runner_host).alias;
+        const h = sections(await onVm(host, `echo @@DF
+df -Pm / | awk 'NR==2{print $2" "$4}'
+echo @@BURSTS
+sudo -n cat ${q(ship.burst_record)} || echo unreadable
+echo @@END`, 60_000));
+        return { c, h };
+      })();
+      preflight.catch(() => {});
       const s = sections(await onVm(alias, `${SYSTEM_PATH}
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 i=0
@@ -270,6 +284,7 @@ cat "$t/docker"
 echo @@DIRS
 for n in $(seq 1 $i); do cat "$t/$n"; done
 echo @@END`, 45_000));
+      const { c, h } = await preflight;
       if (!s.END) throw new Error("incomplete disk report from the VM");
       const dirs: Record<string, { path: string; bytes: number }[]> = {};
       const incomplete: string[] = [];
@@ -280,15 +295,6 @@ echo @@END`, 45_000));
         else { const [bytes, path] = l.split("\t"); if (path && path !== root) dirs[root]?.push({ path, bytes: Number(bytes) }); }
       }
 
-      let yml = "";
-      try { yml = await github(`contents/.github/workflows/${ship.workflow}`, { accept: "application/vnd.github.raw+json" }); } catch { /* the declared fallback, named in the output */ }
-      const c = preflightConstants(yml, ship.preflight);
-      const host = deps.vm(ship.runner_host).alias;
-      const h = sections(await onVm(host, `echo @@DF
-df -Pm / | awk 'NR==2{print $2" "$4}'
-echo @@BURSTS
-sudo -n cat ${q(ship.burst_record)} || echo unreadable
-echo @@END`, 60_000));
       const [total, free] = (h.DF?.[0] ?? "").split(" ").map(Number);
       const unreadable = !h.END || !total || !Number.isFinite(free) || (h.BURSTS ?? []).includes("unreadable");
       const freeGb = Math.floor(Number(s.ROOTK?.[0] ?? NaN) / 1048576);
