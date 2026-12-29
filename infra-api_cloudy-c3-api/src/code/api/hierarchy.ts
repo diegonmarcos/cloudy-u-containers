@@ -99,6 +99,22 @@ const OLD_STORES_LEAF: Record<string, string> = {
   "stores_workflow/commits": "stores_commits", "stores_workflow/queue": "stores_queues", "stores_workflow/apps": "stores_containers",
 };
 
+/** #2468 #2469 Infra was regrouped (Providers, Hosts, Storage) and the VPN tiers moved under Tunnels: a page's old tree path keeps serving. */
+const MOVED: Array<[string, string]> = [
+  ["infra/apis/api_ai", "infra/prov_services/api_ai"], ["infra/apis/api_scraper", "infra/prov_services/api_scraper"], ["infra/apis/api_endpoints", "infra/prov_self/api_endpoints"],
+  ["infra/bare/machines", "infra/hosts_kernel/machines"], ["infra/bare/node_python", "infra/hosts_container/node_python"], ["infra/bare/serverless", "infra/hosts_container/serverless"],
+  ["infra/bare/providers", "infra/prov_services/providers"], ["infra/bare/storage", "infra/st_shared/storage"], ["infra/domains_row", "infra/prov_domains"], ["infra/personal", "infra/hosts_users"],
+  ...["vpn_t0", "vpn_t1", "vpn_t2", "vpn_t3"].map((t): [string, string] => [`network/vpn/${t}`, `network/vpn/vpn_tunnels/${t}`]),
+];
+
+function movedSegs(s: string[]): string[] {
+  for (const [from, to] of MOVED) {
+    const f = from.split("/");
+    if (f.every((x, i) => s[i] === x)) return [...to.split("/"), ...s.slice(f.length)];
+  }
+  return s;
+}
+
 /** #2137 the Orch section was renamed Stores (ids `orch` -> `stores`, `orch_<page>` -> `stores_<page>`): a tree path written with the old names keeps serving. */
 export function renamedSegs(s: string[]): string[] {
   const r = s[0] !== "orch" ? s : s.map((x, i) => (i === 0 ? "stores" : i === 2 && x.startsWith("orch_") ? "stores_" + x.slice(5) : x));
@@ -114,7 +130,7 @@ export function rewriteTreeUrl(h: Hier, url: string, ls: Map<string, Leaf> = lea
   const q = url.indexOf("?");
   const path = q < 0 ? url : url.slice(0, q);
   const query = q < 0 ? "" : url.slice(q);
-  const s = renamedSegs(segs(path));
+  const s = movedSegs(renamedSegs(segs(path)));
   if (!s.length) return url;
   // the longest tree prefix first: a leaf is 1 (home), 2, 3 or (nested pages: Projects > ... > Mail > Stack, #2149 Stores > Factory > By host > Catalog) any number of segments
   for (let n = s.length - 1; n >= 1; n--) {
