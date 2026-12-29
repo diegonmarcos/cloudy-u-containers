@@ -17,7 +17,8 @@ in
       # #2249 (Fable, owner-approved): rotated json-file logs are gzip-compressed. Merged over the fleet default
       # (10m x 7, _shared/compose-defaults.json) by engine.nix's recursiveUpdate, so size and count are unchanged.
       logging.options.compress = "true";
-      environment = {
+      # containers.app.environment (build.json) holds the sized values, the data retention among them
+      environment = builtins.removeAttrs app.environment [ "_doc" ] // {
         ZO_HTTP_PORT  = appPort;
         ZO_HTTP_ADDR  = bindIp;
         ZO_GRPC_PORT  = "5081";
