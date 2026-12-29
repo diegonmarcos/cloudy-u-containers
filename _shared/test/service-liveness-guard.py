@@ -14,6 +14,7 @@ The live inputs come from CI over the mesh transport (fleet-liveness-guard.yml i
   service-liveness-guard.py --declared ROOT --running running.json --channels channels.json [--v6 v6.json]
         v6.json       {"<dns name>:<port>": {"aaaa": "fd0c:..."|"", "http6": <status, 0 = no answer>}, ...}
         running.json  {"<deploy.host>": ["container", ...], ...}   channels.json  the /alerts/channels answer
+  service-liveness-guard.py --deploy-paths ROOT   every service declared on a VM has a Ship target or a clock (#2462)
   service-liveness-guard.py --self-test     the judge on planted services: every mutation must turn it red
 """
 import glob
@@ -128,7 +129,52 @@ def judge_v6(services, v6):
     return bad
 
 
+def deploy_path_failures(services, root):
+    """#2462 a service declared on a VM must have something that deploys or runs it: a Ship target (build.sh, not held), or a
+    declared clock (runner.dagu: a DAG in this repo with a schedule). A held service that is not on_demand is held on purpose."""
+    bad = []
+    for d, b in sorted(services.items()):
+        host = (b.get("deploy") or {}).get("host")
+        if b.get("enabled") is False or host in LOCAL:
+            continue
+        held = (b.get("build") or {}).get("ship_hold") not in (None, False)
+        dag = (b.get("runner") or {}).get("dagu")
+        if dag:
+            path = os.path.join(root, dag)
+            if not (os.path.isfile(path) and re.search(r"(?m)^schedule:", open(path).read())):
+                bad.append(f"{d}: runner.dagu '{dag}' is not a scheduled DAG of this repo")
+        elif held and b.get("on_demand") not in (None, False, "false"):
+            bad.append(f"{d}: declared on {host}, held out of Ship and on_demand, with no runner: nothing ever runs it")
+        elif not held and not os.path.lexists(os.path.join(root, d, "build.sh")):  # a symlink to the engine in the infra repo
+            bad.append(f"{d}: declared on {host} with no Ship target (build.sh) and no runner")
+    return bad
+
+
+def self_test_deploy_paths():
+    import tempfile
+    with tempfile.TemporaryDirectory() as root:
+        for d in ("shipped", "nobuild"):
+            os.makedirs(os.path.join(root, d))
+        open(os.path.join(root, "shipped", "build.sh"), "w").close()
+        open(os.path.join(root, "clock.yaml"), "w").write('schedule: "*/15 * * * *"\n')
+        open(os.path.join(root, "manual.yaml"), "w").write("steps: []\n")
+        on = {"deploy": {"host": "vm1"}}
+        job = {**on, "on_demand": True, "build": {"ship_hold": "why"}, "runner": {"dagu": "clock.yaml"}}
+        ok = {"shipped": on, "job": job, "retired": {**on, "build": {"ship_hold": "why"}}}
+        assert deploy_path_failures(ok, root) == [], "shipped, clocked and held-on-purpose services must pass"
+        muts = {
+            "runner removed": {"job": {k: v for k, v in job.items() if k != "runner"}},
+            "runner DAG missing": {"job": {**job, "runner": {"dagu": "gone.yaml"}}},
+            "runner DAG without a schedule": {"job": {**job, "runner": {"dagu": "manual.yaml"}}},
+            "no Ship target": {"nobuild": on},
+        }
+        for m, s in muts.items():
+            assert deploy_path_failures(s, root), f"mutation not caught: {m}"
+    print(f"service-liveness-guard deploy paths: baseline green, {len(muts)} mutations caught")
+
+
 def self_test():
+    self_test_deploy_paths()
     svc = {"a": {"name": "a", "deploy": {"host": "vm1"}, "containers": {"app": {"container_name": "a-c"}}}}
     run = {"vm1": ["a-c"]}
     up = {"rows": [{"id": "svc:a", "status": "up"}]}
@@ -175,9 +221,17 @@ def self_test():
 def main(argv):
     if "--self-test" in argv:
         return self_test()
+    if "--deploy-paths" in argv:
+        root = argv[argv.index("--deploy-paths") + 1]
+        bad = deploy_path_failures(active_services(root), root)
+        for m in bad:
+            print("FAIL", m)
+        print(f"service-liveness-guard deploy paths: {len(bad)} failing")
+        sys.exit(1 if bad else 0)
     a = dict(zip(argv[::2], argv[1::2]))
     services = active_services(a.get("--declared", "."))
-    bad = judge(services, json.load(open(a["--running"])), json.load(open(a["--channels"])))
+    bad = deploy_path_failures(services, a.get("--declared", "."))
+    bad += judge(services, json.load(open(a["--running"])), json.load(open(a["--channels"])))
     if "--v6" in a:
         bad += judge_v6(services, json.load(open(a["--v6"])))
     for m in bad:

@@ -5,7 +5,7 @@ name: service-liveness guard (judge self-test)
 on:
   push:
     branches: [main]
-    paths: ['*/build.json', '_shared/test/service-liveness-guard.py', '.github/workflows/service-liveness-guard.yml']
+    paths: ['*/build.json', '*/build.sh', 'infra-obs_dagu/src/dags/*.yaml', '_shared/test/service-liveness-guard.py', '.github/workflows/service-liveness-guard.yml']
   workflow_dispatch:
 
 permissions:
@@ -18,3 +18,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 _shared/test/service-liveness-guard.py --self-test
+      - run: python3 _shared/test/service-liveness-guard.py --deploy-paths .

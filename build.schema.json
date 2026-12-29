@@ -71,6 +71,13 @@
       "type": "boolean",
       "description": "When true, this service is deployed to all VMs (deploy.host should be 'all')"
     },
+    "runner": {
+      "type": "object",
+      "description": "#2462 what runs a service that has no resident container: a scheduled DAG of this repo.",
+      "additionalProperties": false,
+      "required": ["dagu"],
+      "properties": {"dagu": {"type": "string"}}
+    },
     "on_demand": {
       "type": "boolean",
       "description": "When true, service is launched by CI/orchestration on demand (cloud-builder-x pattern). Health reports treat `absent from docker ps` as Info, not Critical. For a service that wakes on request (#2133, embeddings) the containers that are stopped while idle also carry containers.<role>.on_demand: true."
