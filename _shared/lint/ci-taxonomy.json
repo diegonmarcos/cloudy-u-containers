@@ -248,6 +248,7 @@
    "cloud-run-images.yml": "PIPELINE/Deploy",
    "cloud-xray-tests.yml": "TESTS/Unit & contract",
    "cloudy-ai-tokens-go-api-tests.yml": "TESTS/Unit & contract",
+   "decl-apply.yml": "DATA/Generated & regen",
    "dispatch-cloud-infra.yml": "OPS/Scheduled maintenance",
    "edge-auth-bearer-passthrough-guard.yml": "SEC/Access",
    "edge-auth-ws-guard.yml": "SEC/Access",
