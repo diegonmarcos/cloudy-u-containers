@@ -6,8 +6,8 @@ so the Cloud Chat router still resolves the error post). A failure stays in its 
      the success after a failure -> alert_resolve, the same finished run is posted once
   L  alert_clear (lib/alert-state.sh) posts to alert_resolve tagged from-<topic>; alert_fire stays in the alert topic
   P  weekly capacity and connection reports: priority 2 -> alert_resolve, priority 3 (flags something) stays
-  H  a failed Ship whose Deploy gate is annotated verdict='held' -> one priority-2 deploy_ship post with the dispatch
-     line and no priority-4 post; any other failed Ship (or unreadable annotations) -> ci_gha and deploy_ship
+  H  a failed Ship whose Deploy gate is annotated verdict='held' -> one priority-2 info to alert_resolve (from-deploy_ship)
+     with the dispatch line and no priority-4 post; any other failed Ship (or unreadable annotations) -> ci_gha and deploy_ship
   F  every curl post to alert_resolve carries a from-<topic> tag
   C  no channel declaration lists alert_resolve (ntfy topics, C3 channel catalogue, router topic_channels)
 Each is run again against a planted mutation and must turn red.   Run: python3 src/dags/test_errors_only_routing.py"""
@@ -150,7 +150,7 @@ def held_check(src):
     bad = []
     got = ship_posts(src, held)
     line = "gh workflow run ship.yml -R o/cloudy-t-infra -f services=infra-sec_caddy"
-    if len(got) != 1 or not got[0].startswith("deploy_ship|2|") or line not in got[0]: bad.append(f"held posts {got}")
+    if len(got) != 1 or not got[0].startswith("alert_resolve|2|") or line not in got[0]: bad.append(f"held posts {got}")
     for label, args in (("real failure", ("detect required a ship (verdict='ship')",)), ("unreadable annotations", (held, False))):
         got = sorted(p.split("|")[0] + "|" + p.split("|")[1] for p in ship_posts(src, *args))
         if got != ["ci_gha|4", "deploy_ship|4"]: bad.append(f"{label} posts {got}")
