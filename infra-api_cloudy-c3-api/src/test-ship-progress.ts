@@ -101,7 +101,8 @@ await t("job state is GitHub's own status and conclusion; queued and run time ar
   assert.equal(jobState({ status: "completed", conclusion: "skipped" }), "skipped");
   const now = Date.UTC(2026, 11, 16, 1, 10, 0) / 1000;
   const v = jobView({ id: 1, name: "Build → oci-apps", status: "completed", conclusion: "success", created_at: "2026-12-16T01:00:00Z", started_at: "2026-12-16T01:01:30Z", completed_at: "2026-12-16T01:06:30Z", steps: [] }, null, now)!;
-  assert.equal(v.queuedS, 90); assert.equal(v.runS, 300);
+  assert.equal(v.queuedS, 90); assert.equal(v.runS, 300); assert.equal(v.runner, "", "no runner reported is empty, never a guess");
+  assert.equal(jobView({ id: 4, name: "Deploy → oci-apps", status: "in_progress", conclusion: null, runner_name: "oci-apps-selfhost", steps: [] }, null, now)!.runner, "oci-apps-selfhost");
   const q = jobView({ id: 2, name: "Build → oci-mail", status: "queued", conclusion: null, created_at: "2026-12-16T01:09:00Z", steps: [] }, null, now)!;
   assert.equal(q.state, "queued"); assert.equal(q.queuedS, 60, "a job still waiting reports its wait so far");
   const r = jobView({ id: 3, name: "Deploy → oci-mail", status: "in_progress", conclusion: null, created_at: "2026-12-16T01:00:00Z", started_at: "2026-12-16T01:05:00Z",
