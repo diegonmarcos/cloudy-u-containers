@@ -65,9 +65,10 @@ steps:
           | @tsv' "$TMP.runs" > "$TMP.tsv"
 
         while IFS="$(printf '\t')" read -r KEY WF CREATED CONCLUSION BRANCH HTML_URL WF_NAME AGE FILE EVENT FRESH <&3; do
-          # A Ship whose Deploy gate says verdict='held' (#1886: only auth-plane services changed) is not an error: one
-          # priority-2 info to deploy_ship carries the dispatch line, and neither priority-4 post is made. An unreadable
-          # job list or annotation falls through to the error posts.
+          # A Ship whose Deploy gate says verdict='held' (#1886: only auth-plane services changed) is not an error: neither
+          # priority-4 post is made. One priority-2 info with the dispatch line goes to alert_resolve tagged
+          # from-deploy_ship (#2398: no channel gets an info post). An unreadable job list or annotation falls through to
+          # the error posts.
           if [ "$repo/$FILE" = "cloudy-t-infra/ship.yml" ] && [ "$CONCLUSION" = failure ] && [ "$AGE" = recent ] &&
              ! grep -qxF "$KEY" "$STATE/$repo.posted"; then
             RUN_API="https://api.github.com/repos/${GH_ORG}/${repo}"
@@ -81,10 +82,10 @@ steps:
                 jq -r '[.[]? | .message | select(test("verdict=.held.")) | capture("services=(?<s>[A-Za-z0-9_,-]+)").s][0] // empty' || true)
             fi
             if [ -n "$HELD" ]; then
-              if curl -sf -o /dev/null -X POST "$NTFY_URL/deploy_ship" \
+              if curl -sf -o /dev/null -X POST "$NTFY_URL/alert_resolve" \
                 -H "Title: [${repo}] ${WF_NAME}: held" \
                 -H "Priority: 2" \
-                -H "Tags: lock,rocket" \
+                -H "Tags: lock,from-deploy_ship" \
                 -H "Click: ${HTML_URL}" \
                 -d "$(printf "Held auth-plane services, not deployed (#1886): %s\n\nDispatch when approved:\ngh workflow run ship.yml -R %s/%s -f services=%s\n\nRun: %s" "$HELD" "$GH_ORG" "$repo" "$HELD" "$HTML_URL")"; then
                 printf '%s\n' "$KEY" >> "$STATE/$repo.deployed"
