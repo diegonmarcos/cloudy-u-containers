@@ -110,16 +110,16 @@ def gha_check(src):
 
 
 STUB_SHIP = r'''#!/bin/sh
-out=; url=; prio=; body=
+out=; url=; prio=; body=; tags=
 while [ $# -gt 0 ]; do
-  case "$1" in -o) out=$2; shift ;; -H) case "$2" in "Priority: "*) prio=${2#Priority: } ;; esac; shift ;; -d) body=$2; shift ;; -w|-X|-m) shift ;; http*) url=$1 ;; esac
+  case "$1" in -o) out=$2; shift ;; -H) case "$2" in "Priority: "*) prio=${2#Priority: } ;; "Tags: "*) tags=${2#Tags: } ;; esac; shift ;; -d) body=$2; shift ;; -w|-X|-m) shift ;; http*) url=$1 ;; esac
   shift
 done
 case "$url" in
   */annotations) cat "$FIX/annotations.json" ;;
   */jobs\?*) cat "$FIX/jobs.json" ;;
   https://api.github.com/*) cat "$FIX/runs.json" > "$out"; printf 200 ;;
-  *) echo "${url##*/}|$prio|$(printf '%s' "$body" | tr '\n' ' ')" >> "$FIX/posts" ;;
+  *) echo "${url##*/}|$prio|$tags|$(printf '%s' "$body" | tr '\n' ' ')" >> "$FIX/posts" ;;
 esac
 '''
 
@@ -150,7 +150,7 @@ def held_check(src):
     bad = []
     got = ship_posts(src, held)
     line = "gh workflow run ship.yml -R o/cloudy-t-infra -f services=infra-sec_caddy"
-    if len(got) != 1 or not got[0].startswith("alert_resolve|2|") or line not in got[0]: bad.append(f"held posts {got}")
+    if len(got) != 1 or not got[0].startswith("alert_resolve|2|lock,from-deploy_ship|") or line not in got[0]: bad.append(f"held posts {got}")
     for label, args in (("real failure", ("detect required a ship (verdict='ship')",)), ("unreadable annotations", (held, False))):
         got = sorted(p.split("|")[0] + "|" + p.split("|")[1] for p in ship_posts(src, *args))
         if got != ["ci_gha|4", "deploy_ship|4"]: bad.append(f"{label} posts {got}")

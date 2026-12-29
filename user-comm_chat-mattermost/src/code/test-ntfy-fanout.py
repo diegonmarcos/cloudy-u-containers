@@ -96,6 +96,23 @@ for name, t, source in QUIET:
     print(("ok   " if ok else "FAIL ") + f"parity quiet {name}: posts nowhere, readable in {source}")
     ok or sys.exit(1)
 
+# #1886 a held Ship: dev_gha-status publishes it to the control topic with its own tags; no channel and no c3 topic gets it
+held = {"title": "[cloudy-t-infra] Ship: held", "message": "Held auth-plane services, not deployed (#1886): infra-sec_caddy", "priority": 2,
+        "tags": ["lock", "from-deploy_ship"]}
+def held_reach(topic, msg):
+    """every channel and c3 topic a post on `topic` ends up in"""
+    sent, hooks = [], []
+    load("br", "ntfy-bridge.py").NtfyFanout(MMP, R, PEERS, lambda b: sent.append(b["topic"])).handle(topic, msg)
+    MMP.Router(dict(R, chat_tree={}), lambda *a, **k: types.SimpleNamespace(ok=True, json=lambda: {"id": "c"}), lambda ch, text, hook=None: hooks.append(ch),
+               lambda: "t", lambda: set(PEERS)).handle(topic, msg)
+    return sent + hooks
+got = held_reach("alert_resolve", held)
+print(("FAIL " if got else "ok   ") + f"a held Ship post reaches no channel {got}")
+got and sys.exit(1)
+# mutant: the held post published to the deploy topic at error priority does reach one
+planted = held_reach("deploy_ship", dict(held, priority=4))
+print(f"ok   mutant caught: a held post on deploy_ship reaches {planted}" if planted else "FAIL mutant survived: a held post on deploy_ship")
+planted or sys.exit(1)
 def noisy(texts):
     """Publisher posts of priority 1-2 addressed to anything but the control topic (the commits feed excepted)."""
     out = []
