@@ -59,5 +59,6 @@ jobs:
       - name: Run the selected services' testers
         env:
           TESTER_ONLY: ${{ inputs.services }}
+          MULTI_SSO_JSON_DIR: ${{ github.workspace }}/_cloud-infra/1_cloud-configs/dist   # the same data dir as the full run
           AM_SOT_DIR: ${{ github.workspace }}/_git-repos-master/0_claude-sot/agents-memory
         run: bash .github/scripts/run-service-tests.sh
