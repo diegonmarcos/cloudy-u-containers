@@ -1,0 +1,53 @@
+# dev_commits-feed (#2243) - the dev_commits channel. GitHub's public activity feed (and the public events API) stopped
+# updating on 2026-12-26 13:46Z while pushes continued, so commits are polled from the per-repo commits REST API with the
+# read token the container already holds (GITHUB_TOKEN, via DAGU_ENV_PASSTHROUGH). Coverage is the feed's: the owner's
+# public repos. github-rss keeps pull requests and releases and no longer posts pushes. Test: test_dev_commits-feed.py.
+schedule: "*/5 * * * *"
+env:
+  - NTFY_URL: http://10.0.0.6:8090
+  - GH_OWNER: diegonmarcos
+  - GH_API: https://api.github.com
+mail_on:
+  failure: false
+  success: false
+steps:
+  - name: poll-and-notify
+    command: |
+      STATE="${COMMITS_STATE_DIR:-/var/lib/dagu/data/commits-feed}"
+      mkdir -p "$STATE"
+      TMP="/tmp/commits.$$"
+      trap 'rm -f "$TMP.repos" "$TMP.page"' EXIT
+      BAD=0
+      # a repo seen for the first time starts one hour back, never with its history
+      FIRST=$(jq -nr 'now - 3600 | todate')
+      get() {
+        curl -s -m 30 -o "$2" -w '%{http_code}' -H "Authorization: Bearer $(printenv GITHUB_TOKEN)" \
+          -H "Accept: application/vnd.github+json" "$1" || true
+      }
+      HTTP=$(get "$GH_API/users/$GH_OWNER/repos?sort=pushed&direction=desc&per_page=100" "$TMP.repos")
+      [ "$HTTP" = 200 ] || { echo "ERROR: repo list: HTTP ${HTTP:-none}" >&2; exit 1; }
+      # pushed_at moves only on a push: an idle repo costs no commits call
+      for line in $(jq -r '.[] | select(.private != true) | "\(.name)|\(.pushed_at)"' "$TMP.repos"); do
+        repo=${line%%|*}; pushed=${line#*|}
+        F="$STATE/$repo"
+        [ -f "$F" ] || printf '%s\n%s\n' "$FIRST" "" > "$F"
+        since=$(sed -n 1p "$F"); last=$(sed -n 2p "$F")
+        jq -ne --arg p "$pushed" --arg s "$since" '$p > $s' >/dev/null || continue
+        HTTP=$(get "$GH_API/repos/$GH_OWNER/$repo/commits?since=$since&per_page=100" "$TMP.page")
+        [ "$HTTP" = 409 ] && continue   # empty repository
+        [ "$HTTP" = 200 ] || { echo "ERROR: $repo commits: HTTP ${HTTP:-none}" >&2; BAD=1; continue; }
+        N=$(jq --arg l "$last" '[.[] | .sha] as $s | ($s | index($l)) as $i | if $i == null then length else $i end' "$TMP.page")
+        [ "$N" -gt 0 ] || continue
+        MSG=$(jq -r --argjson n "$N" --arg r "$GH_OWNER/$repo" \
+          '"Repo: " + $r + "\n" + ([.[0:$n][0:10][] | .sha[0:9] + " " + (.commit.message | split("\n")[0])] | join("\n"))
+           + (if $n > 10 then "\n... and \($n - 10) more" else "" end) + "\nLink: " + .[0].html_url' "$TMP.page")
+        TITLE="[PUSH] $GH_OWNER pushed $repo ($N commits)"
+        LINK=$(jq -r '.[0].html_url' "$TMP.page")
+        curl -sf -m 10 -X POST "$NTFY_URL/dev_commits" -H "Title: $TITLE" -H "Tags: arrow_up,octocat" -H "Click: $LINK" -d "$MSG" >/dev/null \
+          || { echo "ERROR: $repo: ntfy refused the post" >&2; BAD=1; continue; }
+        curl -sf -m 10 -X POST "$NTFY_URL/all" -H "Title: $TITLE" -H "Tags: arrow_up,octocat,dev_commits" -H "Click: $LINK" -d "$MSG" >/dev/null || true
+        # the watermark moves only after the post
+        jq -r '(.[0].commit.committer.date) + "\n" + .[0].sha' "$TMP.page" > "$F"
+        echo "posted $repo: $N commit(s)"
+      done
+      exit $BAD
