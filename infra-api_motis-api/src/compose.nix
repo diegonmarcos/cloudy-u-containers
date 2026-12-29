@@ -17,40 +17,51 @@ let
   bind  = rt.wg_bind;
   feeds = rt.gtfs_feeds;
 
-  datasets = builtins.listToAttrs (map (f: {
-    name  = f.tag;
-    value = { path = "${f.tag}.gtfs.zip"; } // (if (f.rt or [ ]) != [ ] then { rt = map (u: { url = u; }) f.rt; } else { });
-  }) feeds);
+  # one JSON fragment per declared feed; the import keeps only those whose calendar has not ended (feed-live.sh)
+  dataset = f: "${builtins.toJSON f.tag}:${builtins.toJSON ({ path = "${f.tag}.gtfs.zip"; } // (if (f.rt or [ ]) != [ ] then { rt = map (u: { url = u; }) f.rt; } else { }))}";
 
-  motisConfig = builtins.toJSON {
-    server = {
-      host = bind;
-      port = buildJson.ports.app;
-      n_threads = rt.threads;
-      data_attribution_link = rt.attribution;
-    };
-    timetable = {
-      first_day = "TODAY";
-      num_days = rt.num_days;
-      railviz = false;
-      with_shapes = false;
-      update_interval = rt.rt_update_s;
-      inherit datasets;
-    };
+  serverConfig = builtins.toJSON {
+    host = bind;
+    port = buildJson.ports.app;
+    n_threads = rt.threads;
+    data_attribution_link = rt.attribution;
   };
+  timetableConfig = builtins.toJSON {
+    first_day = "TODAY";
+    num_days = rt.num_days;
+    railviz = false;
+    with_shapes = false;
+    update_interval = rt.rt_update_s;
+  };
+  # without the closing brace: the live datasets are appended at run time
+  timetableOpen = builtins.substring 0 (builtins.stringLength timetableConfig - 1) timetableConfig;
+
+  select = builtins.concatStringsSep "\n" (map (f:
+    "if feed_live ${f.tag}.gtfs.zip \"$today\"; then ds=\"$ds\${ds:+,}\"'${dataset f}'; else echo 'feed ${f.tag} skipped: its calendar has ended'; fi"
+  ) feeds);
 
   fetch = builtins.concatStringsSep "\n" (map (f:
     "wget -q -T 120 -O ${f.tag}.gtfs.zip.part '${f.url}' && mv ${f.tag}.gtfs.zip.part ${f.tag}.gtfs.zip || { rm -f ${f.tag}.gtfs.zip.part; [ -s ${f.tag}.gtfs.zip ] || { echo 'no copy of feed ${f.tag}'; exit 1; }; }"
   ) feeds);
 
-  importScript = ''
+  # MOTIS refuses a timetable with no dataset, so with no live feed the config carries no timetable at all.
+  # compose interpolates "$", so every one the shell must see is doubled.
+  importScript = builtins.replaceStrings [ "$" ] [ "$$" ] (''
     set -e
     mkdir -p /data/in /data/data
     cd /data/in
     ${fetch}
-    printf '%s\n' '${motisConfig}' > config.yml
+    '' + builtins.readFile ./feed-live.sh + ''
+    today=$(date -u +%Y%m%d)
+    ds=""
+    ${select}
+    tt=""
+    open='' + "'" + timetableOpen + "'" + ''
+
+    if [ -n "$ds" ]; then tt=",\"timetable\":$open,\"datasets\":{$ds}}"; fi
+    printf '{"server":%s%s}\n' '${serverConfig}' "$tt" > config.yml
     exec /motis import -c config.yml -d /data/data
-  '';
+  '');
 
   resources =
        (if app.resources ? mem_limit       then { limits       = { memory = app.resources.mem_limit; };       } else { })

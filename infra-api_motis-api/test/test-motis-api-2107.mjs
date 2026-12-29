@@ -1,13 +1,17 @@
 // Tester (#2107): the fleet MOTIS declaration. Each rule is proven red on a planted copy.
 //   M1 name motis-api, mesh name motis-api.mesh.diegonmarcos.com, port 8093 on oci-apps, an owned Hickory A row on oci-apps' wg0 address
 //   M2 the official MOTIS image (ghcr.io/motis-project/motis, MIT) pinned by digest, the same in upstream_image and containers.app
-//   M3 every GTFS / GTFS-RT feed is open: an open licence with its URL, https, no key or credential anywhere in it
+//   M3 every GTFS / GTFS-RT feed is open: an open licence with its URL, https, no key or credential anywhere in it; no feed at all
+//      only while retired_feeds records each retirement (date and reason), and a retired tag is not also declared
+//   M6 the import skips a feed whose calendar ended before today (src/feed-live.sh, run here on planted zips)
 //   M4 the disk gate: while build.ship_hold is set it names the gate (#1994, 15 GB); without the hold, runtime.disk_gate must record a
 //      measured free figure at or above min_free_gb (never ship on a guess)
 //   M5 compose: host network bound to runtime.wg_bind only (no published port), the server waits for the import, the import reads the
 //      declared feeds and writes the declared config
 // Usage: node test/test-motis-api-2107.mjs   (from the service directory)
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,7 +34,12 @@ export function problems(b, hk, compose) {
   if (b.docker?.labels?.["org.opencontainers.image.licenses"] !== "MIT") out.push("M2 the image licence label");
   // M3
   const feeds = b.runtime?.gtfs_feeds ?? [];
-  if (!feeds.length) out.push("M3 no feed");
+  const retired = b.runtime?.retired_feeds ?? [];
+  if (!feeds.length && !retired.length) out.push("M3 no feed");
+  for (const r of retired) {
+    if (!r.retired_on || !r.note) out.push(`M3 ${r.tag}: retired with no date or reason`);
+    if (feeds.some((f) => f.tag === r.tag)) out.push(`M3 ${r.tag}: retired and still declared`);
+  }
   for (const f of feeds) {
     if (!/^[a-z0-9-]+$/.test(f.tag ?? "")) out.push(`M3 ${f.tag}: tag (MOTIS uses it as an id prefix; no _)`);
     if (!OPEN.has(f.license) || !/^https:\/\//.test(f.license_url ?? "")) out.push(`M3 ${f.tag}: licence ${f.license} is not a declared open licence`);
@@ -52,7 +61,31 @@ export function problems(b, hk, compose) {
   if (!/condition = "service_completed_successfully"/.test(compose)) out.push("M5 the server does not wait for the import");
   if (!/feeds = rt\.gtfs_feeds;/.test(compose) || !/\/motis import -c config\.yml -d \/data\/data/.test(compose) || !/"\/motis" "server" "-d" "\/data\/data"/.test(compose))
     out.push("M5 the import / server commands");
+  // M6
+  if (!/builtins\.readFile \.\/feed-live\.sh/.test(compose) || !/if feed_live \$\{f\.tag\}\.gtfs\.zip/.test(compose)) out.push("M6 the import does not skip ended feeds");
   return out;
+}
+
+// feed-live.sh itself on planted feeds: does [script] call the zip [files] live on [today]?
+const work = mkdtempSync(join(tmpdir(), "motis-feed-"));
+function live(script, files, today) {
+  const zip = join(work, "f.zip");
+  rmSync(zip, { force: true });
+  execFileSync("python3", ["-c", "import json,sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],'w')\n[z.writestr(n,t) for n,t in json.loads(sys.argv[2]).items()]", zip, JSON.stringify(files)]);
+  writeFileSync(join(work, "live.sh"), `${script}\nfeed_live "$1" "$2"\n`);
+  try { execFileSync("sh", [join(work, "live.sh"), zip, today]); return true; } catch { return false; }
+}
+function feedGuard(script) {
+  const cal = (end) => ({ "calendar.txt": `\ufeffservice_id,monday,start_date,"end_date"\r\nA,1,20260101,"${end}"\r\n` });
+  const dates = (d, type) => ({ "calendar_dates.txt": `service_id,date,exception_type\nA,${d},${type}\n` });
+  const cases = [
+    ["a calendar that ended yesterday", cal("20261228"), false],
+    ["a calendar that ends today", cal("20261229"), true],
+    ["an ended calendar with a later added day", { ...cal("20261125"), ...dates("20270110", 1) }, true],
+    ["a later removed day does not revive", { ...cal("20261125"), ...dates("20270110", 2) }, false],
+    ["no calendar at all", { "agency.txt": "agency_id\nA\n" }, false],
+  ];
+  return cases.filter(([, files, want]) => live(script, files, "20261229") !== want).map(([n]) => `M6 ${n}`);
 }
 
 const b0 = JSON.parse(readFileSync(join(SVC, "build.json"), "utf8"));
@@ -63,7 +96,10 @@ const ok = (n, c, d = "") => (c ? (pass++, console.log(`PASS ${n}`)) : (fail++, 
 const real = problems(b0, hk0, c0);
 ok("M1-M5 the declaration", real.length === 0, real.join("; "));
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const mut = (name, f) => { const b = clone(b0), hk = clone(hk0); let c = c0; c = f(b, hk, c) ?? c; ok(`mutation red: ${name}`, problems(b, hk, c).length > 0); };
+// the feed mutants need a declared feed to break: with none declared, a retired one is planted back under a new tag
+const planted = () => { const b = clone(b0); if (!b.runtime.gtfs_feeds.length) b.runtime.gtfs_feeds = [{ ...clone(b.runtime.retired_feeds[0]), tag: "planted" }]; return b; };
+ok("a planted open feed passes", problems(planted(), hk0, c0).length === 0, problems(planted(), hk0, c0).join("; "));
+const mut = (name, f) => { const b = planted(), hk = clone(hk0); let c = c0; c = f(b, hk, c) ?? c; ok(`mutation red: ${name}`, problems(b, hk, c).length > 0); };
 mut("the Hickory row dropped", (b, hk) => { hk.dns.records["mesh.diegonmarcos.com"] = hk.dns.records["mesh.diegonmarcos.com"].filter((r) => r.name !== "motis-api"); });
 mut("the row answers the hub", (b, hk) => { hk.dns.records["mesh.diegonmarcos.com"].find((r) => r.name === "motis-api").value = "10.0.0.1"; });
 mut("an unpinned image", (b) => { b.upstream_image = b.containers.app.image = "ghcr.io/motis-project/motis:latest"; });
@@ -77,6 +113,17 @@ mut("the gate lowered to 5 GB", (b) => { b.runtime.disk_gate.min_free_gb = 5; })
 mut("a published port", (b, hk, c) => c.replace('network_mode   = "host";', 'network_mode   = "host";\n      ports = [ "8093:8093" ];'));
 mut("the server starts before the import", (b, hk, c) => c.replace('condition = "service_completed_successfully"', 'condition = "service_started"'));
 mut("the server binds every address", (b, hk, c) => c.replace("host = bind;", 'host = "0.0.0.0";'));
+mut("every feed gone with no record", (b) => { b.runtime.gtfs_feeds = []; b.runtime.retired_feeds = []; });
+mut("a feed retired with no reason", (b) => { delete b.runtime.retired_feeds[0].note; });
+mut("a retired feed declared again", (b) => { b.runtime.gtfs_feeds.push(clone(b.runtime.retired_feeds[0])); });
+mut("the import keeps every feed", (b, hk, c) => c.replace("if feed_live ${f.tag}.gtfs.zip", "if true ${f.tag}.gtfs.zip"));
+const sh0 = readFileSync(join(SVC, "src/feed-live.sh"), "utf8");
+ok("M6 the expiry guard on planted feeds", feedGuard(sh0).length === 0, feedGuard(sh0).join("; "));
+for (const [name, from, to] of [["an ended feed is kept", '[ "$end" -ge "$2" ]', 'true'], ["a removed day counts", 't != "1"', 't == "0"']]) {
+  const bad = sh0.replace(from, to);
+  ok(`mutation red: ${name}`, bad !== sh0 && feedGuard(bad).length > 0);
+}
+rmSync(work, { recursive: true, force: true });
 // a released gate with a measured figure at the gate passes (the hold is not the only way to green)
 { const b = clone(b0); delete b.build.ship_hold; Object.assign(b.runtime.disk_gate, { measured_free_gb: 20, measured_on: "2026-12-20" });
   ok("released with a measured 20 GB passes", problems(b, hk0, c0).length === 0, problems(b, hk0, c0).join("; ")); }
