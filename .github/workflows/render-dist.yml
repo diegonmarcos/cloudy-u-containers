@@ -14,9 +14,11 @@ name: render-dist (re-render one service's committed dist/ in CI and push it)
 # unannounced; the courier then defers what was not rendered and keeps its watermark (#2217).
 # Batched (#2217): a _shared fan-out hands over 100+ services (engine.nix -> 114), more than one 45-minute job.
 # plan splits them into chunks (_shared/render-dist-chunks.sh, RENDER_CHUNK each), render is a matrix of one job
-# per chunk at the SAME source commit, each uploading its dist/ as a patch, and commit is the ONE job that writes:
-# it runs only when every chunk succeeded and stages through _shared/render-dist-collect.sh (every chunk's patch
-# or nothing). Any red chunk -> nothing is committed, the courier gets render_failed and keeps deferring.
+# per chunk at the SAME source commit, each uploading its dist/ as a patch, and commit is the ONE job that writes.
+# Per service (#2412): _shared/render-dist-chunk.sh renders each on its own and discards a failed one whole;
+# commit stages through _shared/render-dist-collect.sh every service that rendered, one bot commit, and the report
+# job then fails the run listing each that did not (service, step, error line). The courier gets those names in
+# render_failed: they stay deferred, the rest ships.
 on:
   workflow_dispatch:
     inputs:
@@ -162,65 +164,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: cachix/install-nix-action@v27
-      - name: build.sh build for the chunk's services
+      # One service at a time, each all the way through (build, secret mounts, keep_committed, stray paths, guard);
+      # a failed one is listed and discarded, the others go on (#2412). Chained runs (the courier handed a push over)
+      # always reinject: nobody is there to pick the flag, and the helper only restores secret mounts the COMMITTED
+      # compose already has (no-op for a service without them; dagu 2026-11-18 run 44403379762).
+      - name: Render the chunk's services, one by one
         working-directory: infra/a_solutions
         run: |
           set -eu
-          for SERVICE in $SERVICES; do
-            echo "::group::build $SERVICE"
-            (cd "$SERVICE" && bash ./build.sh build)
-            echo "::endgroup::"
-          done
-      # Chained runs (the courier handed a push over) always reinject: nobody is there to pick the flag,
-      # and the helper only restores secret mounts the COMMITTED compose already has (no-op for a service
-      # without them). Without it a vault-secret service (e.g. dagu, 2026-11-18 run 44403379762) is
-      # refused by the guard below and the chain falls back to shipping the stale source commit.
-      - name: Put back the committed secret mounts (reinject_secret_mounts, always on a chained run)
-        if: env.REINJECT == 'true' || env.COURIER_BEFORE != ''
-        working-directory: infra/a_solutions
-        run: |
           bash _shared/test/render-dist-reinject-secret-mounts.test.sh
-          for SERVICE in $SERVICES; do bash _shared/render-dist-reinject-secret-mounts.sh . "$SERVICE"; done
-      - name: Restore the paths declared keep_committed (vault-secret compose)
-        working-directory: infra/a_solutions
-        run: |
-          set -eu
-          SERVICE=$SERVICES   # keep_committed takes exactly one service (validated), so it is one chunk
-          for p in $KEEP_COMMITTED; do
-            case "$p" in *..*|/*) echo "::error::bad keep_committed path $p"; exit 1;; esac
-            git checkout -- "$SERVICE/dist/$p"
-            echo "kept committed: $SERVICE/dist/$p"
-          done
-      - name: Only <service>/dist/ may have changed
-        id: diff
-        working-directory: infra/a_solutions
-        run: |
-          set -eu
-          stray=""
-          for SERVICE in $SERVICES; do rm -f -- "$SERVICE/build.log"; done   # the engine's own run log, not a render output
-          changed=$(git status --porcelain --untracked-files=all | cut -c4-)
-          if [ -z "$changed" ]; then echo "dist is fresh, nothing to commit"; echo "dirty=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          stray=$changed
-          for SERVICE in $SERVICES; do stray=$(printf '%s\n' "$stray" | grep -v "^\"\?$SERVICE/dist/" || true); done
-          if [ -n "$stray" ]; then echo "::error::the render changed paths outside <service>/dist/ ($SERVICES), refusing to commit:"; printf '%s\n' "$stray"; exit 1; fi
-          printf '%s\n' "$changed" | head -40
-          echo "dirty=true" >> "$GITHUB_OUTPUT"
-      - name: Refuse a render that strips secret mounts (public checkout has no sops files)
-        if: steps.diff.outputs.dirty == 'true'
-        working-directory: infra/a_solutions
-        run: |
           bash _shared/test/render-dist-secret-mounts-guard.test.sh
-          for SERVICE in $SERVICES; do bash _shared/test/render-dist-secret-mounts-guard.sh . "$SERVICE"; done
-      # The chunk's result for the commit job: its dist/ as a binary patch and, LAST, the ok marker naming its services.
-      - name: Hand the chunk's dist to the commit job
-        working-directory: infra/a_solutions
-        run: |
-          set -eu
-          out="$RUNNER_TEMP/render-chunk"; mkdir -p "$out"
-          for SERVICE in $SERVICES; do git add -A -- "$SERVICE/dist"; done
-          git diff --cached --binary --no-renames > "$out/dist.patch"
-          printf '%s' "$SERVICES" > "$out/ok"
-          echo "chunk: $(git diff --cached --name-only | wc -l) dist path(s) changed for $SERVICES"
+          # shellcheck disable=SC2086
+          bash _shared/render-dist-chunk.sh . "$RUNNER_TEMP/render-chunk" $SERVICES
       - uses: actions/upload-artifact@v4
         with:
           name: render-chunk-${{ strategy.job-index }}
@@ -228,10 +183,10 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  # The ONE job that writes: every chunk green, or nothing.
+  # The ONE job that writes: every service that rendered, in one commit.
   commit:
     needs: [plan, render]
-    if: needs.render.result == 'success'
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -242,6 +197,8 @@ jobs:
       GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
     outputs:
       sha: ${{ steps.push.outputs.sha }}
+      rendered: ${{ steps.diff.outputs.rendered }}
+      failed: ${{ steps.diff.outputs.failed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -260,7 +217,7 @@ jobs:
           echo "${GITLEAKS_SHA256}  $tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/bin" && tar -xzf "$tgz" -C "$RUNNER_TEMP/bin" gitleaks
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Stage every chunk's dist, or nothing (render-dist-collect.sh)
+      - name: Stage the dist of every service that rendered (render-dist-collect.sh)
         id: diff
         working-directory: infra/a_solutions
         env:
@@ -268,7 +225,16 @@ jobs:
         run: |
           set -eu
           # shellcheck disable=SC2086
-          bash _shared/render-dist-collect.sh . "$RUNNER_TEMP/render-chunks" "$NCHUNKS" $SERVICES
+          FAILED_OUT="$RUNNER_TEMP/failed.tsv" bash _shared/render-dist-collect.sh . "$RUNNER_TEMP/render-chunks" "$NCHUNKS" $SERVICES
+          failed=$(cut -f1 "$RUNNER_TEMP/failed.tsv" | tr '\n' ' ' | sed 's/ $//')
+          rendered=""
+          for SERVICE in $SERVICES; do case " $failed " in *" $SERVICE "*) ;; *) rendered="${rendered:+$rendered }$SERVICE";; esac; done
+          { echo "failed=$failed"; echo "rendered=$rendered"; } >> "$GITHUB_OUTPUT"
+          if [ -n "$failed" ]; then
+            { echo "### render-dist: services that did not render"; echo; echo '| service | step | error |'; echo '|---|---|---|'
+              awk -F'\t' '{printf "| %s | %s | %s |\n", $1, $2, $3}' "$RUNNER_TEMP/failed.tsv"; } >> "$GITHUB_STEP_SUMMARY"
+            awk -F'\t' '{printf "::error::%s did not render (%s): %s\n", $1, $2, $3}' "$RUNNER_TEMP/failed.tsv"
+          fi
           if [ -z "$(git diff --cached --name-only)" ]; then echo "dist is fresh, nothing to commit"; echo "dirty=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --cached --name-only | head -40
           echo "dirty=true" >> "$GITHUB_OUTPUT"
@@ -276,9 +242,11 @@ jobs:
         id: push
         if: steps.diff.outputs.dirty == 'true'
         working-directory: infra/a_solutions
+        env:
+          RENDERED: ${{ steps.diff.outputs.rendered }}
         run: |
           set -eu
-          label=$(for SERVICE in $SERVICES; do printf '%s/dist ' "$SERVICE"; done | sed 's/ $//')
+          label=$(for SERVICE in $RENDERED; do printf '%s/dist ' "$SERVICE"; done | sed 's/ $//')
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "ci(render-dist): re-render $label from $SRC_SHA [skip ci]"
           [ -f .gitleaks.toml ] || { echo "::error::.gitleaks.toml missing"; exit 1; }
@@ -297,13 +265,14 @@ jobs:
         if: success() && inputs.keep_committed == ''
         env:
           GH_TOKEN: ${{ github.token }}
+          RENDERED: ${{ steps.diff.outputs.rendered }}
         run: |
           set -euo pipefail
           mark() {
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/courier/rendered/$1" -f sha="$2" -F force=true >/dev/null 2>&1 \
               || gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/courier/rendered/$1" -f sha="$2" >/dev/null
           }
-          for SERVICE in $SERVICES; do
+          for SERVICE in $RENDERED; do
             mark "$SERVICE" "$SRC_FULL" && continue
             # GITHUB_TOKEN may not point a ref at a commit whose workflow files differ from main's (403, once main moved on).
             # main's head stands for the same render only while the service's inputs are unchanged since the source commit;
@@ -317,10 +286,24 @@ jobs:
             fi
           done
 
+  # Red when any service did not render (#2412); the ones that did are already committed by the commit job.
+  report:
+    needs: [commit]
+    if: ${{ !cancelled() && needs.commit.outputs.failed != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail the run, naming the services that did not render
+        env:
+          FAILED: ${{ needs.commit.outputs.failed }}
+        run: |
+          echo "::error::did not render (details in the commit job summary): $FAILED"
+          exit 1
+
   # The courier only ships commits whose dist matches src: this render commit, or the source commit
-  # when the render was already fresh. On a chained run (the courier handed this push over) that
-  # could not finish the render (any chunk red, so nothing was committed), hand back the source commit with
-  # render_failed: the courier defers what was not rendered and keeps its watermark, so it is rendered again.
+  # when the render was already fresh. Services that did not render (#2412) are named in render_failed: the
+  # courier defers them, ships the rest and keeps its watermark. On a chained run whose commit job itself
+  # failed (nothing committed), hand back the source commit with render_failed=true.
   courier:
     needs: [plan, render, commit]
     # courier=false (manual runs only) stops here: the render is committed, nothing ships (#1886).
@@ -334,6 +317,8 @@ jobs:
           JOB_OK: ${{ needs.render.result == 'success' && needs.commit.result == 'success' }}
           PUSHED: ${{ needs.commit.outputs.sha }}
           SERVICES: ${{ inputs.service }}
+          RENDERED: ${{ needs.commit.outputs.rendered }}
+          FAILED: ${{ needs.commit.outputs.failed }}
           COURIER_BEFORE: ${{ inputs.courier_before }}
           COURIER_AFTER: ${{ inputs.courier_after }}
           SRC_FULL: ${{ needs.plan.outputs.src_full }}
@@ -344,7 +329,8 @@ jobs:
           if [ "$JOB_OK" = "true" ]; then
             after=${PUSHED:-$SRC_FULL}
             why=$([ -n "$PUSHED" ] && echo "render commit" || echo "dist already fresh")
-            failed=false
+            failed=${FAILED:-false}
+            [ "$failed" = false ] || SERVICES=$RENDERED
           else
             after=${COURIER_AFTER:-${SRC_FULL:-}}
             why="render did not finish (nothing committed); source commit, the courier defers the unrendered"

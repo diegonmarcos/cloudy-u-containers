@@ -59,6 +59,10 @@
     );
 
     maddyConfVars = bindVars // {
+      # RFC 5321 requires postmaster@; DMARC aggregate reports are sent to it.
+      ALIAS_ENTRIES  = lib.concatStringsSep "\n" (lib.concatMap
+        (u: map (a: "        entry ${a} ${u.name}@$(primary_domain)") (u.aliases or []))
+        (lib.attrValues (buildJson.users or {})));
       DOMAIN         = base_domain;
       MAIL_DOMAIN    = buildJson.domain;
       OCI_RELAY_HOST = buildJson.oci_relay.host;

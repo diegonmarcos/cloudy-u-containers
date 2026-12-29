@@ -6,7 +6,8 @@
 #          courier-decide.sh consumers <from> <to> [repo-dir]   only the _shared consumers of <from>..<to> (#2217)
 #   env:   WATERMARK      last commit whose range was announced (refs/courier/announced); widens <before> to it
 #          RENDERED       services render-dist just rendered, RENDERED_FROM the commit it rendered them from
-#          RENDER_FAILED  true when render-dist could not finish
+#          RENDER_FAILED  true when render-dist could not finish; or (#2412) the space-separated services that did
+#                         not render while the others did (false/empty = all rendered)
 #   prints: action=ship|render|ship+render|skip services=<to render>  defer=<to leave out of Ship>
 #           before=<sha>  after=<sha>  mark=<new watermark, empty = keep>
 #
@@ -42,6 +43,8 @@
 #                                  A _shared path nothing consumes ships as before.
 #   hand-back with render_failed (a red render, nothing committed) -> ship with every owed service DEFERRED and the
 #                                  watermark kept, so the next run renders the skipped change again (#2217)
+#   hand-back naming failed services (#2412) -> ship with those deferred (plus anything changed since RENDERED_FROM,
+#                                  which is rendered again), watermark kept; the failed ones are not re-rendered here
 #   push of tooling paths only  -> skip                    (nothing to deploy; watermark kept)
 #   push, range not diffable   -> ship                    (new branch / purged before: old behaviour)
 set -euo pipefail
@@ -191,6 +194,18 @@ fi
 # render is still owed, and keep the watermark at the last fully rendered commit, so the next courier run widens its
 # range back to it and renders the skipped change again (#2217: 78e645c7's failed render moved the watermark past it and
 # the #2214 change stayed unrendered until a hand dispatch). Nothing owed -> ship and move on as before.
+# Partial render (#2412): the render commit holds every service but the named ones.
+case "${RENDER_FAILED:-}" in
+  ''|true|false) ;;
+  *)
+    late=""; if [ -n "${RENDERED_FROM:-}" ] && commit "$RENDERED_FROM"; then late=$(render_inputs "$RENDERED_FROM" "$after"); fi
+    defer="$(minus "$(render_inputs "$before" "$after")" "${RENDERED:-}")"
+    defer="${defer:+$defer }$(minus "$RENDER_FAILED" "$defer")"; defer=${defer% }
+    defer="${defer:+$defer }$(minus "$late" "$defer")"; defer=${defer% }
+    if [ -n "$late" ]; then emit ship+render "$late" "$defer" ""; else emit ship "" "$defer" ""; fi
+    exit 0;;
+esac
+
 if [ "${RENDER_FAILED:-}" = "true" ] && [ -n "${RENDERED:-}" ]; then
   need=$(render_inputs "$before" "$after")
   if [ -z "$need" ]; then emit ship "" "" "$after"; else emit ship "" "$need" ""; fi
