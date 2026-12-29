@@ -15,7 +15,7 @@ import { z } from "zod";
 import { existsSync, readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { exec, execAsync } from "../../shared/libs/exec.js";
-import { sshExec, sshExecAsync, checkVmReachable, vmMeshAddress } from "../../shared/libs/ssh.js";
+import { sshExecAsync, checkVmReachable, vmMeshAddress } from "../../shared/libs/ssh.js";
 import { getConfig, getServiceDir, getServiceFolder, resolveVmId, getVmSshAlias, composeCd } from "../../shared/libs/config.js";
 import { BUILD_SCRIPT, SOLUTIONS_DIR, FRONT_DIR, CLOUD_DATA_DIR, resolveCloudDataPath, getConsolidatedPath } from "../../shared/libs/paths.js";
 import { audit } from "../../shared/libs/audit.js";
@@ -922,7 +922,7 @@ export function registerMetaDevops(server: McpServer): void {
             validatePath(getServiceFolder(p.service));
             const backupType = p.type ?? "borg";
             const cmd = `${composeCd(remotePath)} && (docker compose run --rm backup-${backupType} 2>&1 || docker compose run --rm backup 2>&1)`;
-            const result = sshExec(vmId, cmd, 300_000);
+            const result = await sshExecAsync(vmId, cmd, 300_000);
             audit("devops.build.backup", `${backupType} ${p.service}@${getVmSshAlias(vmId)}`, result.ok ? "OK" : `FAILED (exit ${result.exitCode})`);
             return { content: [{ type: "text" as const, text: [`Backup ${backupType} for ${p.service}@${p.vm}: ${result.ok ? "SUCCESS" : "FAILED"}`, `Exit code: ${result.exitCode}`, result.stdout ? `\n--- output ---\n${result.stdout.slice(-3000)}` : "", result.stderr ? `\n--- stderr ---\n${result.stderr.slice(-1000)}` : ""].join("\n") }], isError: !result.ok };
           }
@@ -935,7 +935,7 @@ export function registerMetaDevops(server: McpServer): void {
             const ping = checkVmReachable(vmId);
             if (!ping.ok) return errText(`${alias} (${vmId}) @ ${vmMeshAddress(vmConfig)}: UNREACHABLE\n${ping.stderr}`);
             if (!p.detailed) return text(`${alias} (${vmId}) @ ${vmMeshAddress(vmConfig)}: REACHABLE`);
-            const info = sshExec(vmId, 'echo "=== Uptime ===" && uptime && echo "=== Memory ===" && free -h && echo "=== Disk ===" && df -h / && echo "=== Docker ===" && docker ps --format "table {{.Names}}\\t{{.Status}}" 2>/dev/null || echo "Docker not available"', 15_000);
+            const info = await sshExecAsync(vmId, 'echo "=== Uptime ===" && uptime && echo "=== Memory ===" && free -h && echo "=== Disk ===" && df -h / && echo "=== Docker ===" && docker ps --format "table {{.Names}}\\t{{.Status}}" 2>/dev/null || echo "Docker not available"', 15_000);
             const header = `${alias} (${vmId}) @ ${vmMeshAddress(vmConfig)}: REACHABLE`;
             if (!info.ok) return text(`${header}\n\n(SSH exec failed — exit ${info.exitCode})${info.stderr ? `\n${info.stderr}` : ""}`);
             return text(`${header}\n\n${info.stdout}`);
@@ -944,14 +944,14 @@ export function registerMetaDevops(server: McpServer): void {
           case "docker.ps": {
             const vmId = resolveVmId(p.vm);
             const cmd = p.all ? 'docker ps -a --format "table {{.Names}}\\t{{.Status}}\\t{{.Image}}\\t{{.Ports}}"' : 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Image}}\\t{{.Ports}}"';
-            const result = sshExec(vmId, cmd);
+            const result = await sshExecAsync(vmId, cmd);
             const body = result.ok ? (result.stdout || "No containers found") : `SSH FAILED (exit ${result.exitCode}): ${result.stderr.trim() || result.stdout.trim() || "no output"}`;
             return { content: [{ type: "text" as const, text: `Containers on ${getVmSshAlias(vmId)} (${vmId}):\n\n${body}` }], isError: !result.ok };
           }
           case "docker.control": {
             validateContainerName(p.container);
             const vmId = resolveVmId(p.vm);
-            const result = sshExec(vmId, `docker ${p.action} ${p.container}`);
+            const result = await sshExecAsync(vmId, `docker ${p.action} ${p.container}`);
             audit("devops.docker.control", `${p.action} ${p.container}@${getVmSshAlias(vmId)}`, result.ok ? "OK" : `FAILED (exit ${result.exitCode})`);
             return { content: [{ type: "text" as const, text: `docker ${p.action} ${p.container} on ${getVmSshAlias(vmId)}: ${result.ok ? "OK" : "FAILED"}\n${result.stdout}${result.stderr}` }], isError: !result.ok };
           }
@@ -964,7 +964,7 @@ export function registerMetaDevops(server: McpServer): void {
             validatePath(p.service);
             const remotePath = `${config.remote_base}/${p.service}`;
             const cmd = `${composeCd(remotePath)} && docker compose down 2>/dev/null; docker compose up -d`;
-            const result = sshExec(vmId, cmd, 60_000);
+            const result = await sshExecAsync(vmId, cmd, 60_000);
             audit("docker_compose_up", `${p.service}@${getVmSshAlias(vmId)}`, result.ok ? "OK" : `FAILED (exit ${result.exitCode})`);
             return { content: [{ type: "text" as const, text: `docker compose up ${p.service} on ${getVmSshAlias(vmId)}:\n${result.ok ? "SUCCESS" : "FAILED"}\n\n${result.stdout}${result.stderr}` }], isError: !result.ok };
           }
@@ -1121,7 +1121,7 @@ export function registerMetaObs(server: McpServer): void {
             let cmd = `docker logs --tail ${safeTail}`;
             if (p.since) cmd += ` --since ${p.since}`;
             cmd += ` ${p.container}`;
-            const result = sshExec(vmId, cmd, 15_000);
+            const result = await sshExecAsync(vmId, cmd, 15_000);
             const output = (result.stdout + result.stderr).trim();
             return text(`Logs for ${p.container} on ${getVmSshAlias(vmId)}:\n\n${output || "(empty)"}`);
           }

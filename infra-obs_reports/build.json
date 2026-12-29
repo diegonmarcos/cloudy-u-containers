@@ -37,6 +37,11 @@
       "cmd": "bash test-stalwart-endpoint.sh",
       "cwd": "src"
     },
+    "fetch-tarball": {
+      "cmd": "bash test-fetch-tarball.sh",
+      "cwd": "src",
+      "_doc": "#2418 a truncated build download fails at the integrity check, never at tar; mutant red."
+    },
     "xray-entrypoint": {
       "cmd": "bash test-xray-entrypoint.sh",
       "cwd": "src"

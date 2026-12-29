@@ -3,7 +3,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { sshExec, checkVmReachable, vmMeshAddress } from "../../shared/libs/ssh.js";
+import { sshExecAsync, checkVmReachable, vmMeshAddress } from "../../shared/libs/ssh.js";
 import { getConfig, resolveVmId, getVmSshAlias, getServiceDir, composeCd } from "../../shared/libs/config.js";
 import { audit } from "../../shared/libs/audit.js";
 import { validPsPattern } from "../../shared/libs/gha-policy.js";
@@ -107,7 +107,7 @@ export function registerOperationsTools(server: McpServer) {
         };
       }
 
-      const info = sshExec(
+      const info = await sshExecAsync(
         vmId,
         'echo "=== Uptime ===" && uptime && echo "=== Memory ===" && free -h && echo "=== Disk ===" && df -h / && echo "=== Docker ===" && docker ps --format "table {{.Names}}\\t{{.Status}}" 2>/dev/null || echo "Docker not available"',
         15_000
@@ -166,7 +166,7 @@ export function registerOperationsTools(server: McpServer) {
       const vmId = resolveVmId(vm);
       const timeout = timeout_ms ?? 30_000;
       audit("devops.ssh.exec", vmId, `${timeout}ms: ${command}`);
-      const r = sshExec(vmId, command, timeout);
+      const r = await sshExecAsync(vmId, command, timeout);
       // An empty stdout is a RESULT, not a gap to paper over — that is the
       // exact signal this tool was added to be able to see — so say so
       // explicitly rather than rendering nothing.
@@ -203,7 +203,7 @@ export function registerOperationsTools(server: McpServer) {
       // filter runs remotely with grep -iF on a single-quoted literal, never a regex.
       const list = "(ps -eo pid,etime,args --no-headers -ww 2>/dev/null || ps -o pid,etime,args | tail -n +2)";
       const filt = match ? ` | grep -iF -- '${match}' | grep -v 'grep -iF'` : "";
-      const r = sshExec(vmId, `${list}${filt} | head -n ${n}`, 30_000);
+      const r = await sshExecAsync(vmId, `${list}${filt} | head -n ${n}`, 30_000);
       // Full argv is printed, so secrets passed as arguments (--pass X, -p X,
       // URL credentials) are redacted line by line — see redact-argv.ts.
       const body = r.stdout.trim() ? r.stdout.replace(/\n$/, "").split("\n").map(redactCommandString).join("\n") : (match ? `(no process matches "${match}")` : "(no processes listed)");
@@ -229,7 +229,7 @@ export function registerOperationsTools(server: McpServer) {
         ? 'docker ps -a --format "table {{.Names}}\\t{{.Status}}\\t{{.Image}}\\t{{.Ports}}"'
         : 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Image}}\\t{{.Ports}}"';
 
-      const result = sshExec(vmId, cmd);
+      const result = await sshExecAsync(vmId, cmd);
       const body = result.ok
         ? (result.stdout || "No containers found")
         : `SSH FAILED (exit ${result.exitCode}): ${result.stderr.trim() || result.stdout.trim() || "no output"}`;
@@ -256,7 +256,7 @@ export function registerOperationsTools(server: McpServer) {
     async ({ vm, container, action }) => {
       validateContainerName(container);
       const vmId = resolveVmId(vm);
-      const result = sshExec(vmId, `docker ${action} ${container}`);
+      const result = await sshExecAsync(vmId, `docker ${action} ${container}`);
       audit("devops.docker.control", `${action} ${container}@${getVmSshAlias(vmId)}`, result.ok ? "OK" : `FAILED (exit ${result.exitCode})`);
 
       return {
@@ -289,7 +289,7 @@ export function registerOperationsTools(server: McpServer) {
       if (since) cmd += ` --since ${since}`;
       cmd += ` ${container}`;
 
-      const result = sshExec(vmId, cmd, 15_000);
+      const result = await sshExecAsync(vmId, cmd, 15_000);
       const output = (result.stdout + result.stderr).trim();
 
       return {
@@ -327,7 +327,7 @@ export function registerOperationsTools(server: McpServer) {
       const remotePath = `${config.remote_base}/${service}`;
       const cmd = `${composeCd(remotePath)} && docker compose $COMPOSE_ARGS down 2>/dev/null; docker compose $COMPOSE_ARGS up -d`;
 
-      const result = sshExec(vmId, cmd, 60_000);
+      const result = await sshExecAsync(vmId, cmd, 60_000);
       audit("docker_compose_up", `${service}@${getVmSshAlias(vmId)}`, result.ok ? "OK" : `FAILED (exit ${result.exitCode})`);
       return {
         content: [
@@ -622,8 +622,8 @@ export function registerOperationsTools(server: McpServer) {
     }
     return rows;
   };
-  const dfRoot = (vmId: string) => {
-    const r = sshExec(vmId, "df -h / | tail -1", 10_000);
+  const dfRoot = async (vmId: string) => {
+    const r = await sshExecAsync(vmId, "df -h / | tail -1", 10_000);
     return r.ok ? r.stdout.trim().replace(/\s+/g, " ") : "(df failed)";
   };
 
@@ -637,7 +637,7 @@ export function registerOperationsTools(server: McpServer) {
     },
     async ({ vm, min_mb, orphaned_only }) => {
       const vmId = resolveVmId(vm);
-      const r = sshExec(vmId, "docker system df -v 2>/dev/null", 20_000);
+      const r = await sshExecAsync(vmId, "docker system df -v 2>/dev/null", 20_000);
       if (!r.ok) {
         return { content: [{ type: "text", text: `docker system df failed on ${vmId}: ${(r.stderr || r.stdout).trim() || "no output"}` }], isError: true };
       }
@@ -647,7 +647,7 @@ export function registerOperationsTools(server: McpServer) {
       const orphanMb = rows.filter((v) => v.links === 0).reduce((s, v) => s + v.mb, 0);
       const lines = [
         `Volumes on ${vmId} — ${rows.length} listed, ${(orphanMb / 1e3).toFixed(2)} GB in 0-link volumes`,
-        `disk: ${dfRoot(vmId)}`,
+        `disk: ${await dfRoot(vmId)}`,
         "",
         `${"VOLUME".padEnd(48)} ${"LINKS".padStart(5)} ${"SIZE".padStart(10)}`,
         ...rows.map((v) => `${v.name.padEnd(48)} ${String(v.links).padStart(5)} ${(v.mb >= 1e3 ? (v.mb / 1e3).toFixed(2) + " GB" : v.mb.toFixed(1) + " MB").padStart(10)}${v.links === 0 ? "   (orphaned)" : ""}`),
@@ -666,24 +666,24 @@ export function registerOperationsTools(server: McpServer) {
     },
     async ({ vm, volumes }) => {
       const vmId = resolveVmId(vm);
-      const lines: string[] = [`before: ${dfRoot(vmId)}`];
+      const lines: string[] = [`before: ${await dfRoot(vmId)}`];
       let removed = 0;
       for (const name of volumes) {
         const target = `${name}@${vmId}`;
-        const exists = sshExec(vmId, `docker volume inspect ${shq(name)} --format '{{.Name}}' 2>/dev/null`, 10_000);
+        const exists = await sshExecAsync(vmId, `docker volume inspect ${shq(name)} --format '{{.Name}}' 2>/dev/null`, 10_000);
         if (!exists.ok || exists.stdout.trim() !== name) {
           lines.push(`SKIP    ${name}: no such volume`);
           audit("docker.volume_rm", target, "SKIP no such volume");
           continue;
         }
-        const holders = sshExec(vmId, `docker ps -a --filter volume=${shq(name)} --format '{{.Names}}' 2>/dev/null`, 10_000);
+        const holders = await sshExecAsync(vmId, `docker ps -a --filter volume=${shq(name)} --format '{{.Names}}' 2>/dev/null`, 10_000);
         const held = holders.ok ? holders.stdout.trim().split("\n").filter(Boolean) : [];
         if (held.length) {
           lines.push(`REFUSED ${name}: in use by ${held.join(", ")}`);
           audit("docker.volume_rm", target, `REFUSED in use by ${held.join(",")}`);
           continue;
         }
-        const rm = sshExec(vmId, `docker volume rm ${shq(name)} 2>&1`, 60_000);
+        const rm = await sshExecAsync(vmId, `docker volume rm ${shq(name)} 2>&1`, 60_000);
         if (rm.ok) {
           removed++;
           lines.push(`REMOVED ${name}`);
@@ -694,7 +694,7 @@ export function registerOperationsTools(server: McpServer) {
           audit("docker.volume_rm", target, `FAILED ${why.slice(0, 120)}`);
         }
       }
-      lines.push(`after:  ${dfRoot(vmId)}`, `removed ${removed}/${volumes.length}`);
+      lines.push(`after:  ${await dfRoot(vmId)}`, `removed ${removed}/${volumes.length}`);
       return { content: [{ type: "text", text: lines.join("\n") }], isError: removed === 0 };
     },
   );
@@ -705,12 +705,12 @@ export function registerOperationsTools(server: McpServer) {
     { vm: z.string().describe("VM ID or SSH alias") },
     async ({ vm }) => {
       const vmId = resolveVmId(vm);
-      const before = dfRoot(vmId);
-      const r = sshExec(vmId, "docker image prune -f 2>&1 | tail -n 3", 180_000);
+      const before = await dfRoot(vmId);
+      const r = await sshExecAsync(vmId, "docker image prune -f 2>&1 | tail -n 3", 180_000);
       audit("docker.image_prune", vmId, r.ok ? "OK" : "FAILED");
       const body = r.ok ? (r.stdout.trim() || "nothing to prune") : `FAILED: ${(r.stderr || r.stdout).trim() || "no output"}`;
       return {
-        content: [{ type: "text", text: `image prune on ${vmId}\nbefore: ${before}\n${body}\nafter:  ${dfRoot(vmId)}` }],
+        content: [{ type: "text", text: `image prune on ${vmId}\nbefore: ${before}\n${body}\nafter:  ${await dfRoot(vmId)}` }],
         isError: !r.ok,
       };
     },
@@ -731,7 +731,7 @@ export function registerOperationsTools(server: McpServer) {
     { vm: z.string().describe("VM ID or SSH alias") },
     async ({ vm }) => {
       const vmId = resolveVmId(vm);
-      const before = sshExec(vmId, "df -h / | tail -1", 10_000);
+      const before = await sshExecAsync(vmId, "df -h / | tail -1", 10_000);
       // findmnt resolves the real root device (/dev/sda1, /dev/vda1, …); the
       // disk is the device minus its trailing partition number.
       const cmd = [
@@ -744,8 +744,8 @@ export function registerOperationsTools(server: McpServer) {
         "sudo growpart \"$DISK\" \"$PART_NUM\" 2>&1 | grep -v '^$' || true",
         "sudo resize2fs \"$ROOT_SRC\" 2>&1 | tail -2",
       ].join(" && ");
-      const r = sshExec(vmId, cmd, 120_000);
-      const after = sshExec(vmId, "df -h / | tail -1", 10_000);
+      const r = await sshExecAsync(vmId, cmd, 120_000);
+      const after = await sshExecAsync(vmId, "df -h / | tail -1", 10_000);
       audit("vm.grow_root", vmId, r.ok ? "OK" : "FAILED");
       const text = [
         `grow_root on ${vmId}`,

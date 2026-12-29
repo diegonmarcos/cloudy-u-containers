@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { containerExecCmd } from "../../shared/libs/docker.js";
-import { sshExec } from "../../shared/libs/ssh.js";
+import { sshExecAsync } from "../../shared/libs/ssh.js";
 import { sqliteReadonlyCmd } from "../../shared/libs/shell-quote.js";
 import { MAIL_DB, DISTRIBUTION_SQL, INGEST_SQL } from "./mail-sql.js";
 
@@ -38,7 +38,7 @@ export function registerMailOpsTools(server: McpServer): void {
     },
     async ({ subcommand, dry_run }) => {
       const flag = dry_run ? " --dry-run" : "";
-      const result = sshExec(
+      const result = await sshExecAsync(
         MAIL_VM,
         `docker exec ${MAIL_CONTAINER} ${POST_HOC} ${subcommand}${flag}`,
         POST_HOC_TIMEOUT_MS,
@@ -124,7 +124,7 @@ export function registerMailOpsTools(server: McpServer): void {
     "Per-source health of the mail-puller reconciliation legs (gmail-primary / gws-primary / live-primary). Reports failing cycles per source in the recent log window. ANY source failing means lost mail will NOT be recovered automatically.",
     {},
     async () => {
-      const result = sshExec(
+      const result = await sshExecAsync(
         MAIL_VM,
         "docker logs --since 15m mail-puller 2>&1 | sed 's/\\x1b\\[[0-9;]*m//g' " +
           "| grep 'cycle failed' | grep -oE 'source=[a-z-]+' | sort | uniq -c " +

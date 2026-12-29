@@ -175,6 +175,15 @@ check("L8 the write rule travels with the read rule: PROPOSE through am-api (#20
   check("L9 every agent is told where am-api is (AM_API_URL from the schema)", env.AM_API_URL === SCHEMA.api.mesh_url, env.AM_API_URL);
   check("L10 no write credential is published by the module (each container's own sops fragment carries it)",
     !Object.keys(env).some((k) => /TOKEN|SECRET|KEY/.test(k)), Object.keys(env).join(","));
+  // #2414 what compose puts into the container: `$$` -> `$`, `$NAME` -> the value from the project's .env.
+  const secrets = { AM_PROPOSE_TOKEN: "planted-secret" };
+  const compose = (v) => v.replace(/\$\$|\$\{?([A-Za-z_]\w*)\}?/g, (m, n) => (m === "$$" ? "$" : secrets[n] ?? ""));
+  const hermes = nixEval(`(import ./_shared/agent-memory.nix { gitTreeMount = "/home/appuser/git"; buildJson = { runtime = {}; }; title = "t"; }).aliasEnv { memory_briefing_env = "P"; }`).P;
+  for (const [name, value] of [["AGENT_MEMORY_BRIEFING", env.AGENT_MEMORY_BRIEFING], ["memory_briefing_env alias", hermes]]) {
+    check(`#2414 ${name}: the container gets the variable NAME, never the token value`,
+      !compose(value).includes("planted-secret") && compose(value) === base.briefing, "the briefing is expanded by compose");
+  }
+  check("#2414 mutant: the unescaped briefing is caught", compose(base.briefing).includes("planted-secret"));
   const amOut = execFileSync("node", [join(ROOT, "infra-ai_am-api/src/code/am.mjs"), "briefing", base.dir],
     { encoding: "utf8", env: { ...process.env, AM_SCHEMA: join(ROOT, "_shared/memory.schema.json") } });
   check("B1 the briefing is byte-identical to `am briefing` (ONE text, two renderers compared)",
@@ -286,7 +295,7 @@ check("P12 the alias resolves to the SAME briefing (mutation-proof)",
       gitTreeMount = "/home/appuser/git";
       buildJson = { runtime = {}; };
       title = "tester";
-    }; in (m.aliasEnv { memory_briefing_env = "HERMES_EPHEMERAL_SYSTEM_PROMPT"; }).HERMES_EPHEMERAL_SYSTEM_PROMPT == m.briefing`),
+    }; in (m.aliasEnv { memory_briefing_env = "HERMES_EPHEMERAL_SYSTEM_PROMPT"; }).HERMES_EPHEMERAL_SYSTEM_PROMPT == m.env.AGENT_MEMORY_BRIEFING`),
   "two texts under two names is the drift, not the fix");
 check("P13 a container declaring no alias gets no extra var",
   Object.keys(nixEval(`

@@ -6,7 +6,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { sshExec } from "../../shared/libs/ssh.js";
+import { sshExecAsync } from "../../shared/libs/ssh.js";
 import { resolveVmId } from "../../shared/libs/config.js";
 import { audit } from "../../shared/libs/audit.js";
 import {
@@ -36,8 +36,8 @@ function where(snippet: string, container?: string, user?: string, stdin = false
 }
 
 /** Remote realpath + type + size; refuses before any content is read. */
-function stat(vmId: string, path: string, container?: string) {
-  const r = sshExec(vmId, where(`p=$(readlink -f ${shq(path)}) && [ -e "$p" ] && printf '%s\\n' "$p" && stat -c '%F|%s' "$p" || { echo "no such file: ${path.replace(/[^A-Za-z0-9_./ -]/g, "?")}" >&2; exit 1; }`, container), 15_000);
+async function stat(vmId: string, path: string, container?: string) {
+  const r = await sshExecAsync(vmId, where(`p=$(readlink -f ${shq(path)}) && [ -e "$p" ] && printf '%s\\n' "$p" && stat -c '%F|%s' "$p" || { echo "no such file: ${path.replace(/[^A-Za-z0-9_./ -]/g, "?")}" >&2; exit 1; }`, container), 15_000);
   if (!r.ok) return { ok: false as const, why: (r.stderr || r.stdout).trim() || `exit ${r.exitCode}` };
   const [real, info] = r.stdout.trim().split("\n");
   const [type, size] = (info ?? "").split("|");
@@ -58,13 +58,13 @@ export function registerVmFilesTools(server: McpServer) {
       const vmId = resolveVmId(vm);
       const deny = readDenied(path);
       if (deny) return err(`${path}: ${deny}`);
-      const s = stat(vmId, path, container);
+      const s = await stat(vmId, path, container);
       if (!s.ok) return err(`${path}: ${s.why}`);
       const denyReal = readDenied(s.real);
       if (denyReal) return err(`${path} -> ${s.real}: ${denyReal}`);
       if (!/regular/.test(s.type)) return err(`${s.real} is a ${s.type}, not a regular file (use devops.vm.read_tree for directories)`);
       const cap = max_bytes ?? READ_FILE_DEFAULT_BYTES;
-      const r = sshExec(vmId, where(`head -c ${cap} ${shq(s.real)} | base64 -w0`, container), 30_000);
+      const r = await sshExecAsync(vmId, where(`head -c ${cap} ${shq(s.real)} | base64 -w0`, container), 30_000);
       if (!r.ok) return err(`read failed: ${(r.stderr || r.stdout).trim()}`);
       const buf = Buffer.from(r.stdout.trim(), "base64");
       const truncated = s.size > buf.length;
@@ -91,7 +91,7 @@ export function registerVmFilesTools(server: McpServer) {
       const vmId = resolveVmId(vm);
       const deny = treeDenied(path);
       if (deny) return err(`${path}: ${deny}`);
-      const s = stat(vmId, path, container);
+      const s = await stat(vmId, path, container);
       if (!s.ok) return err(`${path}: ${s.why}`);
       const denyReal = treeDenied(s.real);
       if (denyReal) return err(`${path} -> ${s.real}: ${denyReal}`);
@@ -101,12 +101,12 @@ export function registerVmFilesTools(server: McpServer) {
       const tar = `tar -C ${shq(s.real)} ${ex} -czf - . 2>/dev/null`;
       const loc = `${container ? `${container}@` : ""}${vmId}:${s.real}`;
       if (list_only) {
-        const r = sshExec(vmId, where(`${tar} | tar -tzvf - | head -n 2000`, container), 60_000);
+        const r = await sshExecAsync(vmId, where(`${tar} | tar -tzvf - | head -n 2000`, container), 60_000);
         if (!r.stdout.trim()) return err(`list failed: ${(r.stderr || r.stdout).trim() || `exit ${r.exitCode}`}`);
         return { content: [{ type: "text", text: `${loc} (secret paths excluded)\n${r.stdout.trim()}` }] };
       }
       // +1 byte tells us the archive did not fit.
-      const r = sshExec(vmId, where(`${tar} | head -c ${cap + 1} | base64 -w0`, container), 120_000);
+      const r = await sshExecAsync(vmId, where(`${tar} | head -c ${cap + 1} | base64 -w0`, container), 120_000);
       const buf = Buffer.from(r.stdout.trim(), "base64");
       if (!buf.length) return err(`read_tree failed: ${(r.stderr || "").trim() || `exit ${r.exitCode}`}`);
       if (buf.length > cap) return err(`${loc}: compressed tree exceeds ${cap} bytes — narrow the path, raise max_bytes (max ${READ_TREE_MAX_BYTES}), or use list_only`);
@@ -156,7 +156,7 @@ export function registerVmFilesTools(server: McpServer) {
         `stat -c %s ${shq(p)}`,
       ].join("\n");
       const cmd = `echo ${data.toString("base64")} | ${where(script, container, t.root.user, true)}`;
-      const r = sshExec(vmId, cmd, 30_000);
+      const r = await sshExecAsync(vmId, cmd, 30_000);
       if (!r.ok) {
         const codes: Record<number, string> = { 10: "parent dir unresolvable", 11: "parent resolves outside the work root", 12: "target is a symlink", 13: "file exists (pass overwrite=true)" };
         const why = codes[r.exitCode] ?? ((r.stderr || r.stdout).trim().slice(0, 200) || `exit ${r.exitCode}`);
@@ -177,12 +177,12 @@ export function registerVmFilesTools(server: McpServer) {
     },
     async ({ vm, container }) => {
       const vmId = resolveVmId(vm);
-      const env = sshExec(vmId, `docker inspect --format '{{json .Config.Env}}' ${shq(container)}`, 15_000);
+      const env = await sshExecAsync(vmId, `docker inspect --format '{{json .Config.Env}}' ${shq(container)}`, 15_000);
       if (!env.ok) return err(`inspect failed: ${(env.stderr || env.stdout).trim()}`);
       let vars: string[] = [];
       try { vars = JSON.parse(env.stdout.trim()) ?? []; } catch { /* keep empty */ }
-      const inner = sshExec(vmId, where(`echo "date:      $(date '+%Y-%m-%d %H:%M:%S %Z %z')"; echo "date -u:   $(date -u '+%Y-%m-%d %H:%M:%S %Z')"; echo "TZ:        \${TZ:-(unset)}"; echo "timezone:  $(cat /etc/timezone 2>/dev/null || echo '(none)')"; echo "localtime: $(readlink /etc/localtime 2>/dev/null || ([ -e /etc/localtime ] && echo '(regular file)') || echo '(none)')"`, container), 15_000);
-      const host = sshExec(vmId, `echo "date:      $(date '+%Y-%m-%d %H:%M:%S %Z %z')"; echo "timezone:  $(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo '?')"`, 15_000);
+      const inner = await sshExecAsync(vmId, where(`echo "date:      $(date '+%Y-%m-%d %H:%M:%S %Z %z')"; echo "date -u:   $(date -u '+%Y-%m-%d %H:%M:%S %Z')"; echo "TZ:        \${TZ:-(unset)}"; echo "timezone:  $(cat /etc/timezone 2>/dev/null || echo '(none)')"; echo "localtime: $(readlink /etc/localtime 2>/dev/null || ([ -e /etc/localtime ] && echo '(regular file)') || echo '(none)')"`, container), 15_000);
+      const host = await sshExecAsync(vmId, `echo "date:      $(date '+%Y-%m-%d %H:%M:%S %Z %z')"; echo "timezone:  $(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo '?')"`, 15_000);
       const text = [
         `${container}@${vmId}`,
         "── inside container ──",
