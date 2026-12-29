@@ -49,6 +49,19 @@
       ]
     '') forwarders;
 
+    # #1979 public pages: one forward zone per declared name, so the hub wildcard never answers them.
+    publicApex = buildJson.dns.public_apex or { zone = ""; a = ""; };
+    publicBlocks = lib.concatMapStringsSep "\n\n" (host: ''
+      [[zones]]
+      zone = "${host}"
+      zone_type = "External"
+
+      [zones.stores]
+      type = "forward"
+
+      ${forwarderBlocks}
+    '') (buildJson.dns.public_hosts or []);
+
     namedToml = ''
       listen_addrs_ipv4 = ["${listen_v4}"]
       # wg0 mesh ULA — serve DNS over IPv6 too (fd0c:1d00::1). Default "::" (all v6). On the
@@ -61,6 +74,9 @@
 
       # ── Wildcard zones (catch-all → Caddy WG IP) ──
       ${zoneBlocks}
+
+      # ── Public pages (#1979): forwarded to public DNS, never the hub ──
+      ${publicBlocks}
 
       # ── Root forwarder (everything else → declared upstream DNS) ──
       [[zones]]
@@ -112,8 +128,10 @@
         + "$TTL 60\n"
         + "@    IN SOA  hickory-dns.${suffix}. admin.${suffix}. 1 3600 900 604800 60\n"
         + "@    IN NS   hickory-dns.${suffix}.\n"
-        + "@    IN A    ${caddy_wg_ip}\n"
-        + lib.optionalString (caddy_wg_ipv6 != null) "@    IN AAAA ${caddy_wg_ipv6}\n"
+        # #1979 the apex of the public zone answers the public edge (A only: the name exists, so AAAA is empty).
+        + (if suffix == publicApex.zone then "@    IN A    ${publicApex.a}\n"
+           else "@    IN A    ${caddy_wg_ip}\n"
+             + lib.optionalString (caddy_wg_ipv6 != null) "@    IN AAAA ${caddy_wg_ipv6}\n")
         + recordBlock
         + "*    IN A    ${caddy_wg_ip}\n"
         + lib.optionalString (caddy_wg_ipv6 != null) "*    IN AAAA ${caddy_wg_ipv6}\n";
