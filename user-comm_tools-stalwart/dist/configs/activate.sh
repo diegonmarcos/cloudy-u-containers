@@ -186,7 +186,7 @@ fi
 #     this very script out of the registry, recoverable only by another
 #     recovery-mode bootstrap.
 # Role drift on an existing account is therefore REPORTED, not corrected.
-# Aliases are not reconciled (the only aliased account predates this hook).
+# Declared aliases are the one exception: a missing one is ADDED (postmaster@ must exist), none is ever removed.
 # Must run before the per-user loop below, which authenticates as each user.
 # Deferred failure: a missing account must turn the ship RED, but it must not
 # skip the TLS cert / MTA route / throttle steps below, so the verdict is
@@ -199,7 +199,7 @@ if [ "$_ready" != 1 ]; then
 fi
 if [ "$_ready" = 1 ]; then
   echo "[activate] Reconciling accounts from declared users (admin: $ADMIN_EMAIL)..."
-  ACCOUNTS="42|User|MAIL_DEFAULT_PASSWORD| me|Admin|ME_PASSWORD| admin|User|ADMIN_PASSWORD| no-reply|User|NOREPLY_PASSWORD|noreply noreply-auth|User|AUTH_NOREPLY_PASSWORD| yo|User|MAIL_DEFAULT_PASSWORD|" BASE_DOMAIN="diegonmarcos.com" SECRETS_DIR="$SECRETS_DIR" \
+  ACCOUNTS="42|User|MAIL_DEFAULT_PASSWORD| me|Admin|ME_PASSWORD|postmaster admin|User|ADMIN_PASSWORD| no-reply|User|NOREPLY_PASSWORD|noreply noreply-auth|User|AUTH_NOREPLY_PASSWORD| yo|User|MAIL_DEFAULT_PASSWORD|" BASE_DOMAIN="diegonmarcos.com" SECRETS_DIR="$SECRETS_DIR" \
   ACCOUNTS_FLAG="$ACCOUNTS_FLAG" \
   ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PW="$ADMIN_PW" BASE="$BASE" python3 - <<'PYEOF' \
     || { echo "[activate]   account reconcile crashed (rc $?)"; echo crashed >> "$ACCOUNTS_FLAG"; }
@@ -249,10 +249,26 @@ print("  [accounts] live schema:",sorted(next(iter(live.values()),{}).keys()),"@
 if (not ATYPE or not DOMAINID) and any(rec.split("|")[0] not in live for rec in os.environ["ACCOUNTS"].split()):
     fail("no @type/domainId on any existing account — cannot build a create payload"); raise SystemExit(0)
 created=[]
+aliased=[]
 for rec in os.environ["ACCOUNTS"].split():
-    name,role,pass_env,_aliases=rec.split("|")
+    name,role,pass_env,aliases=rec.split("|")
     cur=live.get(name)
     if cur is not None:
+        have_al=cur.get("aliases") or {}
+        if isinstance(have_al,list): have_al={str(i):v for i,v in enumerate(have_al)}
+        known={v.get("name") for v in have_al.values()}
+        missing=[a for a in aliases.split(",") if a and a not in known]
+        if missing:
+            entries=dict(have_al); slot=0
+            for a in missing:
+                while str(slot) in entries: slot+=1
+                entries[str(slot)]={"name":a,"domainId":cur.get("domainId") or DOMAINID,"enabled":True}
+            rr=jmap([["x:Account/set",{"accountId":acct,"update":{cur["id"]:{"aliases":entries}}},"0"]])
+            res=(rr.get("methodResponses") or [[None,{}]])[0][1]
+            if cur["id"] in (res.get("updated") or {}):
+                aliased.append(name); print(f"  [accounts] {name}: alias(es) added: {', '.join(missing)}")
+            else:
+                fail(f"FAIL alias {name} {missing}: {json.dumps(res.get('notUpdated') or rr)[:300]}")
         have=(cur.get("roles") or {}).get("@type","User")
         if have!=role:
             print(f"  [accounts] {name}: present with roles={have}, declared {role} — left as is (create-only)")
@@ -292,6 +308,7 @@ for rec in os.environ["ACCOUNTS"].split():
 if created:
     with open(CREATED_TALLY,"a") as f: f.write("\n".join(created)+"\n")
     print("  [accounts] flushing negative caches for:", ", ".join(created))
+if created or aliased:
     jmap([["x:Action/set",{"create":{"flush":{"@type":"InvalidateNegativeCaches"}}},"0"]])
 PYEOF
 fi

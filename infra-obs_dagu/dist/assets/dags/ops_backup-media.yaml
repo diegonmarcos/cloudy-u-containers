@@ -59,7 +59,7 @@ steps:
     depends:
       - backup-media
     command: |
-      MSG="Weekly media backup → OCI S3 (Archive)\nBucket: cloud-backups-media\nDagu: https://workflows.diegonmarcos.com"
+      MSG="Weekly media backup → OCI S3\nBucket: cloud-backups-binaries-medias\nDagu: https://workflows.diegonmarcos.com"
       curl -s -X POST "$NTFY_URL/alert_resolve" \
         -H "Title: Weekly Media Backup OK" \
         -H "Priority: 2" \

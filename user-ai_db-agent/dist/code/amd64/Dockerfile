@@ -10,5 +10,5 @@
 FROM alpine:3.19
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-LABEL org.opencontainers.image.source="https://github.com/diegonmarcos/cloud-infra"
+LABEL org.opencontainers.image.source="https://github.com/diegonmarcos/cloudy-t-infra"
 CMD ["entrypoint.sh"]
