@@ -118,6 +118,13 @@ in
         MM_EMAILSETTINGS_SKIPSERVERCERTIFICATEVERIFICATION   = "false";
         MM_EMAILSETTINGS_ENABLESMTPAUTH                      = "true";
 
+        # #2498 Calls media: a free port on the mesh address (plugin env overrides, MM_CALLS_*); clients are on the mesh.
+        MM_CALLS_UDP_SERVER_PORT                             = toString buildJson.calls.rtc_port;
+        MM_CALLS_TCP_SERVER_PORT                             = toString buildJson.calls.rtc_port;
+        MM_CALLS_UDP_SERVER_ADDRESS                          = selfWgIp;
+        MM_CALLS_TCP_SERVER_ADDRESS                          = selfWgIp;
+        MM_CALLS_ICE_HOST_OVERRIDE                           = selfWgIp;
+
         # #2498 push goes to the fleet relay (assets/push-relay.py in the bots container): a fleet ntfy device is published to
         # ntfy, every other device (the fork's FCM token) is forwarded to build.json#push.upstream_url as before.
         MM_EMAILSETTINGS_SENDPUSHNOTIFICATIONS               = "true";
