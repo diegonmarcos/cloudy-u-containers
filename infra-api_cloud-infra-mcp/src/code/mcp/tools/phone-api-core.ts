@@ -3,7 +3,7 @@
 // The phone serves, on its MESH address only and with the fleet bearer on every path:
 //   GET /endpoints/public   the API tab's Public Endpoints page (JSON)
 //   GET /endpoints/mesh     the API tab's Mesh Endpoints page (JSON)
-//   GET /logs/<app>         the app's log export (recent logcat + crash ring), the app's <package>.logexport provider relayed
+//   GET /ipc/<app>/logs     the app's log export (recent logcat + crash ring), the app's <package>.logexport provider relayed
 // This module builds those requests and refuses anything that is not the mesh: the base URL must be in the mesh namespace
 // (*.mesh.diegonmarcos.com) or a mesh-subnet IPv4, never a public host, and the bearer is never written to any output.
 
@@ -59,7 +59,7 @@ export function appName(s: unknown): Result<string> {
 
 export interface LogsParams { app: unknown; n?: unknown; errors?: unknown; crashes?: unknown; method?: unknown }
 
-/** `/ipc/<app>/logs?...` (the Cloud-Webserver mesh gateway route, #1580; the legacy `/logs/<app>` is being retired) with every number clamped like the provider does. */
+/** `/ipc/<app>/logs?...` (the Cloud-Webserver mesh gateway route, #1580; the legacy `/logs/<app>` is retired) with every number clamped like the provider does. */
 export function logsPath(p: LogsParams): Result<string> {
   const a = appName(p.app);
   if (!a.ok) return a;
@@ -73,12 +73,6 @@ export function logsPath(p: LogsParams): Result<string> {
   if (p.crashes !== undefined) q.set("crashes", String(Math.min(20, Math.max(0, Math.floor(Number(p.crashes)) || 0))));
   const qs = q.toString();
   return { ok: true, value: `/ipc/${encodeURIComponent(a.value)}/logs${qs ? `?${qs}` : ""}` };
-}
-
-/** The legacy `/logs/<app>` route (same query as logsPath). Kept as the fallback while the phone still serves it; never removed (#1580). */
-export function legacyLogsPath(p: LogsParams): Result<string> {
-  const r = logsPath(p);
-  return r.ok ? { ok: true, value: r.value.replace(/^\/ipc\/(.+?)\/logs/, "/logs/$1") } : r;
 }
 
 export type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; ok: boolean; text(): Promise<string> }>;
@@ -101,13 +95,9 @@ export async function phoneGet(path: string, env: PhoneEnv, fetchImpl: FetchLike
   }
 }
 
-/** Phone app logs (#1580): `/ipc/<app>/logs` first; only on HTTP 404 (the phone build has no /ipc gateway yet) fall back to the legacy `/logs/<app>`. Any other failure is returned as is, so a 502/401 never triggers a second call. */
+/** Phone app logs (#1580): `/ipc/<app>/logs` only; the legacy `/logs/<app>` route is retired. */
 export async function phoneLogsGet(p: LogsParams, env: PhoneEnv, fetchImpl: FetchLike = fetch as unknown as FetchLike, timeoutMs = 15_000): Promise<Result<string>> {
-  const primary = logsPath(p);
-  if (!primary.ok) return primary;
-  const first = await phoneGet(primary.value, env, fetchImpl, timeoutMs);
-  if (first.ok || !/^HTTP 404\b/.test(first.error)) return first;
-  const legacy = legacyLogsPath(p);
-  if (!legacy.ok) return first;
-  return phoneGet(legacy.value, env, fetchImpl, timeoutMs);
+  const path = logsPath(p);
+  if (!path.ok) return path;
+  return phoneGet(path.value, env, fetchImpl, timeoutMs);
 }

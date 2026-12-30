@@ -1,7 +1,7 @@
 // cloudy-c3-mcp: the phone's Cloud-Webserver API page as three obs.debug methods (#1490):
 //   obs.debug.phone_public   public endpoints        -> GET /endpoints/public
 //   obs.debug.phone_mesh     mesh endpoints          -> GET /endpoints/mesh
-//   obs.debug.phone_logs     apps logs, `<app>`      -> GET /ipc/<app>/logs first, GET /logs/<app> on 404 (the Cloud-Webserver mesh gateway, #1580)
+//   obs.debug.phone_logs     apps logs, `<app>`      -> GET /ipc/<app>/logs (the Cloud-Webserver mesh gateway, #1580)
 // All three go over the mesh with the fleet bearer (phone-api-core.ts); nothing is reached publicly.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
