@@ -222,6 +222,13 @@
       "backends": []
     },
     {
+      "label": "cloud-inbox",
+      "package": "com.diegonmarcos.cloudinbox",
+      "dir": "ac_cloud-inbox",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Inbox.apk",
+      "backends": []
+    },
+    {
       "label": "cloud-keyboard",
       "package": "com.diegonmarcos.cloudkeyboard",
       "dir": "ac_cloud-keyboard",
