@@ -571,8 +571,7 @@
         "user-ai_hermes-agent": {
           "containers": [
             "cloud-agi-hermes",
-            "hermes-agent-git-tree-owner-repair-1",
-            "hermes-agent-hermes-cache-seed-1"
+            "hermes-agent-git-tree-owner-repair-1"
           ],
           "image_gb": 4.79,
           "rw_gb": 0.25
@@ -713,6 +712,9 @@
         },
         "user-prod_cloud-notes-web": {
           "containers": [
+            "Cloud_Data-Apps_Cloud-Notes-Web"
+          ],
+          "old_names": [
             "cloud-notes-web"
           ],
           "image_gb": 0.25,
@@ -742,6 +744,9 @@
         },
         "user-prod_filebrowser": {
           "containers": [
+            "Cloud_Data-Apps_FileBrowser"
+          ],
+          "old_names": [
             "filebrowser_app"
           ],
           "image_gb": 0.03,
@@ -749,6 +754,9 @@
         },
         "user-prod_grist": {
           "containers": [
+            "Cloud_Data-Apps_Grist"
+          ],
+          "old_names": [
             "grist_app"
           ],
           "image_gb": 1.02,
