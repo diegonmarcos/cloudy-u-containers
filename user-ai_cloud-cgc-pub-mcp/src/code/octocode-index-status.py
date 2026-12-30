@@ -6,7 +6,7 @@
 # (a search on an unindexed repo creates them), is reported indexed=false.
 # The project dir is the one octocode itself opens for /repos/<repo>: its own key, never a path-overlap guess
 # (every fleet repo carries the same mirrored files, so a guess reports another repo's counts as this one's).
-import datetime, hashlib, importlib.util, json, os, re, sys
+import datetime, importlib.util, json, os, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("octocode_export", os.path.join(here, "octocode-export.py"))
@@ -36,26 +36,13 @@ def embedding_model():
     except Exception:
         return None
 
-def git_url_key(url):
-    """octolib normalize_git_url (octocode 0.22): host/org/repo, lowercased, no scheme, userinfo or .git."""
-    url = url.strip().removesuffix(".git")
-    if "://" in url:
-        url = re.sub(r"^[^/]*@", "", url.split("://", 1)[1])
-    else:
-        url = re.sub(r"^[^@]*@([^:]*):", r"\1/", url)
-    return url.lower()
+git_url_key = ex.git_url_key
 
 def project_dir(repo):
-    """The storage dir octocode keys /repos/<repo> to (octolib path_to_id), or None when nothing is indexed there."""
-    path = f"{ex.REPOS_ROOT}/{repo}"
-    if not os.path.isdir(path):
+    """The storage dir octocode keys /repos/<repo> to, or None when nothing is indexed there."""
+    if not os.path.isdir(f"{ex.REPOS_ROOT}/{repo}"):
         return None
-    try:
-        source = git_url_key(ex.subprocess.check_output(["git", "-C", path, "remote", "get-url", "origin"],
-                                                        stderr=ex.subprocess.DEVNULL).decode())
-    except Exception:
-        source = ""
-    sd = os.path.join(ex.DBROOT, hashlib.sha256((source or os.path.realpath(path)).encode()).hexdigest()[:16], "storage")
+    sd = os.path.join(ex.DBROOT, ex.project_key(repo), "storage")
     built = any(os.path.isdir(os.path.join(sd, t + ".lance")) for t in ("graphrag_nodes", "code_blocks"))
     return sd if built else None
 
