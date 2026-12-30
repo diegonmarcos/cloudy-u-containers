@@ -48,6 +48,8 @@ import { runAlertProbes, catalogue as alertCatalogue, channelForContainer, postT
 import { INSPECT_CMD, applyEvents, diffServiceStates, keyOf, parseDockerInspect, stateFromEvent, type ServiceState } from "./service-events.js";
 import { onDemandSet, oneShotSet, shouldAlertEvent, confirmGone } from "./health-match.js";
 import { runShipIngest } from "./ship-ingest-live.ts";
+import { cadenceFor, coalescer, due, DEFAULT_CADENCE } from "./probe-cadence.ts";
+import { hostKeysOf } from "./config.js";
 import { HOST_CMD, parseHost, hostNow, hostSamples, pathCmd, parsePaths, PATH_PROBE, type HostNow, type PathSource, type PathTarget } from "./host-probe.ts";
 
 export const TICK_INTERVAL_MS = Number(process.env.C3_POLLER_INTERVAL_MS ?? 60_000);
@@ -78,10 +80,16 @@ export interface FleetHealthSnapshot {
     mem?: { usedMb: number; totalMb: number; percent: number } | null;
     /** #1977 why the probe failed, when it did */
     error?: string;
+    /** #2486 not probed this tick (its class is probed less often): the figures are the last probe's */
+    cached?: boolean;
   }>;
 }
 
 let _lastSnapshot: FleetHealthSnapshot | null = null;
+
+/** #2486 the declared probe cadence of a VM; PATH_EVERY_N_TICKS stays the default for hosts no class names. */
+const cadence = (vmId: string) => cadenceFor(process.env.C3_HOST_CLASSES, hostKeysOf(vmId), { ...DEFAULT_CADENCE, pathEveryTicks: PATH_EVERY_N_TICKS });
+const onceHost = coalescer<void>();
 
 /** #2248 the last host reading of every VM (the previous one is what the next tick's rates are taken against). */
 const _hosts = new Map<string, HostNow>();
@@ -105,18 +113,24 @@ async function samplePaths(): Promise<void> {
     const v6 = (v as { wg_ipv6?: string }).wg_ipv6;
     return [{ to: id, family: "v4" as const, ip: v.wg_ip as string }, ...(v6 ? [{ to: id, family: "v6" as const, ip: v6 }] : [])];
   });
+  const last = new Map((_paths?.sources ?? []).map((s) => [s.vm, s]));
+  const pathTick = _tickCount;
   const sources = await Promise.all(vms.map(async ([id]) => {
     const others = targets.filter((t) => t.to !== id);
-    const r = await sshExecAsync(id, pathCmd(others, PATH_PROBE.publicUrl, hub, PATH_PROBE.dnsName, PATH_PROBE.v6Prefix), 40_000);
+    const c = cadence(id), prev = last.get(id);
+    if (prev && !due(pathTick, c.pathEveryTicks)) return prev;
+    const r = await sshExecAsync(id, pathCmd(others, PATH_PROBE.publicUrl, hub, PATH_PROBE.dnsName, PATH_PROBE.v6Prefix, c.pathTries), 40_000);
+    if (r.stdout.trim() === "BUSY" && prev) return prev;
     if (!r.ok && !r.stdout.includes("PUB ")) return { vm: id, reachable: false, peers: [], public_ms: null, public_http: null, dns_ms: null, shim_listeners: null };
     return parsePaths(id, r.stdout, others);
   }));
   // #2248 the declared devices, probed by the hub and kept apart from the VM matrix: a sleeping phone is not a broken path
   const devs = deviceTargets((getConfig() as any)?.native?.mesh_peers);
   const hubId = vms.find(([, v]) => (v as { wg_role?: string }).wg_role === "hub")?.[0];
-  let devices: DevicePath[] = [];
-  if (hubId && devs.length) {
-    const r = await sshExecAsync(hubId, pathCmd(devs, PATH_PROBE.publicUrl, hub, PATH_PROBE.dnsName, PATH_PROBE.v6Prefix), 60_000);
+  let devices: DevicePath[] = _paths?.devices ?? [];
+  if (hubId && devs.length && (!_paths || due(pathTick, cadence(hubId).pathEveryTicks))) {
+    const r = await sshExecAsync(hubId, pathCmd(devs, PATH_PROBE.publicUrl, hub, PATH_PROBE.dnsName, PATH_PROBE.v6Prefix, cadence(hubId).pathTries), 60_000);
+    if (r.stdout.trim() !== "BUSY")
     devices = parsePaths(hubId, r.stdout, devs).peers.map((p) => ({ id: p.to, ip: devs.find((d) => d.to === p.to)!.ip, from: hubId, loss_pct: p.loss_pct, rtt_ms: p.rtt_ms }));
   }
   _paths = { at: new Date().toISOString(), sources, devices };
@@ -137,10 +151,10 @@ async function sampleEdge(): Promise<void> {
 /** #2248 30 s host figures: the host block alone, half way between two ticks, so containers, alerts and history keep the tick's cadence. */
 async function sampleHosts(): Promise<void> {
   const vmIds = Object.keys(getConfig().vms).filter((id) => id !== "local" && id !== "all");
-  await Promise.all(vmIds.map(async (vmId) => {
+  await Promise.all(vmIds.filter((id) => cadence(id).hostSample).map((vmId) => onceHost(vmId, async () => {
     const r = await sshExecAsync(vmId, `${HOST_CMD} && echo '===MEM===' && (free -m 2>/dev/null || true)`, 10_000);
     if (r.stdout.includes("===HOST===")) recordHost(vmId, extractBlock(r.stdout, "===HOST===", "===MEM==="), parseFreeMem(extractBlock(r.stdout, "===MEM===", null)), new Date().toISOString());
-  }));
+  })));
 }
 
 function recordHost(vmId: string, block: string, mem: { usedMb: number } | null, at: string): void {
@@ -171,6 +185,10 @@ async function sampleAllTargets(): Promise<FleetHealthSnapshot> {
 
   await Promise.all(
     vmIds.map(async (vmId) => {
+      // #2486 a host whose class is probed every Nth tick keeps its last reading in between (no ssh, no history row)
+      const prev = _lastSnapshot?.vms.find((v) => v.vm === vmId);
+      if (prev && !due(_tickCount, cadence(vmId).fullEveryTicks)) { snapshot.vms.push({ ...prev, cached: true }); return; }
+
       const cmd = [
         HOST_CMD,
         `echo '===STATS===' && docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemPerc}}|{{.NetIO}}' 2>/dev/null || echo 'unavailable'`,
@@ -378,7 +396,7 @@ export async function evaluateAlertRules(): Promise<Observation[]> {
 
 /** #1977 this tick's VM probes as incident observations (a VM that was not probed is not observed). */
 export function vmObservations(snap: FleetHealthSnapshot): Observation[] {
-  return snap.vms.map((v) => ({
+  return snap.vms.filter((v) => !v.cached).map((v) => ({
     kind: "vm-unreachable", target: v.vm, failing: !v.reachable, severity: "critical" as const, source: "poller",
     title: `VM unreachable: ${v.vm}`, detail: v.error ?? undefined,
   }));
@@ -405,7 +423,7 @@ async function runTick(): Promise<void> {
   try {
     const snap = await timePhase(timing, "sample", () => sampleAllTargets());
     _lastSnapshot = snap;
-    for (const v of snap.vms) if (typeof v.latency_ms === "number") timing.vms[v.vm] = v.latency_ms;
+    for (const v of snap.vms) if (!v.cached && typeof v.latency_ms === "number") timing.vms[v.vm] = v.latency_ms;
     await timePhase(timing, "broadcast", () => { pollerEvents.emit("health", snap); });
 
     if (_tickCount % ROLLUP_EVERY_N_TICKS === 0) {
@@ -426,7 +444,7 @@ async function runTick(): Promise<void> {
         .then((r) => { const l = (r as { last?: { ingested: number; events: number } }).last; if (l && l.ingested) process.stdout.write(`[c3-api] ship ingest: ${l.ingested} run(s), ${l.events} deploy event(s)\n`); })
         .catch((err) => process.stderr.write(`[c3-api] ship ingest failed: ${err instanceof Error ? err.message : String(err)}\n`));
     }
-    if (_tickCount % PATH_EVERY_N_TICKS === 1 % PATH_EVERY_N_TICKS && !_pathsRunning) {
+    if (due(_tickCount, PATH_EVERY_N_TICKS) && !_pathsRunning) {
       _pathsRunning = true;
       void Promise.all([samplePaths(), sampleEdge()])
         .catch((err) => process.stderr.write(`[c3-api] path probe failed: ${err instanceof Error ? err.message : String(err)}\n`))
