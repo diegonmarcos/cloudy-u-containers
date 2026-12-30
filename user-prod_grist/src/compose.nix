@@ -12,6 +12,8 @@ in
     grist = {
       image = binariesImage;
       container_name = app.container_name;
+      # #2485 the old name keeps resolving on the compose network; volumes are project-scoped and unchanged
+      networks.default.aliases = [ app.old_name ];
       environment = {
         PORT               = toString buildJson.ports.app;
         GRIST_SESSION_SECRET = "changeme-secret-key";

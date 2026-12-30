@@ -38,7 +38,9 @@
   },
   "containers": {
     "app": {
-      "container_name": "grist_app",
+      "container_name": "Cloud_Data-Apps_Grist",
+      "short_name": "Grist",
+      "old_name": "grist_app",
       "image": "gristlabs/grist:latest",
       "port": 3011,
       "port_env": "PORT",

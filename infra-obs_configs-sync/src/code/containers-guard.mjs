@@ -7,7 +7,7 @@
 // 4 the served JSON (if given) lists exactly the container names of the build.json files: no stale, none missing
 import fs from "node:fs";
 import path from "node:path";
-import { derive, loadServices, entriesOf, loadTree, nodeOf } from "./containers-declared.mjs";
+import { derive, loadServices, entriesOf, idOf, loadTree, nodeOf } from "./containers-declared.mjs";
 
 // #2482 the subset of JSON Schema category-tree.schema.json uses (no dependency: the engine image and the runner have plain node)
 export function schemaErrors(s, v, at = "tree") {
@@ -62,8 +62,8 @@ export function treeErrors(root, tree = loadTree(root)) {
   const declared = new Set();
   for (const e of loadServices(root).flatMap(entriesOf)) {
     if (e.kind !== "container" || !e.tax) continue;
-    declared.add(e.name);
-    const id = nodeOf(tree, e.name, e.tax.category);
+    declared.add(idOf(e));
+    const id = nodeOf(tree, idOf(e), e.tax.category);
     leaf(id, e.name);
     const labels = chain(id).map((n) => n.label);
     const second = e.tax.group === "Project Apps" ? "Cloud Apps" : e.tax.group;

@@ -33,7 +33,9 @@
   },
   "containers": {
     "app": {
-      "container_name": "cloud-notes-web",
+      "container_name": "Cloud_Data-Apps_Cloud-Notes-Web",
+      "short_name": "Cloud-Notes-Web",
+      "old_name": "cloud-notes-web",
       "image": "ghcr.io/diegonmarcos/cloud-notes-web-binaries:latest",
       "port": 8097,
       "port_env": null,

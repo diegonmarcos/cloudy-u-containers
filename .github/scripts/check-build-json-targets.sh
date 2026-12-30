@@ -76,7 +76,7 @@ emit_expected_names() {
     jq -r '
       (.name // "") as $n
       | (.containers // {}) | to_entries[]
-      | ("build-" + (.value.container_name // $n) + ".json"),
+      | ("build-" + (.value.old_name // .value.container_name // $n) + ".json"),
         (if (.value.db_engine // "") != "" then "build-" + .value.db_engine + ".json" else empty end)
     ' "$1" 2>/dev/null | grep -v '^build-\.json$' | sort -u
 }

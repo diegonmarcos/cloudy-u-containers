@@ -7,6 +7,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+// #2485 the config identity of a container: its name before the rename (tree leaves, build-<id>.json, mesh names).
+export const idOf = (e) => e.c.old_name ?? e.name;
+
 export function loadServices(root) {
   return fs.readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && fs.existsSync(path.join(root, e.name, "build.json")))
@@ -81,8 +84,8 @@ export function derive(root) {
   const table = fs.existsSync(classes) ? JSON.parse(fs.readFileSync(classes, "utf8")).services : {};
   const tree = loadTree(root);
   const items = loadServices(root).flatMap(entriesOf).map((e) => ({
-    name: e.name, kind: e.kind, service: e.b.name, role: e.role, dir: e.dir,
-    group: e.tax ? e.tax.group : null, category: e.tax ? e.tax.category : null, node: e.tax ? nodeOf(tree, e.name, e.tax.category) : null,
+    name: e.name, ...(e.c.old_name ? { old_name: e.c.old_name } : {}), kind: e.kind, service: e.b.name, role: e.role, dir: e.dir,
+    group: e.tax ? e.tax.group : null, category: e.tax ? e.tax.category : null, node: e.tax ? nodeOf(tree, idOf(e), e.tax.category) : null,
     description: e.b.description || "",
     image: e.c.image || (e.b.docker ? `${e.b.docker.registry || ""}/${e.b.docker.image || ""}`.replace(/^\//, "") : ""),
     host: (e.b.deploy && e.b.deploy.host) || "",

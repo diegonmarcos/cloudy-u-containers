@@ -42,7 +42,9 @@
   },
   "containers": {
     "app": {
-      "container_name": "filebrowser_app",
+      "container_name": "Cloud_Data-Apps_FileBrowser",
+      "short_name": "FileBrowser",
+      "old_name": "filebrowser_app",
       "image": "filebrowser/filebrowser:latest",
       "port": 3015,
       "port_env": null,

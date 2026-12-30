@@ -89,7 +89,7 @@ export function meshHealth(b: Record<string, any>): { url: string; via: string }
   if (!port || NON_HTTP_PORTS.has(port)) return null;
   const path = healthPathOf(app.healthcheck) ?? healthPathOf(b.health) ?? "/";
   const declared = str(app.dns) ?? str(b.dns);
-  const cn = str(app.container_name) ?? str(b.name);
+  const cn = str(app.old_name) ?? str(app.container_name) ?? str(b.name); // #2485 mesh names keep the old name
   // Loopback-only by declaration (bind_host 127.0.0.1; c3-execd, hermes-agent, openclaw, the CGC graph APIs): the port is bound on 127.0.0.1 only, so no mesh name can answer it, declared or not; the probe is a
   // host-local curl of 127.0.0.1 on its deploy VM over ssh (via "loopback", vm set by loopbackProbe); never dropped.
   if (b.bind_host === "127.0.0.1") return { url: `http://127.0.0.1:${port}${path}`, via: "loopback" };
@@ -292,7 +292,7 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
     const group = str(b.taxonomy?.group) ?? "Services";
     const desc = (str(b.description) ?? name).slice(0, 240);
     const containers = [...new Set([name, ...Object.values(b.containers && typeof b.containers === "object" && !Array.isArray(b.containers) ? b.containers : {})
-      .map((c: any) => str(c?.container_name)).filter((x): x is string => !!x)])].sort();
+      .flatMap((c: any) => [str(c?.container_name), str(c?.old_name)]).filter((x): x is string => !!x)])].sort(); // #2485 old names stay: history is under them
     if (doms.length) {
       const probes: Probe[] = [{ kind: "http", url: `https://${doms[0]}/`, via: b.proxy.primary.wg_only === false ? "public" : "wg_only" }, { kind: "tls", host: doms[0] }];
       if (mesh) probes.push(meshProbe(b, mesh));

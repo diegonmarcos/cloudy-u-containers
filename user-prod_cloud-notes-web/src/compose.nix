@@ -12,6 +12,8 @@ in
     cloud-notes-web = {
       image = binariesImage;
       container_name = buildJson.containers.app.container_name;
+      # #2485 the old name keeps resolving on the compose network; volumes are project-scoped and unchanged
+      networks.default.aliases = [ buildJson.containers.app.old_name ];
       ports = [ "${self.ip}:${toString buildJson.ports.app}:80" ];
       deploy.resources =
            { limits = { cpus = "0.5"; } // (if buildJson.resources ? mem_limit then { memory = buildJson.resources.mem_limit; } else {}); }

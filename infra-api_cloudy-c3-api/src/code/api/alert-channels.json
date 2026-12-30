@@ -5180,6 +5180,7 @@
       "legacy_ids": [],
       "address": "notes.diegonmarcos.com",
       "containers": [
+        "Cloud_Data-Apps_Cloud-Notes-Web",
         "cloud-notes-web"
       ],
       "probes": [
@@ -5339,6 +5340,7 @@
       "topic_key": "svc:filebrowser",
       "legacy_ids": [],
       "containers": [
+        "Cloud_Data-Apps_FileBrowser",
         "filebrowser",
         "filebrowser_app"
       ],
@@ -5373,6 +5375,7 @@
       "legacy_ids": [],
       "address": "sheets.diegonmarcos.com",
       "containers": [
+        "Cloud_Data-Apps_Grist",
         "grist",
         "grist_app"
       ],
