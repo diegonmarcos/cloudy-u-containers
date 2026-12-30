@@ -1378,6 +1378,12 @@
           "port": 3217,
           "protocol": "http",
           "mesh_route": false
+        },
+        {
+          "key": "bots",
+          "container_name": "cloud-agi-bots",
+          "protocol": "none",
+          "mesh_route": false
         }
       ],
       "routes": [],
