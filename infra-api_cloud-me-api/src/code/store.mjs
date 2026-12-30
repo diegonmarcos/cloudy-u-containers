@@ -74,6 +74,7 @@ export function createStore(o) {
   const state = new Map(); // name -> {commit, synced_at, ok}
   const keys = new Map();  // name -> key path
   const secrets = [];
+  let round = null;
 
   mkdirSync(o.keyDir, { recursive: true, mode: 0o700 });
   mkdirSync(o.dataDir, { recursive: true });
@@ -157,7 +158,9 @@ export function createStore(o) {
     secrets,
     gate,
     repos: () => o.repos.map((r) => ({ name: r.name, branch: r.branch, ...state.get(r.name) })),
-    syncAll: () => Promise.all(o.repos.map(sync)),
+    // #2486 one repo at a time (three concurrent ssh+git clones thrashed the 1 GB host) and never two rounds at once.
+    syncAll: () => (round ||= o.repos.reduce((p, r) => p.then((all) => sync(r).then((ok) => [...all, ok])), Promise.resolve([]))
+      .finally(() => { round = null; })),
     sync: (name) => sync(byName(name)),
     read,
     hasKey: (name) => keys.has(name),

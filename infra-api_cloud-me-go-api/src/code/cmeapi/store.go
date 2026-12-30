@@ -323,14 +323,12 @@ func (s *Store) Sync(repo repoDecl) bool {
 	return false
 }
 
-// SyncAll syncs every declared repo in parallel.
+// SyncAll syncs every declared repo, one at a time (#2486: concurrent ssh+git clones thrashed the 1 GB host). The only
+// caller is StartSync's ticker loop, which drops ticks while a round runs, so rounds never overlap.
 func (s *Store) SyncAll() {
-	var wg sync.WaitGroup
 	for _, r := range s.o.RT.Repos.List {
-		wg.Add(1)
-		go func(r repoDecl) { defer wg.Done(); s.Sync(r) }(r)
+		s.Sync(r)
 	}
-	wg.Wait()
 }
 
 // Repos is the per-repo status list, in declaration order.
