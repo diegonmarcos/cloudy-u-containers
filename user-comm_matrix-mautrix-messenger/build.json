@@ -1,0 +1,93 @@
+{
+  "name": "matrix-mautrix-messenger",
+  "taxonomy": {
+    "group": "Cloud Apps",
+    "category": "Inboxes"
+  },
+  "description": "mautrix Messenger bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links a Facebook Messenger account (web cookies or Messenger Lite login).",
+  "dns": "matrix-mautrix-messenger.mesh.diegonmarcos.com",
+  "category": "app",
+  "timezone": "Europe/Madrid",
+  "build": {
+    "include_cloud_data": "true"
+  },
+  "deploy": {
+    "host": "oci-apps",
+    "remote_path": "/opt/containers/matrix-mautrix-messenger",
+    "excludes": [
+      "data"
+    ],
+    "compose_flags": "--build"
+  },
+  "compose": {
+    "pre_hook": "assets/compose-pre-hook.sh"
+  },
+  "secrets": {
+    "escape_dollars": true
+  },
+  "monitoring": {
+    "tls_check": false,
+    "dns_check": false,
+    "endpoint_check": false
+  },
+  "backup": {
+    "enabled": true,
+    "volumes": [
+      "mautrix_messenger_data"
+    ]
+  },
+  "ports": {
+    "app": 29319
+  },
+  "containers": {
+    "app": {
+      "container_name": "Cloud_Inboxes_Mautrix-Messenger",
+      "short_name": "Mautrix-Messenger",
+      "old_name": "mautrix-messenger",
+      "image": "ghcr.io/diegonmarcos/matrix-mautrix-messenger-binaries:latest",
+      "port": 29319,
+      "port_env": null,
+      "dns": "matrix-mautrix-messenger.mesh.diegonmarcos.com",
+      "public": false,
+      "healthcheck": "/_matrix/mau/live",
+      "monitoring": null,
+      "volumes": [
+        "./data:/data"
+      ],
+      "env_file": true,
+      "depends_on": [],
+      "resources": null,
+      "read_only": false,
+      "db_path": "/data/mautrix-messenger.db",
+      "protocol": "http"
+    }
+  },
+  "docker": {
+    "registry": "ghcr.io/diegonmarcos",
+    "image": "matrix-mautrix-messenger",
+    "dockerfile": "Dockerfile",
+    "arch": "arm64",
+    "labels": {
+      "org.opencontainers.image.source": "https://github.com/diegonmarcos/cloudy-u-containers/tree/main/user-comm_matrix-mautrix-messenger",
+      "org.opencontainers.image.licenses": "AGPL-3.0-or-later",
+      "io.diegonmarcos.upstream.source": "https://github.com/mautrix/meta",
+      "io.diegonmarcos.source-offer": "https://github.com/diegonmarcos/cloudy-u-containers/blob/main/LICENSING.md#6a-source-offers-839"
+    }
+  },
+  "upstream_image": "dock.mau.dev/mautrix/meta:latest",
+  "resources": {
+    "mem_reservation": "64M"
+  },
+  "api": {
+    "type": "no-api"
+  },
+  "tests": {
+    "token-pair-follows-sops": {
+      "cmd": "bash test-compose-pre-hook.sh",
+      "cwd": "src"
+    }
+  },
+  "health": {
+    "path": "/_matrix/mau/live"
+  }
+}

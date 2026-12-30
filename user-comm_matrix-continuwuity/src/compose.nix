@@ -42,6 +42,8 @@ in
         CONTINUWUITY_WELL_KNOWN         = "{ client=https://${delegated}, server=${delegated}:443 }";
         CONTINUWUITY_ALLOW_PUBLIC_ROOM_DIRECTORY_OVER_FEDERATION = "false";
         CONTINUWUITY_TRUSTED_SERVERS    = "[\"matrix.org\"]";
+        # #2498 the one private address push may reach (build.json push).
+        CONTINUWUITY_IP_RANGE_DENYLIST  = builtins.toJSON buildJson.push.ip_range_denylist;
         # Appservice registrations (admin_execute), rendered by the pre-hook.
         CONTINUWUITY_CONFIG             = "/etc/continuwuity/appservices.toml";
       };

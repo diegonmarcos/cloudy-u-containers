@@ -330,6 +330,15 @@
   "user-comm_matrix-mautrix-whatsapp": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
+  "user-comm_matrix-mautrix-instagram": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
+  "user-comm_matrix-mautrix-messenger": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
+  "user-comm_matrix-mautrix-signal": {
+   "licence": "LicenseRef-NoLicenseGranted"
+  },
   "user-comm_tools-maddy": {
    "licence": "LicenseRef-NoLicenseGranted"
   },
@@ -581,6 +590,12 @@
    "note": "A distribution root filesystem: each package keeps its own licence (mostly GPL/LGPL/BSD/MIT); see the image's package copyright files."
   },
   "dock.mau.dev/mautrix/whatsapp": {
+   "licence": "AGPL-3.0-only"
+  },
+  "dock.mau.dev/mautrix/meta": {
+   "licence": "AGPL-3.0-only"
+  },
+  "dock.mau.dev/mautrix/signal": {
    "licence": "AGPL-3.0-only"
   },
   "erikvl87/languagetool": {
