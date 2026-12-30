@@ -9,9 +9,11 @@ deployed on a real VM (deploy.host is not "local"/"all"). For each active servic
      judged elsewhere (held / not probed with a stated reason), "down" is a real failure and is never excused here.
   R3 (#2178, mesh IPv6) a mesh name that has an AAAA record must ANSWER on IPv6 at its declared port, not only on IPv4: a client that
      tries IPv6 first (the owner's phone, whose VPN routes the mesh /64) gets "connection refused" otherwise. Any HTTP answer is up.
+  R4 (#2496) every running container of a VM is declared for that VM in containers-declared.json (the document derived from every build.json).
 The live inputs come from CI over the mesh transport (fleet-liveness-guard.yml in cloudy-t-infra); this script is the pure judge.
 
   service-liveness-guard.py --declared ROOT --running running.json --channels channels.json [--v6 v6.json]
+        --catalog containers-declared.json  turns R4 on
         v6.json       {"<dns name>:<port>": {"aaaa": "fd0c:..."|"", "http6": <status, 0 = no answer>}, ...}
         running.json  {"<deploy.host>": ["container", ...], ...}   channels.json  the /alerts/channels answer
   service-liveness-guard.py --deploy-paths ROOT   every service declared on a VM has a Ship target or a clock (#2462)
@@ -129,6 +131,16 @@ def judge_v6(services, v6):
     return bad
 
 
+def judge_undeclared(catalog, running):
+    """R4 (#2496): a container running on a VM that no declaration names for that VM (or for every VM, host "all")."""
+    bad = []
+    entries = [e for e in (catalog or {}).get("containers", []) if e.get("role") != "repo"]
+    for host, names in sorted(running.items()):
+        here = {e.get("name") for e in entries if e.get("host") in (host, "all")}
+        bad += [f"{cn}: running on {host} but no build.json declares it there" for cn in names if cn not in here]
+    return bad
+
+
 def deploy_path_failures(services, root):
     """#2462 a service declared on a VM must have something that deploys or runs it: a Ship target (build.sh, not held), or a
     declared clock (runner.dagu: a DAG in this repo with a schedule). A held service that is not on_demand is held on purpose."""
@@ -204,6 +216,11 @@ def self_test():
     # #2460 a stopped idle service is not "down": only what the waker manages is excused
     managed = {**svc, "infra-ops_idle-waker": {"name": "idle-waker", "deploy": {"host": "local"}, "waker": {"targets": [{"containers": ["a-c"]}]}}}
     assert judge(managed, {"vm1": []}, up) == [], "a container the waker stopped by design must not be reported"
+    cat = {"containers": [{"name": "a-c", "host": "vm1"}, {"name": "x", "host": "all"}, {"name": "r", "host": "vm1", "role": "repo"}]}
+    assert judge_undeclared(cat, {"vm1": ["a-c", "x"], "vm2": ["x"]}) == [], "declared containers pass"
+    muts["running container with no declaration"] = lambda: judge_undeclared(cat, {"vm1": ["a-c", "happy_shirley"]})
+    muts["declared for another VM only"] = lambda: judge_undeclared(cat, {"vm2": ["a-c"]})
+    muts["a repo row is not a container declaration"] = lambda: judge_undeclared(cat, {"vm1": ["r"]})
     muts["stopped idle service no longer excused"] = lambda: judge(svc, {"vm1": []}, up)
     for m, f in muts.items():
         assert f(), f"mutation not caught: {m}"
@@ -232,6 +249,8 @@ def main(argv):
     services = active_services(a.get("--declared", "."))
     bad = deploy_path_failures(services, a.get("--declared", "."))
     bad += judge(services, json.load(open(a["--running"])), json.load(open(a["--channels"])))
+    if "--catalog" in a:
+        bad += judge_undeclared(json.load(open(a["--catalog"])), json.load(open(a["--running"])))
     if "--v6" in a:
         bad += judge_v6(services, json.load(open(a["--v6"])))
     for m in bad:
