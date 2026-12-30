@@ -80,7 +80,7 @@ def find_project_dir(repo, commit):
     best, best_hits = None, 0
     for sd, nodes_t in cands:
         try:
-            sample = lance.dataset(nodes_t).to_table().to_pylist()[:25]
+            sample = lance.dataset(nodes_t).to_table(columns=["path"], limit=25).to_pylist()
         except Exception:
             continue
         hits = sum(1 for n in sample if n.get("path") and os.path.exists(os.path.join(repo_root, n["path"])))

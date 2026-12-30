@@ -210,6 +210,21 @@ try {
     check(`C10 octocode.index path=${root}/${p} refused`, (await oi({ path: join(root, p) }))?.isError === true);
   }
 
+  // #2502 the status listing names exactly this surface's public repos (the real script's argv, echoed by a stand-in).
+  {
+    const stand = join(root, "status-stand-in.py");
+    writeFileSync(stand, "import json,sys\nprint(json.dumps({'repos':[{'repo':r} for r in sys.argv[1:]]}))\n");
+    process.env.OCTOCODE_STATUS_SCRIPT = stand;
+    const m = await import(pathToFileURL(join(CODE, "tools/b-code-graph-context/octocode.ts")).href + "?status");
+    const again = new McpServer();
+    m.registerOctocodeTools(again);
+    const r = await again.tools.get("cgc.octocode.index_status").handler({});
+    let got = {};
+    try { got = JSON.parse(text(r)); } catch { /* the check below reports it */ }
+    const names = (got.repos ?? []).map((x) => x.repo).sort();
+    check("C11 index_status lists exactly the public repos", got.surface === "pub" && JSON.stringify(names) === JSON.stringify([...PUBLIC].sort()), text(r).slice(0, 300));
+  }
+
   // D. codegraph: overview + search must not surface a private repo's nodes.
   const ov = server.tools.get("cgc.codegraph.overview");
   const se = server.tools.get("cgc.codegraph.search");

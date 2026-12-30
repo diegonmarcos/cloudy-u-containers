@@ -3,7 +3,7 @@ import { z } from "zod";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getOctocodeRepos } from "../../shared/libs/paths.js";
-import { filterRepoMap, isRepoAllowed, isInside, refusal } from "../../surface.js";
+import { currentSurface, filterRepoMap, isRepoAllowed, isInside, refusal } from "../../surface.js";
 
 const exec = promisify(execFile);
 const OCTOCODE_BIN = process.env.OCTOCODE_BIN ?? "octocode";
@@ -41,7 +41,25 @@ async function runOctocode(args: string[], cwd?: string): Promise<string> {
   }
 }
 
+const STATUS_SCRIPT = process.env.OCTOCODE_STATUS_SCRIPT ?? "/app/octocode-index-status.py";
+
 export function registerOctocodeTools(server: McpServer): void {
+  // #2502 what Cloud Search's Cloud CGC page lists: one row per repo of THIS surface (REPOS is already filtered).
+  server.tool(
+    "cgc.octocode.index_status",
+    "Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time",
+    {},
+    async () => {
+      try {
+        const { stdout } = await exec("python3", [STATUS_SCRIPT, ...REPO_ENUM], { timeout: 60_000, maxBuffer: 10 * 1024 * 1024 });
+        const status = JSON.parse(stdout) as Record<string, unknown>;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ surface: currentSurface(), ...status }) }] };
+      } catch (err: unknown) {
+        return { isError: true, content: [{ type: "text" as const, text: `Index status unavailable: ${(err as Error).message ?? String(err)}` }] };
+      }
+    }
+  );
+
   server.tool(
     "cgc.octocode.search",
     "Semantic code search across indexed repositories using Octocode",

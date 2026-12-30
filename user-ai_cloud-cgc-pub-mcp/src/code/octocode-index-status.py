@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+# Per-repo index status of this surface's octocode DB (#2502), read by the MCP tool cgc.octocode.index_status.
+# argv: the repos the surface may expose (the caller filters them, surface.ts). Prints one JSON object.
+# graph = rows of graphrag_nodes / graphrag_relationships, semantic = rows of code_blocks, *_at = the table's
+# newest Lance version on disk. A repo with no project dir is reported indexed=false with null counts.
+import datetime, importlib.util, json, os, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("octocode_export", os.path.join(here, "octocode-export.py"))
+ex = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ex)
+
+def table(sd, name):
+    """(rows, last write as ISO UTC) of one Lance table, (None, None) when it is missing or unreadable."""
+    path = os.path.join(sd, name + ".lance")
+    if not os.path.isdir(path):
+        return None, None
+    try:
+        rows = ex.lance.dataset(path).count_rows()
+    except Exception as e:
+        print(f"[index-status] {path}: {e}", file=sys.stderr)
+        return None, None
+    versions = os.path.join(path, "_versions")
+    at = os.path.getmtime(versions if os.path.isdir(versions) else path)
+    return rows, datetime.datetime.fromtimestamp(at, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def embedding_model():
+    """The code embedding model octocode is configured with, or None when no config declares one."""
+    try:
+        import tomllib
+        with open(os.path.join(ex.DBROOT, "config.toml"), "rb") as f:
+            return (tomllib.load(f).get("embedding") or {}).get("code_model")
+    except Exception:
+        return None
+
+def status(repo):
+    try:
+        commit = ex.subprocess.check_output(["git", "-C", f"{ex.REPOS_ROOT}/{repo}", "rev-parse", "HEAD"],
+                                            stderr=ex.subprocess.DEVNULL).decode().strip()
+    except Exception:
+        commit = ""
+    sd = ex.find_project_dir(repo, commit)
+    nodes, graph_at = table(sd, "graphrag_nodes") if sd else (None, None)
+    edges, _ = table(sd, "graphrag_relationships") if sd else (None, None)
+    chunks, semantic_at = table(sd, "code_blocks") if sd else (None, None)
+    return {"repo": repo, "indexed": sd is not None, "nodes": nodes, "edges": edges, "graph_at": graph_at,
+            "chunks": chunks, "semantic_at": semantic_at, "head": commit[:8] or None}
+
+if __name__ == "__main__":
+    print(json.dumps({"embedding_model": embedding_model(), "repos": [status(r) for r in sys.argv[1:]]}))
