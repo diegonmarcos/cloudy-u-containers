@@ -5,10 +5,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolveName, readEvents, isLogFileName, telemetryAppId, apksFromFleet } from "./code/shared/libs/app-logs-core.ts";
 
-const decl = JSON.parse(readFileSync(new URL("./code/api/declared-apks.json", import.meta.url), "utf8")) as { apks: Array<{ label: string; package: string }> };
+const decl = JSON.parse(readFileSync(new URL("./code/api/declared-apks.json", import.meta.url), "utf8")) as { apks: Array<{ label: string; package: string; retired?: boolean }> };
 assert.ok(decl.apks.length > 10, "the declared apk list is generated, not empty");
 assert.equal(new Set(decl.apks.map((a) => a.label)).size, decl.apks.length, "labels are unique");
-assert.equal(new Set(decl.apks.map((a) => telemetryAppId(a.package))).size, decl.apks.length, "the Telemetry-derived ids are unique, so one id names one app");
+// #2495 retired apps carry their successor's package: among the live ones an id names one app, and it resolves there.
+const live = decl.apks.filter((a) => !a.retired);
+assert.equal(new Set(live.map((a) => telemetryAppId(a.package))).size, live.length, "the Telemetry-derived ids of live apps are unique, so one id names one app");
+for (const a of decl.apks) {
+  assert.equal(resolveName("apk", a.label, decl.apks, []), a.label, "every declared label, retired too, keeps its log name");
+  const owner = live.find((l) => l.package === a.package);
+  if (owner) assert.equal(resolveName("apk", telemetryAppId(a.package), decl.apks, []), owner.label, "a retired app never takes a live app's Telemetry id");
+}
 const drive = decl.apks.find((a) => a.label === "cloud-drive");
 assert.equal(drive?.package, "com.diegonmarcos.clouddrive", "cloud-drive is declared");
 
