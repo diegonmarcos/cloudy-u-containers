@@ -5,9 +5,6 @@
     "octocode_repos": "clones the code-graph indexer reads",
     "claude-superset-api-home": "cloud-agi-claude's home holds its dispatch clones",
     "dagu_dagu_data": "dagu's source checkouts",
-    "antigravity_antigravity_persist": "antigravity's workspace clones",
-    "private-repo-jobs": "private CI job checkouts",
-    "openclaw-state": "OpenClaw initialises its own workspace as a git repository",
     "/tmp/runner/*": "self-hosted runner job checkouts",
     "/opt/containers/gha-runner/work-*": "self-hosted runner job checkouts"
   }
