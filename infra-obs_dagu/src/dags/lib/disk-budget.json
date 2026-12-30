@@ -571,7 +571,8 @@
         "user-ai_hermes-agent": {
           "containers": [
             "cloud-agi-hermes",
-            "hermes-agent-git-tree-owner-repair-1"
+            "hermes-agent-git-tree-owner-repair-1",
+            "hermes-agent-hermes-cache-seed-1"
           ],
           "image_gb": 4.79,
           "rw_gb": 0.25
@@ -838,6 +839,8 @@
         "db-agent-data": 0.25,
         "db-agent-logs": 0.25,
         "hermes-agent-data": 3,
+        "hermes-agent-cache-toolchain": 2,
+        "hermes-agent-cache-nixroot": 1,
         "openclaw-state": 0.25,
         "chat-mattermost_mattermost_config": 0.25,
         "chat-mattermost_mattermost_data": 0.5,
