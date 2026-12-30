@@ -224,7 +224,7 @@ type SSHRequest struct {
 	ConnectTimeout int    `json:"connect_timeout"` // seconds, default 10
 }
 
-// Exec runs the command under `bash -c` (RemoteShellWrap) on the alias, retrying once on a
+// Exec runs the command under `exec bash -c` (RemoteShellWrap) on the alias, retrying once on a
 // fresh connection when the pooled one turned out dead (the stale-mux case ssh.ts avoids by
 // having no mux at all).
 func (p *Pool) Exec(ctx context.Context, r SSHRequest) Result {

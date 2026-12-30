@@ -41,8 +41,9 @@ func AnyShellQuote(v string) string {
 	return b.String()
 }
 
-// RemoteShellWrap runs command under bash on the remote whatever the login shell is.
-func RemoteShellWrap(command string) string { return "bash -c " + AnyShellQuote(command) }
+// RemoteShellWrap runs command under bash on the remote whatever the login shell is; `exec` replaces that login shell
+// (#2486: one shell per remote check, same as shell-quote.ts).
+func RemoteShellWrap(command string) string { return "exec bash -c " + AnyShellQuote(command) }
 
 // DockerExecShell is `docker exec <container> sh -c <command>` (POSIX-quoted body).
 func DockerExecShell(container, command string) string {

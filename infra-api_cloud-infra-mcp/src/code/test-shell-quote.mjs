@@ -64,14 +64,14 @@ t("anyShellQuote: fish reads every string back verbatim", () => {
   for (const s of NASTY) assert.deepEqual(fishWords(anyShellQuote(s)), [s], JSON.stringify(s));
 });
 
-t("remoteShellWrap: fish login shell sees exactly `bash -c <body>`", () => {
-  for (const s of NASTY.filter(Boolean)) assert.deepEqual(fishWords(remoteShellWrap(s)), ["bash", "-c", s]);
+t("remoteShellWrap: fish login shell sees exactly `exec bash -c <body>`", () => {
+  for (const s of NASTY.filter(Boolean)) assert.deepEqual(fishWords(remoteShellWrap(s)), ["exec", "bash", "-c", s]);
 });
 
 t("mail tools: fish keeps the SQL's quotes (the old wrap did not)", () => {
   for (const sql of [DISTRIBUTION_SQL, INGEST_SQL]) {
     const body = dockerExecShell("maddy", sqliteReadonlyCmd(MAIL_DB, sql));
-    assert.deepEqual(fishWords(remoteShellWrap(body)), ["bash", "-c", body]);
+    assert.deepEqual(fishWords(remoteShellWrap(body)), ["exec", "bash", "-c", body]);
     // Regression proof: the pre-fix chain is mangled by fish.
     const old = legacyDockerExec("maddy", `sqlite3 -readonly /data/imapsql.db "${sql}"`);
     let w; try { w = fishWords(legacyWrap(old)); } catch { w = null; }
