@@ -41,6 +41,31 @@ let
 in
 {
   services = {
+    # #2483 one-shot: copy the caches out of hermes_data into their volumes, once (the marker is written after a
+    # complete copy). Copy only: the originals stay where they are, hidden under the new mounts. `$$` is compose's
+    # escape for `$`.
+    hermes-cache-seed = {
+      image   = "busybox:1.37";
+      user    = "0:0";
+      restart = "no";
+      volumes = [
+        "hermes_data:/src:ro"
+        "hermes_cache_toolchain:/dst/toolchain"
+        "hermes_cache_nixroot:/dst/nixroot"
+      ];
+      command = [
+        "sh" "-c"
+        (builtins.concatStringsSep "\n" [
+          "set -eu"
+          "for d in toolchain nixroot; do"
+          "  [ -e /dst/$$d/.seeded ] && continue"
+          "  if [ -d /src/$$d ]; then cp -a /src/$$d/. /dst/$$d/; chown \"$$(stat -c %u:%g /src/$$d)\" /dst/$$d; else chown 10001:999 /dst/$$d; fi"
+          "  touch /dst/$$d/.seeded"
+          "done"
+        ])
+      ];
+    };
+
     hermes-agent = {
       # Mirrored from docker.io/nousresearch/hermes-agent by the
       # "Mirror hermes-agent image" workflow. GHCR pull is authenticated + fast;
@@ -103,6 +128,10 @@ in
       };
       volumes = [
         "hermes_data:/opt/data"
+        # #2483: the reproducible caches the agent builds up (Android SDK, nix store) live in their own volumes,
+        # which disk-janitor may empty when the disk is critical. state.db and the rest stay in hermes_data.
+        "hermes_cache_toolchain:/opt/data/toolchain"
+        "hermes_cache_nixroot:/opt/data/nixroot"
         # Declarative config overlay (read-only); operator writes configs/config.yaml.
         # WARNING: this mount source is dist/configs/config.yaml, emitted by
         # flake.nix's `templates` list. If flake.nix ever stops emitting it,
@@ -121,6 +150,7 @@ in
         # caveat as above if flake.nix ever stops emitting it.
         "./configs/plugins/jev-gate:/opt/data/plugins/jev-gate:ro"
       ];
+      depends_on = { hermes-cache-seed = { condition = "service_completed_successfully"; }; };
       # NO healthcheck: the API server's /health only exists while
       # API_SERVER_KEY is set, and the gateway must not be marked unhealthy
       # (and Telegram restarted) for a key that is not wired yet. The fleet
@@ -131,5 +161,7 @@ in
   # Named volume for persistent agent memory, conversation history, and state.
   volumes = {
     hermes_data = { name = "hermes-agent-data"; };
+    hermes_cache_toolchain = { name = "hermes-agent-cache-toolchain"; labels = { "com.diegonmarcos.cache" = "reproducible"; }; };
+    hermes_cache_nixroot   = { name = "hermes-agent-cache-nixroot"; labels = { "com.diegonmarcos.cache" = "reproducible"; }; };
   };
 }

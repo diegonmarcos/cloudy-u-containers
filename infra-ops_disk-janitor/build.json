@@ -47,6 +47,8 @@
     { "volume": "claude-superset-api-home", "path": ".cache", "max_age_days": 30, "class": "cache" },
     { "volume": "hermes-agent-data", "path": "home/.cache", "max_age_days": 30, "class": "cache" }
   ],
+  "_doc_cache_volumes": "#2483: volumes holding only reproducible caches (the owner of each declares them with the label com.diegonmarcos.cache=reproducible). The janitor empties them as the LAST resort: an --aggressive pass that still leaves less than ALERT_FREE_GB free. Never a data volume.",
+  "cache_volumes": ["hermes-agent-cache-toolchain", "hermes-agent-cache-nixroot"],
   "image_prune_all_until_hours": 336,
   "tests": {
     "policy-dry-run": {

@@ -25,7 +25,8 @@
     "arch": "arm64",
     "platform": "linux/arm64",
     "_agent_toolbelt_doc": "ticket #509: agent_toolbelt=true replaces the hand-written runtime_packages/runtime_extra_run pair that used to live here. _shared/engine.nix now derives both from the single fleet-wide declaration in _shared/agent-toolbelt.json (the same one my-ai_claude-api and my-ai-api splice into their own Dockerfiles), so this container's tool list cannot drift from theirs.",
-    "agent_toolbelt": true
+    "agent_toolbelt": true,
+    "size_budget_mb": 2700
   },
   "deploy": {
     "host": "oci-apps",
@@ -37,6 +38,10 @@
     "_doc_post_hook": "Writes API_SERVER_KEY (sops fragment src/secrets.hermes-api.yaml) into the hermes-agent-data volume's /opt/data/.env and restarts the container when it changed. Hermes loads that .env with override=True and clears known keys missing from it, so the env_file value alone never takes effect. Idempotent; verifies the key against 127.0.0.1:8642/health/detailed; runs under the engine's revision-scoped post-hook receipt, so a key that did not apply fails the ship. No secret on any command line or in any log."
   },
   "tests": {
+    "slim-images": {
+      "cmd": "python3 test/slim-images-test.py",
+      "cwd": "../_shared"
+    },
     "jev-gate": {
       "cmd": "python3 test-jev-gate.py",
       "cwd": "../_shared"

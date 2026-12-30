@@ -43,6 +43,7 @@ let
   mounted = [ "my-ai-api-home" "octocode_db" "octocode_db_pvt" "claude-superset-api-home" "octocode_repos" ];
   retentionVols = builtins.filter (v: !(builtins.elem v mounted))
     (builtins.attrNames (builtins.listToAttrs (map (r: { name = r.volume; value = true; }) retention)));
+  cacheVols = buildJson.cache_volumes or [];
 in
 {
   services = {
@@ -81,6 +82,7 @@ in
         HOST_ROOT                 = "/host";
         IMAGE_PRUNE_ALL_UNTIL_HOURS = "\${IMAGE_PRUNE_ALL_UNTIL_HOURS:-${toString (buildJson.image_prune_all_until_hours or 336)}}";
         VOLUME_RETENTION          = retentionEnv;
+        CACHE_VOLUMES             = builtins.concatStringsSep " " cacheVols;
         # #1994: octocode's host-side per-project index store (~/.local/share/octocode, 1.6 GB, unchanged since
         # 2026-06): an index unchanged for 60 days goes whole; `octocode index` rebuilds it.
         STALE_INDEX_ROOTS         = "\${STALE_INDEX_ROOTS:-/vol/host-octocode:60}";
@@ -100,7 +102,7 @@ in
         "claude-superset-api-home:/vol/claude-superset-api-home"
         "octocode_repos:/vol/octocode_repos"
         "/home/ubuntu/.local/share/octocode:/vol/host-octocode"
-      ] ++ map (v: "${v}:/vol/${v}") retentionVols;
+      ] ++ map (v: "${v}:/vol/${v}") (retentionVols ++ cacheVols);
       healthcheck = {
         test     = [ "CMD" "test" "-S" "/var/run/docker.sock" ];
         interval = "5m";
@@ -124,5 +126,5 @@ in
     octocode_db_pvt = { name = "octocode_db_pvt"; };
     claude-superset-api-home = { name = "claude-superset-api-home"; };
     octocode_repos  = { name = "octocode_repos"; };
-  } // builtins.listToAttrs (map (v: { name = v; value = { name = v; }; }) retentionVols);
+  } // builtins.listToAttrs (map (v: { name = v; value = { name = v; }; }) (retentionVols ++ cacheVols));
 }
