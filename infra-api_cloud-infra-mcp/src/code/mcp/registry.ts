@@ -16,7 +16,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, type ZodRawShape } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { once } from "./idempotency.js";
-import { arrange, dispatcherOf, leaves, legacyOrchMethod, LEGACY_ORCH_DISPATCHER, loadHierarchy, type Hier } from "./tree.js";
+import { arrange, dispatcherOf, leaves, legacyOrchMethod, legacyInfraMethod, legacyInfraNode, LEGACY_ORCH_DISPATCHER, loadHierarchy, type Hier } from "./tree.js";
 
 export interface ToolDef {
   name: string; // original dotted name, e.g. "devops.ssh.check"
@@ -177,7 +177,7 @@ export function registerTree(server: McpServer, reg: ToolRegistry, h: Hier = loa
   const label = (id: string) => h.sections.find((x) => x.id === id)?.label ?? id;
 
   const dispatch = async (section: string, ts: typeof tools, args: { method: string; params?: Record<string, unknown> }, extra: unknown) => {
-    const t = byKey.get(`${section}:${args.method}`);
+    const t = byKey.get(`${section}:${section === "infra" ? legacyInfraMethod(args.method) : args.method}`);
     if (!t) {
       const near = ts.filter((x) => x.method.includes(args.method) || args.method.includes(x.method)).slice(0, 8).map((x) => x.method);
       return errText(`Unknown method ${args.method} in ${dispatcherOf(section)}. ${near.length ? "Did you mean: " + near.join(", ") : `List them with c3_tree {section:"${section}"}`}`);
@@ -219,7 +219,7 @@ export function registerTree(server: McpServer, reg: ToolRegistry, h: Hier = loa
     async ({ section, node }: { section?: string; node?: string }) => {
       const ls = leaves(h);
       if (node) {
-        const l = ls.get(node);
+        const l = ls.get(legacyInfraNode(node));
         if (!l) return errText(`Unknown node ${node}. Leaves: ${[...ls.keys()].slice(0, 12).join(", ")} ...`);
         const base = l.same_as ? ls.get(l.same_as) : undefined;
         return text(JSON.stringify({
@@ -242,7 +242,8 @@ export function registerTree(server: McpServer, reg: ToolRegistry, h: Hier = loa
     "Full doc+schema of one tree method, e.g. ops:orch.flow.devops_workflows_gha_trigger (section:method) or a legacy name",
     { method: z.string() },
     async ({ method }: { method: string }) => {
-      const t = byKey.get(method) ?? tools.find((x) => x.name === method || x.method === method);
+      const id = method.startsWith("infra:") ? "infra:" + legacyInfraMethod(method.slice(6)) : legacyInfraMethod(method);
+      const t = byKey.get(id) ?? tools.find((x) => x.name === method || x.method === id);
       if (!t) return errText(`Unknown method "${method}". Browse with c3_tree.`);
       const def = reg.defs.get(t.name)!;
       return text(JSON.stringify({ tool: dispatcherOf(t.section), method: t.method, legacy_name: t.name, description: def.description, params_schema: jsonSchemaOf(def) }, null, 2));

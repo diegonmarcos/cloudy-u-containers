@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { arrange, dispatcherOf, leaves, legacyOrchMethod, LEGACY_ORCH_DISPATCHER, loadHierarchy, ownerOfTool, toolMatches, treeMethod } from "./mcp/tree.ts";
+import { arrange, dispatcherOf, leaves, legacyOrchMethod, legacyInfraMethod, legacyInfraNode, LEGACY_ORCH_DISPATCHER, loadHierarchy, ownerOfTool, toolMatches, treeMethod } from "./mcp/tree.ts";
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
@@ -92,6 +92,12 @@ t("tree method ids are unique per section and round-trip the legacy name", () =>
   assert.equal(legacyOrchMethod("cicd.stores_installs.x"), "deployments.stores_deployments.x");
   assert.equal(legacyOrchMethod("stores_workflow.stores_workflow_queue.x"), "workflows.stores_queues.x");
   assert.equal(legacyOrchMethod("workflows.stores_commits.x"), "workflows.stores_commits.x");
+  // #2469 the old Infra ids keep serving
+  assert.equal(legacyInfraMethod("bare.machines.x"), "hosts_kernel.machines.x");
+  assert.equal(legacyInfraMethod("personal.gadgets.x"), "hosts_users.gadgets.x");
+  assert.equal(legacyInfraNode("infra/bare/machines"), "infra/hosts_kernel/machines");
+  assert.equal(legacyInfraNode("infra/personal/gadgets"), "infra/hosts_users/gadgets");
+  assert.equal(legacyInfraNode("infra/hosts_users/gadgets"), "infra/hosts_users/gadgets");
 });
 
 t("peers-control: the merged cloudy-android-mcp tools are all in the registry and in Infra > Personal > Control", () => {

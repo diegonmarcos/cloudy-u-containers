@@ -91,3 +91,17 @@ export const legacyOrchMethod = (m: string): string => {
   const to = OLD_STORES_GROUPS.has(g) ? OLD_STORES_PAGE[p] : undefined;
   return to ? [to[0], to[1], ...rest].join(".") : r;
 };
+
+/** #2468 #2469 Infra was regrouped: an old Infra method id or node path keeps serving (kept in step with c3-api hierarchy.ts MOVED). */
+const MOVED_INFRA: Array<[string, string]> = [
+  ["apis.api_ai", "prov_services.api_ai"], ["apis.api_scraper", "prov_services.api_scraper"], ["apis.api_endpoints", "prov_self.api_endpoints"],
+  ["bare.machines", "hosts_kernel.machines"], ["bare.node_python", "hosts_container.node_python"], ["bare.serverless", "hosts_container.serverless"],
+  ["bare.providers", "prov_services.providers"], ["bare.storage", "st_shared.storage"], ["domains_row", "prov_domains"], ["personal", "hosts_users"],
+];
+export const legacyInfraMethod = (m: string): string => {
+  const hit = MOVED_INFRA.find(([from]) => m === from || m.startsWith(from + "."));
+  return hit ? hit[1] + m.slice(hit[0].length) : m;
+};
+/** The same for a node path (`infra/bare/machines`). */
+export const legacyInfraNode = (n: string): string =>
+  n.startsWith("infra/") ? "infra/" + legacyInfraMethod(n.slice(6).replaceAll("/", ".")).replaceAll(".", "/") : n;
