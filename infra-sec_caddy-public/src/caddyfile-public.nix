@@ -161,6 +161,7 @@ let
   handleErrors = stripTrail (subst {
     "@GEO_PAGE@"   = stripTrail (readTpl "geo-restricted.html.tpl");
     "@CODES_EXPR@" = codesExpr;
+    "@HSTS_MAX_AGE@" = toString ss.security_headers.hsts_max_age;
     "@ERR_ROOT@"   = lib.removeSuffix "/error.html" eh.error_html;
     "@ERR_FILE@"   = baseNameOf eh.error_html;
   } (readTpl "22-handle-errors.caddy.tpl"));
@@ -295,9 +296,18 @@ ${lib.concatMapStringsSep "\n" mkMailL4Route mailL4}
       # WKD (PGP key discovery, /.well-known/openpgpkey/*) is served from
       # /srv/wkd on gcp-proxy — caddy-public has no key store, so forward it to
       # the hub (NOT the gh-pages catch-all, which would 404 on github.io).
+      # The hub's :443 speaks TLS: the plain `fwd` was answered 400. One literal name for Host and SNI
+      # (the hub serves every name of this group from one site; a placeholder would share a pool).
+      wkdHost = builtins.head groupDomains;
       wkdBlock = if (group.wkd or false) then ''
       handle /.well-known/openpgpkey/* {
-        ${fwd}
+        reverse_proxy https://${privateUpstream} {
+          header_up Host ${wkdHost}
+          ${xffHub}
+          transport http {
+            tls_server_name ${wkdHost}
+          }
+        }
       }'' else "";
       body =
         if (wellKnownBlocks != "" || wkdBlock != "") then ''

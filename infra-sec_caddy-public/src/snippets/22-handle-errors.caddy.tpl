@@ -1,4 +1,7 @@
   handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=@HSTS_MAX_AGE@; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`

@@ -234,6 +234,12 @@ let
 in rec {
   inherit openHosts;
 
+  # True when gate() renders the off-mesh redirect and nothing else for this domain: only mesh sources reach
+  # what follows it (websocket-exempt hosts are excluded, their upgrade requests pass the redirect).
+  meshOnly = domain:
+    !(isOpen domain) && meshOnlyHost domain
+    && !(lib.any (h: builtins.elem h heldHosts || builtins.elem h wsHosts) (hostsOf domain));
+
   # #2458: a host that was already behind the WG gate (403) but must answer off-mesh with the redirect.
   offmeshLanding = domain:
     if essential != null && lib.any (h: builtins.elem h (essential.redirect_hosts or [])) (hostsOf domain)

@@ -20,6 +20,7 @@ func docJSON(mockURL string, mut func(ab map[string]any)) string {
 		"cloudflare_access": map[string]any{"enabled": true, "team_domain": "team.cloudflareaccess.example", "certs_url": mockURL + "/cf/certs", "aud": []string{"aud-tag-1", "aud-tag-2"}},
 		"email_otp": map[string]any{"code_length": 6, "ttl_seconds": 600, "max_attempts": 3, "send_per_address": 3, "send_window_seconds": 600, "send_per_ip": 10,
 			"subject": "Your sign-in code", "resend": map[string]any{"url": mockURL + "/resend", "from": "Sign in <signin@example.org>", "api_key_env": "AB_RESEND_KEY"}},
+		"sign_in_hosts": []string{"auth.example.org", "account.example.org", "sso.example.org"},
 		"providers": []any{
 			map[string]any{"id": "google", "label": "Google", "enabled": true, "provider": "google", "flow": "web", "secret_prefix": "AB_GOOGLE", "port": 4180,
 				"prefix": "/oauth2/google", "scope": "openid email", "token_url": mockURL + "/g/token", "userinfo_url": mockURL + "/g/userinfo",
@@ -104,6 +105,12 @@ func webSteps(prefix, good, stranger string) []step {
 		start("start with broken rd", "", "?rd="+qs2("https://[::1/x"), -1),
 		start("start page", "", "", 302),
 	}
+	s[len(s)-1].cap = both(capLoc("state", "state"), capCookie("bind", "_sso_state"))
+	// A declared sign-in host without a redirect URI of its own borrows the first registered one.
+	s = append(s, start("start on a sign-in host without a redirect", "sso.example.org", "?rd=%2Fx", 302))
+	s[len(s)-1].cap = both(capLoc("state", "state"), capCookie("bind", "_sso_state"))
+	s = append(s, cb("callback for the borrowed redirect", "?state={state}&code="+good, "_sso_state={bind}", 302))
+	s = append(s, start("start page again", "", "", 302))
 	s[len(s)-1].cap = both(capLoc("state", "state"), capCookie("bind", "_sso_state"))
 	s = append(s,
 		cb("callback ok", "?state={state}&code="+good, "_sso_state={bind}", 302),
