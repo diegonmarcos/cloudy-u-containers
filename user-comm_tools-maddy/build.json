@@ -1,5 +1,6 @@
 {
   "name": "maddy",
+  "configs_image": "tools-maddy-cfg",
   "taxonomy": {"group": "Cloud Apps", "category": "Inboxes"},
   "description": "Maddy Mail Server (mail.diegonmarcos.com)",
   "dns": "maddy.mesh.diegonmarcos.com",

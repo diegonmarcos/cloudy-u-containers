@@ -728,7 +728,9 @@ let
         tags = lib.listToAttrs (map (a: { name = a; value = null; }) declaredArchs);
       };
       configs = {
-        repo = "ghcr.io/diegonmarcos/${buildJson.name}-configs";
+        # build.json `configs_image` is the one declaration of a non-default
+        # name; the push step reads it too and the VM pull-up reads this field.
+        repo = "ghcr.io/diegonmarcos/${buildJson.configs_image or "${buildJson.name}-configs"}";
         tag = "latest";
         digest = null;
       };
