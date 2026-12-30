@@ -4216,69 +4216,6 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-c3-morpheus: web target wasm bundle c3-morpheus (Authelia-gated)
-  cloud-c3-morpheus.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
-    handle {
-  rewrite * /cloud-web/apps/c3-morpheus{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
-      import edge_errors
-  }
-
-  # APK cloud-c3-watchdog: web target wasm bundle c3-watchdog (Authelia-gated)
-  cloud-c3-watchdog.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
-    handle {
-  rewrite * /cloud-web/apps/c3-watchdog{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
-      import edge_errors
-  }
-
-  # APK cloud-c3-watchtower: web target wasm bundle c3-watchtower (Authelia-gated)
-  cloud-c3-watchtower.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
-    handle {
-  rewrite * /cloud-web/apps/c3-watchtower{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
-      import edge_errors
-  }
-
   # APK cloud-calc: web target wasm bundle cloud-calc (Authelia-gated)
   cloud-calc.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
@@ -4321,15 +4258,24 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-canvas: no web target, landing redirect
+  # APK cloud-canvas: web target wasm bundle cloud-canvas (Authelia-gated)
   cloud-canvas.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-canvas{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
