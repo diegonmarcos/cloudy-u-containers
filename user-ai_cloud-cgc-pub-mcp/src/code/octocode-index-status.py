@@ -3,7 +3,9 @@
 # argv: the repos the surface may expose (the caller filters them, surface.ts). Prints one JSON object.
 # graph = rows of graphrag_nodes / graphrag_relationships, semantic = rows of code_blocks, *_at = the table's
 # newest Lance version on disk. A repo with no project dir is reported indexed=false with null counts.
-import datetime, importlib.util, json, os, sys
+# The project dir is the one octocode itself opens for /repos/<repo>: its own key, never a path-overlap guess
+# (every fleet repo carries the same mirrored files, so a guess reports another repo's counts as this one's).
+import datetime, hashlib, importlib.util, json, os, re, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("octocode_export", os.path.join(here, "octocode-export.py"))
@@ -33,13 +35,36 @@ def embedding_model():
     except Exception:
         return None
 
+def git_url_key(url):
+    """octolib normalize_git_url (octocode 0.22): host/org/repo, lowercased, no scheme, userinfo or .git."""
+    url = url.strip().removesuffix(".git")
+    if "://" in url:
+        url = re.sub(r"^[^/]*@", "", url.split("://", 1)[1])
+    else:
+        url = re.sub(r"^[^@]*@([^:]*):", r"\1/", url)
+    return url.lower()
+
+def project_dir(repo):
+    """The storage dir octocode keys /repos/<repo> to (octolib path_to_id), or None when nothing is indexed there."""
+    path = f"{ex.REPOS_ROOT}/{repo}"
+    if not os.path.isdir(path):
+        return None
+    try:
+        source = git_url_key(ex.subprocess.check_output(["git", "-C", path, "remote", "get-url", "origin"],
+                                                        stderr=ex.subprocess.DEVNULL).decode())
+    except Exception:
+        source = ""
+    sd = os.path.join(ex.DBROOT, hashlib.sha256((source or os.path.realpath(path)).encode()).hexdigest()[:16], "storage")
+    built = any(os.path.isdir(os.path.join(sd, t + ".lance")) for t in ("graphrag_nodes", "code_blocks"))
+    return sd if built else None
+
 def status(repo):
     try:
         commit = ex.subprocess.check_output(["git", "-C", f"{ex.REPOS_ROOT}/{repo}", "rev-parse", "HEAD"],
                                             stderr=ex.subprocess.DEVNULL).decode().strip()
     except Exception:
         commit = ""
-    sd = ex.find_project_dir(repo, commit)
+    sd = project_dir(repo)
     nodes, graph_at = table(sd, "graphrag_nodes") if sd else (None, None)
     edges, _ = table(sd, "graphrag_relationships") if sd else (None, None)
     chunks, semantic_at = table(sd, "code_blocks") if sd else (None, None)
