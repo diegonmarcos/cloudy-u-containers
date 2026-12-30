@@ -82,12 +82,3 @@ jobs:
           git commit -m "ci(generated): caddy dist refreshed for the fleet declarations ${{ steps.decide.outputs.sha }} [skip ci]"
           for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
           exit 1
-
-      # cloudy-t-infra's a0_docs/url-exposure.md describes this render: have its gen-configs rewrite it now.
-      - name: Refresh the exposure table in cloudy-t-infra
-        if: steps.decide.outputs.stale == 'true' && steps.render.outputs.cancelled != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
-        run: |
-          gh api -X POST repos/diegonmarcos/cloudy-t-infra/actions/workflows/ship-gen-configs.yml/dispatches -f ref=main \
-            || echo "::warning::could not dispatch gen-configs; url-exposure.md follows on its next run"
