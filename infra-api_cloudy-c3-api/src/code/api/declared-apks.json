@@ -54,6 +54,13 @@
       ]
     },
     {
+      "label": "cg-zirkusverse",
+      "package": "com.diegonmarcos.zirkusverse",
+      "dir": "ad_CG-Zirkusverse",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/CG-Zirkusverse.apk",
+      "backends": []
+    },
+    {
       "label": "cg-omniverse",
       "package": "com.diegonmarcos.cgomniverse",
       "dir": "ad_CG-Omniverse",
