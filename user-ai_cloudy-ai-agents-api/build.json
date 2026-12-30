@@ -193,6 +193,13 @@
       "resources": null,
       "read_only": false,
       "protocol": "http"
+    },
+    "bots": {
+      "container_name": "cloud-agi-bots",
+      "image": "ghcr.io/diegonmarcos/cloudy-ai-agents-api:latest",
+      "public": false,
+      "env_file": true,
+      "protocol": "none"
     }
   },
   "version": "1.1.1",

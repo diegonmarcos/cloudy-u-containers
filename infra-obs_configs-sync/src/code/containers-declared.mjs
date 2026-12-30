@@ -69,13 +69,20 @@ export function declaredOps({ c, b, dir }, table = {}) {
   return out;
 }
 
+// #2482 the one category tree: the node of a container is its explicit leaf, else the node its taxonomy.category maps to.
+export function loadTree(root) {
+  return JSON.parse(fs.readFileSync(path.join(root, "_shared", "category-tree.json"), "utf8"));
+}
+export const nodeOf = (tree, name, category) => tree.containers.leaf[name] ?? tree.containers.map[category] ?? null;
+
 export function derive(root) {
   const vocab = JSON.parse(fs.readFileSync(path.join(root, "_shared", "containers-taxonomy.json"), "utf8"));
   const classes = path.join(root, "_shared", "run-classes.json");
   const table = fs.existsSync(classes) ? JSON.parse(fs.readFileSync(classes, "utf8")).services : {};
+  const tree = loadTree(root);
   const items = loadServices(root).flatMap(entriesOf).map((e) => ({
     name: e.name, kind: e.kind, service: e.b.name, role: e.role, dir: e.dir,
-    group: e.tax ? e.tax.group : null, category: e.tax ? e.tax.category : null,
+    group: e.tax ? e.tax.group : null, category: e.tax ? e.tax.category : null, node: e.tax ? nodeOf(tree, e.name, e.tax.category) : null,
     description: e.b.description || "",
     image: e.c.image || (e.b.docker ? `${e.b.docker.registry || ""}/${e.b.docker.image || ""}`.replace(/^\//, "") : ""),
     host: (e.b.deploy && e.b.deploy.host) || "",
@@ -102,6 +109,7 @@ export function derive(root) {
     schema: "containers-declared/v1",
     ...(process.env.SOURCE_COMMIT ? { source_commit: process.env.SOURCE_COMMIT } : {}),
     groups, containers, artifacts,
+    tree: tree.nodes, external: tree.external, jobs: tree.jobs,
   };
 }
 

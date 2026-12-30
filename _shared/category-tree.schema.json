@@ -1,0 +1,129 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "required": [
+  "schema",
+  "nodes",
+  "containers",
+  "external",
+  "jobs",
+  "declare"
+ ],
+ "properties": {
+  "_doc": {
+   "type": "string"
+  },
+  "$schema": {
+   "type": "string"
+  },
+  "schema": {
+   "const": "category-tree/v1"
+  },
+  "nodes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "label",
+     "parent",
+     "order",
+     "icon",
+     "colour"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+     },
+     "label": {
+      "type": "string",
+      "minLength": 1
+     },
+     "parent": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "order": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "icon": {
+      "type": "string"
+     },
+     "colour": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+     }
+    }
+   }
+  },
+  "containers": {
+   "type": "object",
+   "required": [
+    "map",
+    "leaf"
+   ],
+   "properties": {
+    "map": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "leaf": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "external": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "name",
+     "host",
+     "node",
+     "why"
+    ]
+   }
+  },
+  "jobs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "node"
+    ],
+    "anyOf": [
+     {
+      "required": [
+       "name"
+      ]
+     },
+     {
+      "required": [
+       "image"
+      ]
+     }
+    ]
+   }
+  },
+  "declare": {
+   "type": "object",
+   "required": [
+    "vm",
+    "apk",
+    "webapp",
+    "deb",
+    "dag"
+   ]
+  }
+ }
+}

@@ -127,6 +127,11 @@
           "path": "/data/gitea/gitea.db"
         }
       ]
+    },
+    "gate": {
+      "container_name": "gitea-gate",
+      "public": false,
+      "protocol": "http"
     }
   },
   "docker": {
