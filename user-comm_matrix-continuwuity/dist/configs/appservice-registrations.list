@@ -7,3 +7,6 @@
 # ║ Rebuild: a_solutions/user-comm_matrix-continuwuity/build.sh ship
 # ╚══════════════════════════════════════════════════════════════════╝
 /opt/containers/matrix-mautrix-whatsapp/data/registration.yaml
+/opt/containers/matrix-mautrix-signal/data/registration.yaml
+/opt/containers/matrix-mautrix-messenger/data/registration.yaml
+/opt/containers/matrix-mautrix-instagram/data/registration.yaml
