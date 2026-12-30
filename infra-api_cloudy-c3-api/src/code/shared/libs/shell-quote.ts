@@ -34,11 +34,11 @@ export function anyShellQuote(v: string): string {
 
 /**
  * Run `command` under bash on the remote, whatever the login shell is. The
- * login shell sees `bash -c <one opaque word>`; bash then parses the body, so
- * callers write POSIX/bash syntax as usual.
+ * login shell sees `exec bash -c <one opaque word>`; bash then parses the body, so
+ * callers write POSIX/bash syntax as usual. #2486 `exec` replaces the login shell, so a remote check holds one shell, not two.
  */
 export function remoteShellWrap(command: string): string {
-  return `bash -c ${anyShellQuote(command)}`;
+  return `exec bash -c ${anyShellQuote(command)}`;
 }
 
 /** `docker exec <container> sh -c <command>` — the body is parsed by bash, so POSIX quoting. */

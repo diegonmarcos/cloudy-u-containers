@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "03e93d2a271a6b4ff891e79d8259aaa1fbfbd4ced5879e88e0e8ffa9de81bb82";
+const HIERARCHY_SHA256 = "9f91ee99500b2464c8102de291544f4e1742438a4c23b6113c90ec3a7084f2ba";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -171,7 +171,7 @@ t("#2168 Stores pins: Workflows | Releases | Deployments with their pages, and e
     ["agents", ["stores_agents_active", "stores_agents_idle", "stores_agents_history"]],
     ["workflows", ["stores_commits", "stores_workflows", "stores_queues", "stores_builds"]],
     ["releases", ["stores_releases", "stores_images", "stores_bin"]],
-    ["deployments", ["stores_deployments", "stores_drift", "stores_wasm", "stores_js", "stores_deploy_actions"]],
+    ["deployments", ["stores_deploy_actions", "stores_deployments", "stores_js", "stores_wasm", "stores_bin_apk", "stores_bin_deb"]],
   ]);
   // every old way of writing a Stores page path resolves, through the rename, to the route the page owns today
   const old: [string, string][] = [
@@ -179,6 +179,8 @@ t("#2168 Stores pins: Workflows | Releases | Deployments with their pages, and e
     ["/stores/progress/stores_builds/ship/progress", "/ship/progress"], ["/stores/registries/stores_ghcr/hosts/oci-apps/registry", "/hosts/oci-apps/registry"],
     ["/stores/stores_deployments/drift/hosts/oci-apps/catalog", "/hosts/oci-apps/catalog"], ["/stores/stores_releases/binaries/updates", "/updates"],
     ["/stores/stores_workflow/stores_home/workflows/gha", "/workflows/gha"], ["/stores/cicd/stores_installs/stores/oci-apps/state", "/stores/oci-apps/state"],
+    // #2481 Deployed (stores_drift) is a subpage of Containers (stores_deployments)
+    ["/stores/deployments/stores_drift/hosts/oci-apps/catalog", "/hosts/oci-apps/catalog"],
   ];
   for (const [tree, legacy] of old) assert.equal(rewriteTreeUrl(h, tree, L), legacy, tree);
 });

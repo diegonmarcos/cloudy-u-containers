@@ -29,13 +29,7 @@ in
         "/data:size=96m,mode=0700"
         "/run/keys:size=1m,mode=0700"
       ];
-      healthcheck = {
-        test = [ "CMD" bin "-healthcheck" "http://${bind}/me/health" ];
-        interval     = "30s";
-        timeout      = "10s";
-        retries      = 3;
-        start_period = "20s";
-      };
+      healthcheck = (import ../../_shared/http-healthcheck.nix).timing // { test = [ "CMD" bin "-healthcheck" "http://${bind}/me/health" ]; };
       deploy.resources =
            (if buildJson.resources ? mem_limit       then { limits       = { memory = buildJson.resources.mem_limit; };       } else {})
         // (if buildJson.resources ? mem_reservation then { reservations = { memory = buildJson.resources.mem_reservation; }; } else {});

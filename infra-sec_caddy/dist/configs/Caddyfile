@@ -3985,8 +3985,8 @@ error @not_wg "Forbidden" 403
       import edge_errors
   }
 
-  # c3 container cloud-notes-web (mesh-only; cloud-notes-web-http-8097.mesh.diegonmarcos.com)
-  c3-cloud-notes-web.diegonmarcos.com {
+  # c3 container Cloud_Data-Apps_Cloud-Notes-Web (mesh-only; cloud-notes-web-http-8097.mesh.diegonmarcos.com)
+  c3-cloud-data-apps-cloud-notes-web.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
@@ -4065,8 +4065,8 @@ error @not_wg "Forbidden" 403
       import edge_errors
   }
 
-  # c3 container filebrowser_app (mesh-only; filebrowser_app-http-3015.mesh.diegonmarcos.com)
-  c3-filebrowser-app.diegonmarcos.com {
+  # c3 container Cloud_Data-Apps_FileBrowser (mesh-only; filebrowser_app-http-3015.mesh.diegonmarcos.com)
+  c3-cloud-data-apps-filebrowser.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
@@ -4085,8 +4085,8 @@ error @not_wg "Forbidden" 403
       import edge_errors
   }
 
-  # c3 container grist_app (mesh-only; grist_app-http-3011.mesh.diegonmarcos.com)
-  c3-grist-app.diegonmarcos.com {
+  # c3 container Cloud_Data-Apps_Grist (mesh-only; grist_app-http-3011.mesh.diegonmarcos.com)
+  c3-cloud-data-apps-grist.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
@@ -7336,6 +7336,33 @@ import request_limits
     uri path_regexp ^/news-gdelt(/|$) /capital-stack-news-gdelt-api$1
     uri path_regexp ^/scrappers-api(/|$) /cloudy-browser-scrapper-api$1
     uri path_regexp ^/tokens-api(/|$) /cloudy-ai-tokens-api$1
+      handle_path /Cloud_Data-Apps_Cloud-Notes-Web/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
+        reverse_proxy 10.0.0.6:8097 {
+          header_up X-Real-IP {http.request.remote.host}
+        }
+        }
+      }
+      handle_path /Cloud_Data-Apps_FileBrowser/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
+        reverse_proxy 10.0.0.6:3015 {
+          header_up X-Real-IP {http.request.remote.host}
+        }
+        }
+      }
+      handle_path /Cloud_Data-Apps_Grist/* {
+        handle {
+        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+        redir @ea_offmesh https://diegonmarcos.com/ 302
+        reverse_proxy 10.0.0.6:3011 {
+          header_up X-Real-IP {http.request.remote.host}
+        }
+        }
+      }
       handle_path /am-api/* {
         reverse_proxy 10.0.0.6:3114 {
           header_up X-Real-IP {http.request.remote.host}
@@ -7429,15 +7456,6 @@ import request_limits
         @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
         redir @ea_offmesh https://diegonmarcos.com/ 302
         reverse_proxy 10.0.0.6:8098 {
-          header_up X-Real-IP {http.request.remote.host}
-        }
-        }
-      }
-      handle_path /cloud-notes-web/* {
-        handle {
-        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
-        redir @ea_offmesh https://diegonmarcos.com/ 302
-        reverse_proxy 10.0.0.6:8097 {
           header_up X-Real-IP {http.request.remote.host}
         }
         }
@@ -7612,15 +7630,6 @@ import request_limits
         }
         }
       }
-      handle_path /filebrowser_app/* {
-        handle {
-        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
-        redir @ea_offmesh https://diegonmarcos.com/ 302
-        reverse_proxy 10.0.0.6:3015 {
-          header_up X-Real-IP {http.request.remote.host}
-        }
-        }
-      }
       handle_path /gitea/* {
         handle {
         @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
@@ -7642,15 +7651,6 @@ import request_limits
         reverse_proxy 10.0.0.6:3104 {
           header_up X-Real-IP {http.request.remote.host}
         flush_interval -1
-        }
-      }
-      handle_path /grist_app/* {
-        handle {
-        @ea_offmesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64
-        redir @ea_offmesh https://diegonmarcos.com/ 302
-        reverse_proxy 10.0.0.6:3011 {
-          header_up X-Real-IP {http.request.remote.host}
-        }
         }
       }
       handle_path /hedgedoc_app/* {
@@ -15801,6 +15801,53 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
+  cloud.cloud-data-apps-cloud-notes-web.mesh.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+    tls {
+      issuer acme {
+        dns cloudflare {env.CF_API_TOKEN}
+        resolvers 1.1.1.1 8.8.8.8
+        propagation_delay 30s
+        propagation_timeout 5m
+      }
+      issuer internal {
+        ca mesh
+      }
+    }
+    @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
+    error @not_mesh "Forbidden" 403
+    handle {
+      reverse_proxy 10.0.0.6:8097 {
+        # Empty-body guard: an upstream that answers 200 with Content-Length 0
+        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
+        # handle_errors renders the diagnostic page instead of a silent blank.
+        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
+        #
+        # CRITICAL: once ANY named handle_response matcher exists on a
+        # reverse_proxy, Caddy defers writing the response entirely — a
+        # response that matches NO handle_response block writes NOTHING
+        # (not "pass through unmodified"). Confirmed via production incident
+        # 2026-07-09: this guard alone silently emptied every real response
+        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
+        # a worse outage than the bug it fixed. The bare fallback block below
+        # is MANDATORY and MUST come after @empty_ok — it copies through every
+        # response that isn't the empty-200 false-green.
+        @empty_ok {
+          status 200
+          header Content-Length 0
+        }
+        handle_response @empty_ok {
+          @get method GET
+          error @get 502
+        }
+        handle_response {
+          copy_response
+        }
+      }
+    }
+  import edge_errors
+  }
+
   cloud.etherpad-app.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     tls {
@@ -15848,7 +15895,7 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  cloud.filebrowser-app.mesh.diegonmarcos.com {
+  cloud.cloud-data-apps-filebrowser.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     tls {
       issuer acme {
@@ -15895,7 +15942,7 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  cloud.grist-app.mesh.diegonmarcos.com {
+  cloud.cloud-data-apps-grist.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     tls {
       issuer acme {
@@ -17701,7 +17748,7 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  c3-cloud-notes-web.mesh.diegonmarcos.com {
+  c3-cloud-data-apps-cloud-notes-web.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
     @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
@@ -17849,7 +17896,7 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  c3-filebrowser-app.mesh.diegonmarcos.com {
+  c3-cloud-data-apps-filebrowser.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
     @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
@@ -17886,7 +17933,7 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  c3-grist-app.mesh.diegonmarcos.com {
+  c3-cloud-data-apps-grist.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
     @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
@@ -20927,7 +20974,7 @@ error @not_mesh "Forbidden" 403
         ca mesh
       }
     }
-    respond "DB catalog — container=filebrowser_app engine=sqlite port= upstream=(embedded) path=/data/filebrowser.db vm=oci-A1-f_0" 200
+    respond "DB catalog — container=Cloud_Data-Apps_FileBrowser engine=sqlite port= upstream=(embedded) path=/data/filebrowser.db vm=oci-A1-f_0" 200
   }
 
   vaultwarden-sqlite-null.db {

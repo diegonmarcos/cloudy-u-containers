@@ -103,6 +103,7 @@ const OLD_STORES_LEAF: Record<string, string> = {
 const MOVED: Array<[string, string]> = [
   ["infra/apis/api_ai", "infra/prov_services/api_ai"], ["infra/apis/api_scraper", "infra/prov_services/api_scraper"], ["infra/apis/api_endpoints", "infra/prov_self/api_endpoints"],
   ["infra/bare/machines", "infra/hosts_kernel/machines"], ["infra/bare/node_python", "infra/hosts_container/node_python"], ["infra/bare/serverless", "infra/hosts_container/serverless"],
+  ["stores/deployments/stores_drift", "stores/deployments/stores_deployments"], // #2481 Deployed is a subpage of Containers
   ["infra/bare/providers", "infra/prov_services/providers"], ["infra/bare/storage", "infra/st_shared/storage"], ["infra/domains_row", "infra/prov_domains"], ["infra/personal", "infra/hosts_users"],
   ...["vpn_t0", "vpn_t1", "vpn_t2", "vpn_t3"].map((t): [string, string] => [`network/vpn/${t}`, `network/vpn/vpn_tunnels/${t}`]),
 ];

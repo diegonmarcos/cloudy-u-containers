@@ -225,7 +225,7 @@ func TestPoolSemantics(t *testing.T) {
 	p := poolFor(t, "Host vm1\n HostName vm1.test\n IdentityFile "+keyFile+"\n", dir, map[string]string{"vm1.test:22": srv.ln.Addr().String()})
 	ctx := context.Background()
 
-	// the wrapper is exactly ssh.ts's: bash -c <any-shell-quoted body>, and quoting works end to end
+	// the wrapper is exactly ssh.ts's: exec bash -c <any-shell-quoted body>, and quoting works end to end
 	body := `echo "it's $((1+2))"; echo e >&2; exit 7`
 	r := p.Exec(ctx, SSHRequest{Alias: "vm1", Command: body})
 	if r.Stdout != "it's 3\n" || r.Stderr != "e\n" || r.ExitCode != 7 || r.OK {

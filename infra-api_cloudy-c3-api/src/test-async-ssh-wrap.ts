@@ -8,5 +8,5 @@ const src = readFileSync(new URL("./code/shared/libs/async-ssh.ts", import.meta.
 assert.match(src, /alias, remoteShellWrap\(command\)/, "sshExecAsync passes the wrapped command, not the raw one");
 assert.doesNotMatch(src, /alias, command,/, "no raw command goes to ssh");
 const w = remoteShellWrap("echo '===PS===' && (docker ps -aq | xargs -r docker inspect || true)");
-assert.match(w, /^bash -c /, "the body runs under bash");
+assert.match(w, /^exec bash -c /, "the body runs under bash");
 console.log("PASS test-async-ssh-wrap");

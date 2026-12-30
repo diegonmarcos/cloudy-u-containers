@@ -25,14 +25,7 @@ in
         TZ = "Europe/Paris";
         ALLOW_NO_TOKEN = "1";
       };
-      healthcheck = {
-        # distroless: no shell or curl; the binary probes itself.
-        test = [ "CMD" bin "-healthcheck" "http://${bind}/health" ]; # prefix-stripped path, like the Node twin
-        interval     = "30s";
-        timeout      = "10s";
-        retries      = 3;
-        start_period = "20s";
-      };
+      healthcheck = (import ../../_shared/http-healthcheck.nix).timing // { test = [ "CMD" bin "-healthcheck" "http://${bind}/health" ]; };
       deploy.resources =
            (if buildJson.resources ? mem_limit       then { limits       = { memory = buildJson.resources.mem_limit; };       } else {})
         // (if buildJson.resources ? mem_reservation then { reservations = { memory = buildJson.resources.mem_reservation; }; } else {});

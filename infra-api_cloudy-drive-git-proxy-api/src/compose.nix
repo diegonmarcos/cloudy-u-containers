@@ -40,20 +40,8 @@ in
         NODE_ENV = "production";
       };
       volumes = [ ];
-      healthcheck = {
-        # node, not curl: the base image needs no extra package for this, and
-        # the probe hits the real bind address (host network + wg0-only bind
-        # means there is no localhost listener to cheat against).
-        test = [
-          "CMD-SHELL"
-          ("node -e \"require('http').get('http://${myIp}:${port}/health',"
-            + "r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\"")
-        ];
-        interval = "30s";
-        timeout = "10s";
-        retries = 3;
-        start_period = "15s";
-      };
+      # #2486 one bash process over /dev/tcp on the real bind address (host network + wg0-only bind); no node per tick.
+      healthcheck = (import ../../_shared/http-healthcheck.nix).http { ip = myIp; port = port; path = "/health"; };
       # Read only what build.json actually declares: reading an absent attribute
       # fails eval with "attribute ... missing", and only mem_reservation is
       # declared fleet-wide today.

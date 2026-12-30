@@ -1,0 +1,11 @@
+{
+  "_doc": "#2486 per host class sizing of periodic work. A micro host is a 1 GB, 1/8 OCPU burstable VM: every docker exec healthcheck costs a runc init there, so the probe is one bash process (no node, no python, no curl) on a long interval. Read by http-healthcheck.nix, by cloudy-c3-api (probe cadence) and enforced by test/micro-healthcheck-guard.py.",
+  "classes": {
+    "micro": {
+      "hosts": ["oci-analytics", "oci-mail", "gcp-proxy"],
+      "healthcheck": {"interval": "120s", "timeout": "5s", "retries": 3, "start_period": "60s", "start_interval": "5s"},
+      "healthcheck_min_interval_s": 60,
+      "probe": {"full_every_ticks": 5, "host_sample": false, "path_every_ticks": 15, "path_tries": 1}
+    }
+  }
+}

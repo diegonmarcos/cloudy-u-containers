@@ -42,6 +42,8 @@ in
         CF_API_EMAIL = "\${CF_API_EMAIL}";
         PATH = "/usr/local/nix-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
         REPO_SYNC = "off";
+        # #2486 the host classes: how often the poller probes each host (micro hosts less often).
+        C3_HOST_CLASSES = builtins.toJSON (builtins.fromJSON (builtins.readFile ../../_shared/host-classes.json));
         # #1875 shadow: replay read-only ssh calls on the c3-execd sidecar (loopback, host network).
         # Off if the sidecar is down: the replay logs an ERROR line and the legacy answer is returned.
         C3_EXECD_URL = "http://127.0.0.1:4187";

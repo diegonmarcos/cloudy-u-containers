@@ -41,7 +41,8 @@ def evaluate(decl, m, quiet=None):
     ignore = set(decl.get("observers", []))
     owner, rw_caps = {}, {}
     for project, svc in decl.get("services", {}).items():
-        for c in svc.get("containers", []):
+        # #2485 old_names: a host that has not yet been shipped still runs the container under its previous name
+        for c in svc.get("containers", []) + svc.get("old_names", []):
             owner[c], rw_caps[c] = project, svc["rw_gb"]
     rw_caps.update(decl.get("job_rw_gb", {}))
     default_rw = decl.get("default_rw_gb", 0.25)

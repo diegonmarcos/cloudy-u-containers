@@ -31,7 +31,10 @@
           # mkService emits no ceiling by itself (memLimit is inert there). Compose refuses a top-level mem_limit beside
           # deploy.resources.limits, so the pids guard is top-level too (pidsLimit = 0 drops the limits block).
           pidsLimit = 0;
-          extraYaml = "    pids_limit: 256\n    mem_limit: ${resources.mem_limit}";
+          # #2486 the healthcheck is one bash process, not a python interpreter, on the micro-host timing. It is here because
+          # mkService renders only the classic keys and start_interval is needed (first check within seconds of start).
+          extraYaml = "    pids_limit: 256\n    mem_limit: ${resources.mem_limit}\n    healthcheck: ${builtins.toJSON (
+            (import ../../_shared/http-healthcheck.nix).http { ip = "127.0.0.1"; port = config.port; path = "/api/health"; })}";
           ports = ["${toString config.port}:5000"];
           volumes = ["alerts-data:/data"];
           environment = [
@@ -40,12 +43,6 @@
             "LOG_LEVEL=info"
           ];
           networks = [];
-          healthcheck = {
-            test = ''["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health')\""]'';
-            interval = "30s";
-            timeout = "10s";
-            retries = 3;
-          };
           allowPublicPorts = true;
         };
       };
