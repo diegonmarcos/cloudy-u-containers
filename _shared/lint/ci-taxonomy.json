@@ -261,7 +261,6 @@
    "finterminal-guard.yml": "GUARDS/Repo rules",
    "flake-build-json-guard.yml": "GUARDS/Repo rules",
    "fleet-addressing-guard.yml": "GUARDS/Repo rules",
-   "fleet-token-distribute.yml": "SEC/Access",
    "fleetauth-tests.yml": "TESTS/Unit & contract",
    "gcp-proxy-memory-guard.yml": "GUARDS/Repo rules",
    "geo-fence-guard.yml": "GUARDS/Repo rules",

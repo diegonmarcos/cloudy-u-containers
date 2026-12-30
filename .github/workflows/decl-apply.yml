@@ -140,7 +140,7 @@ jobs:
       - name: Derive the caddy documents at this commit and wait
         id: run
         env:
-          GH_TOKEN: ${{ secrets.CLOUD_INFRA_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
           SHA: ${{ needs.render.outputs.sha }}
         run: |
           set -euo pipefail

@@ -286,8 +286,7 @@ let
   # a token-less agent fails at the LAST step rather than the first — it
   # edits, commits, and only then discovers it can never push, having
   # already written into a tree the other agents share. The helper reads
-  # GH_FLEET_TOKEN (#359: the fine-grained token, preferred) or, until the
-  # owner has minted it, GH_TOKEN from the environment, which each container's own sops secrets
+  # GH_TOKEN (the one fleet token, #2491) from the environment, which each container's own sops secrets
   # supply; `$$` is compose's escape, so what reaches the container is the
   # literal `${GH_TOKEN}` for git's shell to expand when the helper runs.
   gitTreeGitEnv =
@@ -321,7 +320,7 @@ let
   # The credential helper string, bound ONCE: the writable agents above and the non-agent tree writer below
   # (git_tree_maintenance.writer, #2098) read the same binding, so they cannot drift apart.
   gitCredentialHelper =
-    "!f() { echo username=x-access-token; echo \"password=$\${GH_FLEET_TOKEN:-$\${GH_TOKEN}}\"; }; f";
+    "!f() { echo username=x-access-token; echo \"password=$\${GH_TOKEN}\"; }; f";
 
   # ── Where the oci-apps agents fetch from: the owner's Gitea, over the mesh ────
   # Restored 2026-12-16 (#2134). The tree's clones had drifted to GitHub (bootstrap

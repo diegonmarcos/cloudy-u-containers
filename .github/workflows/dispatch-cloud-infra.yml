@@ -70,7 +70,7 @@ on:
         default: "false"
 
 # actions:write lets GITHUB_TOKEN dispatch render-dist (the hand-off); the Ship dispatch itself uses
-# CLOUD_INFRA_DISPATCH_TOKEN as before.
+# GH_TOKEN_REPO as before.
 # contents:write moves refs/courier/announced (the watermark, #2236); a ref update by GITHUB_TOKEN triggers nothing.
 permissions:
   contents: write
@@ -163,7 +163,7 @@ jobs:
           # A cross-repository dispatch needs contents:write on the TARGET
           # repo. This repository's GITHUB_TOKEN is scoped to this repository
           # alone and CANNOT do it — hence a separate token secret.
-          GH_TOKEN: ${{ secrets.CLOUD_INFRA_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
           BEFORE: ${{ steps.decide.outputs.before }}
           AFTER: ${{ steps.decide.outputs.after }}
           REF: ${{ github.ref }}
@@ -175,7 +175,7 @@ jobs:
           # worst possible outcome: pushes keep succeeding, this workflow
           # keeps going green, and nothing ever deploys.
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::CLOUD_INFRA_DISPATCH_TOKEN is empty. cloud-infra will not hear about this push and every service changed in it will stay undeployed. Set the secret on this repository."
+            echo "::error::GH_TOKEN_REPO is empty. cloud-infra will not hear about this push and every service changed in it will stay undeployed. Set the secret on this repository."
             exit 1
           fi
 
@@ -226,7 +226,7 @@ jobs:
       - name: Point at the downstream cloud-infra runs (this is a courier, not the verdict)
         if: contains(steps.decide.outputs.action, 'ship')
         env:
-          GH_TOKEN: ${{ secrets.CLOUD_INFRA_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
         run: |
           set -euo pipefail
 

@@ -25,5 +25,5 @@ jobs:
       - name: "c3-pub WAF country set equals geo-fence.json (push only, needs the cloud-infra read token)"
         if: github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ secrets.CLOUD_INFRA_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
         run: bash _shared/test/c3-pub-waf-geo-set.sh

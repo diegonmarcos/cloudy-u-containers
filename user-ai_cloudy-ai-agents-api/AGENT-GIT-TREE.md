@@ -52,12 +52,8 @@ triple.
 
 When you push, git invokes a credential helper. The helper is also configured
 through the same GIT_CONFIG triple — the key `credential.helper` is set to a
-shell command that echoes `username=...` and `password=${GH_FLEET_TOKEN:-${GH_TOKEN}}`. Both
-variables come from the container's sops secrets. `GH_FLEET_TOKEN` is the
-fine-grained token (#359/#2170, scoped to the agents' repos, never the vault) and
-wins; `GH_TOKEN` (the old classic token) is only the fallback while
-`GH_FLEET_TOKEN` is absent. `start.sh` also exports `GH_TOKEN` from
-`GH_FLEET_TOKEN` so `gh` follows the same order.
+shell command that echoes `username=...` and `password=${GH_TOKEN}`. The variable comes from the
+container's sops secrets and holds the one fleet token (#2491); `gh` reads the same name.
 
 In short: pushes work because the environment triple tells git which credential
 helper to call, and the credential helper answers with the token from
