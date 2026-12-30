@@ -11,7 +11,8 @@ def problems(files):
     out = []
     for name in ("hermes", "openclaw"):
         build, docker = json.loads(files[f"{name}.build"]), files[f"{name}.Dockerfile"]
-        if not build.get("docker", {}).get("size_budget_mb"):
+        # openclaw's recipe is parked (no docker block): it needs its budget as soon as it is built
+        if (name == "hermes" or "docker" in build) and not build.get("docker", {}).get("size_budget_mb"):
             out.append(f"{name}: no docker.size_budget_mb")
         if " AS slim\n" not in docker or not docker.endswith("\n# @FLATTEN-FINAL-STAGE@\n"):
             out.append(f"{name}: the Dockerfile is not flattened, so what it removes still ships")
@@ -38,7 +39,7 @@ files = {
 }
 failed = problems(files)
 mutants = {
-    "budget removed": ("openclaw.build", '"size_budget_mb"', '"x"'),
+    "budget removed": ("hermes.build", '"size_budget_mb"', '"x"'),
     "flatten marker removed": ("hermes.Dockerfile", "# @FLATTEN-FINAL-STAGE@", ""),
     "toolbelt dropped": ("hermes.Dockerfile", "@AGENT_TOOLBELT_APT@", "jq"),
     "state volume dropped": ("hermes.compose", '"hermes_data:/opt/data"', ""),

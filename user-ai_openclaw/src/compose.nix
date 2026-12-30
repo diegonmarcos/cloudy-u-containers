@@ -30,7 +30,7 @@ in
 {
   services = {
     openclaw = {
-      image          = "ghcr.io/diegonmarcos/openclaw-binaries:latest";
+      image          = app.image;
       container_name = app.container_name;
       # An agent runtime the app expects to answer: back after a host reboot
       # or a crash, like cloud-agi-goose (#545), not the fleet default restart:no.
