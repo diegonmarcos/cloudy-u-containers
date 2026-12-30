@@ -1,5 +1,3 @@
-# NOT WIRED YET (#2483): the flake and build.json run upstream unchanged. Wiring this publishes a new ghcr package
-# (openclaw, openclaw-binaries), which must be public before it is declared.
 # OpenClaw, slimmed (#2483): the pinned upstream image with the packages no shipped code can reach removed
 # (devDependencies and the dependencies of extensions upstream does not ship) and the docs/qa trees, flattened into
 # one layer. Same entrypoint: the ship engine completes the last line with `FROM scratch` + `COPY --from=slim / /`

@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The disk caps are keyed by docker container name (the disk-guard DAG matches running containers): apply writes the
+// generated names into it and records the previous ones as old_names; check keeps both equal to the build.json files.
+const DISK = "infra-obs_dagu/src/dags/lib/disk-budget.json";
 export const idOf = (c) => c.old_name ?? c.container_name;
 
 export function load(root = ROOT) {
@@ -24,7 +27,8 @@ export function load(root = ROOT) {
       const nix = path.join(root, e.name, "src", "compose.nix");
       return { dir: e.name, b: readJson(path.join(root, e.name, "build.json")), nix: fs.existsSync(nix) ? fs.readFileSync(nix, "utf8") : "" };
     });
-  return { tree, rules, services };
+  const disk = path.join(root, DISK);
+  return { tree, rules, services, disk: fs.existsSync(disk) ? readJson(disk) : null };
 }
 
 export const containersOf = (services) => services.flatMap(({ dir, b, nix }) =>
@@ -44,7 +48,23 @@ export function generate(tree, rules, id, category, short) {
   return segs.join("_");
 }
 
-export function check({ tree, rules, services }) {
+// #2485 the renamed containers of every disk budget entry: generated name declared, old name recorded as its alias.
+function diskErrors(disk, services) {
+  const errs = [];
+  const renamed = containersOf(services).filter((x) => x.c.old_name);
+  for (const [vm, v] of Object.entries(disk?.vms ?? {})) for (const [dir, e] of Object.entries(v.services ?? {})) {
+    const here = renamed.filter((x) => x.dir === dir);
+    for (const { c } of here) {
+      if (e.containers?.includes(c.old_name)) errs.push(`${DISK}: ${vm} ${dir} still declares "${c.old_name}", generated name is "${c.container_name}"`);
+      if (!e.containers?.includes(c.container_name)) errs.push(`${DISK}: ${vm} ${dir} does not declare "${c.container_name}"`);
+    }
+    const want = here.map((x) => x.c.old_name).sort().join();
+    if ([...(e.old_names ?? [])].sort().join() !== want) errs.push(`${DISK}: ${vm} ${dir} old_names must be [${want}]`);
+  }
+  return errs;
+}
+
+export function check({ tree, rules, services, disk }) {
   const errs = [];
   const pending = new Set(rules.pending);
   const seen = new Map();
@@ -69,7 +89,21 @@ export function check({ tree, rules, services }) {
     if (!alias.test(nix)) errs.push(`${who}: src/compose.nix gives "${c.old_name}" no network alias`);
   }
   for (const n of pending) errs.push(`pending lists "${n}", which is renamed or gone: remove it`);
-  return errs;
+  return [...errs, ...diskErrors(disk, services)];
+}
+
+// Rewrite the disk budget entry of a service, keeping the file's formatting.
+function applyDisk(text, dir, renames) {
+  const entry = new RegExp(`("${dir}": \\{\\s*"containers": \\[)([^\\]]*)\\](,\\s*"old_names": \\[[^\\]]*\\])?`, "g");
+  return text.replace(entry, (_, head, body, oldList) => {
+    const pad = /\n([ \t]*)"/.exec(body)[1];
+    const end = /\n[ \t]*$/.exec(body)[0];
+    let names = JSON.parse(`[${body}]`);
+    const olds = new Set(oldList ? JSON.parse(`[${oldList.split("[")[1]}`) : []);
+    for (const [old, name] of renames) if (names.includes(old)) { names = names.map((n) => (n === old ? name : n)); olds.add(old); }
+    const list = (a) => a.map((n) => `\n${pad}${JSON.stringify(n)}`).join(",") + end + "]";
+    return head + list(names) + (olds.size ? `,${end}"old_names": [${list([...olds])}` : "");
+  });
 }
 
 function apply({ tree, rules }, root, dirs) {
@@ -77,6 +111,7 @@ function apply({ tree, rules }, root, dirs) {
     const f = path.join(root, dir, "build.json");
     let text = fs.readFileSync(f, "utf8");
     const b = JSON.parse(text);
+    const renames = [];
     for (const [role, c] of Object.entries(b.containers ?? {})) {
       if (!c?.container_name) continue;
       const old = idOf(c);
@@ -90,10 +125,13 @@ function apply({ tree, rules }, root, dirs) {
       text = text.replace(line, `${m[1]}"container_name": "${name}",\n${m[1]}"short_name": "${short}",\n${m[1]}"old_name": "${old}",\n`);
       const i = rules.pending.indexOf(old);
       if (i >= 0) rules.pending.splice(i, 1);
+      renames.push([old, name]);
       console.log(`${old} -> ${name}`);
     }
     JSON.parse(text);
     fs.writeFileSync(f, text);
+    const disk = path.join(root, DISK);
+    if (fs.existsSync(disk)) fs.writeFileSync(disk, applyDisk(fs.readFileSync(disk, "utf8"), dir, renames));
   }
   fs.writeFileSync(path.join(root, "_shared", "container-names.json"), JSON.stringify(rules, null, 1) + "\n");
 }

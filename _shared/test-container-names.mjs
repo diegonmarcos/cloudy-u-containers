@@ -34,5 +34,9 @@ mutant("name not following a category move", (t, d) => { d.tree.containers.leaf[
 mutant("missing alias", (t, d) => { svc(d, t).nix = svc(d, t).nix.replace(/aliases = [^\n]*\n/, ""); });
 mutant("missing old_name", (t) => { delete t.c.old_name; });
 mutant("old name claimed twice", (t, d) => { d.services.push({ dir: "x", b: { containers: { app: { container_name: t.c.old_name } } }, nix: "" }); d.rules.pending.push(t.c.old_name); });
+mutant("disk budget still declares the old name", (t, d) => {
+  for (const v of Object.values(d.disk.vms)) { const e = v.services?.[t.dir]; if (e) e.containers = e.containers.map((n) => (n === t.c.container_name ? t.c.old_name : n)); }
+});
+mutant("disk budget lost the old name", (t, d) => { for (const v of Object.values(d.disk.vms)) delete v.services?.[t.dir]?.old_names; });
 mutant("pending does not shrink", (t, d) => { d.rules.pending.push(t.c.old_name); });
 console.log(`test-container-names: OK (${renamed.length} renamed, ${real.rules.pending.length} pending, ${answers.size} names resolve)`);

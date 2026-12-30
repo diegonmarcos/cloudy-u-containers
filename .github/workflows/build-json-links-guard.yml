@@ -10,7 +10,7 @@ on:
     paths: ['*/build.json', '*/src/build-*.json', '_shared/test/build-json-links-follow-containers.sh', '.github/workflows/build-json-links-guard.yml',
             'infra-api_cloudy-c3-api/src/code/**', '.github/scripts/test-alert-channels-drift.sh',
             '_shared/public-route-allowlist.json', 'infra-api_cloud-me-api/src/gen-c3-datasets.mjs', 'infra-api_cloud-me-api/src/code/data/**',
-            'infra-api_cloud-me-go-api/src/code/cmeapi/data/**', '_shared/container-names*.json', '_shared/category-tree.json', '_shared/*container-names.mjs', '*/src/compose.nix']
+            'infra-api_cloud-me-go-api/src/code/cmeapi/data/**', '_shared/container-names*.json', 'infra-obs_dagu/src/dags/lib/disk-budget.json', '_shared/category-tree.json', '_shared/*container-names.mjs', '*/src/compose.nix']
   schedule:
     - cron: '47 4 * * *'
   workflow_dispatch:

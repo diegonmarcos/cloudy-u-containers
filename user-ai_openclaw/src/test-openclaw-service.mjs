@@ -123,7 +123,11 @@ check("O6c and copied into the state volume before the gateway starts",
     && svc.volumes.some((v) => v.startsWith("openclaw_state:/home/node/.openclaw")));
 
 // ── O7 pinned image, declared ceiling ───────────────────────────────────────
-check("O7 the image is upstream's, pinned to a version", /^ghcr\.io\/openclaw\/openclaw:\d{4}\.\d+\.\d+$/.test(svc.image), svc.image);
+const dockerfile = readFileSync(join(here, "Dockerfile"), "utf8");
+check("O7 the image is derived from upstream, pinned to a version and a digest (#2483)",
+  /^ghcr\.io\/openclaw\/openclaw:\d{4}\.\d+\.\d+@sha256:[0-9a-f]{64}$/.test(build.upstream_image)
+    && dockerfile.includes(`\nFROM ${build.upstream_image} AS slim\n`)
+    && svc.image === `${build.docker.registry}/${build.docker.image}-binaries:latest`, svc.image);
 check("O7b the memory ceiling is declared and rendered", svc.deploy.resources.limits.memory === build.containers.app.resources.mem_limit);
 check("O7c restarts on its own after a reboot", svc.restart === "unless-stopped");
 
