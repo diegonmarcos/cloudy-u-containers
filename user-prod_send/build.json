@@ -1,5 +1,6 @@
 {
   "name": "send",
+  "configs_image": "send-cfg",
   "taxonomy": {"group": "Project Apps", "category": "Productivity"},
   "description": "Send — self-hosted end-to-end encrypted ephemeral file sharing (timvisee/send, Firefox Send fork). Files encrypted client-side; server sees only ciphertext. Links self-destruct after configured downloads or time.",
   "category": "app",
