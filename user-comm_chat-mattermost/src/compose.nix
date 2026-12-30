@@ -40,6 +40,7 @@ let
   appPort    = buildJson.ports.app;
   dbPort     = buildJson.ports.db;
   c3Port     = buildJson.c3.port;
+  pushPort   = buildJson.push.port;                              # #2498 push-relay.py
   c3ApiUrl   = buildJson.c3.api_url;
   # Ollama is fully decommissioned (2026-08-02): "ollama", "ollama-arm" and
   # "ollama-hai" are all gone from cloud-data's services map, so the lookup
@@ -116,6 +117,11 @@ in
         MM_EMAILSETTINGS_SMTPUSERNAME                        = "me@diegonmarcos.com";
         MM_EMAILSETTINGS_SKIPSERVERCERTIFICATEVERIFICATION   = "false";
         MM_EMAILSETTINGS_ENABLESMTPAUTH                      = "true";
+
+        # #2498 push goes to the fleet relay (assets/push-relay.py in the bots container): a fleet ntfy device is published to
+        # ntfy, every other device (the fork's FCM token) is forwarded to build.json#push.upstream_url as before.
+        MM_EMAILSETTINGS_SENDPUSHNOTIFICATIONS               = "true";
+        MM_EMAILSETTINGS_PUSHNOTIFICATIONSERVER              = "http://${selfWgIp}:${toString pushPort}";
 
         # ── Stage 4: Agents plugin (from mattermost/mattermost-plugin-agents) ─
         # Plugin ID is `mattermost-ai` (verified from v2.3.0 plugin.json).
@@ -301,6 +307,7 @@ in
       volumes = [
         "./assets/ntfy-bridge.py:/app/ntfy-bridge.py:ro"
         "./assets/mm-provision.py:/app/mm-provision.py:ro"
+        "./assets/push-relay.py:/app/push-relay.py:ro"
         "./assets/requirements-bridge.txt:/app/requirements.txt:ro"
         "./data/provision:/state"             # #2163 the filing rule's last-applied map and the reset ledger
       ];
@@ -308,10 +315,12 @@ in
       # same admin account; it waits for the bridge's own bootstrap, then reconciles every MM_PROVISION_INTERVAL seconds.
       entrypoint = [
         "/bin/sh" "-c"
-        "pip install --quiet -r /app/requirements.txt && (python /app/mm-provision.py &) && exec python /app/ntfy-bridge.py"
+        "pip install --quiet -r /app/requirements.txt && (python /app/mm-provision.py &) && (python /app/push-relay.py &) && exec python /app/ntfy-bridge.py"
       ];
       environment = {
         NTFY_URL                        = ntfyUrl;
+        PUSH_PORT                       = toString pushPort;
+        PUSH_UPSTREAM_URL               = buildJson.push.upstream_url;
         TOPICS                          = topicsCsv;
         # Sidebar category display names (data-driven, build.json#sidebar_categories).
         # ntfy-bridge.py reconciles existing categories to these on bootstrap:
