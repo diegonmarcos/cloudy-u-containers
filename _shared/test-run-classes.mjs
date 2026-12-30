@@ -40,7 +40,7 @@ export function check(table, services) {
   const waker = services["infra-ops_idle-waker"];
   for (const t of waker?.waker?.targets ?? []) {
     const row = rows[t.name], build = services[t.name];
-    // paca is declared again separately (archived declaration): until then its target stands alone
+    // an undeclared target stands alone (no service declares it)
     if (t.undeclared) continue;
     if (!row || !build) { errors.push(`waker: ${t.name} is not a declared service`); continue; }
     if (row.run_class === "always") errors.push(`waker: ${t.name} is always on and must not be stopped`);
