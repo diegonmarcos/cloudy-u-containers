@@ -259,6 +259,16 @@ jobs:
           echo "pushed $(git rev-parse --short HEAD)"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # cloudy-t-infra's a0_docs/url-exposure.md describes the committed Caddyfiles and its lint is red while it lags:
+      # a commit of a new Caddy render has its gen-configs rewrite the table, whoever asked for the render.
+      - name: Refresh the exposure table in cloudy-t-infra after a new Caddy render
+        if: steps.push.outputs.sha != '' && contains(steps.diff.outputs.rendered, 'infra-sec_caddy')
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
+        run: |
+          gh api -X POST repos/diegonmarcos/cloudy-t-infra/actions/workflows/ship-gen-configs.yml/dispatches -f ref=main \
+            || echo "::warning::could not dispatch gen-configs; url-exposure.md follows on its next run"
+
       # A render that changes nothing leaves no commit behind, so record what was rendered (#2236): a manual Ship
       # reads refs/courier/rendered/<service> to tell "rendered, dist already fresh" from "still waiting".
       - name: Record the commit each service was rendered from

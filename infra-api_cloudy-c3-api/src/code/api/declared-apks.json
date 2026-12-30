@@ -57,6 +57,13 @@
       ]
     },
     {
+      "label": "cg-zirkusverse",
+      "package": "com.diegonmarcos.zirkusverse",
+      "dir": "ad_CG-Zirkusverse",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/CG-Zirkusverse.apk",
+      "backends": []
+    },
+    {
       "label": "cg-omniverse",
       "package": "com.diegonmarcos.cgomniverse",
       "dir": "ad_CG-Omniverse",
@@ -222,6 +229,13 @@
       "package": "com.diegonmarcos.mediacenter",
       "dir": "ac_cloud-gallery",
       "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-gallery.apk",
+      "backends": []
+    },
+    {
+      "label": "cloud-inbox",
+      "package": "com.diegonmarcos.cloudinbox",
+      "dir": "ac_cloud-inbox",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Inbox.apk",
       "backends": []
     },
     {

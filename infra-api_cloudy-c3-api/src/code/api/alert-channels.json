@@ -36,13 +36,13 @@
     }
   },
   "counts": {
-    "apps": 61,
+    "apps": 63,
     "websites": 102,
     "infra": 31,
     "c3": 60,
-    "total": 254,
+    "total": 256,
     "by_kind": {
-      "app": 61,
+      "app": 63,
       "web-service": 71,
       "website": 25,
       "pages": 6,
@@ -427,6 +427,36 @@
         }
       ],
       "channel": "c3-svc-app-cg-omniverse",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-APPS"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-APPS"
+    },
+    {
+      "id": "app:cg-zirkusverse",
+      "section": "apps",
+      "kind": "app",
+      "name": "cg-zirkusverse",
+      "label": "cg-zirkusverse",
+      "group": "Apps",
+      "desc": "com.diegonmarcos.zirkusverse in ad_CG-Zirkusverse",
+      "source": "cloudy-u-android ad_CG-Zirkusverse (api/declared-apks.json)",
+      "topic_key": "app:cg-zirkusverse",
+      "legacy_ids": [],
+      "probes": [
+        {
+          "kind": "release",
+          "url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/CG-Zirkusverse.apk"
+        },
+        {
+          "kind": "crash_rate",
+          "app": "cg-zirkusverse"
+        }
+      ],
+      "channel": "c3-svc-app-cg-zirkusverse",
       "path": [
         "C3",
         "C3-SERVICES",
@@ -907,6 +937,36 @@
         }
       ],
       "channel": "c3-svc-app-cloud-gallery",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-APPS"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-APPS"
+    },
+    {
+      "id": "app:cloud-inbox",
+      "section": "apps",
+      "kind": "app",
+      "name": "cloud-inbox",
+      "label": "cloud-inbox",
+      "group": "Apps",
+      "desc": "com.diegonmarcos.cloudinbox in ac_cloud-inbox",
+      "source": "cloudy-u-android ac_cloud-inbox (api/declared-apks.json)",
+      "topic_key": "app:cloud-inbox",
+      "legacy_ids": [],
+      "probes": [
+        {
+          "kind": "release",
+          "url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Inbox.apk"
+        },
+        {
+          "kind": "crash_rate",
+          "app": "cloud-inbox"
+        }
+      ],
+      "channel": "c3-svc-app-cloud-inbox",
       "path": [
         "C3",
         "C3-SERVICES",
