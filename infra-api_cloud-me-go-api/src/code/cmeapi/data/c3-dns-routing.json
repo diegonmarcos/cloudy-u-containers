@@ -913,6 +913,18 @@
       "dns": "matrix-element.mesh.diegonmarcos.com"
     },
     {
+      "service": "user-comm_matrix-mautrix-instagram",
+      "dns": "matrix-mautrix-instagram.mesh.diegonmarcos.com"
+    },
+    {
+      "service": "user-comm_matrix-mautrix-messenger",
+      "dns": "matrix-mautrix-messenger.mesh.diegonmarcos.com"
+    },
+    {
+      "service": "user-comm_matrix-mautrix-signal",
+      "dns": "matrix-mautrix-signal.mesh.diegonmarcos.com"
+    },
+    {
       "service": "user-comm_matrix-mautrix-whatsapp",
       "dns": "matrix-mautrix-whatsapp.mesh.diegonmarcos.com"
     },
