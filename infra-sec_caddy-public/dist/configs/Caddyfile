@@ -588,8 +588,12 @@ import security
 
   
   handle /.well-known/openpgpkey/* {
-  reverse_proxy 10.1.0.4:443 {
+  reverse_proxy https://10.1.0.4:443 {
+    header_up Host diegonmarcos.com
     header_up X-Forwarded-For {http.request.remote.host}
+    transport http {
+      tls_server_name diegonmarcos.com
+    }
   }
 }
 handle /.well-known/jmap {
@@ -622,6 +626,9 @@ reverse_proxy https://diegonmarcos.github.io {
 }
     }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -821,6 +828,9 @@ reverse_proxy https://diegonmarcos.github.io {
   header_up X-Real-IP {http.request.remote.host}
 }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -1020,6 +1030,9 @@ reverse_proxy https://diegonmarcos.github.io {
   header_up X-Real-IP {http.request.remote.host}
 }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -1219,6 +1232,9 @@ reverse_proxy https://diegonmarcos.github.io {
   header_up X-Real-IP {http.request.remote.host}
 }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -1418,6 +1434,9 @@ reverse_proxy https://diegonmarcos.github.io {
   header_up X-Real-IP {http.request.remote.host}
 }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -1617,6 +1636,9 @@ reverse_proxy https://diegonmarcos.github.io {
   header_up X-Real-IP {http.request.remote.host}
 }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -1817,6 +1839,9 @@ reverse_proxy 10.0.0.4:8080 {
       header_up X-Real-IP {http.request.remote.host}
     }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -2012,6 +2037,9 @@ reverse_proxy 10.0.0.6:8008 {
       header_up X-Real-IP {http.request.remote.host}
     }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -2605,6 +2633,9 @@ handle {
     respond `{"jsonrpc":"2.0","id":null,"error":{"code":-32004,"message":"No public MCP route at this path (mesh-only or unknown). MCP Hub -- use /cloud-drive-mcp/mcp, /c3-infra-mcp/mcp, /mail-mcp/mcp, /mattermost-mcp/mcp, /c3-services-mcp/mcp, /cloud-superapp-mcp/mcp, /cloudy-all-mcp/mcp, /cloudy-apps-communication-mcp/mcp, /cloudy-apps-drive-mcp/mcp, /g-personal/mcp, /g-workspace/mcp, /cloud-cgc-pub-mcp/mcp, /cloud-cgc-pvt-mcp/mcp"}}` 404
   }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -2833,6 +2864,9 @@ handle @sni_sso_diegonmarcos_com {
   }
 }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
@@ -3038,6 +3072,9 @@ import edge_auth /.well-known/acme-challenge/*
     }
   }
     handle_errors {
+      # An `error` answer (geo fence, refused credential) drops the site's deferred header block, so
+      # HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       # Geo-fence refusal (#1102): HTML clients get the explanation page, everyone else plain 403.
       @geo_html {
         expression `{err.message} == "geo-restricted"`
