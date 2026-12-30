@@ -40,6 +40,12 @@ a = st.status("CG-Indexed")
 check("the repo's own project is reported", (a["indexed"], a["nodes"], a["edges"], a["chunks"]) == (True, 7, 5, 11), a)
 b = st.status("other")
 check("a repo with no project of its own is not indexed", (b["indexed"], b["nodes"], b["chunks"]) == (False, None, None), b)
+empty = hashlib.sha256(b"github.com/org/empty").hexdigest()[:16]
+os.makedirs(f"{st.ex.DBROOT}/{empty}/storage/code_blocks.lance")
+open(f"{st.ex.DBROOT}/{empty}/storage/code_blocks.lance/rows", "w").write("0")
+repo("empty", "git@github.com:org/empty.git")
+c = st.status("empty")
+check("empty tables are not an index", (c["indexed"], c["chunks"]) == (False, 0), c)
 check("an absent checkout is not indexed", st.status("absent")["indexed"] is False, st.status("absent"))
 for url in ("https://x-token@github.com/Org/R.git", "ssh://git@github.com/org/r", "git@github.com:org/r.git"):
     check(f"url key {url.split('://')[0]}", st.git_url_key(url) == "github.com/org/r", st.git_url_key(url))

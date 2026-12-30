@@ -2,7 +2,8 @@
 # Per-repo index status of this surface's octocode DB (#2502), read by the MCP tool cgc.octocode.status.
 # argv: the repos the surface may expose (the caller filters them, surface.ts). Prints one JSON object.
 # graph = rows of graphrag_nodes / graphrag_relationships, semantic = rows of code_blocks, *_at = the table's
-# newest Lance version on disk. A repo with no project dir is reported indexed=false with null counts.
+# newest Lance version on disk. A repo with no project dir, or only empty tables
+# (a search on an unindexed repo creates them), is reported indexed=false.
 # The project dir is the one octocode itself opens for /repos/<repo>: its own key, never a path-overlap guess
 # (every fleet repo carries the same mirrored files, so a guess reports another repo's counts as this one's).
 import datetime, hashlib, importlib.util, json, os, re, sys
@@ -68,7 +69,7 @@ def status(repo):
     nodes, graph_at = table(sd, "graphrag_nodes") if sd else (None, None)
     edges, _ = table(sd, "graphrag_relationships") if sd else (None, None)
     chunks, semantic_at = table(sd, "code_blocks") if sd else (None, None)
-    return {"repo": repo, "indexed": sd is not None, "nodes": nodes, "edges": edges, "graph_at": graph_at,
+    return {"repo": repo, "indexed": bool(nodes or chunks), "nodes": nodes, "edges": edges, "graph_at": graph_at,
             "chunks": chunks, "semantic_at": semantic_at, "head": commit[:8] or None}
 
 if __name__ == "__main__":
