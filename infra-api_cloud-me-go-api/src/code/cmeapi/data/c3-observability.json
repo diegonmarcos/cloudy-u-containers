@@ -231,13 +231,6 @@
           "port": 8091,
           "protocol": "http",
           "mesh_route": false
-        },
-        {
-          "key": "github-rss",
-          "container_name": "capital-stack-news-github-rss-api",
-          "dns": null,
-          "port": null,
-          "mesh_route": false
         }
       ],
       "routes": [
