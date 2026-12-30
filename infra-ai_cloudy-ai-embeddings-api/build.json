@@ -99,7 +99,7 @@
       "container_name": "cloudy-ai-embeddings-api",
       "image": "ghcr.io/diegonmarcos/embeddings-api-binaries:latest",
       "port": 7997,
-      "cloud_run_standby": {"state": "retired", "_doc": "#2128: the Cloud Run service (GCP project diegonmarcos-infra-prod, suspended) is retired/standby (declaration kept in cloudy-t-infra c_vps/vps_gcloud/src/terraform.json). The service runs on oci-apps again, listener 10.0.0.6:7997; the former gcp-idtoken-bridge upstream 10.0.0.1:7997 is gone (#2124). Replaces the #1686 cloud_run_bridge key, which put the container in compose profile cloud-run (stopped)."},
+      "cloud_run_standby": {"state": "retired", "_doc": "#2128: the Cloud Run service (GCP project diegonmarcos-infra-prod, shut down 2026-12-23, #2123) is retired/standby (declaration kept in cloudy-t-infra c_vps/vps_gcloud/src/terraform.json). The service runs on oci-apps again, listener 10.0.0.6:7997; the former gcp-idtoken-bridge upstream 10.0.0.1:7997 is gone (#2124). Replaces the #1686 cloud_run_bridge key, which put the container in compose profile cloud-run (stopped)."},
       "port_env": null,
       "dns": null,
       "_dns_doc": "#2166 the backend listens on loopback behind the front: the front (containers.front) owns cloudy-ai-embeddings-api.mesh.diegonmarcos.com, so the name is declared once and derived once.",
