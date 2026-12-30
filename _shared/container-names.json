@@ -11,7 +11,14 @@
  "short_names": {
   "filebrowser_app": "FileBrowser",
   "grist_app": "Grist",
-  "cloud-notes-web": "Cloud-Notes-Web"
+  "cloud-notes-web": "Cloud-Notes-Web",
+  "ntfy-go-rss-gateway": "Ntfy-Go-RSS-Gateway",
+  "ntfy-go-topic-scanner": "Ntfy-Go-Topic-Scanner",
+  "ntfy-go-notify-broker": "Ntfy-Go-Notify-Broker",
+  "ntfy-go-github-rss": "Ntfy-Go-GitHub-RSS",
+  "ntfy-go-syslog-bridge": "Ntfy-Go-Syslog-Bridge",
+  "cloudy-all-go-api": "Cloudy-All-Go-API",
+  "c3-public-go-api": "C3-Public-Go-API"
  },
  "pending": [
   "agents-tmp-reaper",
@@ -24,7 +31,6 @@
   "c3-execd",
   "c3-ml-routing-api",
   "c3-public-api",
-  "c3-public-go-api",
   "c3bot-relay",
   "c3bot-relay-go",
   "c3bot-relay-parity-sampler",
@@ -66,7 +72,6 @@
   "cloudy-ai-tokens-api",
   "cloudy-ai-tokens-go-api",
   "cloudy-all-api",
-  "cloudy-all-go-api",
   "cloudy-all-go-mcp",
   "cloudy-all-mcp",
   "cloudy-all-parity-sampler",
@@ -128,11 +133,6 @@
   "mesh-v6-shim-mail",
   "motis-api",
   "ntfy",
-  "ntfy-go-github-rss",
-  "ntfy-go-notify-broker",
-  "ntfy-go-rss-gateway",
-  "ntfy-go-syslog-bridge",
-  "ntfy-go-topic-scanner",
   "oci-apps-arm64-cgc",
   "oci-apps-arm64-data",
   "oci-apps-arm64-unix",

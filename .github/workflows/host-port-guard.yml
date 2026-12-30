@@ -16,25 +16,80 @@ permissions:
 jobs:
   guard:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
+      # #2485 the layout render-dist renders in: cloudy-t-infra's engine beside this repo at infra/a_solutions
       - uses: actions/checkout@v4
+        with:
+          repository: diegonmarcos/cloudy-t-infra
+          path: infra
+          sparse-checkout: |
+            1_cicd
+            1_cloud-configs/dist
+            0_git
+            9_others/src
+            _dotfiles/apps/src
+      - uses: actions/checkout@v4
+        with:
+          path: infra/a_solutions
+          fetch-depth: 0
+      # #2485 render BEFORE judging: render-dist commits the new dist/ only after this push ([skip ci]), so a source commit
+      # still holds the old compose. Each service whose render inputs this push changed is rendered here, by the same script.
+      - name: services this push changes the render of
+        id: changed
+        working-directory: infra/a_solutions
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base="${BEFORE:-}"
+          case "$base" in ''|0000000000000000000000000000000000000000) base="" ;; esac
+          s=""
+          if [ -n "$base" ]; then
+            for d in $(git diff --name-only "$base" HEAD | awk -F/ '$2 == "src" || $2 == "build.json" { print $1 }' | sort -u); do
+              if [ -e "$d/build.sh" ] && [ -f "$d/dist/compose/docker-compose.yml" ]; then s="$s $d"; fi
+            done
+          fi
+          echo "services=${s# }" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.services != ''
+        with: { node-version: '24' }
+      - uses: cachix/install-nix-action@v27
+        if: steps.changed.outputs.services != ''
+      - name: render them
+        if: steps.changed.outputs.services != ''
+        working-directory: infra/a_solutions
+        env:
+          SERVICES: ${{ steps.changed.outputs.services }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          bash _shared/render-dist-chunk.sh . "$RUNNER_TEMP/render" $SERVICES
+          if [ -s "$RUNNER_TEMP/render/failed" ]; then cat "$RUNNER_TEMP/render/failed"; echo "::error::a render failed: the guard cannot judge this commit"; exit 1; fi
       - run: python3 _shared/test/host-port-guard.py
+        working-directory: infra/a_solutions
       - name: the guard still fails on a planted duplicate
         run: python3 _shared/test/host-port-guard.py --self-test
+        working-directory: infra/a_solutions
       - name: per VM, disk caps fit the budget and nothing is uncapped
         run: python3 _shared/test/disk-budget-guard.py
+        working-directory: infra/a_solutions
       - name: the disk-budget guard still goes red on planted faults
         run: python3 _shared/test/disk-budget-guard.py --self-test
+        working-directory: infra/a_solutions
       # #2340: per VM, declared container memory limits fit (RAM - OS reserve) x 95%.
       - name: per VM, memory limits fit the budget
         run: python3 _shared/test/memory-budget-guard.py
+        working-directory: infra/a_solutions
       - name: the memory-budget guard still goes red on planted faults
         run: python3 _shared/test/memory-budget-guard.py --self-test
+        working-directory: infra/a_solutions
       # #2486: no interpreter healthcheck (node, python) and no short interval on a 1 GB micro host.
       - name: healthchecks on micro hosts are cheap
         if: ${{ !cancelled() }}
         run: python3 _shared/test/micro-healthcheck-guard.py
+        working-directory: infra/a_solutions
       - name: the micro-healthcheck guard still goes red on planted faults
         if: ${{ !cancelled() }}
         run: python3 _shared/test/micro-healthcheck-guard.py --self-test
+        working-directory: infra/a_solutions

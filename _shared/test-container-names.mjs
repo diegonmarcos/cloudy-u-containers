@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // #2485 generated-name guard with mutants, and the resolution of every old and new name.
 import assert from "node:assert/strict";
-import { check, containersOf, idOf, load } from "./container-names.mjs";
+import { check, containersOf, hostNetwork, idOf, load } from "./container-names.mjs";
 
 const real = load();
 assert.deepEqual(check(real), []);
@@ -15,7 +15,7 @@ for (const { c, nix } of all) {
     assert.ok(!answers.has(n), `two containers answer ${n}`);
     answers.set(n, c.container_name);
   }
-  if (c.old_name) assert.match(nix, /networks\.[\w-]+\.aliases|aliases\s*=/, `${c.old_name} has no alias`);
+  if (c.old_name && !hostNetwork(nix)) assert.match(nix, /networks\.[\w-]+\.aliases|aliases\s*=/, `${c.old_name} has no alias`);
 }
 for (const { c } of all) assert.equal(answers.get(idOf(c)), c.container_name, `${idOf(c)} does not resolve`);
 const renamed = all.filter((x) => x.c.old_name);
@@ -23,7 +23,7 @@ assert.ok(renamed.length, "no renamed container");
 
 const mutant = (what, fn) => {
   const d = structuredClone(real);
-  const target = containersOf(d.services).find((x) => x.c.old_name);
+  const target = containersOf(d.services).find((x) => x.c.old_name && !hostNetwork(x.nix));
   fn(target, d);
   assert.notDeepEqual(check(d), [], `mutant not caught: ${what}`);
 };
@@ -38,5 +38,6 @@ mutant("disk budget still declares the old name", (t, d) => {
   for (const v of Object.values(d.disk.vms)) { const e = v.services?.[t.dir]; if (e) e.containers = e.containers.map((n) => (n === t.c.container_name ? t.c.old_name : n)); }
 });
 mutant("disk budget lost the old name", (t, d) => { for (const v of Object.values(d.disk.vms)) delete v.services?.[t.dir]?.old_names; });
+mutant("a networked container cannot claim the host-network exemption", (t, d) => { svc(d, t).nix = svc(d, t).nix.replace(/aliases = [^\n]*\n/, 'network_mode = "host";\n      networks = [ "default" ];\n'); });
 mutant("pending does not shrink", (t, d) => { d.rules.pending.push(t.c.old_name); });
 console.log(`test-container-names: OK (${renamed.length} renamed, ${real.rules.pending.length} pending, ${answers.size} names resolve)`);

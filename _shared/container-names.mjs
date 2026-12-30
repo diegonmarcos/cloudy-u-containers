@@ -36,6 +36,10 @@ export const containersOf = (services) => services.flatMap(({ dir, b, nix }) =>
     .map(([role, c]) => ({ dir, role, c, nix, category: (c.taxonomy ?? b.taxonomy)?.category })));
 
 // Grouping levels the names skip have segment "" in container-names.json; every other node uses its label.
+// A host-network container has no docker DNS name, so no alias exists to keep (compose refuses aliases there): its old
+// name stays the config identity only. A compose.nix that declares any network is not one.
+export const hostNetwork = (nix) => /network_mode\s*=\s*"host"/.test(nix) && !/\bnetworks\b/.test(nix);
+
 export function generate(tree, rules, id, category, short) {
   const byId = new Map(tree.nodes.map((n) => [n.id, n]));
   let n = byId.get(tree.containers.leaf[id] ?? tree.containers.map[category]);
@@ -86,7 +90,7 @@ export function check({ tree, rules, services, disk }) {
     const want = generate(tree, rules, c.old_name, category, c.short_name);
     if (c.container_name !== want) errs.push(`${who}: container_name "${c.container_name}" is not the generated "${want}"`);
     const alias = new RegExp(`aliases\\s*=\\s*\\[[^\\]]*(\\.old_name|"${c.old_name}")`);
-    if (!alias.test(nix)) errs.push(`${who}: src/compose.nix gives "${c.old_name}" no network alias`);
+    if (!alias.test(nix) && !hostNetwork(nix)) errs.push(`${who}: src/compose.nix gives "${c.old_name}" no network alias`);
   }
   for (const n of pending) errs.push(`pending lists "${n}", which is renamed or gone: remove it`);
   return [...errs, ...diskErrors(disk, services)];
