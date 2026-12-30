@@ -589,10 +589,10 @@ import security
   
   handle /.well-known/openpgpkey/* {
   reverse_proxy https://10.1.0.4:443 {
-    header_up Host diegonmarcos.com
+    header_up Host www.diegonmarcos.com
     header_up X-Forwarded-For {http.request.remote.host}
     transport http {
-      tls_server_name diegonmarcos.com
+      tls_server_name www.diegonmarcos.com
     }
   }
 }
