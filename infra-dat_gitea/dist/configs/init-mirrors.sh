@@ -21,7 +21,7 @@
 #
 # PRIVATE mirrors need auth_token in the migrate payload (anonymous clone of
 # a private repo yields an empty mirror). Read at runtime from the
-# GITHUB_MIRROR_TOKEN key of infra-dat_gitea/src/secrets.yaml (sops), whose
+# GITHUB_TOKEN key of infra-dat_gitea/src/secrets.yaml (sops), whose
 # _credentials.github_mirror record names its vault source. A private mirror
 # that is, or would be, empty without it fails this script (see Verdict).
 # The token is offered ONLY to converge_mirror calls for names NOT in
@@ -35,7 +35,7 @@ CONTAINER="gitea"
 # Sourced, not inherited. The post-hook is invoked as
 #   cd <DEPLOY_PATH> && ./configs/init-mirrors.sh
 # with no environment of its own, so GITEA_ADMIN_* (and the optional
-# GITHUB_MIRROR_TOKEN) have to be read from the dotenv the same deploy just
+# GITHUB_TOKEN) have to be read from the dotenv the same deploy just
 # wrote one directory up. Missing values are fatal here rather than three
 # steps later as an opaque 401 from the token endpoint.
 SECRETS_ENV="$(cd "$(dirname "$0")/.." && pwd)/.secrets"
@@ -222,9 +222,9 @@ converge_mirror() {
       tally mirrors_exists "$name"
       return 0
     fi
-    if [ -z "${GITHUB_MIRROR_TOKEN:-}" ]; then
-      echo "  WARN: $name is private, EMPTY, and GITHUB_MIRROR_TOKEN is not set"
-      tally mirrors_degraded "$name: private, empty, no GITHUB_MIRROR_TOKEN"
+    if [ -z "${GITHUB_TOKEN:-}" ]; then
+      echo "  WARN: $name is private, EMPTY, and GITHUB_TOKEN is not set"
+      tally mirrors_degraded "$name: private, empty, no GITHUB_TOKEN"
       return 0
     fi
     echo "REPAIRING empty private mirror diego/$name"
@@ -238,11 +238,11 @@ converge_mirror() {
   echo "Creating mirror: diego/$name <- $upstream"
   auth="{}"
   if [ "$private" = true ]; then
-    if [ -z "${GITHUB_MIRROR_TOKEN:-}" ]; then
-      echo "  WARN: $name is private and GITHUB_MIRROR_TOKEN is not set -- an anonymous clone yields an EMPTY mirror"
-      tally mirrors_degraded "$name: private, no GITHUB_MIRROR_TOKEN — mirror will be empty"
+    if [ -z "${GITHUB_TOKEN:-}" ]; then
+      echo "  WARN: $name is private and GITHUB_TOKEN is not set -- an anonymous clone yields an EMPTY mirror"
+      tally mirrors_degraded "$name: private, no GITHUB_TOKEN — mirror will be empty"
     else
-      auth=$(jq -n --arg t "$GITHUB_MIRROR_TOKEN" '{auth_token:$t}')
+      auth=$(jq -n --arg t "$GITHUB_TOKEN" '{auth_token:$t}')
     fi
   fi
   PAYLOAD=$(jq -n \
@@ -258,7 +258,7 @@ converge_mirror() {
   # mirror that came back empty WITH a token is a failure, not an OK.
   if out=$(api -X POST "$API/repos/migrate" -d "$PAYLOAD" 2>&1); then
     if [ "$auth" != "{}" ] && [ "$(printf '%s' "$out" | jq -r '.empty' 2>/dev/null)" != false ]; then
-      echo "  FAIL $name: migrated with GITHUB_MIRROR_TOKEN but the mirror is still empty" >&2
+      echo "  FAIL $name: migrated with GITHUB_TOKEN but the mirror is still empty" >&2
       tally mirrors_failed "$name: private mirror empty after authenticated migrate"
     else
       echo "  OK $name"
@@ -317,8 +317,8 @@ CLONE_VOLUMES="octocode_repos cloud-git-tree"
 CLONE_IMAGE="alpine/git:latest"
 in_gitea() { docker exec -u git "$CONTAINER" sh -c "$1" sh "${@:2}"; }
 gh_repo_id() {
-  [ -n "${GITHUB_MIRROR_TOKEN:-}" ] || { echo ""; return 0; }
-  printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_MIRROR_TOKEN" \
+  [ -n "${GITHUB_TOKEN:-}" ] || { echo ""; return 0; }
+  printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" \
     | curl -sfL -K - "https://api.github.com/repos/$1" 2>/dev/null | jq -r '.id // empty' 2>/dev/null
 }
 # prints "<missing> <total>" for objects of $2 checked against $3, or "ERR"
@@ -457,7 +457,7 @@ fi
 # `diego/cloud-vault` was mirrored before the exclusion existed and simply
 # stayed, so the credential store had a mirror in Gitea for months while the
 # policy declaring it must not read as satisfied. It was harmless only because
-# it was empty (private upstream, no GITHUB_MIRROR_TOKEN, anonymous clone) —
+# it was empty (private upstream, no GITHUB_TOKEN, anonymous clone) —
 # and the WARN below actively instructs an operator to add that token, which
 # is what would have started filling it.
 #
@@ -548,7 +548,7 @@ fi
 # One machine-readable line, then the exit code.
 #
 # `degraded` (a private mirror that is or will be empty for want of
-# GITHUB_MIRROR_TOKEN) is FATAL. It was a tolerated gap while no token was
+# GITHUB_TOKEN) is FATAL. It was a tolerated gap while no token was
 # declared; secrets.yaml now declares one, so reaching this state means the key
 # went missing from the deploy, and a phone cloning such a mirror gets an empty
 # repo. That is a failed ship, not a WARN.
@@ -579,7 +579,7 @@ if [ "$RETIRE_FAILED" -gt 0 ]; then
   exit 1
 fi
 if [ "$MIRRORS_DEGRADED" -gt 0 ]; then
-  echo "[init-mirrors] FAILED: $MIRRORS_DEGRADED private mirror(s) empty for want of GITHUB_MIRROR_TOKEN:" >&2
+  echo "[init-mirrors] FAILED: $MIRRORS_DEGRADED private mirror(s) empty for want of GITHUB_TOKEN:" >&2
   sed 's|^|[init-mirrors]   |' "$TALLY_DIR/mirrors_degraded" >&2
   exit 1
 fi
