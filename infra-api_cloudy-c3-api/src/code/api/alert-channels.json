@@ -37,13 +37,13 @@
   },
   "counts": {
     "apps": 61,
-    "websites": 99,
+    "websites": 102,
     "infra": 31,
     "c3": 60,
-    "total": 251,
+    "total": 254,
     "by_kind": {
       "app": 61,
-      "web-service": 68,
+      "web-service": 71,
       "website": 25,
       "pages": 6,
       "infra": 31,
@@ -4690,6 +4690,108 @@
         }
       ],
       "channel": "c3-svc-web-messenger-diegonmarcos-com",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-WEBSITES"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-WEBSITES"
+    },
+    {
+      "id": "svc:matrix-mautrix-instagram",
+      "section": "websites",
+      "kind": "web-service",
+      "name": "matrix-mautrix-instagram",
+      "label": "matrix-mautrix-instagram",
+      "group": "Cloud Apps",
+      "desc": "mautrix Instagram bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links an Instagram account (Instagram login).",
+      "source": "cloudy-u-containers user-comm_matrix-mautrix-instagram/build.json containers.app",
+      "topic_key": "svc:matrix-mautrix-instagram",
+      "legacy_ids": [],
+      "containers": [
+        "Cloud_Inboxes_Mautrix-Instagram",
+        "matrix-mautrix-instagram",
+        "mautrix-instagram"
+      ],
+      "probes": [
+        {
+          "kind": "http",
+          "url": "http://matrix-mautrix-instagram.mesh.diegonmarcos.com:29330/_matrix/mau/live",
+          "via": "mesh-health",
+          "owned": false,
+          "vm": "oci-apps"
+        }
+      ],
+      "channel": "c3-svc-web-matrix-mautrix-instagram",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-WEBSITES"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-WEBSITES"
+    },
+    {
+      "id": "svc:matrix-mautrix-messenger",
+      "section": "websites",
+      "kind": "web-service",
+      "name": "matrix-mautrix-messenger",
+      "label": "matrix-mautrix-messenger",
+      "group": "Cloud Apps",
+      "desc": "mautrix Messenger bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links a Facebook Messenger account (web cookies or Messenger Lite login).",
+      "source": "cloudy-u-containers user-comm_matrix-mautrix-messenger/build.json containers.app",
+      "topic_key": "svc:matrix-mautrix-messenger",
+      "legacy_ids": [],
+      "containers": [
+        "Cloud_Inboxes_Mautrix-Messenger",
+        "matrix-mautrix-messenger",
+        "mautrix-messenger"
+      ],
+      "probes": [
+        {
+          "kind": "http",
+          "url": "http://matrix-mautrix-messenger.mesh.diegonmarcos.com:29319/_matrix/mau/live",
+          "via": "mesh-health",
+          "owned": false,
+          "vm": "oci-apps"
+        }
+      ],
+      "channel": "c3-svc-web-matrix-mautrix-messenger",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-WEBSITES"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-WEBSITES"
+    },
+    {
+      "id": "svc:matrix-mautrix-signal",
+      "section": "websites",
+      "kind": "web-service",
+      "name": "matrix-mautrix-signal",
+      "label": "matrix-mautrix-signal",
+      "group": "Cloud Apps",
+      "desc": "mautrix Signal bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links a Signal account as a secondary device (QR).",
+      "source": "cloudy-u-containers user-comm_matrix-mautrix-signal/build.json containers.app",
+      "topic_key": "svc:matrix-mautrix-signal",
+      "legacy_ids": [],
+      "containers": [
+        "Cloud_Inboxes_Mautrix-Signal",
+        "matrix-mautrix-signal",
+        "mautrix-signal"
+      ],
+      "probes": [
+        {
+          "kind": "http",
+          "url": "http://matrix-mautrix-signal.mesh.diegonmarcos.com:29328/_matrix/mau/live",
+          "via": "mesh-health",
+          "owned": false,
+          "vm": "oci-apps"
+        }
+      ],
+      "channel": "c3-svc-web-matrix-mautrix-signal",
       "path": [
         "C3",
         "C3-SERVICES",
