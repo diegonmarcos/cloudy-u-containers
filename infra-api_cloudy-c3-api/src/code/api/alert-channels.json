@@ -3278,7 +3278,8 @@
       "legacy_ids": [],
       "address": "git.diegonmarcos.com",
       "containers": [
-        "gitea"
+        "gitea",
+        "gitea-gate"
       ],
       "probes": [
         {
@@ -4282,6 +4283,7 @@
       "topic_key": "svc:cloudy-ai-agents-api",
       "legacy_ids": [],
       "containers": [
+        "cloud-agi-bots",
         "cloud-agi-goose",
         "cloudy-ai-agents-api"
       ],
