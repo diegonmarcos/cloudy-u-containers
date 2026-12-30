@@ -350,12 +350,18 @@ export function getCosts(): { ok: boolean; costs: CloudCost[]; error?: string } 
 // breakdown). All cost queries below subtract credits to match the invoice
 // total Google bills.
 
-const BILLING_PROJECT  = "diegonmarcos-infra-prod";
+// #2123: the project that held the export (diegonmarcos-infra-prod) was shut down.
+// No export is declared until the billing BigQuery export is re-pointed; set
+// GCP_BILLING_PROJECT to the project that then holds the dataset.
+const BILLING_PROJECT  = process.env.GCP_BILLING_PROJECT ?? "";
 const BILLING_DATASET  = "billing_export";
 const BILLING_TABLE    = "gcp_billing_export_v1_016370_B652E5_7E0A8A";
 const BILLING_FQN      = `\`${BILLING_PROJECT}.${BILLING_DATASET}.${BILLING_TABLE}\``;
 
 function bqQuery(sql: string, timeout = 60_000): { ok: boolean; rows: unknown[]; error?: string } {
+  if (!BILLING_PROJECT) {
+    return { ok: false, rows: [], error: "No GCP billing export declared (#2123): GCP_BILLING_PROJECT is unset." };
+  }
   const result = exec("bq", [
     "query",
     `--project_id=${BILLING_PROJECT}`,
