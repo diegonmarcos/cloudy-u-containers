@@ -18,7 +18,7 @@
 //   G3 authenticated migrate that comes back empty -> exit 1 (was: OK)
 //   G4 an excluded name still in the derived set is deleted and never migrated
 //   G5 a populated mirror is left alone (no DELETE, no migrate)
-//   G6 secrets.yaml declares GITHUB_MIRROR_TOKEN (G2 would fail every ship otherwise)
+//   G6 secrets.yaml declares GITHUB_TOKEN (G2 would fail every ship otherwise)
 //   G7 every name in build.json exclude gets a remove_excluded call
 //   G8 live admin password != declared -> change-password as `git`, then exit 0 with live == declared
 //   G9 change-password that does not take effect -> exit 1 (was: never checked)
@@ -227,7 +227,7 @@ const up = (n: string) => `https://github.com/diegonmarcos/${n}.git`;
 const priv = (n: string): Mirror => ({ name: n, upstream: up(n), private: true });
 const pub = (n: string): Mirror => ({ name: n, upstream: up(n), private: false });
 const emptyPriv = { empty: true, private: true, mirror: true, size: 0 };
-const TOKEN = { GITHUB_MIRROR_TOKEN: "stub-github-token" };
+const TOKEN = { GITHUB_TOKEN: "stub-token" };
 
 // G1
 {
@@ -243,7 +243,7 @@ const TOKEN = { GITHUB_MIRROR_TOKEN: "stub-github-token" };
     { "cloud-data": emptyPriv, "back-api": { empty: false, private: false } }, {});
   t("G2 empty private mirror, no token: exit 1", r.code === 1, `code=${r.code}`);
   t("G2 ... and it is the degraded verdict that fails it",
-    /FAILED: 1 private mirror\(s\) empty for want of GITHUB_MIRROR_TOKEN/.test(r.out), r.out.slice(-300));
+    /FAILED: 1 private mirror\(s\) empty for want of GITHUB_TOKEN/.test(r.out), r.out.slice(-300));
 }
 // G3
 {
@@ -270,8 +270,8 @@ const TOKEN = { GITHUB_MIRROR_TOKEN: "stub-github-token" };
   // #1064: the sops file lives only in the private vault (overlaid at ship time); a public checkout has none, so this check passes there
   const secPath = join(here, "secrets.yaml");
   const sec = existsSync(secPath) ? readFileSync(secPath, "utf8") : null;
-  t("G6 secrets.yaml declares GITHUB_MIRROR_TOKEN (sops), when the vault overlay is present",
-    sec === null || /^GITHUB_MIRROR_TOKEN: ENC\[AES256_GCM,/m.test(sec));
+  t("G6 secrets.yaml declares GITHUB_TOKEN (sops), when the vault overlay is present",
+    sec === null || /^GITHUB_TOKEN: ENC\[AES256_GCM,/m.test(sec));
 }
 // G7
 {
@@ -440,7 +440,7 @@ const del = (r: Run) => r.calls.filter((c) => c.startsWith("DELETE old-x"));
 // G23 no GitHub token: the redirect cannot be proven -> kept
 {
   const fx = fixture(); const r = retireRun(fx, { apply: true, noToken: true });
-  t("G23 no GITHUB_MIRROR_TOKEN: KEPT (R2 unprovable)", del(r).length === 0 && /R2 /.test(r.out), r.out.slice(-300));
+  t("G23 no GITHUB_TOKEN: KEPT (R2 unprovable)", del(r).length === 0 && /R2 /.test(r.out), r.out.slice(-300));
 }
 // G24 a mirror sync lands between the first proof and the delete -> the re-check after pause keeps it
 {
@@ -458,7 +458,7 @@ const del = (r: Run) => r.calls.filter((c) => c.startsWith("DELETE old-x"));
 // G26 the GitHub token never reaches curl's argv
 {
   const fx = fixture(); const r = retireRun(fx);
-  t("G26 GITHUB_MIRROR_TOKEN is not on any curl argv", !r.curlArgv.some((a) => a.includes(TOKEN.GITHUB_MIRROR_TOKEN)) && r.curlArgv.some((a) => a.includes("api.github.com")), r.curlArgv.filter((a) => a.includes("github")).join("|"));
+  t("G26 GITHUB_TOKEN is not on any curl argv", !r.curlArgv.some((a) => a.includes(TOKEN.GITHUB_TOKEN)) && r.curlArgv.some((a) => a.includes("api.github.com")), r.curlArgv.filter((a) => a.includes("github")).join("|"));
 }
 // G31 a pull mirror has the pull-request unit OFF and Gitea answers /pulls with 404 (live
 // 2026-12-23: all eight candidates kept as pulls=ERR). With the unit off, the PR count comes from
