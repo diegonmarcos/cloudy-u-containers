@@ -8,7 +8,9 @@ on:
   push:
     branches: [main]
     paths: ['*/build.json', '*/src/build-*.json', '_shared/test/build-json-links-follow-containers.sh', '.github/workflows/build-json-links-guard.yml',
-            'infra-api_cloudy-c3-api/src/code/**', '.github/scripts/test-alert-channels-drift.sh']
+            'infra-api_cloudy-c3-api/src/code/**', '.github/scripts/test-alert-channels-drift.sh',
+            '_shared/public-route-allowlist.json', 'infra-api_cloud-me-api/src/gen-c3-datasets.mjs', 'infra-api_cloud-me-api/src/code/data/**',
+            'infra-api_cloud-me-go-api/src/code/cmeapi/data/**']
   schedule:
     - cron: '47 4 * * *'
   workflow_dispatch:
@@ -63,3 +65,45 @@ jobs:
       - name: the committed catalogue is what the generator emits
         working-directory: infra-api_cloudy-c3-api/src/code
         run: node gen-alert-channels.ts --check
+  # The c3-* datasets of cloud-me-api (and the Go port's embedded copy) are generated from the build.json files of this
+  # repo (gen-c3-datasets.mjs). A push that leaves them stale is regenerated HERE, tested and committed, so nobody
+  # regenerates by hand. A GITHUB_TOKEN push triggers nothing: render-dist (which dispatches the Ship courier) and the
+  # per-service tests are dispatched.
+  c3-datasets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Regenerate both copies, test them, commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node infra-api_cloud-me-api/src/gen-c3-datasets.mjs
+          cp infra-api_cloud-me-api/src/code/data/*.json infra-api_cloud-me-go-api/src/code/cmeapi/data/
+          copies="infra-api_cloud-me-api/src/code/data infra-api_cloud-me-go-api/src/code/cmeapi/data"
+          if [ -z "$(git status --porcelain -- $copies)" ]; then echo "the datasets are current"; exit 0; fi
+          (cd infra-api_cloud-me-api/src && node test-cloud-me-api.mjs)
+          (cd infra-api_cloud-me-go-api/src/code && go test -count=1 ./cmeapi/)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- $copies
+          git commit -m "cloud-me-api: regenerate the c3 datasets (both copies)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/render-dist.yml/dispatches" -f ref=main \
+            -f "inputs[service]=infra-api_cloud-me-api infra-api_cloud-me-go-api" \
+            -f "inputs[courier_before]=$(git rev-parse HEAD~1)" -f "inputs[courier_after]=$(git rev-parse HEAD)"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/per-service-tests.yml/dispatches" -f ref=main
