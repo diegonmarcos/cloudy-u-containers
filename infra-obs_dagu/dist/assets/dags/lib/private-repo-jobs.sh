@@ -6,7 +6,8 @@
 #   guard     the private-repo Actions guard (_git-repos-master 9_others/ci-guards) over the workflows of every declared repo.
 # coreutils, sed, grep: the metadata test's mutations need the GNU tools a runner has (busybox leaves 9 of them unproven).
 # #2492: only Gitea holds repositories. Every run clones from Gitea into WORK, a tmpfs that dies with the container. A push goes
-# to GitHub (Gitea mirrors are pull-only). Exit 75: the mirror is behind GitHub, nothing was done, the next run retries.
+# to GitHub (Gitea mirrors are pull-only). A mirror that lags GitHub is topped up from GitHub into the same tmpfs, so a busy
+# repo never starves the build.
 # Env: WORK (scratch), KEY (ssh key), GIT_BASE (Gitea), PUSH_BASE (GitHub), GITEA_TOKEN, DRY=1 (no push). Guard: test_ops_private-repo-jobs.py.
 set -eu
 WORK="${WORK:-/work}"
@@ -26,7 +27,10 @@ backlog() {
   for i in 1 2 3; do
     git fetch -q --depth 1 origin main
     upstream=$(git ls-remote "$PUSH_BASE/cloud-me-pvt-tasks.git" refs/heads/main | cut -f1)
-    if [ "$upstream" != "$(git rev-parse FETCH_HEAD)" ]; then echo "backlog: the Gitea mirror is behind GitHub, waiting for its sync"; return 75; fi
+    if [ "$upstream" != "$(git rev-parse FETCH_HEAD)" ]; then
+      echo "backlog: the Gitea mirror is behind GitHub, fetching the newer commits"
+      git fetch -q --depth 1 "$PUSH_BASE/cloud-me-pvt-tasks.git" main
+    fi
     git reset -q --hard FETCH_HEAD
     git clean -qfd
     bash 4___ASSETS___/4.1.Bin/build-root-index.sh

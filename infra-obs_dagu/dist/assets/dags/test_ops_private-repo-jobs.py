@@ -61,7 +61,7 @@ def failures(script):
         a, _, page, _, n = scenario(script, **kw)
         if a == 0 or page is not None or n != "1": bad.append(label + " still publishes or passes")
     a, b, page, _, n = scenario(script, behind=True)
-    if (a, b) != (75, 0) or page != "ticket\n" or n != "3": bad.append("a lagging mirror is not waited for: %s %s" % ((a, b), n))
+    if (a, b) != (0, 0) or page != "ticket\n" or n != "3": bad.append("a lagging mirror stops the build: %s %s" % ((a, b), n))
     yaml = open(os.path.join(HERE, "ops_private-repo-jobs.yaml")).read()
     if "private-repo-jobs:/work" in yaml or yaml.count("--tmpfs /work") != 2: bad.append("the clones are kept in a volume")
     if '"${GIT_BASE:-http://10.0.0.6:3002/diego}"' not in script: bad.append("the default clone source is not Gitea")
@@ -77,7 +77,7 @@ MUTANTS = {
     "errors ignored": ("set -eu\n", "set -u\n"),
     "no push": ("git push -q origin HEAD:main", "true"),
     "clone from GitHub": ('"$GIT_BASE/cloud-me-pvt-tasks.git"', '"$PUSH_BASE/cloud-me-pvt-tasks.git"'),
-    "lagging mirror ignored": ("return 75; fi", ":; fi"),
+    "lagging mirror ignored": ('      git fetch -q --depth 1 "$PUSH_BASE/cloud-me-pvt-tasks.git" main\n', "      :\n"),
 }
 for name, (old, new) in MUTANTS.items():
     ok = old in SRC and bool(failures(SRC.replace(old, new, 1)))

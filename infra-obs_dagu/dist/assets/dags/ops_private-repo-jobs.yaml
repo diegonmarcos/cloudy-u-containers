@@ -24,9 +24,7 @@ steps:
       [ -n "$HEAD" ] || { echo "cannot read cloud-me-pvt-tasks main"; exit 1; }
       if [ "$HEAD" = "$(cat "$STATE/backlog.sha" 2>/dev/null)" ]; then echo "unchanged: $HEAD"; exit 0; fi
       export GITEA_TOKEN="$(printenv GITEA_TOKEN)"
-      rc=0; docker run --rm -i --network host --tmpfs /work:exec -e GITEA_TOKEN -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s backlog < "$LIB/private-repo-jobs.sh" || rc=$?
-      [ "$rc" != 75 ] || exit 0
-      [ "$rc" = 0 ] || exit "$rc"
+      docker run --rm -i --network host --tmpfs /work:exec -e GITEA_TOKEN -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s backlog < "$LIB/private-repo-jobs.sh"
       printf '%s\n' "$HEAD" > "$STATE/backlog.sha"
   - name: actions-guard
     command: |
