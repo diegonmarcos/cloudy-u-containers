@@ -1,0 +1,46 @@
+name: selfhosted list guard
+
+# #2502: Cloud Search's Scrappers > SelfHosted list (cloudy-u-android ac_cloud-search/data/selfhosted.json) is generated
+# from this repo's containers tagged headless-browser | scraper. Red = a declaration changed and the list was not
+# regenerated: python3 ac_cloud-search/tools/gen-selfhosted.py <this checkout>, in cloudy-u-android.
+on:
+  push:
+    branches: [main]
+    paths: ['*/build.json', '.github/workflows/selfhosted-list-guard.yml']
+  schedule:
+    - cron: '23 5 * * *'   # an edit made only on the cloudy-u-android side
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selfhosted-list-guard
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: containers
+      - uses: actions/checkout@v4
+        with:
+          repository: diegonmarcos/cloudy-u-android
+          ref: main
+          path: android
+          sparse-checkout: |
+            ac_cloud-search/tools
+            ac_cloud-search/data
+      - name: The committed list equals the container declarations
+        run: python3 android/ac_cloud-search/tools/gen-selfhosted.py containers --check
+      - name: The check still fails when a tagged scraper appears
+        run: |
+          mkdir containers/mutant-scraper
+          echo '{"name":"mutant-scraper","tags":["scraper"],"web_data":{"title":"m","tagline":"m","engine":"m","proxy":"m","stealth":"m","output":"m","note":"m"}}' > containers/mutant-scraper/build.json
+          if python3 android/ac_cloud-search/tools/gen-selfhosted.py containers --check; then
+            echo "::error::a new tagged scraper did not make the list stale"; exit 1
+          fi
