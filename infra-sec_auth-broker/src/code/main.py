@@ -86,6 +86,7 @@ class Broker:
         else:
             self.web_on = bool(w) and self.enabled and bool(w.get("enabled", False)) and bool(self.web_cid) and bool(self.web_sec)
         self.redirect_uris = list(self.w.get("redirect_uris", []))
+        self.sign_in_hosts = list(ab.get("sign_in_hosts", []))
         # Cloudflare Access: verify the Access JWT (Cf-Access-Jwt-Assertion) against the team certs.
         cf = ab.get("cloudflare_access") or {}
         self.cf = cf
@@ -467,11 +468,14 @@ class Broker:
     STATE_COOKIE = "_sso_state"
 
     def web_redirect_uri(self, host):
-        """The registered redirect URI for this request's Host, or None (never built from input)."""
+        """The registered redirect URI for this request's Host, or None (never built from input).
+        A declared sign-in host with no URI of its own borrows the first registered one."""
         host = (host or "").lower()
         for u in self.redirect_uris:
             if urllib.parse.urlsplit(u).netloc == host:
                 return u
+        if host in self.sign_in_hosts and self.redirect_uris and self.cookie_domain:
+            return self.redirect_uris[0]
         return None
 
     def web_start(self, host, rd):
@@ -480,6 +484,8 @@ class Broker:
         ru = self.web_redirect_uri(host)
         if not ru:
             return 400, None, None
+        host = host.lower()
+        borrowed = urllib.parse.urlsplit(ru).netloc != host
         now = time.time()
         with self.lock:
             for k in [k for k, v in self.states.items() if v["exp"] <= now]:
@@ -487,11 +493,16 @@ class Broker:
             if len(self.states) >= MAX_FLOWS * 4:
                 return 429, None, None
             state, verifier, bind = secrets.token_urlsafe(24), secrets.token_urlsafe(48), secrets.token_urlsafe(16)
-            self.states[state] = {"v": verifier, "bind": bind, "ru": ru, "rd": self.safe_rd(rd), "exp": now + 600}
+            rd = self.safe_rd(rd)
+            if borrowed and rd.startswith("/"):
+                rd = "https://%s%s" % (host, rd)        # the callback runs on another host: keep the caller's
+            self.states[state] = {"v": verifier, "bind": bind, "ru": ru, "rd": rd, "exp": now + 600, "borrowed": borrowed}
         q = {"client_id": self.web_cid, "redirect_uri": ru, "response_type": "code", "scope": self.w.get("scope", self.p["scope"]),
              "state": state, "code_challenge": b64e(hashlib.sha256(verifier.encode()).digest()),
              "code_challenge_method": "S256", "prompt": "select_account"}
         cookie = "%s=%s; Path=%s; Max-Age=600; Secure; HttpOnly; SameSite=Lax" % (self.STATE_COOKIE, bind, self.prefix)
+        if borrowed:        # set here, read back on the registered callback host
+            cookie += "; Domain=%s" % self.cookie_domain
         return 302, self.w["auth_url"] + "?" + urllib.parse.urlencode(q), cookie
 
     def web_callback(self, query, cookie_header):
@@ -505,6 +516,8 @@ class Broker:
             if k == self.STATE_COOKIE:
                 bind = v
         clear = "%s=; Path=%s; Max-Age=0; Secure; HttpOnly; SameSite=Lax" % (self.STATE_COOKIE, self.prefix)
+        if st and st["borrowed"]:
+            clear += "; Domain=%s" % self.cookie_domain
         if not st or st["exp"] <= time.time() or not bind or not hmac.compare_digest(bind, st["bind"]):
             return 400, "Sign-in expired or invalid. Start again.", clear
         if q.get("error") or not q.get("code"):

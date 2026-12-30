@@ -246,6 +246,7 @@ ${fbMapLines}
     errPath = eh.error_html;
   in stripTrail (subst {
     "@CODES_EXPR@" = codesExpr;
+    "@HSTS_MAX_AGE@" = toString ss.security_headers.hsts_max_age;
     "@FALLBACK_BLOCK@" = fallbackBlock;
     "@ERR_ROOT@"   = lib.removeSuffix "/error.html" errPath;
     "@ERR_FILE@"   = baseNameOf errPath;
@@ -546,7 +547,16 @@ ${plainOut}${sniMuxBlock}
       # Shadow the shared builders with this route's per-vhost options.
       mkProtected       = mkProtectedOpt route;
       mkProtectedCustom = mkProtectedCustomOpt route;
-      isNoAuth = (route.auth or null) == "none";
+      # A declared container web target (APK web.kind container) that is mesh only: its web client talks to its
+      # own API with its own Authorization header, which the fleet bearer branch refuses. Off-mesh is redirected
+      # before any handle; on the mesh it is proxied bare, like the container's mesh name.
+      meshWebTarget = ((route.web or {}).kind or null) == "container" && !(route.wg_only or false) && ea.meshOnly route.domain;
+      isNoAuth = (route.auth or null) == "none" || meshWebTarget;
+      # The redirect exempts the ACME challenge path, which must then never reach the bare upstream.
+      acmeBlock = if meshWebTarget then ''
+      handle /.well-known/acme-challenge/* {
+        respond 404
+      }'' else "";
       # The derive engine emits wg_only:true ONLY for private routes and OMITS the
       # field for public ones (wgOnly ?? true at the source). So "absent" reliably
       # means PUBLIC — default false here. Fail-closed lives at the derive, NOT here:
@@ -758,7 +768,7 @@ ${plainOut}${sniMuxBlock}
       # so it pre-empts `handle` blocks — but NOT a bare `reverse_proxy` (the
       # auth:none branch, e.g. vault). Wrapping guarantees the guard fires
       # before the proxy for non-WG clients regardless of auth mode.
-      wrappedProxyBlock = if (wellKnownBlock != "" || isWgOnly || hasServePath) then ''
+      wrappedProxyBlock = if (wellKnownBlock != "" || isWgOnly || hasServePath || meshWebTarget) then ''
       handle {
         ${proxyBlock}
       }'' else proxyBlock;
@@ -773,7 +783,7 @@ ${plainOut}${sniMuxBlock}
   ${wgBlock}
   ${ssoBlock}${bypassBlock}${landingBlock}
   ${rootJsonBlock}
-  ${wellKnownBlock}
+  ${wellKnownBlock}${acmeBlock}
       ${wrappedProxyBlock}
       ${handleErrors}
     }

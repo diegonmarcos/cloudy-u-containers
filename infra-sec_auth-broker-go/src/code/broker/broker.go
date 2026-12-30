@@ -55,6 +55,7 @@ type deviceFlow struct {
 type webState struct {
 	verifier, bind, ru, rd string
 	exp                    float64
+	borrowed               bool // redirect URI of another host: the state cookie carries Domain
 }
 
 type otpFlow struct {
@@ -82,6 +83,7 @@ type Broker struct {
 	webCID, webSec   string
 	webOn            bool
 	redirectURIs     []string
+	signInHosts      []string
 	cfOn, accessOn   bool
 	cfKeys           map[string]cfKey
 	cfKeysAt         float64
@@ -303,6 +305,7 @@ func New(cfg Config) (*Broker, error) {
 		b.webOn = wHas && b.enabled && b.w.truthy("enabled") && b.webCID != "" && b.webSec != ""
 	}
 	b.redirectURIs = b.w.strs("redirect_uris")
+	b.signInHosts = b.ab.strs("sign_in_hosts")
 	// Cloudflare Access: verify the Access JWT against the team certs.
 	b.cf = b.ab.obj("cloudflare_access")
 	b.cfOn = b.cf.truthy("enabled")
