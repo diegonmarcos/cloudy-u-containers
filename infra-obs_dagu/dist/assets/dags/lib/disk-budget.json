@@ -913,8 +913,7 @@
         "disk-janitor"
       ],
       "job_rw_gb": {
-        "cloud-builder-*": 4,
-        "paca-*": 0.25
+        "cloud-builder-*": 4
       },
       "never_stop": [
         "dagu",
