@@ -40,6 +40,8 @@
       default = engine {
         inherit pkgs buildJson container;
         srcDir = ./.;
+        # #2483: the image recipe is src/Dockerfile (slim + flatten), not the engine's plain upstream wrap.
+        nativeBuild = { dockerfile = ./Dockerfile; extraFiles = [ ./hermes-slim.py ]; };
         # config.yaml is bind-mounted read-only by compose.nix at
         # ./configs/config.yaml (-> /opt/data/config.yaml). It MUST be emitted
         # into dist/configs/ or the bind-mount source path won't exist on the

@@ -110,7 +110,7 @@ export SCHEDULE MODE IMAGE_MIN_AGE_HOURS IMAGE_KEEP_PREVIOUS DANGLING_MIN_AGE_HO
   STAGING_PARENT STAGING_MAX_AGE_HOURS NPM_CACHE_HOMES NPM_CACHE_MAX_MB NPM_CACHE_CONTAINER \
   GIT_GC_ROOTS GIT_GC_LOOSE_MB GIT_GC_MAX_PACKS \
   VOLUME_MIN_AGE_DAYS DISPATCH_CONTAINERS DISPATCH_ROOT REAP_SCRIPT LOG_RETENTION_DAYS ALERT_FREE_GB \
-  NTFY_URL NTFY_TOPIC HOST_ROOT STATE_DIR IMAGE_PRUNE_ALL_UNTIL_HOURS VOLUME_RETENTION VOLUME_ROOT STALE_INDEX_ROOTS
+  NTFY_URL NTFY_TOPIC HOST_ROOT STATE_DIR IMAGE_PRUNE_ALL_UNTIL_HOURS VOLUME_RETENTION VOLUME_ROOT STALE_INDEX_ROOTS CACHE_VOLUMES
 
 for v in IMAGE_MIN_AGE_HOURS IMAGE_KEEP_PREVIOUS DANGLING_MIN_AGE_HOURS BUILD_CACHE_MIN_AGE_HOURS VOLUME_MIN_AGE_DAYS LOG_RETENTION_DAYS ALERT_FREE_GB RUNNER_WORK_MIN_AGE_DAYS GRADLE_MAX_AGE_DAYS \
   STAGING_MAX_AGE_HOURS NPM_CACHE_MAX_MB GIT_GC_LOOSE_MB GIT_GC_MAX_PACKS; do
@@ -452,6 +452,23 @@ retain_volumes() {
   done
 }
 
+# ── 14. declared cache volumes (#2483) ──────────────────────────────────────
+# CACHE_VOLUMES names volumes that hold only reproducible caches. Their contents go only as the last resort: an
+# aggressive pass that still has less than ALERT_FREE_GB free. The volume itself stays.
+prune_cache_volumes() {
+  local v dir mb
+  [ "$AGGRESSIVE" = 1 ] || return 0
+  [ "$(($(free_kb) / 1048576))" -lt "$ALERT_FREE_GB" ] || return 0
+  for v in ${CACHE_VOLUMES:-}; do
+    case "$v" in ''|*/*|*..*) log "  SKIP cache volume '$v': bad name"; continue;; esac
+    dir="$VOLUME_ROOT/$v"
+    [ -d "$dir" ] || { log "  SKIP cache volume $v: not mounted"; continue; }
+    mb=$(du -xsm "$dir" 2>/dev/null | cut -f1)
+    if [ $DRY = 1 ]; then log "  [dry-run] would empty cache volume $v (${mb} MB)"
+    else find "$dir" -xdev -mindepth 1 -delete 2>/dev/null; log "  emptied cache volume $v (${mb} MB)"; fi
+  done
+}
+
 # ── 13. stale host-side indexes (#1994) ─────────────────────────────────────
 # STALE_INDEX_ROOTS="root:days ...": each direct subdirectory of a root is ONE index
 # (octocode keeps one LanceDB store per project under ~/.local/share/octocode). An index
@@ -512,6 +529,7 @@ run_pass() {
   log "images: every unused image >${IMAGE_PRUNE_ALL_UNTIL_HOURS}h"; prune_images_all_until
   log "volume retention: ${VOLUME_RETENTION:-none declared}"; retain_volumes
   log "stale host indexes: ${STALE_INDEX_ROOTS:-none declared}"; stale_indexes
+  prune_cache_volumes
   after=$(free_kb)
   local free_gb=$((after / 1048576)) used; used=$(pct_used)
   log "done — images=$N_IMG volumes=$N_VOL logs=$N_LOGS runner_paths=$N_RUNNER gradle_dirs=$N_GRADLE caches=$N_CACHE retained_files=$N_RETAIN stale_indexes=$N_STALE kept_slots='${KEPT_SLOTS# }' free ${free_gb} GB (${used}% used), reclaimed $(((after - before) / 1024)) MB"

@@ -21,6 +21,8 @@
       default = engine {
         inherit pkgs buildJson container;
         srcDir = ./.;
+        # #2483: a thin derived image, src/Dockerfile.
+        nativeBuild = { dockerfile = ./Dockerfile; extraFiles = [ ./openclaw-prune.mjs ]; };
         # configs/openclaw.json is bind-mounted read-only by compose.nix; it MUST
         # be emitted here, or the mount source does not exist on the VM and
         # Docker creates an empty directory in its place (the hermes config.yaml

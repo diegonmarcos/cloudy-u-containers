@@ -80,9 +80,20 @@ grep -qx 'image prune -a -f --filter until=336h' "$PRUNE_LOG" || fail "enforce: 
 [ -d "$V/dagu/dag-runs" ] || fail "enforce: the declared dir itself was removed"
 OUT3=$(MODE=enforce run env IMAGE_PRUNE_ALL_UNTIL_HOURS=0); : > "$PRUNE_LOG"
 grep -q 'SKIP: IMAGE_PRUNE_ALL_UNTIL_HOURS=0' <<<"$OUT3" || fail "IMAGE_PRUNE_ALL_UNTIL_HOURS=0 does not switch it off"
+# #2483 cache volumes: emptied only by an aggressive pass that is still short of space
+mkdir -p "$V/hc/sub"; touch "$V/hc/sub/f" "$V/dagu/data/old.db"
+run env MODE=enforce AGGRESSIVE=1 CACHE_VOLUMES=hc ALERT_FREE_GB=0 >/dev/null
+[ -e "$V/hc/sub/f" ] || fail "cache volume emptied with enough free space"
+run env MODE=enforce AGGRESSIVE=0 CACHE_VOLUMES=hc ALERT_FREE_GB=999999 >/dev/null
+[ -e "$V/hc/sub/f" ] || fail "cache volume emptied by a normal pass"
+OUT4=$(run env MODE=dry-run AGGRESSIVE=1 CACHE_VOLUMES=hc ALERT_FREE_GB=999999)
+grep -q 'would empty cache volume hc' <<<"$OUT4" && [ -e "$V/hc/sub/f" ] || fail "dry-run: cache volume not announced or emptied"
+run env MODE=enforce AGGRESSIVE=1 CACHE_VOLUMES=hc ALERT_FREE_GB=999999 >/dev/null
+[ -d "$V/hc" ] && [ ! -e "$V/hc/sub" ] || fail "cache volume not emptied as the last resort"
+[ -e "$V/dagu/data/old.db" ] || fail "cache pruning touched another volume"
 # declared, not hand-set: compose.nix renders build.json#volume_retention and mounts each volume
 grep -q 'map (r: "${r.volume}:${r.path}:${toString r.max_age_days}") retention' "$HERE/../compose.nix" || fail "compose.nix does not render volume_retention"
-grep -q '++ map (v: "${v}:/vol/${v}") retentionVols' "$HERE/../compose.nix" || fail "compose.nix does not mount the retention volumes"
+grep -q '++ map (v: "${v}:/vol/${v}") (retentionVols ++ cacheVols)' "$HERE/../compose.nix" || fail "compose.nix does not mount the retention volumes"
 python3 -I - "$HERE/../../build.json" <<'PY' || fail "build.json volume_retention invalid"
 import json, sys
 r = json.load(open(sys.argv[1])).get("volume_retention", [])
