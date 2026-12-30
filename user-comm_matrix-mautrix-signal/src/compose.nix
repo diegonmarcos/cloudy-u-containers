@@ -20,7 +20,13 @@ in
       environment = {
         TZ = buildJson.timezone;
       };
-      volumes = [ "./data:/data" ];
+      # The engine mounts the secrets of every service with a vault secrets.yaml; declared here too so the public render
+      # (which cannot see the vault) equals the Ship render and dist/ does not drift.
+      volumes = [
+        "./data:/data"
+        "./.secrets.d:/run/secrets:ro"
+        "./.secrets.json:/run/secrets.json:ro"
+      ];
         # mem_limit/mem_reservation are optional in build.json (only
         # mem_reservation is declared fleet-wide today). Reading them
         # unconditionally fails eval with "attribute ... missing".
