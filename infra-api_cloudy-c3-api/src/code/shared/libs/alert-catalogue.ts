@@ -59,7 +59,7 @@ export interface Catalogue {
 export interface TreeRule { prefix?: string; suffix?: string; display?: string; source?: string; [k: string]: unknown }
 export interface TreeNode { id: string; label: string; project?: string; children?: TreeNode[]; members?: TreeRule[] }
 export interface ChatTree { version?: number; separator?: string; nodes: TreeNode[]; unfiled?: { id: string; label: string }; [k: string]: unknown }
-export interface ApkDecl { label: string; package: string; dir?: string | null; release_url?: string | null; backends?: Array<{ id: string; url: string | null; why?: string }> }
+export interface ApkDecl { label: string; package: string; dir?: string | null; release_url?: string | null; retired?: boolean; backends?: Array<{ id: string; url: string | null; why?: string }> }
 export interface ServiceDecl { dir: string; build: Record<string, any> }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);

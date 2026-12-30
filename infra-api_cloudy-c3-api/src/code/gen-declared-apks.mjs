@@ -36,5 +36,17 @@ const apks = (fleet.apps ?? []).filter((a) => a.label && a.package)
     return { ...base, dir, release_url: a.release_url ?? null, backends };
   })
   .sort((x, y) => x.label.localeCompare(y.label));
+// #2495 a retired app keeps its entry (its alert channel and log name never disappear), now describing the app that took its pages:
+// that app's package and folder, no release asset to probe, `retired` so phone views skip it. Source: the Store's retired list.
+const retiredList = root ? readJson(join(root, "ab_cloud-libs-shared/libs/appstore/src/main/assets/appstore-retired-apps.json"))?.apps ?? [] : [];
+const previous = readJson(new URL("./api/declared-apks.json", import.meta.url))?.apks ?? [];
+for (const r of retiredList) {
+  const label = r.external_id;
+  const old = label ? previous.find((a) => a.label === label) : null;
+  if (!old || apks.some((a) => a.label === label)) continue;
+  const dir = (fleet.apps ?? []).filter((a) => a.package === r.replacement_package).map(dirOf)[0] ?? old.dir;
+  apks.push({ label, package: r.replacement_package, dir, release_url: null, backends: old.backends ?? [], retired: true });
+}
+apks.sort((x, y) => x.label.localeCompare(y.label));
 writeFileSync(new URL("./api/declared-apks.json", import.meta.url), JSON.stringify({ _generated_from: "aa_cloud-superapp/data/constellation-fleet.json", apks }, null, 2) + "\n");
 console.log(`declared-apks.json: ${apks.length} apks`);
