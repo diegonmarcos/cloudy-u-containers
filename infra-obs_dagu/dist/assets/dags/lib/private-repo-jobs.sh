@@ -5,10 +5,16 @@
 #             "backlog: regenerate site", push. A red build or test pushes nothing and fails the run.
 #   guard     the private-repo Actions guard (_git-repos-master 9_others/ci-guards) over the workflows of every declared repo.
 # coreutils, sed, grep: the metadata test's mutations need the GNU tools a runner has (busybox leaves 9 of them unproven).
-# Env: WORK (clone volume), KEY (ssh key), GIT_BASE (default git@github.com:diegonmarcos), DRY=1 (no push). Guard: test_ops_private-repo-jobs.py.
+# #2492: only Gitea holds repositories. Every run clones from Gitea into WORK, a tmpfs that dies with the container. A push goes
+# to GitHub (Gitea mirrors are pull-only). Exit 75: the mirror is behind GitHub, nothing was done, the next run retries.
+# Env: WORK (scratch), KEY (ssh key), GIT_BASE (Gitea), PUSH_BASE (GitHub), GITEA_TOKEN, DRY=1 (no push). Guard: test_ops_private-repo-jobs.py.
 set -eu
 WORK="${WORK:-/work}"
-GIT_BASE="${GIT_BASE:-git@github.com:diegonmarcos}"
+GIT_BASE="${GIT_BASE:-http://10.0.0.6:3002/diego}"
+PUSH_BASE="${PUSH_BASE:-git@github.com:diegonmarcos}"
+# the Gitea credential is read from the environment by git itself: never in a URL or on a command line
+export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.http://10.0.0.6:3002.helper
+export GIT_CONFIG_VALUE_0='!f() { echo username=x-token; echo "password=$GITEA_TOKEN"; }; f'
 export GIT_SSH_COMMAND="ssh -i ${KEY:-/k/vault_id_rsa} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 [ -n "${NO_APK:-}" ] || apk add -q --no-progress bash git openssh-client curl coreutils sed grep findutils python3 py3-yaml
 
@@ -16,8 +22,11 @@ backlog() {
   d="$WORK/cloud-me-pvt-tasks"
   [ -d "$d/.git" ] || git clone -q --depth 1 "$GIT_BASE/cloud-me-pvt-tasks.git" "$d"
   cd "$d"
+  git remote set-url --push origin "$PUSH_BASE/cloud-me-pvt-tasks.git"
   for i in 1 2 3; do
     git fetch -q --depth 1 origin main
+    upstream=$(git ls-remote "$PUSH_BASE/cloud-me-pvt-tasks.git" refs/heads/main | cut -f1)
+    if [ "$upstream" != "$(git rev-parse FETCH_HEAD)" ]; then echo "backlog: the Gitea mirror is behind GitHub, waiting for its sync"; return 75; fi
     git reset -q --hard FETCH_HEAD
     git clean -qfd
     bash 4___ASSETS___/4.1.Bin/build-root-index.sh
@@ -34,12 +43,19 @@ backlog() {
   return 1
 }
 
+# the clone source of one repo: its Gitea mirror; a repo Gitea does not mirror (the vault is excluded by policy) is read from
+# GitHub into the same tmpfs
+source_of() {
+  if git ls-remote "$GIT_BASE/$1.git" HEAD >/dev/null 2>&1; then echo "$GIT_BASE/$1.git"
+  else echo "guard: $1 is not mirrored in Gitea, reading it from GitHub" >&2; echo "$PUSH_BASE/$1.git"; fi
+}
+
 guard() {
   g="$WORK/guard"; rm -rf "$g"; mkdir -p "$g/repos"
-  git clone -q --depth 1 "$GIT_BASE/_git-repos-master.git" "$g/master"
+  git clone -q --depth 1 "$(source_of _git-repos-master)" "$g/master"
   G="$g/master/9_others/ci-guards"
   for r in $(python3 "$G/private-repo-actions-guard.py" --repos); do
-    git clone -q --depth 1 --filter=blob:none --no-checkout "$GIT_BASE/$r.git" "$g/repos/$r"
+    git clone -q --depth 1 --filter=blob:none --no-checkout "$(source_of "$r")" "$g/repos/$r"
     git -C "$g/repos/$r" sparse-checkout set --no-cone '/.github/workflows/'
     git -C "$g/repos/$r" checkout -q
   done

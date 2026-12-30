@@ -523,6 +523,7 @@ retire_duplicate cloud-webapps cloudy-h-webapps-mob
 retire_duplicate cloudy-h-webapps cloudy-h-webapps-mob
 # Step 4b: per-repo mirror interval overrides (build.json gitea.mirror_interval_overrides)
 converge_interval cloud-me-pvt-my-ai 10m
+converge_interval cloud-me-pvt-tasks 10m
 
 # ── SSO (#1147): converge the Authelia OIDC login source ─────────────
 # Gated on GITEA_OIDC_CLIENT_SECRET (delivered from the sso-oidc-issue bundle in the
