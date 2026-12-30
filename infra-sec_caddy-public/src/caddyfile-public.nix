@@ -298,7 +298,8 @@ ${lib.concatMapStringsSep "\n" mkMailL4Route mailL4}
       # the hub (NOT the gh-pages catch-all, which would 404 on github.io).
       # The hub's :443 speaks TLS: the plain `fwd` was answered 400. One literal name for Host and SNI
       # (the hub serves every name of this group from one site; a placeholder would share a pool).
-      wkdHost = builtins.head groupDomains;
+      # A sub-domain name of the group (www.), the form the fleet addressing guard accepts as a pin.
+      wkdHost = builtins.head (builtins.filter (h: builtins.length (lib.splitString "." h) > 2) groupDomains ++ groupDomains);
       wkdBlock = if (group.wkd or false) then ''
       handle /.well-known/openpgpkey/* {
         reverse_proxy https://${privateUpstream} {

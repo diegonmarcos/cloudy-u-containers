@@ -48,6 +48,12 @@ def check(hub, edge):
             bad.append(f"hub: {h} lets the exempt ACME path reach the upstream")
     if re.search(r'reverse_proxy 10\.1\.0\.\d+:443\b', edge):
         bad.append("edge: plain HTTP to the hub's TLS port")
+    # Same rule as _shared/test-fleet-addressing.mjs: a sub-domain Host pin, equal to the SNI.
+    for block in re.findall(r'reverse_proxy https://10\.1\.0\.\d+:443 \{(.*?)\n\s*\}\n', edge, re.S):
+        pin = re.search(r'header_up Host (\{host\}|[a-z0-9.-]+\.diegonmarcos\.com)\s*$', block, re.M)
+        sni = re.search(r'tls_server_name (\S+)', block)
+        if not pin or (sni and "{" not in pin.group(1) and pin.group(1) != sni.group(1)):
+            bad.append("edge: an edge->hub proxy lacks a Host pin equal to its SNI (hub answers 421)")
     return bad
 
 
@@ -69,6 +75,7 @@ mutants = [
     ("edge error route without HSTS", hub, STS.sub("", edge)),
     ("gate back on a mesh web target", hub[:at] + mutate(hub[at:], "reverse_proxy ", "forward_auth x\n  reverse_proxy "), edge),
     ("ACME path reaching the upstream", hub[:at] + mutate(hub[at:], "respond 404", "reverse_proxy x"), edge),
+    ("apex Host pin on the WKD hop", hub, mutate(edge, "header_up Host www.diegonmarcos.com", "header_up Host diegonmarcos.com")),
     ("plain HTTP to the hub", hub, mutate(edge, "reverse_proxy https://10.1.0.", "reverse_proxy 10.1.0.")),
 ]
 for name, h, e in mutants:
