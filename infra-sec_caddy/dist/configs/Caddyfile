@@ -252,6 +252,9 @@
         cloud.matomo.mesh.diegonmarcos.com matomo/
         cloud.matrix-continuwuity.mesh.diegonmarcos.com matrix-continuwuity/
         cloud.matrix-element.mesh.diegonmarcos.com matrix-element/
+        cloud.matrix-mautrix-instagram.mesh.diegonmarcos.com matrix-mautrix-instagram/
+        cloud.matrix-mautrix-messenger.mesh.diegonmarcos.com matrix-mautrix-messenger/
+        cloud.matrix-mautrix-signal.mesh.diegonmarcos.com matrix-mautrix-signal/
         cloud.matrix-mautrix-whatsapp.mesh.diegonmarcos.com matrix-mautrix-whatsapp/
         cloud.mattermost-mcp.mesh.diegonmarcos.com cloud-mattermost-mcp/
         cloud.mattermost.mesh.diegonmarcos.com chat-mattermost/
@@ -317,6 +320,9 @@
         matomo.mesh.diegonmarcos.com matomo/
         matrix-continuwuity.mesh.diegonmarcos.com matrix-continuwuity/
         matrix-element.mesh.diegonmarcos.com matrix-element/
+        matrix-mautrix-instagram.mesh.diegonmarcos.com matrix-mautrix-instagram/
+        matrix-mautrix-messenger.mesh.diegonmarcos.com matrix-mautrix-messenger/
+        matrix-mautrix-signal.mesh.diegonmarcos.com matrix-mautrix-signal/
         matrix-mautrix-whatsapp.mesh.diegonmarcos.com matrix-mautrix-whatsapp/
         matrix.diegonmarcos.com matrix-continuwuity/
         mattermost-mcp.mesh.diegonmarcos.com cloud-mattermost-mcp/
