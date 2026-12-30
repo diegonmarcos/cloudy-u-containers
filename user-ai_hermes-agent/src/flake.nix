@@ -69,7 +69,7 @@
         # post_hook (build.json compose.post_hook): writes the sops
         # API_SERVER_KEY into the volume .env, which Hermes lets override the
         # container environment — see the script header.
-        extraAssets = [ ./assets/hermes-api-key-sync.sh ];
+        extraAssets = [ ./assets/hermes-api-key-sync.sh ./assets/hermes-cache-seed.sh ];
         composeSpec = import ./compose.nix { inherit buildJson container; };
         title = "Hermes Agent";
       };

@@ -571,8 +571,7 @@
         "user-ai_hermes-agent": {
           "containers": [
             "cloud-agi-hermes",
-            "hermes-agent-git-tree-owner-repair-1",
-            "hermes-agent-hermes-cache-seed-1"
+            "hermes-agent-git-tree-owner-repair-1"
           ],
           "image_gb": 4.79,
           "rw_gb": 0.25

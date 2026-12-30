@@ -620,7 +620,7 @@
   },
   "ghcr.io/openclaw/openclaw": {
    "licence": "MIT",
-   "note": "OpenClaw (github.com/openclaw/openclaw), MIT, Copyright (c) 2026 OpenClaw Foundation; upstream's own release image, used unmodified (pinned tag). Bundled third-party components are listed in upstream THIRD_PARTY_NOTICES.md inside the image."
+   "note": "OpenClaw (github.com/openclaw/openclaw), MIT, Copyright (c) 2026 OpenClaw Foundation; upstream's release image (pinned by digest), used with unreachable packages, qa and docs removed (user-ai_openclaw/src/Dockerfile); nothing added. Bundled third-party components are listed in upstream THIRD_PARTY_NOTICES.md inside the image."
   },
   "ghcr.io/steel-dev/steel-browser": {
    "licence": "Apache-2.0",
