@@ -46,7 +46,7 @@ const STATUS_SCRIPT = process.env.OCTOCODE_STATUS_SCRIPT ?? "/app/octocode-index
 export function registerOctocodeTools(server: McpServer): void {
   // #2502 what Cloud Search's Cloud CGC page lists: one row per repo of THIS surface (REPOS is already filtered).
   server.tool(
-    "cgc.octocode.index_status",
+    "cgc.octocode.status",
     "Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time",
     {},
     async () => {

@@ -218,11 +218,11 @@ try {
     const m = await import(pathToFileURL(join(CODE, "tools/b-code-graph-context/octocode.ts")).href + "?status");
     const again = new McpServer();
     m.registerOctocodeTools(again);
-    const r = await again.tools.get("cgc.octocode.index_status").handler({});
+    const r = await again.tools.get("cgc.octocode.status").handler({});
     let got = {};
     try { got = JSON.parse(text(r)); } catch { /* the check below reports it */ }
     const names = (got.repos ?? []).map((x) => x.repo).sort();
-    check("C11 index_status lists exactly the public repos", got.surface === "pub" && JSON.stringify(names) === JSON.stringify([...PUBLIC].sort()), text(r).slice(0, 300));
+    check("C11 status lists exactly the public repos", got.surface === "pub" && JSON.stringify(names) === JSON.stringify([...PUBLIC].sort()), text(r).slice(0, 300));
   }
 
   // D. codegraph: overview + search must not surface a private repo's nodes.

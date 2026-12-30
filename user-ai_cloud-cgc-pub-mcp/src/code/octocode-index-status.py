@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Per-repo index status of this surface's octocode DB (#2502), read by the MCP tool cgc.octocode.index_status.
+# Per-repo index status of this surface's octocode DB (#2502), read by the MCP tool cgc.octocode.status.
 # argv: the repos the surface may expose (the caller filters them, surface.ts). Prints one JSON object.
 # graph = rows of graphrag_nodes / graphrag_relationships, semantic = rows of code_blocks, *_at = the table's
 # newest Lance version on disk. A repo with no project dir is reported indexed=false with null counts.
