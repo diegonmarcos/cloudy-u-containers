@@ -4297,15 +4297,24 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-camera: no web target, landing redirect
+  # APK cloud-camera: web target wasm bundle cloud-camera (Authelia-gated)
   cloud-camera.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-camera{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
@@ -4657,6 +4666,27 @@ import request_limits
       }
     }
 
+      import edge_errors
+  }
+
+  # APK cloud-inbox: web target wasm bundle cloud-inbox (Authelia-gated)
+  cloud-inbox.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
+    handle {
+  rewrite * /cloud-web/apps/cloud-inbox{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
