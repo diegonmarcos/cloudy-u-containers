@@ -21,6 +21,7 @@ export interface Channel {
   group: string;
   desc: string;
   source: string;
+  retired?: boolean;
   topic?: string;
   topic_key?: string;
   /** the legacy ntfy topics a c3 layout channel replaces (#2201): the old names still resolve to it */
@@ -261,13 +262,16 @@ export function buildCatalogue(inp: { services: ServiceDecl[]; apks: ApkDecl[]; 
   // 1) Apps — one per declared APK (cloudy-u-android constellation fleet manifest, via api/declared-apks.json).
   for (const a of [...inp.apks].sort((x, y) => x.label.localeCompare(y.label))) {
     const probes: Probe[] = [];
-    for (const b of a.backends ?? []) if (b.url) probes.push({ kind: "http", url: b.url, via: `backend:${b.id}` });
-    if (a.release_url) probes.push({ kind: "release", url: a.release_url });
-    probes.push({ kind: "crash_rate", app: a.label });
+    // a retired app keeps its channel and is never probed
+    if (!a.retired) {
+      for (const b of a.backends ?? []) if (b.url) probes.push({ kind: "http", url: b.url, via: `backend:${b.id}` });
+      if (a.release_url) probes.push({ kind: "release", url: a.release_url });
+      probes.push({ kind: "crash_rate", app: a.label });
+    }
     push({
       id: `app:${a.label}`, section: "apps", kind: "app", name: a.label, label: a.label, group: appGroup(a.dir),
       desc: `${a.package} in ${a.dir ?? "?"}${(a.backends ?? []).length ? ` - backends: ${(a.backends ?? []).map((b) => b.id + (b.url ? "" : " (unresolved: " + (b.why ?? "no url") + ")")).join(", ")}` : ""}`,
-      source: `cloudy-u-android ${a.dir ?? "?"} (api/declared-apks.json)`, topic_key: `app:${a.label}`, legacy_ids: [], probes,
+      source: `cloudy-u-android ${a.dir ?? "?"} (api/declared-apks.json)`, topic_key: `app:${a.label}`, legacy_ids: [], probes, ...(a.retired ? { retired: true } : {}),
     });
   }
 

@@ -319,6 +319,15 @@ export async function runAlertProbes(opts: { only?: string; nowMs?: number; repo
     const meshAll = meshProbes(mesh, Number(P.timeout_ms ?? 10_000));
     for (const u of mesh) http1.set(u, meshAll.then((m) => m.get(u)!));
     const ships = shipEvents(nowMs);
+    // a target retired while down: close its alert and drop its state, so the report stops counting it
+    if (!opts.only) for (const c of catalogue().channels.filter((x) => x.retired && st.targets[x.id])) {
+      if (st.targets[c.id].state === "down") {
+        const r = await postToChannel(c, { kind: "recovered", title: `RECOVERED: ${c.label}`, message: `${c.label} is retired and no longer probed.`, priority: 2, tags: "white_check_mark" }, nowMs);
+        posts.push(`${c.id} retired: ${r.why}`);
+        if (r.why === "ntfy publish failed") continue;
+      }
+      delete st.targets[c.id]; delete st.outcomes[c.id]; delete st.pending?.[c.id];
+    }
     await pool(targets, 16, async (c) => {
       const j = inShipWindow(c, await judge(c, nowMs, http1), ships, nowMs, Number(P.ship_window_max_min ?? 10));
       const { next, post } = nextProbe(st.targets[c.id], j.ok, j.reason, nowMs, { down_after: P.down_after, up_after: P.up_after }, c.probes.length > 0 && c.probes.every((p) => p.kind === "http" && p.held === true));
@@ -438,7 +447,7 @@ export async function channelRows(nowMs = Date.now(), withPosts = true) {
     msgs.sort((a, b) => b.time - a.time);
     const t = st.targets[c.id];
     const o = st.outcomes[c.id];
-    const s = c.probes.length ? { status: (t?.state ?? "unknown") as ProbeState, reason: t?.reason ?? (t ? null : "not probed yet") } : infraStatus(msgs);
+    const s = c.retired ? { status: "unknown" as ProbeState, reason: "retired" } : c.probes.length ? { status: (t?.state ?? "unknown") as ProbeState, reason: t?.reason ?? (t ? null : "not probed yet") } : infraStatus(msgs);
     return {
       id: c.id, section: c.section, kind: c.kind, name: c.name, label: c.label, group: c.group, desc: c.desc, source: c.source,
       topic, rss: topic ? `${cat.rss_base}/c/${topic}.atom` : null, web: topic ? `${cat.web_base}/${topic}` : null,

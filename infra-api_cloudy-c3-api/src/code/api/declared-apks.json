@@ -57,13 +57,6 @@
       ]
     },
     {
-      "label": "cg-zirkusverse",
-      "package": "com.diegonmarcos.zirkusverse",
-      "dir": "ad_CG-Zirkusverse",
-      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/CG-Zirkusverse.apk",
-      "backends": []
-    },
-    {
       "label": "cg-omniverse",
       "package": "com.diegonmarcos.cgomniverse",
       "dir": "ad_CG-Omniverse",
@@ -71,10 +64,17 @@
       "backends": []
     },
     {
+      "label": "cg-zirkusverse",
+      "package": "com.diegonmarcos.zirkusverse",
+      "dir": "ad_CG-Zirkusverse",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/CG-Zirkusverse.apk",
+      "backends": []
+    },
+    {
       "label": "cloud-account",
-      "package": "com.diegonmarcos.cloudaccount",
-      "dir": "ac_cloud-account",
-      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Account.apk",
+      "package": "com.diegonmarcos.superapp",
+      "dir": "aa_cloud-superapp",
+      "release_url": null,
       "backends": [
         {
           "id": "authelia",
@@ -96,7 +96,8 @@
           "id": "vault",
           "url": "http://vaultwarden.mesh.diegonmarcos.com:8880/alive"
         }
-      ]
+      ],
+      "retired": true
     },
     {
       "label": "cloud-browser",
@@ -247,9 +248,9 @@
     },
     {
       "label": "cloud-kg-store",
-      "package": "com.diegonmarcos.cloudkgstore",
-      "dir": "ac_cloud-kg-store",
-      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-KG-Store.apk",
+      "package": "com.diegonmarcos.cloudsearch",
+      "dir": "ac_cloud-search",
+      "release_url": null,
       "backends": [
         {
           "id": "c3-public-api",
@@ -267,7 +268,8 @@
           "id": "cloud-me-api",
           "url": "http://cloud-me-api.mesh.diegonmarcos.com:8124/me/health"
         }
-      ]
+      ],
+      "retired": true
     },
     {
       "label": "cloud-lib-analytics-sink",

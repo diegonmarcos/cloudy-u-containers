@@ -9,8 +9,9 @@
 // Each block runs again against planted mutants of the libs, and every mutant must turn it red.
 // Usage: node test-alert-channels.ts   (exit 0 = PASS)
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdtempSync, copyFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { render, readInputs } from "./code/gen-alert-channels.ts";
@@ -63,6 +64,16 @@ function catalogueSuite(m: CatM, quiet = false): number {
     assert.equal(a.probes[0].url, "http://c3.mesh.diegonmarcos.com:8081/health");
     assert.match(a.desc, /gone \(unresolved: not in ac_cloud-account fleet_endpoints\)/, "an unresolved backend is kept and says why");
     assert.deepEqual(cat.channels.find((x) => x.id === "app:cloud-camera")!.probes.map((p) => p.kind), ["crash_rate"]);
+  });
+  c("C9 a retired app keeps its channel and is never probed; a live app keeps its release probe", () => {
+    const dead = { label: "cloud-dead", package: "d", dir: "ac_cloud-dead", release_url: "https://github.com/o/r/releases/download/latest/Dead.apk", backends: [{ id: "c3-infra-api", url: "http://c3.mesh.diegonmarcos.com:8081/health" }], retired: true };
+    const k = m.buildCatalogue({ ...(FIX as any), apks: [...FIX.apks, dead] });
+    assert.deepEqual(k.channels.find((x) => x.id === "app:cloud-dead")!.probes, []);
+    const live = k.channels.find((x) => x.id === "app:cloud-c3")!;
+    assert.equal(live.probes.filter((p) => p.kind === "release").length, 1);
+    const missing = chM.releaseVerdict(new Map(), "Cloud-C3.apk", 0);
+    assert.equal(missing.ok, false);
+    assert.equal(chM.nextProbe(undefined, missing.ok, "no apk", 0, { down_after: 1 }).post, "down", "a live app with a missing APK still alerts");
   });
   c("C8 every c3 layout channel and every declared peer is in the catalogue, in its page-hierarchy group, with its legacy topics as aliases and its former ids (#2201 #2215)", () => {
     const layout = { channels: {
@@ -385,6 +396,18 @@ coreSuite(chM, catM);
   const ok = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
   ok("D1 the committed catalogue is exactly what the generator emits from today's declarations (no drift)", () => assert.equal(committed, fresh, "run: node code/gen-alert-channels.ts"));
   ok("D2 GUARD: every declared Android app, Pages site, website and web service has a channel", () => assert.deepEqual(catM.missingChannels(cat, inp), []));
+  ok("D2b the APK declaration takes retired apps from the Store's retired list, even while the fleet manifest still lists them", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "alert-apks-"));
+    const put = (p: string, v: unknown) => { mkdirSync(dirname(join(tmp, p)), { recursive: true }); writeFileSync(join(tmp, p), JSON.stringify(v)); };
+    const app = (label: string) => ({ label, package: `p.${label}`, release_url: `https://github.com/o/r/releases/download/latest/${label}.apk` });
+    put("fleet.json", { apps: [app("live"), app("listed")] });
+    put("api/declared-apks.json", { apks: [app("gone")] });
+    put("ab_cloud-libs-shared/libs/appstore/src/main/assets/appstore-retired-apps.json", { apps: [{ package: "p.listed" }, { package: "p.gone" }] });
+    copyFileSync(new URL("./code/gen-declared-apks.mjs", import.meta.url), join(tmp, "gen.mjs"));
+    execFileSync(process.execPath, [join(tmp, "gen.mjs"), join(tmp, "fleet.json"), tmp], { stdio: "pipe" });
+    const out = JSON.parse(readFileSync(join(tmp, "api/declared-apks.json"), "utf8")).apks;
+    assert.deepEqual(out.map((a: any) => [a.label, a.retired ?? false, !!a.release_url]), [["gone", true, false], ["listed", true, false], ["live", false, true]]);
+  });
   ok("D3 every declared apk is an app channel, one each", () => {
     assert.deepEqual(cat.channels.filter((x: any) => x.kind === "app").map((x: any) => x.name).sort(), inp.apks.map((a: any) => a.label).sort());
   });
@@ -489,6 +512,8 @@ async function mutant(lib: string, from: string | RegExp, to: string, tag: strin
 }
 copyFileSync(new URL(CAT_LIB, import.meta.url), join(dir, "alert-catalogue.ts"));
 const MUT: Array<[string, string | RegExp, string, "cat" | "core"]> = [
+  [CAT_LIB, "if (!a.retired) {", "if (true) {", "cat"],
+  [CAT_LIB, "if (!a.retired) {", "if (false) {", "cat"],
   [CAT_LIB, "for (const a of [...inp.apks]", "for (const a of [...inp.apks].slice(1)", "cat"],
   [CAT_LIB, "      c.path = treePath(c.channel, tree);", "      c.path = [];", "cat"],
   [CAT_LIB, "if (a) { c.chat_project = a.project; c.chat_group = a.group; }", "", "cat"],
