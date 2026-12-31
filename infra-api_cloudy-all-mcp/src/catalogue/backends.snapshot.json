@@ -8159,7 +8159,7 @@
         "type": "string",
         "enum": [
          "cloudy-t-infra",
-         "cloudy-u-desktop",
+         "cloud-me-pub-stack",
          "cloudy-u-containers",
          "cloudy-u-android",
          "cloudy-u-linux",
@@ -8303,7 +8303,7 @@
         "type": "string",
         "enum": [
          "cloudy-t-infra",
-         "cloudy-u-desktop",
+         "cloud-me-pub-stack",
          "cloudy-u-containers",
          "cloudy-u-android",
          "cloudy-u-linux",
@@ -8377,7 +8377,7 @@
         "type": "string",
         "enum": [
          "cloudy-t-infra",
-         "cloudy-u-desktop",
+         "cloud-me-pub-stack",
          "cloudy-u-containers",
          "cloudy-u-android",
          "cloudy-u-linux",
@@ -8725,7 +8725,7 @@
         "type": "string",
         "enum": [
          "cloudy-t-infra",
-         "cloudy-u-desktop",
+         "cloud-me-pub-stack",
          "cloudy-u-containers",
          "cloudy-u-android",
          "cloudy-u-linux",
@@ -8873,7 +8873,7 @@
         "type": "string",
         "enum": [
          "cloudy-t-infra",
-         "cloudy-u-desktop",
+         "cloud-me-pub-stack",
          "cloudy-u-containers",
          "cloudy-u-android",
          "cloudy-u-linux",
@@ -8950,7 +8950,7 @@
         "type": "string",
         "enum": [
          "cloudy-t-infra",
-         "cloudy-u-desktop",
+         "cloud-me-pub-stack",
          "cloudy-u-containers",
          "cloudy-u-android",
          "cloudy-u-linux",

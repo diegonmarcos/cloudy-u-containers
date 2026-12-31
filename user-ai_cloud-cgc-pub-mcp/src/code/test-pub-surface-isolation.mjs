@@ -50,7 +50,7 @@ check("P0 build.json declares the private repos (cloud-data, cloud-me-pvt-my-ai)
 // 2026-12-04: the same 19 under the names 6cf82a33 indexes them by (cloudy-h-webapps -> cloudy-h-webapps-mob,
 // cloudy-h-webapps-2 -> cloudy-h-webapps-desk, Projects-labtools -> z-archived_Projects-labtools): a rename, no repo added or removed.
 check("P1 exactly the 19 public repos remain", JSON.stringify([...PUBLIC].sort()) ===
-  JSON.stringify(["CG-circus", "CG-galaxy", "Projects-endeavours", "_git-repos-master", "cloud-me-pub-profiles-_lnktree", "cloud-me-pub-profiles-leaf.y", "cloud-me-pub-profiles-nexus.z", "cloud-me-pub-profiles-prf-prs", "cloud-me-pub-profiles-stark.x", "cloud-me-pub-shared", "cloudy-h-webapps-desk", "cloudy-h-webapps-mob", "cloudy-t-infra", "cloudy-u-android", "cloudy-u-containers", "cloudy-u-containers_cgc", "cloudy-u-desktop", "cloudy-u-linux", "z-archived_Projects-labtools"]),
+  JSON.stringify(["CG-circus", "CG-galaxy", "Projects-endeavours", "_git-repos-master", "cloud-me-pub-profiles-_lnktree", "cloud-me-pub-profiles-leaf.y", "cloud-me-pub-profiles-nexus.z", "cloud-me-pub-profiles-prf-prs", "cloud-me-pub-profiles-stark.x", "cloud-me-pub-shared", "cloudy-h-webapps-desk", "cloudy-h-webapps-mob", "cloudy-t-infra", "cloudy-u-android", "cloudy-u-containers", "cloudy-u-containers_cgc", "cloud-me-pub-stack", "cloudy-u-linux", "z-archived_Projects-labtools"]),
   PUBLIC.join(","));
 
 // ── A. compose.nix, evaluated ───────────────────────────────────────────────
@@ -112,7 +112,7 @@ try {
     writeFileSync(join(root, r, "README.md"), `readme ${r} needle-${r}\n`);
   }
   // A public repo with a symlink that points INTO a private checkout.
-  symlinkSync(join(root, "cloud-me-pvt-data"), join(root, "cloudy-u-desktop", "escape"));
+  symlinkSync(join(root, "cloud-me-pvt-data"), join(root, "cloud-me-pub-stack", "escape"));
   process.env.GIT_ROOT = root;
   process.env.CONFIG_PATH = join(root, "config.json");
   process.env.REPO_SYNC = "off";
@@ -184,7 +184,7 @@ try {
   // Traversal from a public repo into a private sibling.
   for (const path of ["../cloud-data/secrets/CANARY.txt", "../cloud-data", "escape/secrets/CANARY.txt", "escape"]) {
     const m = path.endsWith("CANARY.txt") ? "read_file" : "list_directory";
-    const r = await inv({ method: m, repo: "cloudy-u-desktop", path });
+    const r = await inv({ method: m, repo: "cloud-me-pub-stack", path });
     check(`C4 ${m} repo=front path=${path} cannot reach a private checkout`,
       r?.isError === true && !text(r).includes("canary-") && !text(r).includes("CANARY"), text(r).slice(0, 200));
   }

@@ -4171,7 +4171,7 @@
    "access": "write",
    "readonly_group": false,
    "summary": "Cloud infrastructure inventory.",
-   "description": "Cloud infrastructure inventory. Methods: list_vms, list_services, service_detail, reload, topology_drift, read_file, search_repos, list_directory, service_apis, service_info, service_spec, discover_all, service_version, all_versions, service_api_call, topology, topology_network, topology_volumes, topology_images, topology_deps, deps, deps_merged, file, front_list_projects, front_get_project. Access: WRITE (changes fleet or app state). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool knowledge.inventory. Params: method (string enum list_vms|list_services|service_detail|reload|topology_drift|read_file|search_repos|list_directory|service_apis|service_info|service_spec|discover_all|… (25), required); service (string); vm (string); category (string); repo (string enum cloudy-t-infra|cloudy-u-desktop|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (19)); path (string); maxLines (number); pattern (string); fileGlob (string); maxResults (number); httpMethod (string enum GET|POST|PUT|DELETE|PATCH); apiPath (string); body (string); headers (string); configFile (string enum build.json|docker-compose.yml|flake.nix); project (string).",
+   "description": "Cloud infrastructure inventory. Methods: list_vms, list_services, service_detail, reload, topology_drift, read_file, search_repos, list_directory, service_apis, service_info, service_spec, discover_all, service_version, all_versions, service_api_call, topology, topology_network, topology_volumes, topology_images, topology_deps, deps, deps_merged, file, front_list_projects, front_get_project. Access: WRITE (changes fleet or app state). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool knowledge.inventory. Params: method (string enum list_vms|list_services|service_detail|reload|topology_drift|read_file|search_repos|list_directory|service_apis|service_info|service_spec|discover_all|… (25), required); service (string); vm (string); category (string); repo (string enum cloudy-t-infra|cloud-me-pub-stack|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (19)); path (string); maxLines (number); pattern (string); fileGlob (string); maxResults (number); httpMethod (string enum GET|POST|PUT|DELETE|PATCH); apiPath (string); body (string); headers (string); configFile (string enum build.json|docker-compose.yml|flake.nix); project (string).",
    "input_schema": {
     "type": "object",
     "properties": {
@@ -4218,7 +4218,7 @@
       "type": "string",
       "enum": [
        "cloudy-t-infra",
-       "cloudy-u-desktop",
+       "cloud-me-pub-stack",
        "cloudy-u-containers",
        "cloudy-u-android",
        "cloudy-u-linux",
@@ -4385,7 +4385,7 @@
    "access": "read",
    "readonly_group": false,
    "summary": "Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure",
-   "description": "Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.graphrag. Params: operation (string enum search|get-node|get-relationships|find-path|overview, required): GraphRAG operation: search (semantic query), get-node (node details), get-relationships (node edges), find-path (path between two nodes), overview (graph summary); repo (string enum cloudy-t-infra|cloudy-u-desktop|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (19), required): Repository to query; query (string): Search query (required for 'search' operation); node_id (string): Node ID (required for 'get-node' and 'get-relationships'); source_id (string): Source node ID (required for 'find-path'); target_id (string): Target node ID (required for 'find-path'); max_depth (number): Max path depth for 'find-path' (default: 3); format (string enum json|md|text): Output format (default: text).",
+   "description": "Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.graphrag. Params: operation (string enum search|get-node|get-relationships|find-path|overview, required): GraphRAG operation: search (semantic query), get-node (node details), get-relationships (node edges), find-path (path between two nodes), overview (graph summary); repo (string enum cloudy-t-infra|cloud-me-pub-stack|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (19), required): Repository to query; query (string): Search query (required for 'search' operation); node_id (string): Node ID (required for 'get-node' and 'get-relationships'); source_id (string): Source node ID (required for 'find-path'); target_id (string): Target node ID (required for 'find-path'); max_depth (number): Max path depth for 'find-path' (default: 3); format (string enum json|md|text): Output format (default: text).",
    "input_schema": {
     "type": "object",
     "properties": {
@@ -4404,7 +4404,7 @@
       "type": "string",
       "enum": [
        "cloudy-t-infra",
-       "cloudy-u-desktop",
+       "cloud-me-pub-stack",
        "cloudy-u-containers",
        "cloudy-u-android",
        "cloudy-u-linux",
@@ -4509,7 +4509,7 @@
    "access": "read",
    "readonly_group": false,
    "summary": "Semantic code search across indexed repositories using Octocode",
-   "description": "Semantic code search across indexed repositories using Octocode. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.search. Params: query (string, required): Natural language or code search query; repo (string enum cloudy-t-infra|cloudy-u-desktop|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (19), required): Repository to search in; mode (string enum all|code|docs|text): Search mode (default: all); format (string enum json|md|text): Output format (default: text); threshold (number): Similarity threshold 0.0-1.0 (higher = stricter, default: 0.3).",
+   "description": "Semantic code search across indexed repositories using Octocode. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.search. Params: query (string, required): Natural language or code search query; repo (string enum cloudy-t-infra|cloud-me-pub-stack|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (19), required): Repository to search in; mode (string enum all|code|docs|text): Search mode (default: all); format (string enum json|md|text): Output format (default: text); threshold (number): Similarity threshold 0.0-1.0 (higher = stricter, default: 0.3).",
    "input_schema": {
     "type": "object",
     "properties": {
@@ -4521,7 +4521,7 @@
       "type": "string",
       "enum": [
        "cloudy-t-infra",
-       "cloudy-u-desktop",
+       "cloud-me-pub-stack",
        "cloudy-u-containers",
        "cloudy-u-android",
        "cloudy-u-linux",
@@ -4953,7 +4953,7 @@
    "access": "write",
    "readonly_group": false,
    "summary": "Cloud infrastructure inventory.",
-   "description": "Cloud infrastructure inventory. Methods: list_vms, list_services, service_detail, reload, topology_drift, read_file, search_repos, list_directory, service_apis, service_info, service_spec, discover_all, service_version, all_versions, service_api_call, topology, topology_network, topology_volumes, topology_images, topology_deps, deps, deps_merged, file, front_list_projects, front_get_project. Access: WRITE (changes fleet or app state). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool knowledge.inventory. Params: method (string enum list_vms|list_services|service_detail|reload|topology_drift|read_file|search_repos|list_directory|service_apis|service_info|service_spec|discover_all|… (25), required); service (string); vm (string); category (string); repo (string enum cloudy-t-infra|cloudy-u-desktop|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (23)); path (string); maxLines (number); pattern (string); fileGlob (string); maxResults (number); httpMethod (string enum GET|POST|PUT|DELETE|PATCH); apiPath (string); body (string); headers (string); configFile (string enum build.json|docker-compose.yml|flake.nix); project (string).",
+   "description": "Cloud infrastructure inventory. Methods: list_vms, list_services, service_detail, reload, topology_drift, read_file, search_repos, list_directory, service_apis, service_info, service_spec, discover_all, service_version, all_versions, service_api_call, topology, topology_network, topology_volumes, topology_images, topology_deps, deps, deps_merged, file, front_list_projects, front_get_project. Access: WRITE (changes fleet or app state). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool knowledge.inventory. Params: method (string enum list_vms|list_services|service_detail|reload|topology_drift|read_file|search_repos|list_directory|service_apis|service_info|service_spec|discover_all|… (25), required); service (string); vm (string); category (string); repo (string enum cloudy-t-infra|cloud-me-pub-stack|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (23)); path (string); maxLines (number); pattern (string); fileGlob (string); maxResults (number); httpMethod (string enum GET|POST|PUT|DELETE|PATCH); apiPath (string); body (string); headers (string); configFile (string enum build.json|docker-compose.yml|flake.nix); project (string).",
    "input_schema": {
     "type": "object",
     "properties": {
@@ -5000,7 +5000,7 @@
       "type": "string",
       "enum": [
        "cloudy-t-infra",
-       "cloudy-u-desktop",
+       "cloud-me-pub-stack",
        "cloudy-u-containers",
        "cloudy-u-android",
        "cloudy-u-linux",
@@ -5171,7 +5171,7 @@
    "access": "read",
    "readonly_group": false,
    "summary": "Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure",
-   "description": "Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.graphrag. Params: operation (string enum search|get-node|get-relationships|find-path|overview, required): GraphRAG operation: search (semantic query), get-node (node details), get-relationships (node edges), find-path (path between two nodes), overview (graph summary); repo (string enum cloudy-t-infra|cloudy-u-desktop|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (22), required): Repository to query; query (string): Search query (required for 'search' operation); node_id (string): Node ID (required for 'get-node' and 'get-relationships'); source_id (string): Source node ID (required for 'find-path'); target_id (string): Target node ID (required for 'find-path'); max_depth (number): Max path depth for 'find-path' (default: 3); format (string enum json|md|text): Output format (default: text).",
+   "description": "Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.graphrag. Params: operation (string enum search|get-node|get-relationships|find-path|overview, required): GraphRAG operation: search (semantic query), get-node (node details), get-relationships (node edges), find-path (path between two nodes), overview (graph summary); repo (string enum cloudy-t-infra|cloud-me-pub-stack|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (22), required): Repository to query; query (string): Search query (required for 'search' operation); node_id (string): Node ID (required for 'get-node' and 'get-relationships'); source_id (string): Source node ID (required for 'find-path'); target_id (string): Target node ID (required for 'find-path'); max_depth (number): Max path depth for 'find-path' (default: 3); format (string enum json|md|text): Output format (default: text).",
    "input_schema": {
     "type": "object",
     "properties": {
@@ -5190,7 +5190,7 @@
       "type": "string",
       "enum": [
        "cloudy-t-infra",
-       "cloudy-u-desktop",
+       "cloud-me-pub-stack",
        "cloudy-u-containers",
        "cloudy-u-android",
        "cloudy-u-linux",
@@ -5298,7 +5298,7 @@
    "access": "read",
    "readonly_group": false,
    "summary": "Semantic code search across indexed repositories using Octocode",
-   "description": "Semantic code search across indexed repositories using Octocode. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.search. Params: query (string, required): Natural language or code search query; repo (string enum cloudy-t-infra|cloudy-u-desktop|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (22), required): Repository to search in; mode (string enum all|code|docs|text): Search mode (default: all); format (string enum json|md|text): Output format (default: text); threshold (number): Similarity threshold 0.0-1.0 (higher = stricter, default: 0.3).",
+   "description": "Semantic code search across indexed repositories using Octocode. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.search. Params: query (string, required): Natural language or code search query; repo (string enum cloudy-t-infra|cloud-me-pub-stack|cloudy-u-containers|cloudy-u-android|cloudy-u-linux|cloudy-u-containers_cgc|cloudy-h-webapps-mob|cloudy-h-webapps-desk|cloud-me-pub-shared|cloud-me-pub-profiles-prf-prs|cloud-me-pub-profiles-_lnktree|cloud-me-pub-profiles-leaf.y|… (22), required): Repository to search in; mode (string enum all|code|docs|text): Search mode (default: all); format (string enum json|md|text): Output format (default: text); threshold (number): Similarity threshold 0.0-1.0 (higher = stricter, default: 0.3).",
    "input_schema": {
     "type": "object",
     "properties": {
@@ -5310,7 +5310,7 @@
       "type": "string",
       "enum": [
        "cloudy-t-infra",
-       "cloudy-u-desktop",
+       "cloud-me-pub-stack",
        "cloudy-u-containers",
        "cloudy-u-android",
        "cloudy-u-linux",
