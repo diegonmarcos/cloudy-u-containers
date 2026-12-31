@@ -12,7 +12,7 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log(`ok - ${name}`); };
 
 /** The pin: change it together with ac_cloud-c3/data/c3_hierarchy.json (the app's generator) and cloudy-c3-mcp's test-c3-tree.mts. */
-const HIERARCHY_SHA256 = "18f62dfa473aad64bb3198c48763b85c75932b7b1a3cf90106b3b4cb08f9088f";
+const HIERARCHY_SHA256 = "aa041a5346c82c933ec5d83b295cefe1216dd30c71d9bb3965050914c60e4d6c";
 
 /** Every registered route path of routes/*.ts, `/:kind(apk|containers)/...` expanded, template parts as a parameter. */
 function routes(): string[] {
@@ -153,7 +153,7 @@ t("the sections are the Cloud-C3 app's, in the app's order", () => {
   assert.deepEqual(h.sections.map((s) => s.id), ["infra", "network", "projects", "containers", "topology", "home", "agi", "stores", "ops", "configs"]  /* #2171 Containers is merged into Projects in the app but the API tree keeps /containers; Topology is the new map tab */);
   assert.deepEqual(h.sections[0].children!.map((g) => g.id), ["prov_services", "prov_domains", "prov_self", "hosts_users", "hosts_kernel", "hosts_container", "st_shared", "st_host"]);
   assert.deepEqual(h.sections.find((s) => s.id === "ops")!.children!.map((g) => g.id), ["alerts", "ops_health", "self_healing", "analytics", "obs"]);
-  assert.deepEqual(h.sections.find((s) => s.id === "stores")!.children!.map((g) => g.id), ["tickets", "agents", "workflows", "releases", "deployments"]);
+  assert.deepEqual(h.sections.find((s) => s.id === "stores")!.children!.map((g) => g.id), ["roadmaps", "tickets", "agents", "workflows", "releases", "deployments"]);
 });
 
 t("#2137 Orch became Stores: the old tree path and the old page ids keep serving, the new ship route is owned by Stores > Progress > Builds", () => {
@@ -161,13 +161,14 @@ t("#2137 Orch became Stores: the old tree path and the old page ids keep serving
   assert.deepEqual(renamedSegs(["ops", "x"]), ["ops", "x"]);
   assert.equal(rewriteTreeUrl(h, "/orch/pipeline/orch_home/workflows/gha?x=1", L), "/workflows/gha?x=1");
   assert.equal(ownerOfRoute(h, "/ship/progress"), "stores/workflows/stores_builds");
-  assert.equal(h.sections.find((s) => s.id === "stores")!.children![0].id, "tickets");
+  assert.equal(h.sections.find((s) => s.id === "stores")!.children![0].id, "roadmaps");
 });
 
 t("#2168 Stores pins: Workflows | Releases | Deployments with their pages, and every old Stores tree path still serves the page that took its place", () => {
   const st = h.sections.find((s) => s.id === "stores")!;
   assert.deepEqual(st.children!.map((g) => [g.id, g.children!.map((c) => c.id)]), [
-    ["tickets", ["stores_tickets_open", "stores_tickets_all", "stores_tickets_owner", "stores_tickets_phone", "stores_tickets_done"]],
+    ["roadmaps", ["stores_roadmap_items", "stores_roadmap_project", "stores_roadmap_repo", "stores_roadmap_category", "stores_roadmap_family", "stores_roadmap_scope", "stores_roadmap_priority", "stores_roadmap_timeline"]],
+    ["tickets", ["stores_tickets_summary", "stores_tickets_hold", "stores_tickets_backlog", "stores_tickets_history"]],
     ["agents", ["stores_agents_active", "stores_agents_idle", "stores_agents_history"]],
     ["workflows", ["stores_commits", "stores_workflows", "stores_queues", "stores_builds"]],
     ["releases", ["stores_releases", "stores_images", "stores_bin"]],
