@@ -68,7 +68,7 @@
       "containers": [
         {
           "key": "app",
-          "container_name": "c3-public-go-api",
+          "container_name": "Infra_Ops_API-MCP_C3-Public-Go-API",
           "port": 8100,
           "protocol": "http",
           "mesh_route": false
@@ -575,7 +575,7 @@
       "containers": [
         {
           "key": "app",
-          "container_name": "cloudy-all-go-api",
+          "container_name": "Infra_Ops_API-MCP_Cloudy-All-Go-API",
           "port": 8096,
           "protocol": "http",
           "mesh_route": false
