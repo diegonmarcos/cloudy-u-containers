@@ -4362,15 +4362,24 @@ import request_limits
       import edge_errors
   }
 
-  # APK cloud-drive: no web target, landing redirect
+  # APK cloud-drive: web target wasm bundle cloud-drive (Authelia-gated)
   cloud-drive.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-drive{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
@@ -4429,27 +4438,6 @@ import request_limits
     handle {
       redir https://diegonmarcos.github.io/c__Cloud/ 302
     }
-      import edge_errors
-  }
-
-  # APK cloud-kg-store: web target wasm bundle cloud-kg-store (Authelia-gated)
-  cloud-kg-store.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
-    handle {
-  rewrite * /cloud-web/apps/cloud-kg-store{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
       import edge_errors
   }
 
@@ -4553,27 +4541,45 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-nav: no web target, landing redirect
+  # APK cloud-nav: web target wasm bundle cloud-nav (Authelia-gated)
   cloud-nav.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-nav{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
-  # APK cloud-news: no web target, landing redirect
+  # APK cloud-news: web target wasm bundle cloud-news (Authelia-gated)
   cloud-news.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-news{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
@@ -4614,15 +4620,24 @@ import request_limits
       import edge_errors
   }
 
-  # APK cloud-search: no web target, landing redirect
+  # APK cloud-search: web target wasm bundle cloud-search (Authelia-gated)
   cloud-search.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-search{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
