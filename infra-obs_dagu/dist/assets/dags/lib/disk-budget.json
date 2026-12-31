@@ -635,6 +635,36 @@
           "image_gb": 0.17,
           "rw_gb": 0.25
         },
+        "user-comm_matrix-mautrix-instagram": {
+          "containers": [
+            "Cloud_Inboxes_Mautrix-Instagram"
+          ],
+          "old_names": [
+            "mautrix-instagram"
+          ],
+          "image_gb": 0.17,
+          "rw_gb": 0.25
+        },
+        "user-comm_matrix-mautrix-messenger": {
+          "containers": [
+            "Cloud_Inboxes_Mautrix-Messenger"
+          ],
+          "old_names": [
+            "mautrix-messenger"
+          ],
+          "image_gb": 0.17,
+          "rw_gb": 0.25
+        },
+        "user-comm_matrix-mautrix-signal": {
+          "containers": [
+            "Cloud_Inboxes_Mautrix-Signal"
+          ],
+          "old_names": [
+            "mautrix-signal"
+          ],
+          "image_gb": 0.17,
+          "rw_gb": 0.25
+        },
         "user-comm_tools-stalwart": {
           "containers": [
             "stalwart",
@@ -901,6 +931,9 @@
         "/opt/data/surrealdb-pub": 1,
         "/opt/containers/chat-mattermost/data/provision": 0.25,
         "/opt/containers/matrix-mautrix-whatsapp/data": 0.25,
+        "/opt/containers/matrix-mautrix-instagram/data": 0.25,
+        "/opt/containers/matrix-mautrix-messenger/data": 0.25,
+        "/opt/containers/matrix-mautrix-signal/data": 0.25,
         "/opt/containers/photoprism/rclone-mnt": 0.25,
         "/opt/containers/calendar-radicale/data": 0.25,
         "/home/ubuntu/workspace": 0.25,
@@ -913,8 +946,7 @@
         "disk-janitor"
       ],
       "job_rw_gb": {
-        "cloud-builder-*": 4,
-        "paca-*": 0.25
+        "cloud-builder-*": 4
       },
       "never_stop": [
         "dagu",

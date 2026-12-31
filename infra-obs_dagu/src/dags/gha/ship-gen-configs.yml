@@ -33,7 +33,7 @@ jobs:
       - name: Update submodules to latest
         run: git submodule update --remote
           fetch-depth: 0
-          ssh-key: ${{ secrets.CLOUD_DATA_DEPLOY_KEY }}
+          token: ${{ secrets.GH_TOKEN_REPO }}
 
       - uses: ./.github/actions/setup-deps
 

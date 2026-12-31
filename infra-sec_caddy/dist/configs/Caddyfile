@@ -165,6 +165,9 @@
 
 
   &(edge_error_pages) {
+      # An `error` answer (mesh guard, geo fence, refused credential) drops the site's deferred header
+      # block, so HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
       @deny_html {
         expression `{err.status_code} == 401 || {err.status_code} == 403`
         header Accept *text/html*
@@ -252,6 +255,9 @@
         cloud.matomo.mesh.diegonmarcos.com matomo/
         cloud.matrix-continuwuity.mesh.diegonmarcos.com matrix-continuwuity/
         cloud.matrix-element.mesh.diegonmarcos.com matrix-element/
+        cloud.matrix-mautrix-instagram.mesh.diegonmarcos.com matrix-mautrix-instagram/
+        cloud.matrix-mautrix-messenger.mesh.diegonmarcos.com matrix-mautrix-messenger/
+        cloud.matrix-mautrix-signal.mesh.diegonmarcos.com matrix-mautrix-signal/
         cloud.matrix-mautrix-whatsapp.mesh.diegonmarcos.com matrix-mautrix-whatsapp/
         cloud.mattermost-mcp.mesh.diegonmarcos.com cloud-mattermost-mcp/
         cloud.mattermost.mesh.diegonmarcos.com chat-mattermost/
@@ -317,6 +323,9 @@
         matomo.mesh.diegonmarcos.com matomo/
         matrix-continuwuity.mesh.diegonmarcos.com matrix-continuwuity/
         matrix-element.mesh.diegonmarcos.com matrix-element/
+        matrix-mautrix-instagram.mesh.diegonmarcos.com matrix-mautrix-instagram/
+        matrix-mautrix-messenger.mesh.diegonmarcos.com matrix-mautrix-messenger/
+        matrix-mautrix-signal.mesh.diegonmarcos.com matrix-mautrix-signal/
         matrix-mautrix-whatsapp.mesh.diegonmarcos.com matrix-mautrix-whatsapp/
         matrix.diegonmarcos.com matrix-continuwuity/
         mattermost-mcp.mesh.diegonmarcos.com cloud-mattermost-mcp/
@@ -4186,63 +4195,45 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-c3: no web target, landing redirect
+  # APK cloud-c3: web target wasm bundle cloud-c3 (Authelia-gated)
   cloud-c3.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/c_configs/cloud-c3/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-c3{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
-  # APK cloud-c3-morpheus: no web target, landing redirect
-  cloud-c3-morpheus.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-    import edge_auth /.well-known/acme-challenge/*
-    handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
-      import edge_errors
-  }
-
-  # APK cloud-c3-watchdog: no web target, landing redirect
-  cloud-c3-watchdog.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-    import edge_auth /.well-known/acme-challenge/*
-    handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
-      import edge_errors
-  }
-
-  # APK cloud-c3-watchtower: no web target, landing redirect
-  cloud-c3-watchtower.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-    import edge_auth /.well-known/acme-challenge/*
-    handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
-      import edge_errors
-  }
-
-  # APK cloud-calc: no web target, landing redirect
+  # APK cloud-calc: web target wasm bundle cloud-calc (Authelia-gated)
   cloud-calc.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-calc{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
@@ -4302,113 +4293,19 @@ import request_limits
 
 
 
-
-        @bearer header Authorization Bearer*
-    handle @bearer {
-      forward_auth 10.0.0.6:4192 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      method GET
-      uri /auth
-      copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
-    }
-      reverse_proxy 10.0.0.6:8065 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
+handle /.well-known/acme-challenge/* {
+  respond 404
+}
     handle {
-      forward_auth 172.16.101.3:9091 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      uri /api/authz/forward-auth
-      header_up X-Forwarded-Uri {http.request.orig_uri}
-      copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-    }
-      reverse_proxy 10.0.0.6:8065 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
-
-      import edge_errors
-  }
-
-  # APK cloud-code: web target wasm bundle cloud-code (Authelia-gated)
-  cloud-code.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-import security
-import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
-    handle {
-  rewrite * /cloud-web/apps/cloud-code{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
+  reverse_proxy 10.0.0.6:8065 {
     header_up X-Real-IP {http.request.remote.host}
   }
 }
       import edge_errors
   }
 
-  # APK cloud-contacts: web target container contacts-radicale
-  cloud-contacts.diegonmarcos.com {
+  # APK cloud-code: web target container code-server
+  cloud-code.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
@@ -4421,129 +4318,59 @@ import request_limits
 
 
 
-
-        @bearer header Authorization Bearer*
-    handle @bearer {
-      forward_auth 10.0.0.6:4192 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      method GET
-      uri /auth
-      copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
-    }
-      reverse_proxy 10.0.0.6:5233 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
+handle /.well-known/acme-challenge/* {
+  respond 404
+}
     handle {
-      forward_auth 172.16.101.3:9091 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      uri /api/authz/forward-auth
-      header_up X-Forwarded-Uri {http.request.orig_uri}
-      copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-    }
-      reverse_proxy 10.0.0.6:5233 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
-
+  reverse_proxy 10.0.0.6:8443 {
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
-  # APK cloud-dialer: web target wasm bundle cloud-dialer (Authelia-gated)
+  # APK cloud-contacts: web target wasm bundle cloud-contacts (Authelia-gated)
+  cloud-contacts.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
+    handle {
+  rewrite * /cloud-web/apps/cloud-contacts{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
+      import edge_errors
+  }
+
+  # APK cloud-dialer: no web target, landing redirect
   cloud-dialer.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-dialer{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
-  # APK cloud-drive: web target wasm bundle cloud-drive (Authelia-gated)
+  # APK cloud-drive: no web target, landing redirect
   cloud-drive.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-drive{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
@@ -4561,92 +4388,19 @@ import request_limits
 
 
 
-
-        @bearer header Authorization Bearer*
-    handle @bearer {
-      forward_auth 10.0.0.6:4192 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      method GET
-      uri /auth
-      copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
-    }
-      reverse_proxy 10.0.0.6:3013 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
+handle /.well-known/acme-challenge/* {
+  respond 404
+}
     handle {
-      forward_auth 172.16.101.3:9091 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      uri /api/authz/forward-auth
-      header_up X-Forwarded-Uri {http.request.orig_uri}
-      copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-    }
-      reverse_proxy 10.0.0.6:3013 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
-
+  reverse_proxy 10.0.0.6:3013 {
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
-  # APK cloud-keyboard: web target wasm bundle cloud-keyboard (Authelia-gated)
-  cloud-keyboard.diegonmarcos.com {
+  # APK cloud-inbox: web target wasm bundle cloud-inbox (Authelia-gated)
+  cloud-inbox.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
@@ -4657,12 +4411,24 @@ import edge_auth /.well-known/acme-challenge/*
 
 
     handle {
-  rewrite * /cloud-web/apps/cloud-keyboard{uri}
+  rewrite * /cloud-web/apps/cloud-inbox{uri}
 reverse_proxy https://diegonmarcos.github.io {
     header_up Host diegonmarcos.github.io
     header_up X-Real-IP {http.request.remote.host}
   }
 }
+      import edge_errors
+  }
+
+  # APK cloud-keyboard: no web target, landing redirect
+  cloud-keyboard.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+import security
+import request_limits
+    import edge_auth /.well-known/acme-challenge/*
+    handle {
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
@@ -4687,101 +4453,24 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-mail: web target container cloud-webmail
+  # APK cloud-mail: web target wasm bundle cloud-mail (Authelia-gated)
   cloud-mail.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-@ea_offmesh {
-      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
-      not path /.well-known/acme-challenge/*
-    }
-    redir @ea_offmesh https://diegonmarcos.com/ 302
+import edge_auth /.well-known/acme-challenge/*
 
 
 
 
 
-        @bearer header Authorization Bearer*
-    handle @bearer {
-      forward_auth 10.0.0.6:4192 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      method GET
-      uri /auth
-      copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
-    }
-      reverse_proxy 10.0.0.6:3000 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
     handle {
-      forward_auth 172.16.101.3:9091 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      uri /api/authz/forward-auth
-      header_up X-Forwarded-Uri {http.request.orig_uri}
-      copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-    }
-      reverse_proxy 10.0.0.6:3000 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
-
+  rewrite * /cloud-web/apps/cloud-mail{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
@@ -4799,87 +4488,14 @@ import request_limits
 
 
 
-
-        @bearer header Authorization Bearer*
-    handle @bearer {
-      forward_auth 10.0.0.6:4192 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      method GET
-      uri /auth
-      copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
-    }
-      reverse_proxy 10.0.0.6:8083 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
+handle /.well-known/acme-challenge/* {
+  respond 404
+}
     handle {
-      forward_auth 172.16.101.3:9091 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      uri /api/authz/forward-auth
-      header_up X-Forwarded-Uri {http.request.orig_uri}
-      copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-    }
-      reverse_proxy 10.0.0.6:8083 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
-
+  reverse_proxy 10.0.0.6:8083 {
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
@@ -4937,108 +4553,76 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-nav: web target wasm bundle cloud-nav (Authelia-gated)
+  # APK cloud-nav: no web target, landing redirect
   cloud-nav.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-nav{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
-  # APK cloud-news: web target wasm bundle cloud-news (Authelia-gated)
+  # APK cloud-news: no web target, landing redirect
   cloud-news.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-news{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
-  # APK cloud-notes: web target wasm bundle cloud-notes (Authelia-gated)
+  # APK cloud-notes: web target container cloud-notes-web
   cloud-notes.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
 
-
+handle /.well-known/acme-challenge/* {
+  respond 404
+}
     handle {
-  rewrite * /cloud-web/apps/cloud-notes{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
+  reverse_proxy 10.0.0.6:8097 {
     header_up X-Real-IP {http.request.remote.host}
   }
 }
       import edge_errors
   }
 
-  # APK cloud-office: web target wasm bundle cloud-office (Authelia-gated)
+  # APK cloud-office: no web target, landing redirect
   cloud-office.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-office{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
-  # APK cloud-search: web target wasm bundle cloud-search (Authelia-gated)
+  # APK cloud-search: no web target, landing redirect
   cloud-search.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-search{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
@@ -5084,45 +4668,27 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-superapp: web target wasm bundle cloud-superapp (Authelia-gated)
+  # APK cloud-superapp: no web target, landing redirect
   cloud-superapp.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-superapp{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
-  # APK cloud-superintel: web target wasm bundle cloud-superintel (Authelia-gated)
+  # APK cloud-superintel: no web target, landing redirect
   cloud-superintel.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
-
-
-
-
-
+    import edge_auth /.well-known/acme-challenge/*
     handle {
-  rewrite * /cloud-web/apps/cloud-superintel{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
-    header_up X-Real-IP {http.request.remote.host}
-  }
-}
+      redir https://diegonmarcos.github.io/c__Cloud/ 302
+    }
       import edge_errors
   }
 
@@ -5140,111 +4706,56 @@ import request_limits
 
 
 
-
-        @bearer header Authorization Bearer*
-    handle @bearer {
-      forward_auth 10.0.0.6:4192 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      method GET
-      uri /auth
-      copy_headers X-Auth-User X-Auth-Subject X-Auth-Email
-    }
-      reverse_proxy 10.0.0.6:5232 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
+handle /.well-known/acme-challenge/* {
+  respond 404
+}
     handle {
-      forward_auth 172.16.101.3:9091 {
-      # A websocket upgrade must not reach the auth subrequest: an introspect/authelia
-      # backend that gets Connection: Upgrade never answers and the edge hangs.
-      header_up -Connection
-      header_up -Upgrade
-      uri /api/authz/forward-auth
-      header_up X-Forwarded-Uri {http.request.orig_uri}
-      copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-    }
-      reverse_proxy 10.0.0.6:5232 {
-        header_up X-Real-IP {http.request.remote.host}
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
-
+  reverse_proxy 10.0.0.6:5232 {
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
-  # APK cloud-terminal-nix: no web target, landing redirect
+  # APK cloud-terminal-nix: web target wasm bundle cloud-terminal-nix (Authelia-gated)
   cloud-terminal-nix.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-terminal-nix{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
-  # APK cloud-terminal-termux: no web target, landing redirect
+  # APK cloud-terminal-termux: web target wasm bundle cloud-terminal-termux (Authelia-gated)
   cloud-terminal-termux.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-    import edge_auth /.well-known/acme-challenge/*
+import edge_auth /.well-known/acme-challenge/*
+
+
+
+
+
     handle {
-      redir https://diegonmarcos.github.io/c__Cloud/ 302
-    }
+  rewrite * /cloud-web/apps/cloud-terminal-termux{uri}
+reverse_proxy https://diegonmarcos.github.io {
+    header_up Host diegonmarcos.github.io
+    header_up X-Real-IP {http.request.remote.host}
+  }
+}
       import edge_errors
   }
 
@@ -5269,21 +4780,25 @@ reverse_proxy https://diegonmarcos.github.io {
       import edge_errors
   }
 
-  # APK cloud-vault: web target wasm bundle cloud-vault (Authelia-gated)
+  # APK cloud-vault: web target container vaultwarden
   cloud-vault.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
 import security
 import request_limits
-import edge_auth /.well-known/acme-challenge/*
+@ea_offmesh {
+      not remote_ip 10.0.0.0/24 fd0c:1d00::/64
+      not path /.well-known/acme-challenge/*
+    }
+    redir @ea_offmesh https://diegonmarcos.com/ 302
 
 
 
 
-
+handle /.well-known/acme-challenge/* {
+  respond 404
+}
     handle {
-  rewrite * /cloud-web/apps/cloud-vault{uri}
-reverse_proxy https://diegonmarcos.github.io {
-    header_up Host diegonmarcos.github.io
+  reverse_proxy 10.0.0.6:8880 {
     header_up X-Real-IP {http.request.remote.host}
   }
 }
@@ -18145,13 +17660,13 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  cloud-contacts.mesh.diegonmarcos.com {
+  cloud-code.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
     @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
     error @not_mesh "Forbidden" 403
     handle {
-      reverse_proxy 10.0.0.6:5233 {
+      reverse_proxy 10.0.0.6:8443 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.
@@ -18219,43 +17734,6 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
-  cloud-mail.mesh.diegonmarcos.com {
-  bind 0.0.0.0 10.0.0.6
-    # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
-    @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
-    error @not_mesh "Forbidden" 403
-    handle {
-      reverse_proxy 10.0.0.6:3000 {
-        # Empty-body guard: an upstream that answers 200 with Content-Length 0
-        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
-        # handle_errors renders the diagnostic page instead of a silent blank.
-        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
-        #
-        # CRITICAL: once ANY named handle_response matcher exists on a
-        # reverse_proxy, Caddy defers writing the response entirely — a
-        # response that matches NO handle_response block writes NOTHING
-        # (not "pass through unmodified"). Confirmed via production incident
-        # 2026-07-09: this guard alone silently emptied every real response
-        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
-        # a worse outage than the bug it fixed. The bare fallback block below
-        # is MANDATORY and MUST come after @empty_ok — it copies through every
-        # response that isn't the empty-200 false-green.
-        @empty_ok {
-          status 200
-          header Content-Length 0
-        }
-        handle_response @empty_ok {
-          @get method GET
-          error @get 502
-        }
-        handle_response {
-          copy_response
-        }
-      }
-    }
-  import edge_errors
-  }
-
   cloud-matrix.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
@@ -18293,6 +17771,43 @@ error @not_mesh "Forbidden" 403
   import edge_errors
   }
 
+  cloud-notes.mesh.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+    # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
+    @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
+    error @not_mesh "Forbidden" 403
+    handle {
+      reverse_proxy 10.0.0.6:8097 {
+        # Empty-body guard: an upstream that answers 200 with Content-Length 0
+        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
+        # handle_errors renders the diagnostic page instead of a silent blank.
+        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
+        #
+        # CRITICAL: once ANY named handle_response matcher exists on a
+        # reverse_proxy, Caddy defers writing the response entirely — a
+        # response that matches NO handle_response block writes NOTHING
+        # (not "pass through unmodified"). Confirmed via production incident
+        # 2026-07-09: this guard alone silently emptied every real response
+        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
+        # a worse outage than the bug it fixed. The bare fallback block below
+        # is MANDATORY and MUST come after @empty_ok — it copies through every
+        # response that isn't the empty-200 false-green.
+        @empty_ok {
+          status 200
+          header Content-Length 0
+        }
+        handle_response @empty_ok {
+          @get method GET
+          error @get 502
+        }
+        handle_response {
+          copy_response
+        }
+      }
+    }
+  import edge_errors
+  }
+
   cloud-tasks.mesh.diegonmarcos.com {
   bind 0.0.0.0 10.0.0.6
     # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
@@ -18300,6 +17815,43 @@ error @not_mesh "Forbidden" 403
     error @not_mesh "Forbidden" 403
     handle {
       reverse_proxy 10.0.0.6:5232 {
+        # Empty-body guard: an upstream that answers 200 with Content-Length 0
+        # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
+        # handle_errors renders the diagnostic page instead of a silent blank.
+        # Gated to GET so legitimately-empty HEAD/OPTIONS responses pass through.
+        #
+        # CRITICAL: once ANY named handle_response matcher exists on a
+        # reverse_proxy, Caddy defers writing the response entirely — a
+        # response that matches NO handle_response block writes NOTHING
+        # (not "pass through unmodified"). Confirmed via production incident
+        # 2026-07-09: this guard alone silently emptied every real response
+        # (gitea.mesh.diegonmarcos.com 14821b -> 0b, snappymail.mesh.diegonmarcos.com 161138b -> 0b) fleet-wide,
+        # a worse outage than the bug it fixed. The bare fallback block below
+        # is MANDATORY and MUST come after @empty_ok — it copies through every
+        # response that isn't the empty-200 false-green.
+        @empty_ok {
+          status 200
+          header Content-Length 0
+        }
+        handle_response @empty_ok {
+          @get method GET
+          error @get 502
+        }
+        handle_response {
+          copy_response
+        }
+      }
+    }
+  import edge_errors
+  }
+
+  cloud-vault.mesh.diegonmarcos.com {
+  bind 0.0.0.0 10.0.0.6
+    # TLS: served from the public *.mesh.diegonmarcos.com wildcard (#1797); no per-name cert.
+    @not_mesh not remote_ip 10.0.0.0/24 fd0c:1d00::/64 172.16.0.0/12 127.0.0.0/8 ::1/128
+    error @not_mesh "Forbidden" 403
+    handle {
+      reverse_proxy 10.0.0.6:8880 {
         # Empty-body guard: an upstream that answers 200 with Content-Length 0
         # is a FALSE GREEN (blank white page) — treat it as a truthful 502 so
         # handle_errors renders the diagnostic page instead of a silent blank.

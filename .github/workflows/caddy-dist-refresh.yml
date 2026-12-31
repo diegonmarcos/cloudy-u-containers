@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
+    inputs:
+      declarations_ref:
+        description: "cloudy-t-infra commit whose build-caddy*.json to compare (sent by its gen-configs); empty = main"
+        required: false
 
 permissions:
   contents: write
@@ -30,7 +34,9 @@ jobs:
 
       - name: Decide (are the fleet Caddy declarations ahead of the committed dist?)
         id: decide
-        run: bash _shared/caddy-dist-refresh.sh decide . | tee -a "$GITHUB_OUTPUT"
+        env:
+          DECL_REF: ${{ inputs.declarations_ref || 'main' }}
+        run: CADDY_DECL_BASE="https://raw.githubusercontent.com/diegonmarcos/cloudy-t-infra/$DECL_REF/1_cloud-configs/dist" bash _shared/caddy-dist-refresh.sh decide . | tee -a "$GITHUB_OUTPUT"
 
       - name: Render both Caddyfile dists (no Ship) and wait for each result
         id: render

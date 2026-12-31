@@ -42,6 +42,7 @@
         extraAssets = [
           ./code/ntfy-bridge.py
           ./code/mm-provision.py
+          ./code/push-relay.py
           ./code/requirements-bridge.txt
           ./code/migrate-from-mattermost-bots.sh
           ./code/fetch-mcp-bearer.sh

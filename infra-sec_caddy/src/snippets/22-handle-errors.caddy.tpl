@@ -1,3 +1,6 @@
+      # An `error` answer (mesh guard, geo fence, refused credential) drops the site's deferred header
+      # block, so HSTS is set again here (#1215).
+      header Strict-Transport-Security "max-age=@HSTS_MAX_AGE@; includeSubDomains; preload"
 @FALLBACK_BLOCK@
       @backend_error expression `@CODES_EXPR@`
       handle @backend_error {

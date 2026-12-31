@@ -31,7 +31,7 @@ const app = createApp({
   readOnlyClients: schema.api.read_only_clients, noRemote: process.env.AM_NO_REMOTE === '1',
 });
 if (!process.env.AM_PROPOSE_TOKEN) console.warn('[am-api] WARNING: AM_PROPOSE_TOKEN unset: container agents cannot propose memories');
-if (!process.env.GH_TOKEN && !process.env.GH_FLEET_TOKEN) console.warn('[am-api] WARNING: no GH_TOKEN: writes commit locally but cannot push');
+if (!process.env.GH_TOKEN) console.warn('[am-api] WARNING: no GH_TOKEN: writes commit locally but cannot push');
 if (repo) { try { writeIndexes(schema, repo, { check: true }); } catch (e) { console.warn('[am-api] index check failed: ' + e.message); } }
 const port = Number(process.env.PORT || schema.api.port);
 const host = process.env.BIND_HOST || '127.0.0.1';

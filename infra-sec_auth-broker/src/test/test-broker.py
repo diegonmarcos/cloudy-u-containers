@@ -265,6 +265,16 @@ need(g_start(host="evil.example")[0] == 400, "google: a Host that is not a regis
 need(g_start("https://evil.example/")[3] is not None and urllib.parse.urlsplit(raw(GO + O + "/start?rd=https%3A%2F%2Fevil.example%2F", {"Host": "account.diegonmarcos.com"})[2]["Location"]).query.find("account.diegonmarcos.com") > 0,
      "google: account.diegonmarcos.com redirect URI is used for that host")
 need(post(GO, O, "/device")[0] == 404, "google: device endpoints do not exist on the web flow")
+SSO_H = "sso.diegonmarcos.com"
+resp = raw(GO + O + "/start?rd=%2Fapps", {"Host": SSO_H})
+sq = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(resp[2]["Location"]).query).items()}
+sck = resp[2]["Set-Cookie"]
+need(resp[0] == 302 and sq["redirect_uri"] == "https://auth.diegonmarcos.com/oauth2/google/callback" and "; Domain=.diegonmarcos.com" in sck,
+     "google: a declared sign-in host without its own redirect URI borrows the registered one and widens the state cookie")
+st, body, h = g_callback(sq["state"], sck.split(";")[0], user=OWNER_G)
+need(st == 302 and h["Location"] == "https://sso.diegonmarcos.com/apps", "google: a borrowed sign-in returns to the calling host")
+need("_sso_state=; " in "".join(h.get_all("Set-Cookie")) and any(c.startswith("_sso_state=;") and "Domain=" in c for c in h.get_all("Set-Cookie")),
+     "google: the widened state cookie is cleared with the same Domain")
 
 # ---- flags and fail-closed startup ------------------------------------------------------------
 off_b, OFF = start(mkcfg(google_on=False), "google", GP + 10)

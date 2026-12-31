@@ -1,5 +1,5 @@
 {
- "_doc": "#2460 container classes: always | idle_disk (stopped, image kept) | idle_pull (stopped, image removed). Declaration only: nothing stops a container from this file yet. A service's build.json run_class, once added by its rollout ship, must equal its row. unreviewed = not named by the reviewed table, held at always. depends = stateful services another service needs; a dependency never has a lower class than its consumer. paca runs on oci-apps but is declared by no service here. calls = what an always-on service dials: an idle_pull callee is red. Managed (woken and stopped) services: infra-ops_idle-waker build.json waker.targets.",
+ "_doc": "#2460 container classes: always | idle_disk (stopped, image kept) | idle_pull (stopped, image removed). Declaration only: nothing stops a container from this file yet. A service's build.json run_class, once added by its rollout ship, must equal its row. unreviewed = not named by the reviewed table, held at always. depends = stateful services another service needs; a dependency never has a lower class than its consumer. calls = what an always-on service dials: an idle_pull callee is red. Managed (woken and stopped) services: infra-ops_idle-waker build.json waker.targets.",
  "depends": {},
  "calls": {
   "infra-ai_c3-ml-routing-api": ["infra-ai_cloudy-ai-embeddings-api"],
@@ -106,6 +106,9 @@
   "user-comm_mail-puller": {"run_class": "always", "idle_after_min": 30},
   "user-comm_matrix-continuwuity": {"run_class": "always", "idle_after_min": 30},
   "user-comm_matrix-element": {"run_class": "always", "idle_after_min": 30},
+  "user-comm_matrix-mautrix-instagram": {"run_class": "always", "idle_after_min": 30},
+  "user-comm_matrix-mautrix-messenger": {"run_class": "always", "idle_after_min": 30},
+  "user-comm_matrix-mautrix-signal": {"run_class": "always", "idle_after_min": 30},
   "user-comm_matrix-mautrix-whatsapp": {"run_class": "always", "idle_after_min": 30},
   "user-comm_tools-maddy": {"run_class": "always", "idle_after_min": 30},
   "user-comm_tools-stalwart": {"run_class": "always", "idle_after_min": 30},

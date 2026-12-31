@@ -1,6 +1,7 @@
 # #2437 private-repo jobs that left GitHub Actions: private data is processed only on the fleet, never in a public workflow.
 # backlog: every 10 minutes, only when cloud-me-pvt-tasks main moved since the last green build. guard: once a day.
-# The work runs in a throwaway node container (lib/private-repo-jobs.sh, fed on stdin); clones live in one named volume.
+# The work runs in a throwaway node container (lib/private-repo-jobs.sh, fed on stdin). #2492: it clones from Gitea into a
+# tmpfs, so no clone outlives the run. GITEA_TOKEN is passed by name, never on a command line.
 schedule: "*/10 * * * *"
 max_active_runs: 1
 labels:
@@ -22,12 +23,14 @@ steps:
       HEAD=$(git ls-remote git@github.com:diegonmarcos/cloud-me-pvt-tasks.git refs/heads/main | cut -f1)
       [ -n "$HEAD" ] || { echo "cannot read cloud-me-pvt-tasks main"; exit 1; }
       if [ "$HEAD" = "$(cat "$STATE/backlog.sha" 2>/dev/null)" ]; then echo "unchanged: $HEAD"; exit 0; fi
-      docker run --rm -i -v private-repo-jobs:/work -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s backlog < "$LIB/private-repo-jobs.sh"
+      export GITEA_TOKEN="$(printenv GITEA_TOKEN)"
+      docker run --rm -i --network host --tmpfs /work:exec -e GITEA_TOKEN -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s backlog < "$LIB/private-repo-jobs.sh"
       printf '%s\n' "$HEAD" > "$STATE/backlog.sha"
   - name: actions-guard
     command: |
       mkdir -p "$STATE"
       TODAY=$(date -u +%F)
       if [ "$TODAY" = "$(cat "$STATE/guard.day" 2>/dev/null)" ]; then echo "guard already ran today"; exit 0; fi
-      docker run --rm -i -v private-repo-jobs:/work -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s guard < "$LIB/private-repo-jobs.sh"
+      export GITEA_TOKEN="$(printenv GITEA_TOKEN)"
+      docker run --rm -i --network host --tmpfs /work:exec -e GITEA_TOKEN -v /opt/ssh-keys/dagu:/k:ro "$JOB_IMAGE" sh -s guard < "$LIB/private-repo-jobs.sh"
       printf '%s\n' "$TODAY" > "$STATE/guard.day"

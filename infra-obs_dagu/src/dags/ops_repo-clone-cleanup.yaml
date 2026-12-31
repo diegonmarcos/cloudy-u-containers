@@ -1,0 +1,26 @@
+# ops_repo-clone-cleanup: ONE-SHOT, no schedule, started by hand. #2492: only Gitea holds repositories. Removes what was
+# left on oci-apps: the hidden hermes caches, the empty OpenClaw workspace repository and clean antigravity clones (the last
+# two archived in /var/backups/retired/repo-clones first). It removes no volume.
+# APPLY=no (default) only reports. Logic: lib/repo-clone-cleanup.sh. Test: test_ops_repo-clone-cleanup.py.
+env:
+  - LIB: /var/lib/dagu/dags/lib
+  - TOOL_IMAGE: alpine/git:latest
+params:
+  - APPLY: "no"
+max_active_runs: 1
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: cleanup
+    command: |
+      df -Pk /var/lib/dagu/data | tail -1
+      docker run --rm -i --network none \
+        -v hermes-agent-data:/v/hermes-data \
+        -v hermes-agent-cache-toolchain:/v/cache-toolchain:ro \
+        -v hermes-agent-cache-nixroot:/v/cache-nixroot:ro \
+        -v openclaw-state:/v/openclaw \
+        -v antigravity_antigravity_persist:/v/antigravity \
+        -v /var/backups/retired/repo-clones:/bk \
+        --entrypoint sh "$TOOL_IMAGE" -s -- "$APPLY" < "$LIB/repo-clone-cleanup.sh"
+      df -Pk /var/lib/dagu/data | tail -1

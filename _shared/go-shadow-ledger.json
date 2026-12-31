@@ -67,10 +67,18 @@
     "2026-12-29": {
      "result": "pass",
      "run": "52531888681"
+    },
+    "2026-12-30": {
+     "result": "pass",
+     "run": "52753928241"
+    },
+    "2026-12-31": {
+     "result": "pass",
+     "run": "52871967637"
     }
    },
    "clean_since": "2026-12-23",
-   "clean_days": 7,
+   "clean_days": 9,
    "eligible": true,
    "eligible_on": "2026-12-30"
   },
@@ -139,10 +147,18 @@
     "2026-12-29": {
      "result": "pass",
      "run": "52531888681"
+    },
+    "2026-12-30": {
+     "result": "pass",
+     "run": "52753928241"
+    },
+    "2026-12-31": {
+     "result": "pass",
+     "run": "52871967637"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 14,
+   "clean_days": 16,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -210,10 +226,18 @@
     "2026-12-29": {
      "result": "pass",
      "run": "52531888681"
+    },
+    "2026-12-30": {
+     "result": "pass",
+     "run": "52753928241"
+    },
+    "2026-12-31": {
+     "result": "pass",
+     "run": "52871967637"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 14,
+   "clean_days": 16,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -281,10 +305,18 @@
     "2026-12-29": {
      "result": "pass",
      "run": "52531888681"
+    },
+    "2026-12-30": {
+     "result": "pass",
+     "run": "52753928241"
+    },
+    "2026-12-31": {
+     "result": "pass",
+     "run": "52871967637"
     }
    },
    "clean_since": "2026-12-26",
-   "clean_days": 4,
+   "clean_days": 6,
    "eligible": false,
    "eligible_on": "2027-01-02"
   },
@@ -352,10 +384,18 @@
     "2026-12-29": {
      "result": "pass",
      "run": "52531888681"
+    },
+    "2026-12-30": {
+     "result": "pass",
+     "run": "52753928241"
+    },
+    "2026-12-31": {
+     "result": "pass",
+     "run": "52871967637"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 14,
+   "clean_days": 16,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -423,10 +463,18 @@
     "2026-12-29": {
      "result": "pass",
      "run": "52531888681"
+    },
+    "2026-12-30": {
+     "result": "pass",
+     "run": "52753928241"
+    },
+    "2026-12-31": {
+     "result": "pass",
+     "run": "52871967637"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 14,
+   "clean_days": 16,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -495,10 +543,18 @@
     "2026-12-29": {
      "result": "pass",
      "run": "52531888681"
+    },
+    "2026-12-30": {
+     "result": "pass",
+     "run": "52753928241"
+    },
+    "2026-12-31": {
+     "result": "pass",
+     "run": "52871967637"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 14,
+   "clean_days": 16,
    "eligible": true,
    "eligible_on": "2026-12-23"
   }

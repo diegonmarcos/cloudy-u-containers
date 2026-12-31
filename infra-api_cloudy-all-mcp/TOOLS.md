@@ -4,7 +4,7 @@
 Agents load ONE MCP server, the router `cloudy-all-mcp` (c3-pvt path `/cloudy-all-mcp/mcp`). Its tool list is fixed: `search_tools`, `describe_tool`, `call_tool`, `list_servers`.
 Loop: `search_tools {query:"grant gcp iam role"}` -> `describe_tool {name:"gcp.iam.grant_role"}` -> `call_tool {name:"gcp.iam.grant_role", args:{...}}`. Raw backend tools stay callable as `call_tool {name:"<server>/<tool>", args:{...}}`.
 
-Tools: 621 in 121 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
+Tools: 623 in 121 groups. Access: read = changes nothing; write = changes fleet/app state; admin = credentials, IAM, repos, secrets or an arbitrary command.
 
 ## Servers
 
@@ -39,11 +39,11 @@ Tools: 621 in 121 groups. Access: read = changes nothing; write = changes fleet/
 | code.pub.graph | 6 | yes | read 6 |
 | code.pub.kgstore | 2 | no | read 2 |
 | code.pub.knowledge | 5 | no | read 4, write 1 |
-| code.pub.octocode | 3 | no | read 2, write 1 |
+| code.pub.octocode | 4 | no | read 3, write 1 |
 | code.pvt.graph | 6 | yes | read 6 |
 | code.pvt.kgstore | 2 | no | read 2 |
 | code.pvt.knowledge | 5 | no | read 4, write 1 |
-| code.pvt.octocode | 3 | no | read 2, write 1 |
+| code.pvt.octocode | 4 | no | read 3, write 1 |
 | dagu | 4 | no | read 3, write 1 |
 | docker | 17 | no | write 9, read 7, admin 1 |
 | docker.container | 3 | no | write 3 |
@@ -243,6 +243,7 @@ Tools: 621 in 121 groups. Access: read = changes nothing; write = changes fleet/
 - **code.pub.octocode.graphrag** [read] Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.graphrag. Params: operation (string enum search\|get-node\|get-relationships\|find-path\|overview, required): GraphRAG operation: search (semantic query), get-node (node details), get-relationships (node edges), find-path (path between two nodes), overview (graph summary); repo (string enum cloudy-t-infra\|cloudy-u-desktop\|cloudy-u-containers\|cloudy-u-android\|cloudy-u-linux\|cloudy-u-containers_cgc\|cloudy-h-webapps-mob\|cloudy-h-webapps-desk\|cloud-me-pub-shared\|cloud-me-pub-profiles-prf-prs\|cloud-me-pub-profiles-_lnktree\|cloud-me-pub-profiles-leaf.y\|… (19), required): Repository to query; query (string): Search query (required for 'search' operation); node_id (string): Node ID (required for 'get-node' and 'get-relationships'); source_id (string): Source node ID (required for 'find-path'); target_id (string): Target node ID (required for 'find-path'); max_depth (number): Max path depth for 'find-path' (default: 3); format (string enum json\|md\|text): Output format (default: text).
 - **code.pub.octocode.index** [write] Trigger Octocode to (re-)index a repository or directory. Access: WRITE (changes fleet or app state). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.index. Params: path (string, required): Absolute path to the repository or directory to index.
 - **code.pub.octocode.search** [read] Semantic code search across indexed repositories using Octocode. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.search. Params: query (string, required): Natural language or code search query; repo (string enum cloudy-t-infra\|cloudy-u-desktop\|cloudy-u-containers\|cloudy-u-android\|cloudy-u-linux\|cloudy-u-containers_cgc\|cloudy-h-webapps-mob\|cloudy-h-webapps-desk\|cloud-me-pub-shared\|cloud-me-pub-profiles-prf-prs\|cloud-me-pub-profiles-_lnktree\|cloud-me-pub-profiles-leaf.y\|… (19), required): Repository to search in; mode (string enum all\|code\|docs\|text): Search mode (default: all); format (string enum json\|md\|text): Output format (default: text); threshold (number): Similarity threshold 0.0-1.0 (higher = stricter, default: 0.3).
+- **code.pub.octocode.status** [read] Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.status. Params: none.
 ### code.pvt.graph
 
 - **code.pvt.graph.dependencies** [read] Query the dependency edges of a module/file/service/subsystem. upstream = who points AT it, downstream = what it points to. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.codegraph.dependencies. Params: target (string, required): Node key/id/name; direction (string enum upstream\|downstream\|both, default "both").
@@ -267,6 +268,7 @@ Tools: 621 in 121 groups. Access: read = changes nothing; write = changes fleet/
 - **code.pvt.octocode.graphrag** [read] Query the code relationship graph (GraphRAG) — search nodes, get relationships, find paths between files, or get an overview of the graph structure. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.graphrag. Params: operation (string enum search\|get-node\|get-relationships\|find-path\|overview, required): GraphRAG operation: search (semantic query), get-node (node details), get-relationships (node edges), find-path (path between two nodes), overview (graph summary); repo (string enum cloudy-t-infra\|cloudy-u-desktop\|cloudy-u-containers\|cloudy-u-android\|cloudy-u-linux\|cloudy-u-containers_cgc\|cloudy-h-webapps-mob\|cloudy-h-webapps-desk\|cloud-me-pub-shared\|cloud-me-pub-profiles-prf-prs\|cloud-me-pub-profiles-_lnktree\|cloud-me-pub-profiles-leaf.y\|… (22), required): Repository to query; query (string): Search query (required for 'search' operation); node_id (string): Node ID (required for 'get-node' and 'get-relationships'); source_id (string): Source node ID (required for 'find-path'); target_id (string): Target node ID (required for 'find-path'); max_depth (number): Max path depth for 'find-path' (default: 3); format (string enum json\|md\|text): Output format (default: text).
 - **code.pvt.octocode.index** [write] Trigger Octocode to (re-)index a repository or directory. Access: WRITE (changes fleet or app state). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.index. Params: path (string, required): Absolute path to the repository or directory to index.
 - **code.pvt.octocode.search** [read] Semantic code search across indexed repositories using Octocode. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.search. Params: query (string, required): Natural language or code search query; repo (string enum cloudy-t-infra\|cloudy-u-desktop\|cloudy-u-containers\|cloudy-u-android\|cloudy-u-linux\|cloudy-u-containers_cgc\|cloudy-h-webapps-mob\|cloudy-h-webapps-desk\|cloud-me-pub-shared\|cloud-me-pub-profiles-prf-prs\|cloud-me-pub-profiles-_lnktree\|cloud-me-pub-profiles-leaf.y\|… (22), required): Repository to search in; mode (string enum all\|code\|docs\|text): Search mode (default: all); format (string enum json\|md\|text): Output format (default: text); threshold (number): Similarity threshold 0.0-1.0 (higher = stricter, default: 0.3).
+- **code.pvt.octocode.status** [read] Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.status. Params: none.
 ### dagu
 
 - **dagu.errors** [read] Dagu: failed DAGs in last 24h. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method workflows_dagu_errors. Params: none.
@@ -1084,6 +1086,7 @@ Tools: 621 in 121 groups. Access: read = changes nothing; write = changes fleet/
 - services/cgc.octocode.graphrag
 - services/cgc.octocode.index
 - services/cgc.octocode.search
+- services/cgc.octocode.status
 - services/google_personal
 - services/knowledge.config
 - services/knowledge.docs

@@ -28,11 +28,11 @@ jobs:
     needs: guard
     runs-on: ubuntu-latest
     env:
-      TOKEN: ${{ secrets.CLOUD_WEBAPPS_DISPATCH_TOKEN }}
+      TOKEN: ${{ secrets.GH_TOKEN_REPO }}
     steps:
       - if: env.TOKEN != ''
         run: |
           curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/diegonmarcos/cloudy-h-webapps/dispatches -d '{"event_type":"fallback-services-bump"}'
       - if: env.TOKEN == ''
-        run: echo "CLOUD_WEBAPPS_DISPATCH_TOKEN not set; cloud-h-webapps picks the change up on its schedule"
+        run: echo "GH_TOKEN_REPO not set; cloud-h-webapps picks the change up on its schedule"

@@ -1,0 +1,93 @@
+{
+  "name": "matrix-mautrix-instagram",
+  "taxonomy": {
+    "group": "Cloud Apps",
+    "category": "Inboxes"
+  },
+  "description": "mautrix Instagram bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links an Instagram account (Instagram login).",
+  "dns": "matrix-mautrix-instagram.mesh.diegonmarcos.com",
+  "category": "app",
+  "timezone": "Europe/Madrid",
+  "build": {
+    "include_cloud_data": "true"
+  },
+  "deploy": {
+    "host": "oci-apps",
+    "remote_path": "/opt/containers/matrix-mautrix-instagram",
+    "excludes": [
+      "data"
+    ],
+    "compose_flags": "--build"
+  },
+  "compose": {
+    "pre_hook": "assets/compose-pre-hook.sh"
+  },
+  "secrets": {
+    "escape_dollars": true
+  },
+  "monitoring": {
+    "tls_check": false,
+    "dns_check": false,
+    "endpoint_check": false
+  },
+  "backup": {
+    "enabled": true,
+    "volumes": [
+      "mautrix_instagram_data"
+    ]
+  },
+  "ports": {
+    "app": 29330
+  },
+  "containers": {
+    "app": {
+      "container_name": "Cloud_Inboxes_Mautrix-Instagram",
+      "short_name": "Mautrix-Instagram",
+      "old_name": "mautrix-instagram",
+      "image": "ghcr.io/diegonmarcos/matrix-mautrix-instagram-binaries:latest",
+      "port": 29330,
+      "port_env": null,
+      "dns": "matrix-mautrix-instagram.mesh.diegonmarcos.com",
+      "public": false,
+      "healthcheck": "/_matrix/mau/live",
+      "monitoring": null,
+      "volumes": [
+        "./data:/data"
+      ],
+      "env_file": true,
+      "depends_on": [],
+      "resources": null,
+      "read_only": false,
+      "db_path": "/data/mautrix-instagram.db",
+      "protocol": "http"
+    }
+  },
+  "docker": {
+    "registry": "ghcr.io/diegonmarcos",
+    "image": "matrix-mautrix-instagram",
+    "dockerfile": "Dockerfile",
+    "arch": "arm64",
+    "labels": {
+      "org.opencontainers.image.source": "https://github.com/diegonmarcos/cloudy-u-containers/tree/main/user-comm_matrix-mautrix-instagram",
+      "org.opencontainers.image.licenses": "AGPL-3.0-or-later",
+      "io.diegonmarcos.upstream.source": "https://github.com/mautrix/meta",
+      "io.diegonmarcos.source-offer": "https://github.com/diegonmarcos/cloudy-u-containers/blob/main/LICENSING.md#6a-source-offers-839"
+    }
+  },
+  "upstream_image": "dock.mau.dev/mautrix/meta:ig-latest",
+  "resources": {
+    "mem_reservation": "64M"
+  },
+  "api": {
+    "type": "no-api"
+  },
+  "tests": {
+    "token-pair-follows-sops": {
+      "cmd": "bash test-compose-pre-hook.sh",
+      "cwd": "src"
+    }
+  },
+  "health": {
+    "path": "/_matrix/mau/live"
+  }
+}

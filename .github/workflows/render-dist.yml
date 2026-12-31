@@ -259,6 +259,16 @@ jobs:
           echo "pushed $(git rev-parse --short HEAD)"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # cloudy-t-infra's a0_docs/url-exposure.md describes the committed Caddyfiles and its lint is red while it lags:
+      # a commit of a new Caddy render has its gen-configs rewrite the table, whoever asked for the render.
+      - name: Refresh the exposure table in cloudy-t-infra after a new Caddy render
+        if: steps.push.outputs.sha != '' && contains(steps.diff.outputs.rendered, 'infra-sec_caddy')
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
+        run: |
+          gh api -X POST repos/diegonmarcos/cloudy-t-infra/actions/workflows/ship-gen-configs.yml/dispatches -f ref=main \
+            || echo "::warning::could not dispatch gen-configs; url-exposure.md follows on its next run"
+
       # A render that changes nothing leaves no commit behind, so record what was rendered (#2236): a manual Ship
       # reads refs/courier/rendered/<service> to tell "rendered, dist already fresh" from "still waiting".
       - name: Record the commit each service was rendered from
@@ -271,16 +281,23 @@ jobs:
           # The ref points at an orphan commit whose tree is the one file `sha`: GITHUB_TOKEN may not point a ref at a
           # commit whose workflow files differ from main's (403). Readers: `git cat-file -p <ref>:sha`.
           api="repos/${GITHUB_REPOSITORY}/git"
+          # Explicit && chain: set -e is off inside a function called as an `until` condition.
           mark() {
             local blob tree commit
-            blob=$(gh api -X POST "$api/blobs" -f content="$2" -f encoding=utf-8 --jq .sha)
-            tree=$(jq -n --arg s "$blob" '{tree:[{path:"sha",mode:"100644",type:"blob",sha:$s}]}' | gh api -X POST "$api/trees" --input - --jq .sha)
-            commit=$(jq -n --arg t "$tree" --arg m "rendered $1 from $2" '{message:$m,tree:$t,parents:[]}' | gh api -X POST "$api/commits" --input - --jq .sha)
-            gh api -X PATCH "$api/refs/courier/rendered/$1" -f sha="$commit" -F force=true >/dev/null \
-              || gh api -X POST "$api/refs" -f ref="refs/courier/rendered/$1" -f sha="$commit" >/dev/null
+            blob=$(gh api -X POST "$api/blobs" -f content="$2" -f encoding=utf-8 --jq .sha) &&
+            tree=$(jq -n --arg s "$blob" '{tree:[{path:"sha",mode:"100644",type:"blob",sha:$s}]}' | gh api -X POST "$api/trees" --input - --jq .sha) &&
+            commit=$(jq -n --arg t "$tree" --arg m "rendered $1 from $2" '{message:$m,tree:$t,parents:[]}' | gh api -X POST "$api/commits" --input - --jq .sha) &&
+            { gh api -X PATCH "$api/refs/courier/rendered/$1" -f sha="$commit" -F force=true >/dev/null \
+              || gh api -X POST "$api/refs" -f ref="refs/courier/rendered/$1" -f sha="$commit" >/dev/null; }
           }
+          # The REST API can answer with an empty body ("unexpected end of JSON input", run 52832245889): retry.
           for SERVICE in $RENDERED; do
-            mark "$SERVICE" "$SRC_FULL"
+            try=1
+            until mark "$SERVICE" "$SRC_FULL"; do
+              [ "$try" -lt 5 ] || { echo "::error::$SERVICE: could not record the rendered commit"; exit 1; }
+              echo "::warning::$SERVICE: recording the rendered commit failed (try $try), retrying"
+              sleep $((try * 5)); try=$((try + 1))
+            done
           done
 
   # Red when any service did not render (#2412); the ones that did are already committed by the commit job.

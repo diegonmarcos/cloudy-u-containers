@@ -9,6 +9,8 @@ export interface DeclaredApk {
   label: string;
   /** Android applicationId, e.g. "com.diegonmarcos.clouddrive". */
   package: string;
+  /** #2495 folded into another app: it keeps its own log name (the label) but no longer owns its package's Telemetry id. */
+  retired?: boolean;
 }
 
 /** The id Telemetry derives from a package (libs:core Telemetry.appId): tail after "com.diegonmarcos.", dots to '-'. */
@@ -20,12 +22,13 @@ export function telemetryAppId(pkg: string): string {
 /**
  * The declared route name for [raw] under [kind], or null when it is not declared. An APK is
  * reachable by its label ("cloud-drive") or by the id Telemetry derives from its package
- * ("clouddrive"), so the crash handler needs no per-app wiring; both land on the label.
+ * ("clouddrive"), so the crash handler needs no per-app wiring; both land on the label. Retired
+ * entries share their successor's package, so only their label reaches them.
  */
 export function resolveName(kind: AppKind, raw: string, apks: DeclaredApk[], containers: string[]): string | null {
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(raw)) return null;
   if (kind === "containers") return containers.includes(raw) ? raw : null;
-  const hit = apks.find((a) => a.label === raw || telemetryAppId(a.package) === raw);
+  const hit = apks.find((a) => a.label === raw) ?? apks.find((a) => !a.retired && telemetryAppId(a.package) === raw);
   return hit ? hit.label : null;
 }
 

@@ -80,7 +80,7 @@ function tfOf(): Promise<Record<string, TfVm>> {
 }
 
 function declaredApks(): DeclaredApk[] {
-  try { return (JSON.parse(readFileSync(new URL("../declared-apks.json", import.meta.url), "utf8")) as { apks: DeclaredApk[] }).apks; } catch { return []; }
+  try { return (JSON.parse(readFileSync(new URL("../declared-apks.json", import.meta.url), "utf8")) as { apks: Array<DeclaredApk & { retired?: boolean }> }).apks.filter((a) => !a.retired); } catch { return []; }
 }
 
 /** Declared devices that are phones (the consolidated config's electronics, when it has them) plus every phone that reports. */

@@ -7,8 +7,12 @@
 #    <db>/<project-hash>/storage/graphrag_relationships.lance (edges)
 #    <db>/<project-hash>/storage/graphrag_git_metadata.lance  (commit_hash)
 #
-#  Repo→project-hash mapping is deterministic: the project dir whose
-#  graphrag_git_metadata.commit_hash == `git -C /repos/<repo> rev-parse HEAD`.
+#  Repo→project dir: the index names its own repo. The producer writes
+#  <project>/.cgc-status-<phase>.json {"repo": ...} into every per-repo index and
+#  it travels with the DB. An index built on the box has no such file; its dir is
+#  then the one octocode keys /repos/<repo> to (sha256 of the normalized origin).
+#  Nothing is ever matched by file paths or commits: the fleet repos share
+#  mirrored files, so a guess labels another repo's graph as this one's.
 #
 #  Emits the EXACT kg-ingest delta shape ({nodes:[{table,id,key,properties}],
 #  edges:[{table,from,to,properties}]}) consumed by kg-ingest.mjs → SurrealDB.
@@ -21,7 +25,7 @@
 #           size_lines,language,hash,embedding
 #    rels : id,source,target,relation_type,description,confidence,weight
 # ──────────────────────────────────────────────────────────────────────────
-import os, sys, re, json, subprocess
+import glob, hashlib, os, sys, re, json, subprocess
 import lance
 
 DBROOT     = (os.environ.get("OCTOCODE_HOME", "/home/appuser")).rstrip("/") + "/.local/share/octocode"
@@ -42,58 +46,59 @@ def ident(s):
     """SurrealDB edge-table name must be a bare identifier (kg-ingest does ->T-> unquoted)."""
     return re.sub(r"[^a-zA-Z0-9_]", "_", str(s or "related")) or "related"
 
-def find_project_dir(repo, commit):
-    # octocode keys a project by sha256(normalized origin remote URL)[:16] — NOT
-    # by git-root path, and NOT by the indexed commit (verified octocode 0.12.2
-    # src/storage.rs:60-84,110-140; path hash is only a fallback for remote-less
-    # repos). Either way the key is opaque to us here, and the commit drifts (a
-    # pull/submodule bump after indexing), so: (1) try an exact commit_hash match
-    # (fast/unambiguous); (2) fall back to matching the project dir whose sampled
-    # node paths actually exist under /repos/<repo> (path-keyed, drift-proof).
-    # Without the fallback, a drifted repo (e.g. front) is skipped. Consequence of
-    # the URL-based key: a fork/mirror/remote-less clone of a repo hashes to a
-    # DIFFERENT project dir, so a restored index built under the original remote
-    # is silently invisible here (find_project_dir just finds no matching dir).
+def git_url_key(url):
+    """octolib normalize_git_url (octocode 0.22): host/org/repo, lowercased, no scheme, userinfo or .git."""
+    url = url.strip().removesuffix(".git")
+    if "://" in url:
+        url = re.sub(r"^[^/]*@", "", url.split("://", 1)[1])
+    else:
+        url = re.sub(r"^[^@]*@([^:]*):", r"\1/", url)
+    return url.lower()
+
+def project_key(repo):
+    """The project id octocode gives /repos/<repo> (octolib path_to_id)."""
+    path = f"{REPOS_ROOT}/{repo}"
+    try:
+        source = git_url_key(subprocess.check_output(["git", "-C", path, "remote", "get-url", "origin"],
+                                                     stderr=subprocess.DEVNULL).decode())
+    except Exception:
+        source = ""
+    return hashlib.sha256((source or os.path.realpath(path)).encode()).hexdigest()[:16]
+
+def index_repo(project):
+    """The repo the index itself says it holds (.cgc-status-<phase>.json "repo"), or None when it says nothing."""
+    names = set()
+    for f in glob.glob(os.path.join(glob.escape(project), ".cgc-status-*.json")):
+        try:
+            with open(f) as fh:
+                name = json.load(fh).get("repo")
+        except Exception as e:
+            print(f"[export] {f}: unreadable ({e})", file=sys.stderr)
+            continue
+        if name:
+            names.add(name)
+    return names.pop() if len(names) == 1 else None
+
+def find_project_dir(repo):
+    """storage/ of the graph the index labels as `repo`, or None."""
     if not os.path.isdir(DBROOT):
         return None
-    cands, broken = [], []
-    for d in sorted(os.listdir(DBROOT)):
-        sd = os.path.join(DBROOT, d, "storage")
-        nodes_t = os.path.join(sd, "graphrag_nodes.lance")
-        if not os.path.isdir(nodes_t):
-            # A project dir with storage but NO graphrag_nodes = graphrag ran but
-            # persisted nothing (octocode checkpoint silent-drop class). Surfacing
-            # these here turns "NO project dir — skip" from a misleading
-            # commit-drift smell into the actual diagnosis: needs force reindex.
-            if os.path.isdir(sd):
-                broken.append(d)
-            continue
-        meta = os.path.join(sd, "graphrag_git_metadata.lance")
-        try:
-            rows = lance.dataset(meta).to_table().to_pylist()
-            if rows and str(rows[0].get("commit_hash", "")) == commit:
-                return sd
-        except Exception:
-            pass
-        cands.append((sd, nodes_t))
-    repo_root = f"{REPOS_ROOT}/{repo}"
-    best, best_hits = None, 0
-    for sd, nodes_t in cands:
-        try:
-            sample = lance.dataset(nodes_t).to_table().to_pylist()[:25]
-        except Exception:
-            continue
-        hits = sum(1 for n in sample if n.get("path") and os.path.exists(os.path.join(repo_root, n["path"])))
-        if hits > best_hits:
-            best, best_hits = sd, hits
-    if best_hits >= 5:
-        return best
-    print(f"[export] {repo}: no commit match among {len(cands)} project(s) with graphrag_nodes "
-          f"(best path-overlap {best_hits}/25 vs {repo_root}); "
-          f"{len(broken)} project dir(s) have storage but NO graphrag_nodes {broken[:4]} "
-          f"— if this repo's project is among them, graphrag persisted nothing: force reindex it",
-          file=sys.stderr)
-    return None
+    keyed = os.path.join(DBROOT, project_key(repo))
+    named = [os.path.join(DBROOT, d) for d in sorted(os.listdir(DBROOT))]
+    named = [p for p in named if index_repo(p) == repo]
+    if keyed in named:
+        named = [keyed]
+    elif not named and index_repo(keyed) is None:
+        named = [keyed]
+    if len(named) != 1:
+        print(f"[export] {repo}: {len(named)} project dirs could be it — skip", file=sys.stderr)
+        return None
+    sd = os.path.join(named[0], "storage")
+    if not os.path.isdir(os.path.join(sd, "graphrag_nodes.lance")):
+        print(f"[export] {repo}: no graphrag_nodes in {sd} — if the repo is indexed, graphrag persisted "
+              f"nothing: force reindex it", file=sys.stderr)
+        return None
+    return sd
 
 def export(repo):
     try:
@@ -103,9 +108,9 @@ def export(repo):
     except Exception as e:
         print(f"[export] {repo}: git rev-parse failed ({e})", file=sys.stderr)
         return None
-    sd = find_project_dir(repo, commit)
+    sd = find_project_dir(repo)
     if not sd:
-        print(f"[export] {repo}: NO project dir for commit {commit[:8]} — skip", file=sys.stderr)
+        print(f"[export] {repo}: NO graph in the index — skip", file=sys.stderr)
         return None
 
     nrows = lance.dataset(sd + "/graphrag_nodes.lance").to_table().to_pylist()

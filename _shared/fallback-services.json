@@ -957,6 +957,33 @@
       "bearer": false
     },
     {
+      "slug": "matrix-mautrix-instagram",
+      "dir": "user-comm_matrix-mautrix-instagram",
+      "description": "mautrix Instagram bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links an Instagram account (Instagram login).",
+      "mesh": "matrix-mautrix-instagram.mesh.diegonmarcos.com",
+      "hosts": [],
+      "signin": false,
+      "bearer": false
+    },
+    {
+      "slug": "matrix-mautrix-messenger",
+      "dir": "user-comm_matrix-mautrix-messenger",
+      "description": "mautrix Messenger bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links a Facebook Messenger account (web cookies or Messenger Lite login).",
+      "mesh": "matrix-mautrix-messenger.mesh.diegonmarcos.com",
+      "hosts": [],
+      "signin": false,
+      "bearer": false
+    },
+    {
+      "slug": "matrix-mautrix-signal",
+      "dir": "user-comm_matrix-mautrix-signal",
+      "description": "mautrix Signal bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links a Signal account as a secondary device (QR).",
+      "mesh": "matrix-mautrix-signal.mesh.diegonmarcos.com",
+      "hosts": [],
+      "signin": false,
+      "bearer": false
+    },
+    {
       "slug": "matrix-mautrix-whatsapp",
       "dir": "user-comm_matrix-mautrix-whatsapp",
       "description": "mautrix-whatsapp bridge (appservice) for the Continuwuity homeserver. WG-only, no public route. Links a WhatsApp account via QR into Matrix.",

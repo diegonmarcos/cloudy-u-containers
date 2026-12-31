@@ -33,7 +33,10 @@ ok(RT.endpoints.filter((e) => e.auth === 'none').map((e) => e.path).join() === '
 ok(!RT.repos.list.some((r) => /vault/i.test(r.name + r.ssh)), 'a vault repo is never declared');
 ok(raw.dns === 'cloud-me-api.mesh.diegonmarcos.com' && !raw.domain && !raw.proxy && !raw.containers.app.proxy && raw.containers.app.public === true, 'mesh address only: dns cloud-me-api.mesh.diegonmarcos.com (container public:true = a mesh .app route), no public domain or edge proxy route');
 ok(!JSON.stringify(raw).includes('wg_only'), 'WG-only is the fleet default, never overridden here');
-for (const [n, d] of Object.entries(raw.runtime.datasets)) if (!n.startsWith('_')) ok(d.builtin && existsSync(join(HERE, 'code', d.builtin)), `dataset ${n} is a builtin file that exists`);
+// Every dataset is a builtin file, except the Cloud Drive web lists (#2490): private, so read from the configs repo, each pinned here.
+const REPO_BACKED = Object.fromEntries(['connections', 'remotes', 'repos'].map((n) => [`drive-${n}`, { repo: 'cloud-me_configs', path: `drive/${n}.json` }]));
+for (const [n, d] of Object.entries(raw.runtime.datasets)) if (!n.startsWith('_') && !REPO_BACKED[n]) ok(d.builtin && existsSync(join(HERE, 'code', d.builtin)), `dataset ${n} is a builtin file that exists`);
+for (const [n, d] of Object.entries(REPO_BACKED)) ok(JSON.stringify(raw.runtime.datasets[n]) === JSON.stringify(d), `dataset ${n} is the declared private file`);
 try { execFileSync(process.execPath, [join(HERE, 'gen-c3-datasets.mjs'), '--check'], { stdio: 'pipe' }); ok(true, ''); } catch (e) { ok(false, `datasets are stale: ${e.stderr}`); }
 { const d = clone(); delete d.runtime.files; // the filter's own regexes legitimately name key markers
   ok(!JSON.stringify(d).match(/BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20}|github_pat_/), 'no secret material in build.json'); }

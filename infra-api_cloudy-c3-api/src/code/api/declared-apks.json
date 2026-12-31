@@ -3,39 +3,42 @@
   "apks": [
     {
       "label": "c3-morpheus",
-      "package": "com.diegonmarcos.morpheus",
-      "dir": "ac_c3-morpheus",
-      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/C3-Morpheus.apk",
+      "package": "com.diegonmarcos.cloudc3",
+      "dir": "ac_cloud-c3",
+      "release_url": null,
       "backends": [
         {
           "id": "c3-infra-api",
           "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
         }
-      ]
+      ],
+      "retired": true
     },
     {
       "label": "c3-watchdog",
-      "package": "com.diegonmarcos.watchdog",
-      "dir": "ac_c3-watchdog",
-      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/C3-Watchdog.apk",
+      "package": "com.diegonmarcos.cloudc3",
+      "dir": "ac_cloud-c3",
+      "release_url": null,
       "backends": [
         {
           "id": "c3-infra-api",
           "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
         }
-      ]
+      ],
+      "retired": true
     },
     {
       "label": "c3-watchtower",
-      "package": "com.diegonmarcos.watchtower",
-      "dir": "ac_c3-watchtower",
-      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/C3-WatchTower.apk",
+      "package": "com.diegonmarcos.cloudc3",
+      "dir": "ac_cloud-c3",
+      "release_url": null,
       "backends": [
         {
           "id": "c3-infra-api",
           "url": "http://c3-infra-api.mesh.diegonmarcos.com:8081/health"
         }
-      ]
+      ],
+      "retired": true
     },
     {
       "label": "capital-stack-finterminal",
@@ -52,6 +55,13 @@
           "url": "http://news-gdelt.mesh.diegonmarcos.com:3019/health"
         }
       ]
+    },
+    {
+      "label": "cg-zirkusverse",
+      "package": "com.diegonmarcos.zirkusverse",
+      "dir": "ad_CG-Zirkusverse",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/CG-Zirkusverse.apk",
+      "backends": []
     },
     {
       "label": "cg-omniverse",
@@ -219,6 +229,13 @@
       "package": "com.diegonmarcos.mediacenter",
       "dir": "ac_cloud-gallery",
       "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/cloud-gallery.apk",
+      "backends": []
+    },
+    {
+      "label": "cloud-inbox",
+      "package": "com.diegonmarcos.cloudinbox",
+      "dir": "ac_cloud-inbox",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Inbox.apk",
       "backends": []
     },
     {

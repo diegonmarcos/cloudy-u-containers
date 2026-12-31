@@ -235,10 +235,10 @@
    }
   },
   "code.pub.octocode": {
-   "count": 3,
+   "count": 4,
    "readonly": false,
    "access": {
-    "read": 2,
+    "read": 3,
     "write": 1
    }
   },
@@ -265,10 +265,10 @@
    }
   },
   "code.pvt.octocode": {
-   "count": 3,
+   "count": 4,
    "readonly": false,
    "access": {
-    "read": 2,
+    "read": 3,
     "write": 1
    }
   },
@@ -1085,6 +1085,7 @@
   "services/cgc.octocode.graphrag",
   "services/cgc.octocode.index",
   "services/cgc.octocode.search",
+  "services/cgc.octocode.status",
   "services/google_personal",
   "services/knowledge.config",
   "services/knowledge.docs",
@@ -1163,6 +1164,7 @@
    "knowledge.inventory",
    "knowledge.config",
    "knowledge.skill",
+   "cgc.octocode.status",
    "cgc.octocode.search",
    "cgc.octocode.graphrag",
    "cgc.octocode.index",
@@ -1181,6 +1183,7 @@
    "knowledge.inventory",
    "knowledge.config",
    "knowledge.skill",
+   "cgc.octocode.status",
    "cgc.octocode.search",
    "cgc.octocode.graphrag",
    "cgc.octocode.index",
@@ -1326,6 +1329,7 @@
    "knowledge.inventory",
    "knowledge.config",
    "knowledge.skill",
+   "cgc.octocode.status",
    "cgc.octocode.search",
    "cgc.octocode.graphrag",
    "cgc.octocode.index",
@@ -4579,6 +4583,28 @@
    ]
   },
   {
+   "name": "code.pub.octocode.status",
+   "group": "code.pub.octocode",
+   "domain": "code",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time",
+   "description": "Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time. Access: READ-ONLY (changes nothing). Runs as: the code-graph service over the public repos (read-only indexes; knowledge.inventory service_api_call proxies one API call). Backend: cloudy-cgc-pub-mcp tool cgc.octocode.status. Params: none.",
+   "input_schema": {
+    "type": "object",
+    "properties": {}
+   },
+   "keywords": "code search graph",
+   "backend": {
+    "server": "cloudy-cgc-pub-mcp",
+    "tool": "cgc.octocode.status",
+    "params_mode": "direct"
+   },
+   "legacy": [
+    "cloudy-cgc-pub-mcp/cgc.octocode.status"
+   ]
+  },
+  {
    "name": "code.pvt.graph.dependencies",
    "group": "code.pvt.graph",
    "domain": "code",
@@ -5346,6 +5372,28 @@
    },
    "legacy": [
     "cloud-me-cgc-pvt-mcp/cgc.octocode.search"
+   ]
+  },
+  {
+   "name": "code.pvt.octocode.status",
+   "group": "code.pvt.octocode",
+   "domain": "code",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time",
+   "description": "Index status of every repository this server serves: graph nodes and edges, semantic chunks, embedding model and last index time. Access: READ-ONLY (changes nothing). Runs as: the private code-graph service over the cloud-me repos (mesh only). Backend: cloud-me-cgc-pvt-mcp tool cgc.octocode.status. Params: none.",
+   "input_schema": {
+    "type": "object",
+    "properties": {}
+   },
+   "keywords": "private code search graph",
+   "backend": {
+    "server": "cloud-me-cgc-pvt-mcp",
+    "tool": "cgc.octocode.status",
+    "params_mode": "direct"
+   },
+   "legacy": [
+    "cloud-me-cgc-pvt-mcp/cgc.octocode.status"
    ]
   },
   {

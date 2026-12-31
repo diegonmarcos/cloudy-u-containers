@@ -654,6 +654,12 @@ func (b *Broker) webRedirectURI(host string) string {
 			return u
 		}
 	}
+	// A declared sign-in host with no URI of its own borrows the first registered one.
+	for _, h := range b.signInHosts {
+		if h == host && len(b.redirectURIs) > 0 && b.cookieDomain != "" {
+			return b.redirectURIs[0]
+		}
+	}
 	return ""
 }
 
@@ -665,6 +671,12 @@ func (b *Broker) webStart(host string, rd fleetauth.Value) (int, string, string)
 	if ru == "" {
 		return 400, "", ""
 	}
+	host = strings.ToLower(host)
+	sp, err := fleetauth.PyURLSplit(ru)
+	if err != nil {
+		abort()
+	}
+	borrowed := sp.Netloc != host
 	now := b.now()
 	state, verifier, bind, code := "", "", "", 0
 	func() {
@@ -680,7 +692,11 @@ func (b *Broker) webStart(host string, rd fleetauth.Value) (int, string, string)
 			return
 		}
 		state, verifier, bind = b.tokenURLSafe(24), b.tokenURLSafe(48), b.tokenURLSafe(16)
-		b.states[state] = &webState{verifier: verifier, bind: bind, ru: ru, rd: b.safeRD(rd), exp: now + 600}
+		r := b.safeRD(rd)
+		if borrowed && strings.HasPrefix(r, "/") {
+			r = "https://" + host + r // the callback runs on another host: keep the caller's
+		}
+		b.states[state] = &webState{verifier: verifier, bind: bind, ru: ru, rd: r, exp: now + 600, borrowed: borrowed}
 	}()
 	if code != 0 {
 		return code, "", ""
@@ -691,6 +707,9 @@ func (b *Broker) webStart(host string, rd fleetauth.Value) (int, string, string)
 		[2]string{"scope", scope}, [2]string{"state", state}, [2]string{"code_challenge", b64e(sum[:])},
 		[2]string{"code_challenge_method", "S256"}, [2]string{"prompt", "select_account"})
 	cookie := fmt.Sprintf("%s=%s; Path=%s; Max-Age=600; Secure; HttpOnly; SameSite=Lax", stateCookie, bind, b.prefix)
+	if borrowed { // set here, read back on the registered callback host
+		cookie += "; Domain=" + b.cookieDomain
+	}
 	return 302, b.w.str("auth_url", "") + "?" + q, cookie
 }
 
@@ -715,6 +734,9 @@ func (b *Broker) webCallback(query, cookieHeader string) (int, string, []string)
 		}
 	}
 	clear := fmt.Sprintf("%s=; Path=%s; Max-Age=0; Secure; HttpOnly; SameSite=Lax", stateCookie, b.prefix)
+	if st != nil && st.borrowed {
+		clear += "; Domain=" + b.cookieDomain
+	}
 	if st == nil || st.exp <= b.now() || bind == "" || !fleetauth.CompareDigest(bind, st.bind) {
 		return 400, "Sign-in expired or invalid. Start again.", []string{clear}
 	}

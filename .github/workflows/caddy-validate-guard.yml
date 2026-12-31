@@ -74,7 +74,7 @@ jobs:
       - name: Take the documents derived from this commit (decl-apply only)
         if: ${{ inputs.derive_run != '' }}
         env:
-          GH_TOKEN: ${{ secrets.CLOUD_INFRA_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN_REPO }}
           RUN: ${{ inputs.derive_run }}
         run: |
           set -euo pipefail

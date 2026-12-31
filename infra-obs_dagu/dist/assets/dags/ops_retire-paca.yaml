@@ -1,0 +1,27 @@
+# ops_retire-paca: ONE-SHOT, no schedule, started by hand. Retires the paca stack left on oci-apps after #839:
+# pg_dump of paca-postgres plus a tar of each of its five volumes into /var/backups/retired/paca and the restic store of
+# ops_backup-databases (tag paca-retire, which its `forget --tag databases` never prunes), test restore from the store,
+# then, only with APPLY=yes, removal of the six containers and their network. The five volumes are kept.
+# Run 2026-12-30: snapshot 761675ba, restore verified (58 tables, 104 rows), containers removed, five volumes kept.
+# sha256 paca-postgres.dump 765ab8de13eabc657049ce6ea1c163cdb865c1791211af362f05230b7b1ae3cd; all sums: SHA256SUMS in the snapshot.
+# APPLY=no (default) backs up and verifies only; it stops the stack. Logic: lib/retire-paca.sh. Test: test_ops_retire-paca.py.
+env:
+  - PACA_LIB: /var/lib/dagu/dags/lib
+  - RUSTIC_REPO: "s3:https://axpmn3qtq4ig.compat.objectstorage.eu-marseille-1.oraclecloud.com/cloud-backups-db"
+params:
+  - APPLY: "no"
+max_active_runs: 1
+mail_on:
+  failure: true
+  success: false
+steps:
+  - name: retire-oci-apps
+    command: |
+      SSH="ssh -i /home/dagu/.ssh/vault_id_rsa -o StrictHostKeyChecking=no -o ConnectTimeout=30 -o ServerAliveInterval=10 -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+      {
+        printf "export AWS_ACCESS_KEY_ID='%s'\n" "$(printenv BACKUP_S3_ACCESS_KEY)"
+        printf "export AWS_SECRET_ACCESS_KEY='%s'\n" "$(printenv BACKUP_S3_SECRET_KEY)"
+        printf "export RESTIC_PASSWORD='%s'\n" "$(printenv RUSTIC_PASSWORD)"
+        printf "export RESTIC_REPOSITORY='%s' AWS_DEFAULT_REGION=eu-marseille-1\n" "$RUSTIC_REPO"
+        cat "$PACA_LIB/retire-paca.sh"
+      } | $SSH ubuntu@10.0.0.6 "bash -s -- $APPLY"
