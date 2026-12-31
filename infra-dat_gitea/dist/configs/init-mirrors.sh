@@ -483,6 +483,7 @@ converge_mirror cloud-me-pub-profiles-nexus.z https://github.com/diegonmarcos/cl
 converge_mirror cloud-me-pub-profiles-prf-prs https://github.com/diegonmarcos/cloud-me-pub-profiles-prf-prs.git false
 converge_mirror cloud-me-pub-profiles-stark.x https://github.com/diegonmarcos/cloud-me-pub-profiles-stark.x.git false
 converge_mirror cloud-me-pub-shared https://github.com/diegonmarcos/cloud-me-pub-shared.git false
+converge_mirror cloud-me-pub-stack https://github.com/diegonmarcos/cloud-me-pub-stack.git false
 converge_mirror cloud-me-pvt-___ https://github.com/diegonmarcos/cloud-me-pvt-___.git false
 converge_mirror cloud-me-pvt-cgc https://github.com/diegonmarcos/cloud-me-pvt-cgc.git true
 converge_mirror cloud-me-pvt-configs https://github.com/diegonmarcos/cloud-me-pvt-configs.git true
@@ -498,7 +499,6 @@ converge_mirror cloudy-t-infra https://github.com/diegonmarcos/cloudy-t-infra.gi
 converge_mirror cloudy-u-android https://github.com/diegonmarcos/cloudy-u-android.git false
 converge_mirror cloudy-u-containers https://github.com/diegonmarcos/cloudy-u-containers.git false
 converge_mirror cloudy-u-containers_cgc https://github.com/diegonmarcos/cloudy-u-containers_cgc.git false
-converge_mirror cloudy-u-desktop https://github.com/diegonmarcos/cloudy-u-desktop.git false
 converge_mirror cloudy-u-linux https://github.com/diegonmarcos/cloudy-u-linux.git false
 converge_mirror cloudy_db_LFS https://github.com/diegonmarcos/cloudy_db_LFS.git true
 converge_mirror cloudy_db_assets-cdn https://github.com/diegonmarcos/cloudy_db_assets-cdn.git false
@@ -515,12 +515,13 @@ converge_mirror z-archived_cloud-me-pvt-legacy https://github.com/diegonmarcos/z
 echo "-- Retiring old-name duplicate mirrors (mirror_policy.retire_duplicates) --"
 retire_duplicate cloud-android cloudy-u-android
 retire_duplicate cloud-h-webapps cloudy-h-webapps-mob
-retire_duplicate cloud-infra-desktop cloudy-u-desktop
+retire_duplicate cloud-infra-desktop cloud-me-pub-stack
 retire_duplicate cloud-t-infra cloudy-t-infra
 retire_duplicate cloud-u-android cloudy-u-android
-retire_duplicate cloud-unix cloudy-u-desktop
+retire_duplicate cloud-unix cloud-me-pub-stack
 retire_duplicate cloud-webapps cloudy-h-webapps-mob
 retire_duplicate cloudy-h-webapps cloudy-h-webapps-mob
+retire_duplicate cloudy-u-desktop cloud-me-pub-stack
 # Step 4b: per-repo mirror interval overrides (build.json gitea.mirror_interval_overrides)
 converge_interval cloud-me-pvt-my-ai 10m
 converge_interval cloud-me-pvt-tasks 10m

@@ -4,7 +4,7 @@ env:
   # GITHUB_TOKEN (it reads the runs of all six repos) reaches the step through DAGU_ENV_PASSTHROUGH (compose.nix). It is never a
   # `X: ${X}` env entry: a scheduled run resolves that at load time without the container environment and hands the step the literal text.
   - GH_ORG: diegonmarcos
-  - GH_REPOS: cloudy-t-infra,cloudy-u-containers,cloudy-u-android,cloudy-u-desktop,cloudy-h-webapps-mob,cloudy-a-docs
+  - GH_REPOS: cloudy-t-infra,cloudy-u-containers,cloudy-u-android,cloud-me-pub-stack,cloudy-h-webapps-mob,cloudy-a-docs
   # #2348 proof runs (notify-policy alert_layout.report_routing.proof_workflows; parity: cloudy-t-infra test_alert_layout.sh): workflow
   # files whose result never posts to an alert topic. DISPATCH: only a hand-started run is a proof (a push run of the same file is a guard
   # and still alerts). ALWAYS: every run is a proof leg.
