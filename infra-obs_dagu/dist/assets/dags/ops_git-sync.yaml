@@ -47,7 +47,8 @@ steps:
         echo "=== Syncing $DIR (from $REMOTE) ==="
         GITEA_URL=-
         if ! $SSH "$OCI_APPS" "sudo test -d /var/lib/docker/volumes/$REPOS_VOLUME/_data/$DIR/.git"; then
-          PLAN=$($SSH "$OCI_APPS" "sudo python3 - --new '$DIR' '$REMOTE' '$GITEA_BASE' '$PRIVATE_SKIP'" < "$LIB/git-partial-plan.py")
+          # REFUSE exits 3 = take a full clone; under the step's set -e it would otherwise end the whole pass
+          PLAN=$($SSH "$OCI_APPS" "sudo python3 - --new '$DIR' '$REMOTE' '$GITEA_BASE' '$PRIVATE_SKIP'" < "$LIB/git-partial-plan.py") || true
           echo "plan: $PLAN"
           case "$PLAN" in URL=*) GITEA_URL=${PLAN#URL=} ;; esac
         fi
