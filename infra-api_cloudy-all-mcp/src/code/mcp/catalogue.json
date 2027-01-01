@@ -452,11 +452,11 @@
    }
   },
   "github.actions": {
-   "count": 12,
+   "count": 14,
    "readonly": false,
    "access": {
     "read": 9,
-    "write": 3
+    "write": 5
    }
   },
   "github.ghcr": {
@@ -464,6 +464,14 @@
    "readonly": false,
    "access": {
     "admin": 1
+   }
+  },
+  "github.pages": {
+   "count": 2,
+   "readonly": false,
+   "access": {
+    "admin": 1,
+    "read": 1
    }
   },
   "github.release": {
@@ -8856,6 +8864,54 @@
    ]
   },
   {
+   "name": "github.actions.dispatch",
+   "group": "github.actions",
+   "domain": "github",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "GHA: dispatch ONE workflow of any repo (gh workflow run).",
+   "description": "GHA: dispatch ONE workflow of any repo (gh workflow run). WRITE action — audited. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method workflows_gha_dispatch. Params: repo (string, required): owner/repo; workflow (string, required): Workflow ID, file name (ship.yml) or exact name; ref (string): Branch or tag to run on (default: main); inputs (object): workflow_dispatch inputs; booleans as 'true'/'false'.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "repo": {
+      "type": "string",
+      "description": "owner/repo"
+     },
+     "workflow": {
+      "type": "string",
+      "description": "Workflow ID, file name (ship.yml) or exact name"
+     },
+     "ref": {
+      "type": "string",
+      "description": "Branch or tag to run on (default: main)"
+     },
+     "inputs": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "workflow_dispatch inputs; booleans as 'true'/'false'"
+     }
+    },
+    "required": [
+     "repo",
+     "workflow"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "ci workflow dispatch run github actions",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "workflows_gha_dispatch",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#workflows_gha_dispatch"
+   ]
+  },
+  {
    "name": "github.actions.errors",
    "group": "github.actions",
    "domain": "github",
@@ -8928,6 +8984,43 @@
    "legacy": [
     "cloudy-c3-mcp/infra_devops#workflows_gha_ok",
     "devops.workflows.gha_ok"
+   ]
+  },
+  {
+   "name": "github.actions.rerun",
+   "group": "github.actions",
+   "domain": "github",
+   "access": "write",
+   "readonly_group": false,
+   "summary": "GHA: re-run a WHOLE finished run (gh run rerun).",
+   "description": "GHA: re-run a WHOLE finished run (gh run rerun). WRITE action — audited. Refused while the run is still in progress. Access: WRITE (changes fleet or app state). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method workflows_gha_rerun. Params: repo (string, required): owner/repo; run_id (string, required): Run database ID.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "repo": {
+      "type": "string",
+      "description": "owner/repo"
+     },
+     "run_id": {
+      "type": "string",
+      "description": "Run database ID"
+     }
+    },
+    "required": [
+     "repo",
+     "run_id"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "ci workflow dispatch run github actions",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "workflows_gha_rerun",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#workflows_gha_rerun"
    ]
   },
   {
@@ -9204,6 +9297,91 @@
    "legacy": [
     "cloudy-c3-mcp/infra_obs#vps_ghcr",
     "obs.debug.vps_ghcr"
+   ]
+  },
+  {
+   "name": "github.pages.enable",
+   "group": "github.pages",
+   "domain": "github",
+   "access": "admin",
+   "readonly_group": false,
+   "summary": "GitHub Pages: enable the site of a repo, or change the build type of an enabled one.",
+   "description": "GitHub Pages: enable the site of a repo, or change the build type of an enabled one. ADMIN / WRITE action — audited; publishes the repo's content. Access: ADMIN / WRITE (changes credentials, IAM, repos or secrets, or runs an arbitrary command). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method repo_pages_enable. Params: repo (string, required): owner/repo; build_type (string enum workflow|legacy, required): workflow = published by GitHub Actions; legacy = built from a branch; branch (string): legacy only: source branch (default: main); path (string enum /|/docs): legacy only: source folder (default: /).",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "repo": {
+      "type": "string",
+      "description": "owner/repo"
+     },
+     "build_type": {
+      "type": "string",
+      "enum": [
+       "workflow",
+       "legacy"
+      ],
+      "description": "workflow = published by GitHub Actions; legacy = built from a branch"
+     },
+     "branch": {
+      "type": "string",
+      "description": "legacy only: source branch (default: main)"
+     },
+     "path": {
+      "type": "string",
+      "enum": [
+       "/",
+       "/docs"
+      ],
+      "description": "legacy only: source folder (default: /)"
+     }
+    },
+    "required": [
+     "repo",
+     "build_type"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "github pages enable publish site build type",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "repo_pages_enable",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#repo_pages_enable"
+   ]
+  },
+  {
+   "name": "github.pages.status",
+   "group": "github.pages",
+   "domain": "github",
+   "access": "read",
+   "readonly_group": false,
+   "summary": "GitHub Pages: a repo's site status, URL, build type and source.",
+   "description": "GitHub Pages: a repo's site status, URL, build type and source. Read-only. Access: READ-ONLY (changes nothing). Runs as: the cloud-infra-mcp service on oci-apps: root in its container, the fleet SSH key to every VM, the fleet GitHub token, and the fleet's own cloud CLI logins (gcloud, oci, hcloud, Cloudflare token). Backend: cloudy-c3-mcp tool infra_devops method repo_pages_status. Params: repo (string, required): owner/repo.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "repo": {
+      "type": "string",
+      "description": "owner/repo"
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "additionalProperties": false
+   },
+   "keywords": "github pages site status url",
+   "backend": {
+    "server": "cloudy-c3-mcp",
+    "tool": "infra_devops",
+    "method": "repo_pages_status",
+    "params_mode": "object"
+   },
+   "legacy": [
+    "cloudy-c3-mcp/infra_devops#repo_pages_status"
    ]
   },
   {

@@ -9,7 +9,7 @@ import { audit } from "../../shared/libs/audit.js";
 import { jevFlake } from "../../shared/libs/jev-flake.js";
 import {
   validRepo, validId, validArtifactName, safeRelPath, planInline, rerunnable,
-  validSha, cancellable, grepLines,
+  validSha, cancellable, grepLines, dispatchArgs, pagesArgs,
   ARTIFACT_MAX_BYTES, ARTIFACT_INLINE_MAX_BYTES, ARTIFACT_FILE_MAX_BYTES,
 } from "../../shared/libs/gha-policy.js";
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
@@ -997,6 +997,86 @@ export function registerWorkflowTools(server: McpServer): void {
       if (!r.ok) { audit("devops.workflows.gha_rerun_job", auditTarget, `FAILED ${r.stderr.trim().slice(0, 200)}`); return `ERROR: ${ghError(r.stderr)}`; }
       audit("devops.workflows.gha_rerun_job", auditTarget, `OK "${job.name}"${debug ? " (debug)" : ""}`);
       return `Re-run requested for job ${jobId} "${job.name}" of run ${runId} (${target}). Follow it with devops.workflows.gha_run. (audited)`;
+    }),
+  );
+
+  // ── Dispatch / whole-run re-run / GitHub Pages ──
+  server.tool(
+    "devops.workflows.gha_dispatch",
+    "GHA: dispatch ONE workflow of any repo (gh workflow run). WRITE action — audited.",
+    {
+      repo: z.string().describe("owner/repo"),
+      workflow: z.string().describe("Workflow ID, file name (ship.yml) or exact name"),
+      ref: z.string().optional().describe("Branch or tag to run on (default: main)"),
+      inputs: z.record(z.string()).optional().describe("workflow_dispatch inputs; booleans as 'true'/'false'"),
+    },
+    ({ repo, workflow, ref, inputs }) => safeRun(async () => {
+      const auditTarget = `${repo}/${workflow}@${ref ?? "main"}`;
+      const args = dispatchArgs(repo, workflow, ref ?? "main", inputs);
+      if (!args) { audit("devops.workflows.gha_dispatch", auditTarget, "REFUSED invalid argument"); return "Invalid repo, workflow, ref or input name."; }
+      const r = await gh(args, 30_000);
+      if (!r.ok) { audit("devops.workflows.gha_dispatch", auditTarget, `FAILED ${r.stderr.trim().slice(0, 200)}`); return `ERROR: ${ghError(r.stderr)}`; }
+      audit("devops.workflows.gha_dispatch", auditTarget, "OK");
+      return `Dispatched ${workflow} on ${ref ?? "main"} (${repo}). Follow it with devops.workflows.gha_runs. (audited)`;
+    }),
+  );
+
+  server.tool(
+    "devops.workflows.gha_rerun",
+    "GHA: re-run a WHOLE finished run (gh run rerun). WRITE action — audited. Refused while the run is still in progress.",
+    {
+      repo: z.string().describe("owner/repo"),
+      run_id: z.string().describe("Run database ID"),
+    },
+    ({ repo, run_id }) => safeRun(async () => {
+      const auditTarget = `${repo}#${run_id}`;
+      const bad = badArgs(repo, run_id);
+      if (bad) { audit("devops.workflows.gha_rerun", auditTarget, `REFUSED ${bad}`); return bad; }
+      const v = await gh(["run", "view", run_id, "--repo", repo, "--json", "status"], 30_000);
+      if (!v.ok) return `ERROR: ${ghError(v.stderr)}`;
+      let run: { status?: string };
+      try { run = JSON.parse(v.stdout); } catch { return "Could not parse run."; }
+      if (!rerunnable(run.status)) {
+        audit("devops.workflows.gha_rerun", auditTarget, `REFUSED run ${run.status}`);
+        return `Run ${run_id} is ${run.status}; it can be re-run only after it completes.`;
+      }
+      const r = await gh(["run", "rerun", run_id, "--repo", repo], 30_000);
+      if (!r.ok) { audit("devops.workflows.gha_rerun", auditTarget, `FAILED ${r.stderr.trim().slice(0, 200)}`); return `ERROR: ${ghError(r.stderr)}`; }
+      audit("devops.workflows.gha_rerun", auditTarget, "OK");
+      return `Re-run requested for run ${run_id} (${repo}). (audited)`;
+    }),
+  );
+
+  server.tool(
+    "devops.repo.pages_status",
+    "GitHub Pages: a repo's site status, URL, build type and source. Read-only.",
+    { repo: z.string().describe("owner/repo") },
+    ({ repo }) => safeRun(async () => {
+      if (!validRepo(repo)) return `Invalid repo "${repo}" (want owner/name).`;
+      const r = await gh(["api", `repos/${repo}/pages`], 20_000);
+      if (!r.ok) return /HTTP 404/.test(r.stderr) ? `Pages is not enabled on ${repo}.` : `ERROR: ${ghError(r.stderr)}`;
+      return r.stdout;
+    }),
+  );
+
+  server.tool(
+    "devops.repo.pages_enable",
+    "GitHub Pages: enable the site of a repo, or change the build type of an enabled one. ADMIN / WRITE action — audited; publishes the repo's content.",
+    {
+      repo: z.string().describe("owner/repo"),
+      build_type: z.enum(["workflow", "legacy"]).describe("workflow = published by GitHub Actions; legacy = built from a branch"),
+      branch: z.string().optional().describe("legacy only: source branch (default: main)"),
+      path: z.enum(["/", "/docs"]).optional().describe("legacy only: source folder (default: /)"),
+    },
+    ({ repo, build_type, branch, path }) => safeRun(async () => {
+      const auditTarget = `${repo} ${build_type}`;
+      const args = pagesArgs("POST", repo, build_type, branch, path);
+      if (!args) { audit("devops.repo.pages_enable", auditTarget, "REFUSED invalid argument"); return "Invalid repo or branch."; }
+      let r = await gh(args, 30_000);
+      if (!r.ok && /HTTP 409/.test(r.stderr)) r = await gh(pagesArgs("PUT", repo, build_type, branch, path)!, 30_000);
+      if (!r.ok) { audit("devops.repo.pages_enable", auditTarget, `FAILED ${r.stderr.trim().slice(0, 200)}`); return `ERROR: ${ghError(r.stderr)}`; }
+      audit("devops.repo.pages_enable", auditTarget, "OK");
+      return `Pages set to build_type=${build_type} on ${repo}. Check it with devops.repo.pages_status. (audited)`;
     }),
   );
 

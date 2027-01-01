@@ -5,7 +5,7 @@
    "tools": [
     {
      "name": "infra_devops",
-     "description": "devops; params: see infra_help\nworkflows_all: Full workflow report: GHA + Dagu status, all runs last 24h\nworkflows_gha: GHA x86 runner\nworkflows_gha_errors: GHA: failed runs last 24h with failure logs\nworkflows_gha_ok: GHA: successful runs last 24h\nworkflows_gha_trigger: Trigger GHA workflow(s) on the GHA x86 runner\nworkflows_gha_definition: GHA: show a workflow's YAML definition\nworkflows_gha_runs: GHA: recent runs for one workflow\nworkflows_gha_run: GHA: one run's jobs AND per-step status\nworkflows_gha_run_logs: GHA: a run's logs\nworkflows_gha_cancel: GHA: cancel ONE run that has not completed\nrelease_assets: GitHub release: list a release's assets\nrelease_delete_asset: GitHub release: delete ONE named asset from a release\nworkflows_gha_artifacts: GHA: list a run's artifacts\nworkflows_gha_artifact_download: GHA: download ONE artifact of a run and return its files\nworkflows_gha_rerun_job: GHA: re-run ONE job of a finished run\nworkflows_dagu: Dagu: all DAGs with status, schedule, last run\nworkflows_dagu_errors: Dagu: failed DAGs in last 24h\nworkflows_dagu_ok: Dagu: successful DAGs in last 24h\nworkflows_dagu_trigger: Trigger Dagu DAG(s)\ncf_api_write: Cloudflare API WRITE\ncf_tunnel_route_dns: Equivalent of `cloudflared tunnel route dns <tunnel> <hostname>`: create\ncf_tunnel_route_ip: Equivalent of `cloudflared tunnel route ip add <CIDR> <tunnel>`: route a private network through a tunnel\ncf_cloudflared_write: cloudflared state-changing subcommands\ncf_wrangler_write: wrangler state-changing subcommands\nbuild_service: Run build.sh for a specific service\nbuild_all: Run the root build.sh orchestrator to build all services\nbuild_ship: Run full deployment pipeline on the oci-apps ARM runner: build → secrets → deploy → compose\nbuild_docker: Build and push Docker image for a service on the oci-apps ARM runner\nbuild_secrets_status: Show secrets encryption status for services\nbuild_backup: Trigger backup for a service's data\nrepo_create: Create a GitHub repository via the gh CLI\nrepo_rename: Rename a GitHub repository via the gh CLI\nrepo_delete_branch: Delete a branch\nsecrets_list: List GitHub Actions secret NAMES for a repo\nsecrets_set: Create or update a GitHub Actions secret\nsecrets_delete: Delete a GitHub Actions secret\nssh_check: Test if a VM is reachable via SSH, optionally with system info\nssh_exec: Run an arbitrary shell command on a VM over SSH and return stdout, stderr and the exit code separately\nssh_ps: List processes on a VM\ndocker_ps: List Docker containers on a VM\ndocker_control: Start/stop/restart a container via SSH\ndocker_compose_up: Recreate all containers for a service from its compose file on the VM\ndocker_compose_up_scoped: Serial pull+up via the deployed engine\ndocker_compose_up_all: Start all services on a VM by running docker compose up -d in each /opt/containers/* directory\ndocker_top: Show running processes inside a container\ndocker_diff: Show filesystem changes in a container since it started\ndocker_inspect: Get full container configuration\ndocker_events: Stream recent Docker events for a container\ndocker_pause: Pause a running container\ndocker_unpause: Unpause a paused container\ndocker_exec: Execute a command inside a running container\ncaddy_cert_repair: Repair a caddy restart loop caused by 'tls: private key does not match public key'\ndocker_system_df: Show Docker disk usage\ndocker_volume_ls: List Docker volumes on a VM with link count and size, largest first\ndocker_volume_rm: Remove named Docker volumes on a VM\ndocker_image_prune: Remove dangling Docker images on a VM\nvm_grow_root: Grow the ROOT filesystem of a VM to fill its\nvm_start: Start a VM via the C3 API\nvm_stop: Stop a VM gracefully via the C3 API\nvm_reset: Reset/force-restart a VM via the C3 API\nvm_console: Read a VM's serial console output from the cloud control plane\nvm_drain: Gracefully stop all containers on a VM before maintenance\ncontainer_start: Start a container via the C3 API\ncontainer_stop: Stop a container on a VM\ncontainer_restart: Restart a container on a VM\nservice_start: Start all containers for a service on a VM\nservice_stop: Stop all containers for a service on a VM\nservice_restart: Restart all containers for a service\nvm_read_file: Read ONE file on a VM, or inside a container on it\nvm_read_tree: Read a DIRECTORY on a VM, or inside a container on it, as a gzip tarball returned base64\nvm_write_file: WRITE one file\ndocker_env_tz: Read-only timezone + environment view of a container: TZ, /etc/timezone, /etc/localtime target and `date` inside the container vs the host, plus its env var NAMES\nmail_post_hoc: Run a maddy post-hoc maintenance subcommand on oci-mail\nfront_build: Build a front-end project on the oci-apps ARM runner using front/build.sh\nfront_dev_server: Start, stop, or check status of a project's dev server on the oci-apps ARM runner\nfront_deploy: Run deploy.sh on the oci-apps ARM runner to merge deps and build all changed projects\ntelegram_send: Send a message to the operator\ntelegram_send_file: Send a FILE from this host to the operator\ntelegram_send_poll: Send a POLL to the operator\ntelegram_ask: Send a question to the operator\ntelegram_chats: List every chat the bot has seen traffic from, with their known forum topics\ntelegram_topics: List forum topics learned so far for a given chat\ntelegram_chat_info: Fetch live chat details\ntelegram_topic_create: Create a new forum topic in a group\ntelegram_topic_rename: Rename an existing forum topic\ntelegram_topic_close: Close a forum topic\ntelegram_topic_reopen: Reopen a closed forum topic\nrepo_backlog_list: Product Backlog\nrepo_backlog_get: Product Backlog: one ticket JSON by id\nrepo_backlog_add: Product Backlog: create a NEW ticket\nrepo_backlog_update: Product Backlog: merge an update into one ticket\ndocker_images: Every Docker image on a VM with tags, size, creation time and the running and stopped containers that use it\ndocker_prune: Remove the images no running container uses\nvm_containers_drift: Declared containers of a VM against docker ps -a: live-not-declared, declared-not-live and stopped\nvm_disk_report: Disk report of a VM: df, docker system df, the largest directories under the declared data roots, and the Ship's runner disk preflight verdict\nmail_oci_suppressions: OCI Email Delivery suppression list: list it, or remove one address\nrepo_gitea_tokens: Gitea access tokens of a user: list names, scopes and dates, or delete exactly the named ones\nworkflows_ship_dispatch: Dispatch the cloudy-t-infra Ship for named services and return the run id",
+     "description": "devops; params: see infra_help\nworkflows_all: Full workflow report: GHA + Dagu status, all runs last 24h\nworkflows_gha: GHA x86 runner\nworkflows_gha_errors: GHA: failed runs last 24h with failure logs\nworkflows_gha_ok: GHA: successful runs last 24h\nworkflows_gha_trigger: Trigger GHA workflow(s) on the GHA x86 runner\nworkflows_gha_definition: GHA: show a workflow's YAML definition\nworkflows_gha_runs: GHA: recent runs for one workflow\nworkflows_gha_run: GHA: one run's jobs AND per-step status\nworkflows_gha_run_logs: GHA: a run's logs\nworkflows_gha_cancel: GHA: cancel ONE run that has not completed\nrelease_assets: GitHub release: list a release's assets\nrelease_delete_asset: GitHub release: delete ONE named asset from a release\nworkflows_gha_artifacts: GHA: list a run's artifacts\nworkflows_gha_artifact_download: GHA: download ONE artifact of a run and return its files\nworkflows_gha_rerun_job: GHA: re-run ONE job of a finished run\nworkflows_gha_dispatch: GHA: dispatch ONE workflow of any repo (gh workflow run)\nworkflows_gha_rerun: GHA: re-run a WHOLE finished run (gh run rerun)\nrepo_pages_status: GitHub Pages: a repo's site status, URL, build type and source\nrepo_pages_enable: GitHub Pages: enable the site of a repo, or change the build type of an enabled one\nworkflows_dagu: Dagu: all DAGs with status, schedule, last run\nworkflows_dagu_errors: Dagu: failed DAGs in last 24h\nworkflows_dagu_ok: Dagu: successful DAGs in last 24h\nworkflows_dagu_trigger: Trigger Dagu DAG(s)\ncf_api_write: Cloudflare API WRITE\ncf_tunnel_route_dns: Equivalent of `cloudflared tunnel route dns <tunnel> <hostname>`: create\ncf_tunnel_route_ip: Equivalent of `cloudflared tunnel route ip add <CIDR> <tunnel>`: route a private network through a tunnel\ncf_cloudflared_write: cloudflared state-changing subcommands\ncf_wrangler_write: wrangler state-changing subcommands\nbuild_service: Run build.sh for a specific service\nbuild_all: Run the root build.sh orchestrator to build all services\nbuild_ship: Run full deployment pipeline on the oci-apps ARM runner: build → secrets → deploy → compose\nbuild_docker: Build and push Docker image for a service on the oci-apps ARM runner\nbuild_secrets_status: Show secrets encryption status for services\nbuild_backup: Trigger backup for a service's data\nrepo_create: Create a GitHub repository via the gh CLI\nrepo_rename: Rename a GitHub repository via the gh CLI\nrepo_delete_branch: Delete a branch\nsecrets_list: List GitHub Actions secret NAMES for a repo\nsecrets_set: Create or update a GitHub Actions secret\nsecrets_delete: Delete a GitHub Actions secret\nssh_check: Test if a VM is reachable via SSH, optionally with system info\nssh_exec: Run an arbitrary shell command on a VM over SSH and return stdout, stderr and the exit code separately\nssh_ps: List processes on a VM\ndocker_ps: List Docker containers on a VM\ndocker_control: Start/stop/restart a container via SSH\ndocker_compose_up: Recreate all containers for a service from its compose file on the VM\ndocker_compose_up_scoped: Serial pull+up via the deployed engine\ndocker_compose_up_all: Start all services on a VM by running docker compose up -d in each /opt/containers/* directory\ndocker_top: Show running processes inside a container\ndocker_diff: Show filesystem changes in a container since it started\ndocker_inspect: Get full container configuration\ndocker_events: Stream recent Docker events for a container\ndocker_pause: Pause a running container\ndocker_unpause: Unpause a paused container\ndocker_exec: Execute a command inside a running container\ncaddy_cert_repair: Repair a caddy restart loop caused by 'tls: private key does not match public key'\ndocker_system_df: Show Docker disk usage\ndocker_volume_ls: List Docker volumes on a VM with link count and size, largest first\ndocker_volume_rm: Remove named Docker volumes on a VM\ndocker_image_prune: Remove dangling Docker images on a VM\nvm_grow_root: Grow the ROOT filesystem of a VM to fill its\nvm_start: Start a VM via the C3 API\nvm_stop: Stop a VM gracefully via the C3 API\nvm_reset: Reset/force-restart a VM via the C3 API\nvm_console: Read a VM's serial console output from the cloud control plane\nvm_drain: Gracefully stop all containers on a VM before maintenance\ncontainer_start: Start a container via the C3 API\ncontainer_stop: Stop a container on a VM\ncontainer_restart: Restart a container on a VM\nservice_start: Start all containers for a service on a VM\nservice_stop: Stop all containers for a service on a VM\nservice_restart: Restart all containers for a service\nvm_read_file: Read ONE file on a VM, or inside a container on it\nvm_read_tree: Read a DIRECTORY on a VM, or inside a container on it, as a gzip tarball returned base64\nvm_write_file: WRITE one file\ndocker_env_tz: Read-only timezone + environment view of a container: TZ, /etc/timezone, /etc/localtime target and `date` inside the container vs the host, plus its env var NAMES\nmail_post_hoc: Run a maddy post-hoc maintenance subcommand on oci-mail\nfront_build: Build a front-end project on the oci-apps ARM runner using front/build.sh\nfront_dev_server: Start, stop, or check status of a project's dev server on the oci-apps ARM runner\nfront_deploy: Run deploy.sh on the oci-apps ARM runner to merge deps and build all changed projects\ntelegram_send: Send a message to the operator\ntelegram_send_file: Send a FILE from this host to the operator\ntelegram_send_poll: Send a POLL to the operator\ntelegram_ask: Send a question to the operator\ntelegram_chats: List every chat the bot has seen traffic from, with their known forum topics\ntelegram_topics: List forum topics learned so far for a given chat\ntelegram_chat_info: Fetch live chat details\ntelegram_topic_create: Create a new forum topic in a group\ntelegram_topic_rename: Rename an existing forum topic\ntelegram_topic_close: Close a forum topic\ntelegram_topic_reopen: Reopen a closed forum topic\nrepo_backlog_list: Product Backlog\nrepo_backlog_get: Product Backlog: one ticket JSON by id\nrepo_backlog_add: Product Backlog: create a NEW ticket\nrepo_backlog_update: Product Backlog: merge an update into one ticket\ndocker_images: Every Docker image on a VM with tags, size, creation time and the running and stopped containers that use it\ndocker_prune: Remove the images no running container uses\nvm_containers_drift: Declared containers of a VM against docker ps -a: live-not-declared, declared-not-live and stopped\nvm_disk_report: Disk report of a VM: df, docker system df, the largest directories under the declared data roots, and the Ship's runner disk preflight verdict\nmail_oci_suppressions: OCI Email Delivery suppression list: list it, or remove one address\nrepo_gitea_tokens: Gitea access tokens of a user: list names, scopes and dates, or delete exactly the named ones\nworkflows_ship_dispatch: Dispatch the cloudy-t-infra Ship for named services and return the run id",
      "inputSchema": {
       "type": "object",
       "properties": {
@@ -27,6 +27,10 @@
          "workflows_gha_artifacts",
          "workflows_gha_artifact_download",
          "workflows_gha_rerun_job",
+         "workflows_gha_dispatch",
+         "workflows_gha_rerun",
+         "repo_pages_status",
+         "repo_pages_enable",
          "workflows_dagu",
          "workflows_dagu_errors",
          "workflows_dagu_ok",
@@ -3090,6 +3094,116 @@
        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "legacy_name": "devops.workflows.ship_dispatch"
+     },
+     "workflows_gha_dispatch": {
+      "description": "GHA: dispatch ONE workflow of any repo (gh workflow run). WRITE action — audited.",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "repo": {
+         "type": "string",
+         "description": "owner/repo"
+        },
+        "workflow": {
+         "type": "string",
+         "description": "Workflow ID, file name (ship.yml) or exact name"
+        },
+        "ref": {
+         "type": "string",
+         "description": "Branch or tag to run on (default: main)"
+        },
+        "inputs": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string"
+         },
+         "description": "workflow_dispatch inputs; booleans as 'true'/'false'"
+        }
+       },
+       "required": [
+        "repo",
+        "workflow"
+       ],
+       "additionalProperties": false,
+       "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+     },
+     "workflows_gha_rerun": {
+      "description": "GHA: re-run a WHOLE finished run (gh run rerun). WRITE action — audited. Refused while the run is still in progress.",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "repo": {
+         "type": "string",
+         "description": "owner/repo"
+        },
+        "run_id": {
+         "type": "string",
+         "description": "Run database ID"
+        }
+       },
+       "required": [
+        "repo",
+        "run_id"
+       ],
+       "additionalProperties": false,
+       "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+     },
+     "repo_pages_status": {
+      "description": "GitHub Pages: a repo's site status, URL, build type and source. Read-only.",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "repo": {
+         "type": "string",
+         "description": "owner/repo"
+        }
+       },
+       "required": [
+        "repo"
+       ],
+       "additionalProperties": false,
+       "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+     },
+     "repo_pages_enable": {
+      "description": "GitHub Pages: enable the site of a repo, or change the build type of an enabled one. ADMIN / WRITE action — audited; publishes the repo's content.",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "repo": {
+         "type": "string",
+         "description": "owner/repo"
+        },
+        "build_type": {
+         "type": "string",
+         "enum": [
+          "workflow",
+          "legacy"
+         ],
+         "description": "workflow = published by GitHub Actions; legacy = built from a branch"
+        },
+        "branch": {
+         "type": "string",
+         "description": "legacy only: source branch (default: main)"
+        },
+        "path": {
+         "type": "string",
+         "enum": [
+          "/",
+          "/docs"
+         ],
+         "description": "legacy only: source folder (default: /)"
+        }
+       },
+       "required": [
+        "repo",
+        "build_type"
+       ],
+       "additionalProperties": false,
+       "$schema": "http://json-schema.org/draft-07/schema#"
+      }
      }
     },
     "infra_obs": {

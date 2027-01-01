@@ -1,7 +1,7 @@
 // Tests the policy behind devops.workflows.gha_artifacts / gha_artifact_download / gha_rerun_job.
 // Run: node --experimental-strip-types test-gha-policy.mjs
 import assert from "node:assert/strict";
-import { validRepo, validId, validArtifactName, safeRelPath, planInline, rerunnable, validSha, cancellable, grepLines, validPsPattern } from "./shared/libs/gha-policy.ts";
+import { validRepo, validId, validArtifactName, safeRelPath, planInline, rerunnable, validSha, cancellable, grepLines, validPsPattern, dispatchArgs, pagesArgs } from "./shared/libs/gha-policy.ts";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log(`ok - ${name}`); };
@@ -52,4 +52,14 @@ t("ps pattern", () => {
   for (const p of ["octocode", "Runner.Worker", "gradle daemon", "/usr/bin/node"]) assert.ok(validPsPattern(p), p);
   for (const p of ["", "a'b", "a;b", "$(id)", "a|b", "`x`", "-ef", "x".repeat(81)]) assert.equal(validPsPattern(p), false, p);
 });
+t("dispatch argv", () => {
+  assert.deepEqual(dispatchArgs("o/r", "ship.yml", "main", { a: "@x" }), ["workflow", "run", "ship.yml", "--repo", "o/r", "--ref", "main", "-f", "a=@x"]);
+  for (const a of [["o", "w", "main"], ["o/r", "--all", "main"], ["o/r", "w", "-x"], ["o/r", "w", "a..b"], ["o/r", "w", "main", { "a=b": "1" }]]) assert.equal(dispatchArgs(...a), null);
+});
+t("pages argv", () => {
+  assert.deepEqual(pagesArgs("POST", "o/r", "workflow"), ["api", "-X", "POST", "repos/o/r/pages", "-f", "build_type=workflow"]);
+  assert.deepEqual(pagesArgs("PUT", "o/r", "legacy", "gh-pages", "/docs").slice(-4), ["-f", "source[branch]=gh-pages", "-f", "source[path]=/docs"]);
+  assert.equal(pagesArgs("POST", "o/r/x", "workflow"), null);
+});
+
 console.log(`${n} passed`);

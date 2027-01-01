@@ -83,3 +83,29 @@ export function grepLines(lines: string[], pattern: string, context = 0): string
 export function validPsPattern(p: string): boolean {
   return /^[A-Za-z0-9._:\/@+= -]{1,80}$/.test(p) && !p.startsWith("-");
 }
+
+// ── Pages + workflow dispatch ────────────────────────────────────────────────
+
+/** Workflow id, file name or display name; no leading dash (gh flag injection) and no control chars. */
+export function validWorkflow(w: string): boolean {
+  return w.length > 0 && w.length <= 200 && !w.startsWith("-") && !/[\x00-\x1f]/.test(w);
+}
+
+/** A branch or tag name. */
+export function validRef(ref: string): boolean {
+  return /^[A-Za-z0-9._\/-]{1,200}$/.test(ref) && !ref.startsWith("-") && !ref.includes("..");
+}
+
+/** argv of `gh workflow run`; null for a bad workflow, ref or input name. -f passes values literally (no @file). */
+export function dispatchArgs(repo: string, workflow: string, ref: string, inputs: Record<string, string> = {}): string[] | null {
+  if (!validRepo(repo) || !validWorkflow(workflow) || !validRef(ref)) return null;
+  if (!Object.keys(inputs).every((k) => /^[A-Za-z_][A-Za-z0-9_-]{0,99}$/.test(k))) return null;
+  return ["workflow", "run", workflow, "--repo", repo, "--ref", ref, ...Object.entries(inputs).flatMap(([k, v]) => ["-f", `${k}=${v}`])];
+}
+
+/** argv of `gh api` creating (POST) or updating (PUT) a Pages site; legacy builds need a source branch and folder. */
+export function pagesArgs(method: "POST" | "PUT", repo: string, buildType: "workflow" | "legacy", branch = "main", path: "/" | "/docs" = "/"): string[] | null {
+  if (!validRepo(repo) || !validRef(branch)) return null;
+  const source = buildType === "legacy" ? ["-f", `source[branch]=${branch}`, "-f", `source[path]=${path}`] : [];
+  return ["api", "-X", method, `repos/${repo}/pages`, "-f", `build_type=${buildType}`, ...source];
+}

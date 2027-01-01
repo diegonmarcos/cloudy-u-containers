@@ -218,7 +218,7 @@
     },
     {
       "server": "cloudy-c3-mcp",
-      "match": "^devops\\.workflows_gha_(trigger|cancel|rerun_job)$",
+      "match": "^devops\\.workflows_gha_(trigger|cancel|rerun_job|dispatch|rerun)$",
       "name": "github.actions.$1",
       "access": "write",
       "keywords": "ci workflow dispatch run github actions"
@@ -327,6 +327,20 @@
       "name": "backlog.$1",
       "access": "write",
       "keywords": "backlog ticket task"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.repo_pages_status$",
+      "name": "github.pages.status",
+      "access": "read",
+      "keywords": "github pages site status url"
+    },
+    {
+      "server": "cloudy-c3-mcp",
+      "match": "^devops\\.repo_pages_enable$",
+      "name": "github.pages.enable",
+      "access": "admin",
+      "keywords": "github pages enable publish site build type"
     },
     {
       "server": "cloudy-c3-mcp",
