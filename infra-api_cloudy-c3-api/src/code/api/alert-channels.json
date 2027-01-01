@@ -36,13 +36,13 @@
     }
   },
   "counts": {
-    "apps": 63,
+    "apps": 64,
     "websites": 102,
     "infra": 31,
     "c3": 60,
-    "total": 256,
+    "total": 257,
     "by_kind": {
-      "app": 63,
+      "app": 64,
       "web-service": 71,
       "website": 25,
       "pages": 6,
@@ -1836,6 +1836,36 @@
         }
       ],
       "channel": "c3-svc-app-cloud-shopping",
+      "path": [
+        "C3",
+        "C3-SERVICES",
+        "SVC-APPS"
+      ],
+      "chat_project": "c3",
+      "chat_group": "SVC-APPS"
+    },
+    {
+      "id": "app:cloud-socials",
+      "section": "apps",
+      "kind": "app",
+      "name": "cloud-socials",
+      "label": "cloud-socials",
+      "group": "Apps",
+      "desc": "com.diegonmarcos.cloudsocials in ac_cloud-socials",
+      "source": "cloudy-u-android ac_cloud-socials (api/declared-apks.json)",
+      "topic_key": "app:cloud-socials",
+      "legacy_ids": [],
+      "probes": [
+        {
+          "kind": "release",
+          "url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Socials.apk"
+        },
+        {
+          "kind": "crash_rate",
+          "app": "cloud-socials"
+        }
+      ],
+      "channel": "c3-svc-app-cloud-socials",
       "path": [
         "C3",
         "C3-SERVICES",
