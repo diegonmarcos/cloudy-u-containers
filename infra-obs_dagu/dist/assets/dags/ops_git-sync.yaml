@@ -47,10 +47,15 @@ steps:
         echo "=== Syncing $DIR (from $REMOTE) ==="
         GITEA_URL=-
         if ! $SSH "$OCI_APPS" "sudo test -d /var/lib/docker/volumes/$REPOS_VOLUME/_data/$DIR/.git"; then
-          # REFUSE exits 3 = take a full clone; under the step's set -e it would otherwise end the whole pass
-          PLAN=$($SSH "$OCI_APPS" "sudo python3 - --new '$DIR' '$REMOTE' '$GITEA_BASE' '$PRIVATE_SKIP'" < "$LIB/git-partial-plan.py") || true
+          # planner answers: 0 = may be blobless, 3 = REFUSE (take a full clone). Anything else is an error: fail the step
+          rc=0
+          PLAN=$($SSH "$OCI_APPS" "sudo python3 - --new '$DIR' '$REMOTE' '$GITEA_BASE' '$PRIVATE_SKIP'" < "$LIB/git-partial-plan.py") || rc=$?
           echo "plan: $PLAN"
-          case "$PLAN" in URL=*) GITEA_URL=${PLAN#URL=} ;; esac
+          case $rc in
+            0) case "$PLAN" in URL=*) GITEA_URL=${PLAN#URL=} ;; esac ;;
+            3) ;;
+            *) echo "FAIL: git-partial-plan.py exited $rc for $DIR" >&2; exit "$rc" ;;
+          esac
         fi
         # the sync is idempotent: one retry, so only a failure that lasts is reported
         ok=
