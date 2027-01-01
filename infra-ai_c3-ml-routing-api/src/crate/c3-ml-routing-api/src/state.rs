@@ -105,6 +105,8 @@ pub struct AppState {
     pub device_bundle: serde_json::Value,
     /// #2524 the last good GET /v1/scores answer and when it was read.
     pub scores: tokio::sync::Mutex<Option<(Instant, serde_json::Value)>>,
+    /// #2524 the c3bot relay bearer of the cap alert.
+    pub alert_token: Option<zeroize::Zeroizing<String>>,
 }
 
 impl AppState {
@@ -116,10 +118,13 @@ impl AppState {
     }
 
     /// The ledger row and its stdout twin (the same fields, for the log shipper).
-    pub fn record(&self, row: &Row) {
+    pub fn record(self: &Arc<Self>, row: &Row) {
         if let Err(e) = self.ledger.insert(row) {
             self.log.event("ledger_error", json!({ "error": e, "request_id": row.request_id }));
         }
         self.log.event("call", serde_json::to_value(row).unwrap_or_default());
+        if row.cost_usd > 0.0 {
+            crate::alert::check(self);
+        }
     }
 }

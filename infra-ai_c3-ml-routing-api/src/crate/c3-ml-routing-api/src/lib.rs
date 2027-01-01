@@ -2,6 +2,7 @@
 //! 4___ASSETS___/2217/plan.md) for the contract; data/openapi.json lists every route.
 
 pub mod admin;
+pub mod alert;
 pub mod bench;
 pub mod api;
 pub mod budgets;
@@ -16,6 +17,7 @@ pub mod ledger;
 pub mod log;
 pub mod models;
 pub mod redact;
+pub mod rules;
 pub mod state;
 pub mod scores;
 pub mod switches;
@@ -45,6 +47,8 @@ pub struct Settings {
     pub models_dir: Option<PathBuf>,
     pub kek_b64: Option<Zeroizing<String>>,
     pub bootstrap_openrouter: Option<Zeroizing<String>>,
+    /// #2524 the c3bot relay bearer of the cap alert (C3ML_ALERT_RELAY_TOKEN); None = the alert is not sent.
+    pub alert_token: Option<Zeroizing<String>>,
     pub log: log::Logger,
 }
 
@@ -139,6 +143,7 @@ pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
         device_bundle,
         data_dir: s.data_dir,
         scores: tokio::sync::Mutex::new(None),
+        alert_token: s.alert_token.filter(|t| !t.trim().is_empty()),
         cfg,
     };
     Ok(Arc::new(st))

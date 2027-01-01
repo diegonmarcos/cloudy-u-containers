@@ -143,11 +143,12 @@ pub async fn activity(State(st): State<Arc<AppState>>, headers: HeaderMap, Query
     }
     let cap = st.budgets.global();
     Json(json!({ "data": st.ledger.recent(q.limit.unwrap_or(100).min(1000)),
-                 "budget": { "daily_usd": cap.daily_usd, "monthly_usd": cap.monthly_usd } }))
+                 "budget": { "daily_usd": cap.daily_usd, "monthly_usd": cap.monthly_usd },
+                 "alert": crate::alert::report(&st) }))
     .into_response()
 }
 
-/// GET /v1/usage?group=service|model|day|service_model|route&from=YYYY-MM-DD&to=YYYY-MM-DD (to inclusive; default: this month).
+/// GET /v1/usage?group=service|model|day|service_model|route|rule&from=YYYY-MM-DD&to=YYYY-MM-DD (to inclusive; default: this month).
 pub async fn usage(State(st): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<UsageQ>) -> Response {
     if let Err(e) = service_of(&st, &headers, false) {
         return e.into_response();
@@ -198,6 +199,7 @@ fn local_row(rid: &str, service: &str, purpose: &str, model: &str, t0: Instant, 
         purpose: purpose.into(),
         route: "gateway:local".into(),
         provider: "local".into(),
+        rule: "private".into(),
         model: model.into(),
         cost_usd: 0.0,
         cost_source: "local".into(),

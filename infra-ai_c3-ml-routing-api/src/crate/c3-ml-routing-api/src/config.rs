@@ -126,6 +126,13 @@ pub struct ServiceDecl {
     pub refused_purposes: Vec<String>,
 }
 
+/// #2524 the monthly-cap alert to the fleet bot: the c3bot relay's POST /send, once per month and cap.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AlertDecl {
+    pub at_pct: f64,
+    pub relay_url: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Config {
     pub upstream: Upstream,
@@ -141,6 +148,9 @@ pub struct Config {
     #[serde(default)]
     pub aliases: BTreeMap<String, Value>,
     pub services: BTreeMap<String, ServiceDecl>,
+    pub rules: crate::rules::Rules,
+    #[serde(default)]
+    pub alert: Option<AlertDecl>,
 }
 
 impl Config {
@@ -167,6 +177,9 @@ impl Config {
             if s.free_only && s.free_models != Some(true) {
                 return Err(format!("service {id}: free_only needs free_models true"));
             }
+        }
+        if !self.rules.rule.contains_key(&self.rules.default) {
+            return Err("rules: the default rule is not declared".into());
         }
         if self.lanes.interactive == 0 || self.lanes.bulk == 0 {
             return Err("lanes: both lanes need at least one permit".into());

@@ -60,6 +60,9 @@ struct Call {
     purpose: String,
     model: String,
     t0: Instant,
+    rule: String,
+    fallback_from: String,
+    fallback_code: String,
 }
 
 impl Call {
@@ -72,6 +75,9 @@ impl Call {
             route: "gateway:openrouter".into(),
             provider: "openrouter".into(),
             model: self.model.clone(),
+            rule: self.rule.clone(),
+            fallback_from: self.fallback_from.clone(),
+            fallback_code: self.fallback_code.clone(),
             cost_source: "none".into(),
             latency_ms: self.t0.elapsed().as_millis() as u64,
             status: status.into(),
@@ -118,8 +124,8 @@ pub async fn chat(State(st): State<Arc<AppState>>, headers: HeaderMap, body: Byt
             return with_rid(e.into_response(), &rid);
         }
     };
-    let mut call = Call { rid: rid.clone(), service, purpose: purpose_of(&headers, "chat"), model: String::new(), t0 };
-    match chat_inner(&st, &mut call, body).await {
+    let mut call = Call { rid: rid.clone(), service, purpose: purpose_of(&headers, "chat"), model: String::new(), t0, rule: String::new(), fallback_from: String::new(), fallback_code: String::new() };
+    match chat_inner(&st, &headers, &mut call, body).await {
         Ok(r) => with_rid(r, &rid),
         Err(e) => {
             st.record(&call.row(e.kind()));
@@ -133,7 +139,7 @@ fn with_rid(mut r: Response, rid: &str) -> Response {
     r
 }
 
-async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<Response, ApiError> {
+async fn chat_inner(st: &Arc<AppState>, headers: &HeaderMap, call: &mut Call, body: Bytes) -> Result<Response, ApiError> {
     let permit = st.lanes.acquire(Lane::Interactive).await?;
     let mut body: Value = serde_json::from_slice(&body).map_err(|_| ApiError::BadRequest("the body is not JSON".into()))?;
     if !body.is_object() {
@@ -146,6 +152,11 @@ async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<
     // #2524 a self-hosted expert is not a chat model: never forwarded to OpenRouter.
     if model_in.starts_with("cloudy-xai/") {
         return Err(ApiError::ModelNotAllowed(format!("{model_in} (a self-hosted expert answers /v1/route or /v1/embeddings)")));
+    }
+    let (rule_name, rule) = st.cfg.rules.pick(headers)?;
+    call.rule = rule_name;
+    if !rule.external {
+        return Err(ApiError::ModelNotAllowed(format!("{model} (rule {}: fleet or on-device only)", call.rule)));
     }
     st.switches.check_external(&call.service)?;
     check_model(st, &call.service, &model)?;
@@ -174,37 +185,94 @@ async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<
     let max_out = body.get("max_tokens").or_else(|| body.get("max_completion_tokens")).and_then(|m| m.as_u64()).unwrap_or(st.cfg.upstream.default_completion_tokens);
     let prompt_est = (walk.chars as u64) / 4 + 1 + walk.media_parts as u64 * 1000;
     let dflt = st.cfg.upstream.default_price_per_mtok_usd / 1e6;
-    let price = st.upstream.price(&model).await.unwrap_or((dflt, dflt));
-    let estimate = prompt_est as f64 * price.0 + max_out as f64 * price.1;
-    let reservation = st.budgets.reserve(&st.ledger, &call.service, &model, estimate)?;
-
     let verdict = st.guard.score(&walk.user_text);
-    let key = st.keys.get("openrouter").ok_or_else(|| ApiError::NoKey("OpenRouter".into()))?;
+    let estimate_of = |p: (f64, f64)| prompt_est as f64 * p.0 + max_out as f64 * p.1;
 
-    let provider = body.as_object_mut().unwrap().entry("provider").or_insert_with(|| json!({}));
-    if !provider.is_object() {
-        *provider = json!({});
+    // #2524 the rule's models in order. A picture or audio request keeps the caller's model: a fallback may not read it.
+    let price = st.upstream.price(&model).await;
+    let mut prices: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+    if !walk.media {
+        for m in &rule.fallback {
+            if let Some(p) = st.upstream.price(m).await {
+                prices.insert(m.clone(), p);
+            }
+        }
     }
-    provider["data_collection"] = json!("deny");
-    if free_only {
-        provider["max_price"] = json!({ "prompt": 0, "completion": 0 });
+    if let Some(p) = price {
+        prices.insert(model.clone(), p);
+    }
+    let plan = if walk.media {
+        vec![model.clone()]
+    } else {
+        crate::rules::candidates(&rule, &model, estimate_of(price.unwrap_or((dflt, dflt))), &|m| prices.get(m).map(|p| estimate_of(*p)))
+    };
+
+    {
+        let provider = body.as_object_mut().unwrap().entry("provider").or_insert_with(|| json!({}));
+        if !provider.is_object() {
+            *provider = json!({});
+        }
+        provider["data_collection"] = json!("deny");
+        if free_only {
+            provider["max_price"] = json!({ "prompt": 0, "completion": 0 });
+        }
     }
     body["usage"] = json!({ "include": true });
 
-    let resp = st
-        .upstream
-        .http
-        .post(st.upstream.url("/v1/chat/completions"))
-        .bearer_auth(key.as_str())
-        .header("X-Title", "C3 ML Routing")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| ApiError::UpstreamError { status: 0, message: transport(&e) })?;
-    drop(key);
-    if !resp.status().is_success() {
-        return Err(upstream_error(st, resp).await);
+    let mut failed: Vec<(String, String)> = Vec::new();
+    let mut first_error: Option<ApiError> = None;
+    let mut answered = None;
+    for cand in plan {
+        if check_model(st, &call.service, &cand).is_err() {
+            continue;
+        }
+        let price = prices.get(&cand).copied().unwrap_or((dflt, dflt));
+        let reservation = match st.budgets.reserve(&st.ledger, &call.service, &cand, estimate_of(price)) {
+            Ok(r) => r,
+            Err(e) => {
+                failed.push((cand, e.kind().into()));
+                first_error.get_or_insert(e);
+                continue;
+            }
+        };
+        let key = st.keys.get("openrouter").ok_or_else(|| ApiError::NoKey("OpenRouter".into()))?;
+        call.fallback_from = failed.iter().map(|f| f.0.as_str()).collect::<Vec<_>>().join(",");
+        call.fallback_code = failed.iter().map(|f| f.1.as_str()).collect::<Vec<_>>().join(",");
+        body["model"] = json!(cand);
+        let sent = st
+            .upstream
+            .http
+            .post(st.upstream.url("/v1/chat/completions"))
+            .bearer_auth(key.as_str())
+            .header("X-Title", "C3 ML Routing")
+            .json(&body)
+            .send()
+            .await;
+        drop(key);
+        let (code, error) = match sent {
+            Ok(r) if r.status().is_success() => {
+                call.model = cand;
+                answered = Some((r, reservation, price));
+                break;
+            }
+            Ok(r) => {
+                let status = r.status().as_u16();
+                let error = upstream_error(st, r).await;
+                if !st.cfg.rules.fallback_on.contains(&status) {
+                    return Err(error);
+                }
+                (status.to_string(), error)
+            }
+            Err(e) => (transport(&e).replace(' ', "_"), ApiError::UpstreamError { status: 0, message: transport(&e) }),
+        };
+        failed.push((cand, code));
+        first_error.get_or_insert(error);
     }
+    // Nothing answered: the caller gets the first failure (its own model's, under the default rule).
+    let Some((resp, reservation, price)) = answered else {
+        return Err(first_error.unwrap_or_else(|| ApiError::ModelNotAllowed(model.clone())));
+    };
+    let model = call.model.clone();
     let redactions = sess.count as u64;
     let guard_header = format!("{};{}", verdict.score, verdict.verdict);
     let media = walk.media;
@@ -226,9 +294,12 @@ async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<
         st.record(&row);
         drop(reservation);
         drop(permit);
-        v["c3"] = json!({ "request_id": call.rid, "route_taken": "gateway:openrouter", "cost_usd": c, "cost_source": src, "redactions": redactions });
+        v["c3"] = json!({ "request_id": call.rid, "route_taken": "gateway:openrouter", "cost_usd": c, "cost_source": src, "redactions": redactions,
+                          "rule": call.rule, "model": model, "fallback_from": call.fallback_from, "fallback_code": call.fallback_code });
         let mut r = (StatusCode::OK, Json(v)).into_response();
         r.headers_mut().insert("x-c3-route", hv("gateway:openrouter"));
+        r.headers_mut().insert("x-c3-rule", hv(&call.rule));
+        r.headers_mut().insert("x-c3-model", hv(&model));
         r.headers_mut().insert("x-c3-prompt-guard", hv(&guard_header));
         r.headers_mut().insert("x-c3-redactions", hv(&redactions.to_string()));
         return Ok(r);
@@ -301,6 +372,8 @@ async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<
     h.insert(header::CONTENT_TYPE, hv("text/event-stream"));
     h.insert(header::CACHE_CONTROL, hv("no-cache"));
     h.insert("x-c3-route", hv("gateway:openrouter"));
+    h.insert("x-c3-rule", hv(&call.rule));
+    h.insert("x-c3-model", hv(&model));
     h.insert("x-c3-prompt-guard", hv(&guard_header));
     h.insert("x-c3-redactions", hv(&redactions.to_string()));
     Ok(r)
@@ -445,8 +518,8 @@ pub async fn decisions(State(st): State<Arc<AppState>>, headers: HeaderMap, body
         Ok(s) => s.unwrap(),
         Err(e) => return with_rid(e.into_response(), &rid),
     };
-    let mut call = Call { rid: rid.clone(), service, purpose: purpose_of(&headers, "decisions"), model: String::new(), t0 };
-    match decisions_inner(&st, &mut call, body).await {
+    let mut call = Call { rid: rid.clone(), service, purpose: purpose_of(&headers, "decisions"), model: String::new(), t0, rule: String::new(), fallback_from: String::new(), fallback_code: String::new() };
+    match decisions_inner(&st, &headers, &mut call, body).await {
         Ok(r) => with_rid(r, &rid),
         Err(e) => {
             st.record(&call.row(e.kind()));
@@ -455,7 +528,7 @@ pub async fn decisions(State(st): State<Arc<AppState>>, headers: HeaderMap, body
     }
 }
 
-async fn decisions_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<Response, ApiError> {
+async fn decisions_inner(st: &Arc<AppState>, headers: &HeaderMap, call: &mut Call, body: Bytes) -> Result<Response, ApiError> {
     let _permit = st.lanes.acquire(Lane::Interactive).await?;
     let mut body: Value = serde_json::from_slice(&body).map_err(|_| ApiError::BadRequest("the body is not JSON".into()))?;
     if !body.is_object() {
@@ -472,6 +545,11 @@ async fn decisions_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Re
     }
     call.model = model.clone();
     body["model"] = json!(model);
+    let (rule_name, rule) = st.cfg.rules.pick(headers)?;
+    call.rule = rule_name;
+    if !rule.external {
+        return Err(ApiError::ModelNotAllowed(format!("{model} (rule {}: fleet or on-device only)", call.rule)));
+    }
     st.switches.check_external(&call.service)?;
     check_model(st, &call.service, &model)?;
     if decl.as_ref().is_some_and(|d| d.refused_purposes.contains(&call.purpose)) {
@@ -559,7 +637,7 @@ pub async fn key(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Respons
         Ok(s) => s.unwrap(),
         Err(e) => return with_rid(e.into_response(), &rid),
     };
-    let call = Call { rid: rid.clone(), service, purpose: "key".into(), model: "-".into(), t0 };
+    let call = Call { rid: rid.clone(), service, purpose: "key".into(), model: "-".into(), t0, rule: String::new(), fallback_from: String::new(), fallback_code: String::new() };
     let res: Result<Response, ApiError> = async {
         let key = st.keys.get("openrouter").ok_or_else(|| ApiError::NoKey("OpenRouter".into()))?;
         let resp = st.upstream.http.get(st.upstream.url("/v1/key")).bearer_auth(key.as_str()).send().await.map_err(|e| ApiError::UpstreamError { status: 0, message: transport(&e) })?;

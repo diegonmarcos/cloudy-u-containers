@@ -36,6 +36,7 @@ async fn fake_upstream() -> (String, Arc<Seen>) {
             { "id": "test/cheap", "pricing": { "prompt": "0.000001", "completion": "0.000002" } },
             { "id": "test/free:free", "pricing": { "prompt": "0", "completion": "0" } },
             { "id": "test/router", "pricing": { "prompt": "-1", "completion": "-1" } },
+            { "id": "test/limited", "pricing": { "prompt": "0.000001", "completion": "0.000002" } },
             { "id": "test/midstream-error", "pricing": { "prompt": "0.000001", "completion": "0.000002" } },
             { "id": "mistralai/mistral-small-3.2-24b-instruct", "pricing": { "prompt": "0.0000001", "completion": "0.0000003" } }
         ]}))
@@ -43,6 +44,10 @@ async fn fake_upstream() -> (String, Arc<Seen>) {
     async fn chat(State(seen): State<Arc<Seen>>, h: HeaderMap, Json(b): Json<Value>) -> Response {
         let auth = h.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         seen.calls.lock().unwrap().push(("chat".into(), b.clone(), auth));
+        // #2524 a model that is rate limited upstream: the rule's next model answers.
+        if b["model"] == "test/limited" {
+            return (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": { "message": "slow down" } }))).into_response();
+        }
         let last = b["messages"].as_array().and_then(|m| m.last()).cloned().unwrap_or(json!({}));
         let said = match &last["content"] {
             Value::String(s) => s.clone(),
@@ -92,7 +97,13 @@ async fn fake_upstream() -> (String, Arc<Seen>) {
             _ => StatusCode::UNAUTHORIZED,
         }
     }
+    async fn send(State(seen): State<Arc<Seen>>, h: HeaderMap, Json(b): Json<Value>) -> Json<Value> {
+        let auth = h.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        seen.calls.lock().unwrap().push(("alert".into(), b, auth));
+        Json(json!({ "ok": true }))
+    }
     let app = Router::new()
+        .route("/send", post(send))
         .route("/api/v1/models", get(models))
         .route("/api/v1/chat/completions", post(chat))
         .route("/api/alpha/decisions", post(decisions))
@@ -129,6 +140,7 @@ fn config(upstream: &str) -> String {
     g["upstream"]["openrouter_base"] = json!(format!("{upstream}/api"));
     g["upstream"]["artificialanalysis_url"] = json!(format!("{upstream}/aa"));
     g["admin"]["verify_url"] = json!(format!("{upstream}/auth"));
+    g["alert"]["relay_url"] = json!(format!("{upstream}/send"));
     g["lanes"]["bulk"] = json!(1);
     g["lanes"]["queue_timeout_s"] = json!(1);
     g["services"]["test-block"] = json!({ "label": "test", "pii": "block", "media": "block" });
@@ -156,6 +168,7 @@ async fn start_with(upstream: &str, seen: Arc<Seen>, dir: PathBuf, kek: String) 
         models_dir: None,
         kek_b64: Some(Zeroizing::new(kek.clone())),
         bootstrap_openrouter: None,
+        alert_token: Some(Zeroizing::new("relay-token".into())),
         log: Logger::to(Box::new(cap.clone())),
     })
     .unwrap();
@@ -554,12 +567,13 @@ async fn g2_switches_free_models_and_media() {
 async fn g2_spend_meets_the_cap() {
     let g = start().await;
     g.put_key().await;
-    // Test-only caps: one estimate (0.002001 USD) fits 0.00201; spent 0.00002 plus a second estimate does not.
+    // Test-only caps: one estimate (0.0003001 USD) fits 0.00031; spent 0.00002 plus a second estimate does not.
+    // The model is the cheapest declared one, so the balanced rule has nothing cheaper to fall back to (#2524).
     let (s, _) = g
-        .admin(reqwest::Method::PUT, "/v1/admin/budgets", Some(json!({ "global": { "daily_usd": 1.0, "monthly_usd": 1.0 }, "services": { "relay-search-chat": { "daily_usd": 0.00201, "monthly_usd": 1.0 } } })))
+        .admin(reqwest::Method::PUT, "/v1/admin/budgets", Some(json!({ "global": { "daily_usd": 1.0, "monthly_usd": 1.0 }, "services": { "relay-search-chat": { "daily_usd": 0.00031, "monthly_usd": 1.0 } } })))
         .await;
     assert_eq!(s, 200);
-    let body = json!({ "model": "test/cheap", "max_tokens": 1000, "messages": [{ "role": "user", "content": "hi" }] });
+    let body = json!({ "model": "mistralai/mistral-small-3.2-24b-instruct", "max_tokens": 1000, "messages": [{ "role": "user", "content": "hi" }] });
     let (s, _, _) = g.post("/v1/chat/completions", "relay-search-chat", body.clone()).await;
     assert_eq!(s, 200);
     let (s, _, v) = g.post("/v1/chat/completions", "relay-search-chat", body).await;
@@ -882,4 +896,100 @@ async fn activity_route_group_and_scores() {
     let held = ok_json(&g, "/v1/scores").await;
     assert_eq!(held["aa"]["status"], "ok");
     assert_eq!(held["models"]["claude-x-5"], json!({ "intelligence": 61.5 }));
+}
+
+const MISTRAL: &str = "mistralai/mistral-small-3.2-24b-instruct";
+
+/// #2524 balanced (the default): a 429 moves the request to the cheaper declared model, and the ledger says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn rules_balanced_falls_back_and_records_the_code() {
+    let g = start().await;
+    g.allow_spend().await;
+    g.put_key().await;
+    let (s, h, v) = g.post("/v1/chat/completions", "relay-search-chat", chat_body("test/limited", "hi", false)).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(h.get("x-c3-model").unwrap(), MISTRAL);
+    assert_eq!(v["c3"]["fallback_code"], "429");
+    let tried: Vec<Value> = g.chat_calls().iter().map(|c| c.1["model"].clone()).collect();
+    assert_eq!(tried, [json!("test/limited"), json!(MISTRAL)]);
+    let row = g.last_row();
+    assert_eq!((row["rule"].as_str(), row["model"].as_str(), row["status"].as_str()), (Some("balanced"), Some(MISTRAL), Some("ok")));
+    assert_eq!((row["fallback_from"].as_str(), row["fallback_code"].as_str()), (Some("test/limited"), Some("429")));
+    let u = ok_json(&g, "/v1/usage?group=rule").await;
+    assert_eq!((u["rows"][0]["rule"].as_str(), u["rows"][0]["fallbacks"].as_i64()), (Some("balanced"), Some(1)));
+}
+
+/// #2524 a cap the asked model does not fit: the cheaper declared one answers, still under the cap.
+#[tokio::test(flavor = "multi_thread")]
+async fn rules_balanced_takes_the_cheaper_model_under_a_cap() {
+    let g = start().await;
+    g.put_key().await;
+    let (s, _) = g
+        .admin(reqwest::Method::PUT, "/v1/admin/budgets", Some(json!({ "global": { "daily_usd": 1.0, "monthly_usd": 1.0 }, "services": { "relay-search-chat": { "daily_usd": 0.001, "monthly_usd": 1.0 } } })))
+        .await;
+    assert_eq!(s, 200);
+    let body = json!({ "model": "test/cheap", "max_tokens": 1000, "messages": [{ "role": "user", "content": "hi" }] });
+    let (s, h, v) = g.post("/v1/chat/completions", "relay-search-chat", body).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(h.get("x-c3-model").unwrap(), MISTRAL);
+    assert_eq!(g.last_row()["fallback_code"], "over_budget");
+}
+
+/// #2524 cheap takes the cheapest estimate first; private lets nothing leave; an unknown rule is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn rules_cheap_and_private() {
+    let g = start().await;
+    g.allow_spend().await;
+    g.put_key().await;
+    let send = |rule: &'static str| {
+        let r = g.http.post(format!("{}/v1/chat/completions", g.url)).header("X-C3-Service", "relay-search-chat").header("X-C3-Rule", rule).json(&chat_body("test/cheap", "hi", false));
+        async move {
+            let r = r.send().await.unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let (s, v) = send("cheap").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(g.chat_calls().last().unwrap().1["model"], MISTRAL);
+    assert_eq!(g.last_row()["rule"], "cheap");
+    let sent = g.chat_calls().len();
+    let (s, v) = send("private").await;
+    assert_eq!((s, v["error"]["type"].as_str()), (403, Some("model_not_allowed")), "{v}");
+    assert_eq!(g.chat_calls().len(), sent, "a private request reached the public API");
+    assert_eq!(g.last_row()["rule"], "private");
+    let (s, v) = send("fastest").await;
+    assert_eq!(s, 400, "{v}");
+}
+
+/// #2524 at 80% of the monthly cap the c3-bot relay is told, once.
+#[tokio::test(flavor = "multi_thread")]
+async fn cap_alert_is_sent_once_at_eighty_percent() {
+    let g = start().await;
+    g.put_key().await;
+    // 0.00002 per answer: 80% of 0.00005 is reached by the second call.
+    let (s, _) = g
+        .admin(reqwest::Method::PUT, "/v1/admin/budgets", Some(json!({ "global": { "daily_usd": 1.0, "monthly_usd": 0.00005 }, "services": { "test-free": { "daily_usd": 1.0, "monthly_usd": 1.0 } } })))
+        .await;
+    assert_eq!(s, 200);
+    let body = json!({ "model": "test/free:free", "messages": [{ "role": "user", "content": "hi" }] });
+    for _ in 0..3 {
+        let (s, _, v) = g.post("/v1/chat/completions", "test-free", body.clone()).await;
+        assert_eq!(s, 200, "{v}");
+    }
+    let mut alerts = 0;
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        alerts = g.seen.calls.lock().unwrap().iter().filter(|c| c.0 == "alert").count();
+        if alerts > 0 {
+            break;
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(alerts, 1, "one alert per month and cap");
+    let calls = g.seen.calls.lock().unwrap();
+    let a = calls.iter().find(|c| c.0 == "alert").unwrap();
+    assert_eq!(a.2, "Bearer relay-token");
+    assert!(a.1["text"].as_str().unwrap().contains("monthly cap"), "{}", a.1);
+    drop(calls);
+    assert!(ok_json(&g, "/v1/activity?limit=1").await["alert"]["sent_at"].as_u64().is_some());
 }

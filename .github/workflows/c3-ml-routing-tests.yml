@@ -69,6 +69,7 @@ jobs:
           need 'g2_jev_lane_reaches_no_paid_model' 1
           need 'g3_' 2
           need 'every_route_case_holds' 1
+          need 'rules::tests::' 2
           need 'same_rows_and_options_reproduce' 1
           need 'murmur::tests::reference_vectors' 1
           need 'pii::tests::' 3
@@ -84,6 +85,8 @@ jobs:
           need 'tokenizer_self_check_failure_refuses_e5_small' 1
           need 'a_missing_local_model_answers_not_installed' 1
           need 'bench_ab_' 2
+          need 'rules_' 3
+          need 'cap_alert_' 1
       # #2390 mutation proof: with the free_only rule removed Jev's lane reaches a paid model, and the test must fail
       # on exactly that (a build error does not count).
       - name: a mutant that lets Jev's lane reach a paid model goes red

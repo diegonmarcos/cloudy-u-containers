@@ -171,6 +171,7 @@ async fn start(embeddings: &str, models_dir: PathBuf, auto_pull: bool) -> Gw {
         models_dir: Some(models_dir),
         kek_b64: Some(Zeroizing::new(String::new())),
         bootstrap_openrouter: None,
+        alert_token: None,
         log: Logger::to(Box::new(cap.clone())),
     })
     .unwrap();

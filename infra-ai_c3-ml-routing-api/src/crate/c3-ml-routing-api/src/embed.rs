@@ -44,6 +44,8 @@ fn row(rid: &str, service: &str, purpose: &str, route: &str, provider: &str, mod
         provider: provider.into(),
         model: model.into(),
         cost_source: if provider == "openrouter" { "none".into() } else { "local".into() },
+        // #2524 a fleet embedding never leaves: that is the private rule.
+        rule: if provider == "local" { "private".into() } else { String::new() },
         latency_ms: t0.elapsed().as_millis() as u64,
         status: status.into(),
         ..Default::default()
@@ -204,6 +206,10 @@ pub async fn embeddings(State(st): State<Arc<AppState>>, headers: HeaderMap, bod
             return Err(ApiError::ExpertNotInstalled(model_name.clone()));
         }
         // An OpenRouter embedding model: the same order as chat (switch, rules, redaction, budget, key, upstream, ledger).
+        let (rule_name, rule) = st.cfg.rules.pick(&headers)?;
+        if !rule.external {
+            return Err(ApiError::ModelNotAllowed(format!("{model_name} (rule {rule_name}: fleet or on-device only)")));
+        }
         st.switches.check_external(&service)?;
         crate::chat::check_model(&st, &service, &model_name)?;
         let policy = st.cfg.policy(&service);
@@ -247,6 +253,7 @@ pub async fn embeddings(State(st): State<Arc<AppState>>, headers: HeaderMap, bod
         r.cost_usd = cost;
         r.cost_source = src.into();
         r.redactions = sess.count as u64;
+        r.rule = rule_name;
         st.record(&r);
         out["c3"] = json!({ "request_id": rid, "route_taken": "gateway:openrouter", "cost_usd": cost, "cost_source": src, "redactions": sess.count });
         Ok(Json(out).into_response())
@@ -256,7 +263,11 @@ pub async fn embeddings(State(st): State<Arc<AppState>>, headers: HeaderMap, bod
         Ok(r) => r,
         Err(e) => {
             let provider = if model_name.starts_with("local/") || model_name.is_empty() { "local" } else { "openrouter" };
-            st.record(&row(&rid, &service, &purpose, if provider == "local" { "gateway:local" } else { "gateway:openrouter" }, provider, &model_name, t0, e.kind()));
+            let mut r = row(&rid, &service, &purpose, if provider == "local" { "gateway:local" } else { "gateway:openrouter" }, provider, &model_name, t0, e.kind());
+            if provider != "local" {
+                r.rule = st.cfg.rules.pick(&headers).map(|x| x.0).unwrap_or_default();
+            }
+            st.record(&r);
             e.into_response()
         }
     }

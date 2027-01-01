@@ -67,6 +67,7 @@ async fn main() {
         models_dir: std::env::var("C3ML_MODELS").ok().filter(|s| !s.is_empty()).map(std::path::PathBuf::from),
         kek_b64: take_env("C3ML_KEK"),
         bootstrap_openrouter: take_env("C3ML_OPENROUTER_API_KEY"),
+        alert_token: take_env("C3ML_ALERT_RELAY_TOKEN"),
         log: log.clone(),
     };
     let st = match build_state(settings) {
