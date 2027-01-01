@@ -10,7 +10,9 @@ set -eu
 [ -n "${NO_APK:-}" ] || apk add -q --no-progress github-cli jq
 OWNER=diegonmarcos
 raw() { gh api -H 'Accept: application/vnd.github.raw' "repos/$1/$2/contents/$3"; }
-manifest=$(raw "$OWNER" cloud-me-pvt-vault Shared/configs/delivery/github-token-consumers.json)
+# #2517 the vault's Shared/ is becoming Secrets/: the new path first, the old one until it is dropped.
+m=configs/delivery/github-token-consumers.json
+manifest=$(raw "$OWNER" cloud-me-pvt-vault "Secrets/$m" 2>/dev/null) || manifest=$(raw "$OWNER" cloud-me-pvt-vault "Shared/$m")
 get() { printf '%s' "$manifest" | jq -er ".secrets[0].$1"; }
 name=$(get name); owner=$(get owner)
 [ "$(get runtime_env)" = GITHUB_TOKEN ] || { echo "ERROR: the manifest names a variable this job is not given"; exit 1; }

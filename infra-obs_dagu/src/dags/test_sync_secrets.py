@@ -70,6 +70,13 @@ def checks(script):
     w, s, b = world(sources=1); run(w, s, b, script); few = os.path.exists(os.path.join(s, "ENGINE_RAN"))
     w, s, b = world(sources=2); run(w, s, b, script); enough = os.path.exists(os.path.join(s, "ENGINE_RAN"))
     out["E"] = (not few) and enough
+    # L (#2517): a vault laid out as Secrets/ gets the mirror there and Shared/ is not recreated
+    w, s, b = world(); seed = os.path.join(w, "seed"); os.makedirs(os.path.join(seed, "Secrets"))
+    open(os.path.join(seed, "Secrets/keep"), "w").write("x"); sh(["git", "-C", seed, "add", "-A"])
+    sh(["git", "-C", seed, "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "moved"]); sh(["git", "-C", seed, "push", "-q", "origin", "HEAD:main"])
+    r = run(w, s, b, script)
+    tree = sh(["git", "-C", b, "ls-tree", "-r", "--name-only", "main"]).stdout.split()
+    out["L"] = r.returncode == 0 and "Secrets/secrets-mirror/a-secrets.yaml" in tree and not any(p.startswith("Shared/") for p in tree)
     return out
 
 def dag_ok():
@@ -113,13 +120,14 @@ MUT = {
  "V2": lambda s: s.replace("bad=$((bad+1))", "bad=0"),
  "R": lambda s: s.replace('if [ ! -s "$f" ] && printf', 'if printf'),
  "S": lambda s: s.replace('if [ "$total" -lt "$existing" ]', 'if false'),
+ "L": lambda s: s.replace('SUB="Secrets/${SUB#Shared/}"', ':'),
  "E": lambda s: s.replace('if [ "$sources" -ge "$tracked" ] && [ "$sources" -gt 0 ]', 'if true'),
  "N": lambda s: s.replace('echo "verified $total', 'cat "$BUILDS"/*.yaml; echo "verified $total'),
 }
 bad = 0
 real = checks(SCRIPT)
 real["D"] = dag_ok()
-for k in ("P", "C", "V1", "V2", "R", "S", "E", "N", "D"):
+for k in ("P", "C", "V1", "V2", "R", "S", "E", "N", "L", "D"):
     print(("ok   " if real[k] else "FAIL ") + k); bad += 0 if real[k] else 1
 # the same verdict with one pack per fetch and with git's own maintenance folding packs (newer git does by default)
 real_g = retention(ENSURE, (("fetch.unpackLimit", "1"), ("maintenance.auto", "false"), ("gc.auto", "0"))) and retention(ENSURE)
