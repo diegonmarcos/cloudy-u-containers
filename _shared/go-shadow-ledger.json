@@ -75,10 +75,14 @@
     "2026-12-31": {
      "result": "pass",
      "run": "52970511503"
+    },
+    "2027-01-01": {
+     "result": "pass",
+     "run": "53146647808"
     }
    },
    "clean_since": "2026-12-23",
-   "clean_days": 9,
+   "clean_days": 10,
    "eligible": true,
    "eligible_on": "2026-12-30"
   },
@@ -155,10 +159,14 @@
     "2026-12-31": {
      "result": "pass",
      "run": "52970511503"
+    },
+    "2027-01-01": {
+     "result": "pass",
+     "run": "53146647808"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 16,
+   "clean_days": 17,
    "eligible": false,
    "eligible_on": "2026-12-23"
   },
@@ -234,10 +242,14 @@
     "2026-12-31": {
      "result": "pass",
      "run": "52970511503"
+    },
+    "2027-01-01": {
+     "result": "pass",
+     "run": "53146647808"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 16,
+   "clean_days": 17,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -313,11 +325,15 @@
     "2026-12-31": {
      "result": "pass",
      "run": "52970511503"
+    },
+    "2027-01-01": {
+     "result": "pass",
+     "run": "53146647808"
     }
    },
    "clean_since": "2026-12-26",
-   "clean_days": 6,
-   "eligible": false,
+   "clean_days": 7,
+   "eligible": true,
    "eligible_on": "2027-01-02"
   },
   "infra-api_cloudy-drive-git-proxy-go-api": {
@@ -392,10 +408,14 @@
     "2026-12-31": {
      "result": "pass",
      "run": "52970511503"
+    },
+    "2027-01-01": {
+     "result": "pass",
+     "run": "53146647808"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 16,
+   "clean_days": 17,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -471,10 +491,14 @@
     "2026-12-31": {
      "result": "pass",
      "run": "52970511503"
+    },
+    "2027-01-01": {
+     "result": "pass",
+     "run": "53146647808"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 16,
+   "clean_days": 17,
    "eligible": true,
    "eligible_on": "2026-12-23"
   },
@@ -551,10 +575,14 @@
     "2026-12-31": {
      "result": "pass",
      "run": "52970511503"
+    },
+    "2027-01-01": {
+     "result": "pass",
+     "run": "53146647808"
     }
    },
    "clean_since": "2026-12-16",
-   "clean_days": 16,
+   "clean_days": 17,
    "eligible": true,
    "eligible_on": "2026-12-23"
   }
