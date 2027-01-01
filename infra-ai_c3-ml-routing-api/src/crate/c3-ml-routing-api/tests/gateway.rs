@@ -99,7 +99,7 @@ async fn fake_upstream() -> (String, Arc<Seen>) {
         .route("/api/v1/key", get(key))
         .route("/auth", get(auth))
         .route("/aa", get(|h: HeaderMap| async move {
-            if h.get("x-api-key").and_then(|v| v.to_str().ok()) != Some("aa-test-key-123456") {
+            if h.get("x-api-key").and_then(|v| v.to_str().ok()) != Some(KEY) {
                 return (StatusCode::UNAUTHORIZED, Json(json!({}))).into_response();
             }
             Json(json!({ "data": [{ "slug": "Claude-X.5", "evaluations": { "artificial_analysis_intelligence_index": 61.5, "artificial_analysis_coding_index": null } }] })).into_response()
@@ -877,7 +877,7 @@ async fn activity_route_group_and_scores() {
     let none = ok_json(&g, "/v1/scores").await;
     assert_eq!(none["aa"]["status"], "key needed");
     assert_eq!(none["models"], json!({}));
-    let (s, v) = g.admin(reqwest::Method::PUT, "/v1/admin/keys/artificialanalysis", Some(json!({ "key": "aa-test-key-123456" }))).await;
+    let (s, v) = g.admin(reqwest::Method::PUT, "/v1/admin/keys/artificialanalysis", Some(json!({ "key": KEY }))).await;
     assert_eq!(s, 200, "{v}");
     let held = ok_json(&g, "/v1/scores").await;
     assert_eq!(held["aa"]["status"], "ok");
