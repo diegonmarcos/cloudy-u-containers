@@ -23,10 +23,11 @@ def stub(path, body):
     os.chmod(path, 0o755)
 
 
-def run(pull, notify, broken, was_open=False):
+def run(pull, notify, broken, was_open=False, refused=""):
     """pull-repos then notify with three repos; `broken` names the one whose sync exits 1. Returns (rc, posts, log)."""
     with tempfile.TemporaryDirectory() as t:
-        stub(f"{t}/ssh", f'case "$*" in *"/repos/{broken} "*) exit 1;; esac\nexit 0\n')
+        stub(f"{t}/ssh", f'case "$*" in *"/repos/{broken} "*) exit 1;; *"test -d "*"/{refused}/.git"*) exit 1;; '
+                         f'*"--new "*) echo REFUSE; exit 3;; esac\nexit 0\n')
         stub(f"{t}/curl", f'echo "$*" >> {t}/posts\n')
         os.makedirs(f"{t}/lib")
         for n in ("git-partial-sync.sh", "git-partial-plan.py"):
@@ -35,7 +36,7 @@ def run(pull, notify, broken, was_open=False):
                    REPOS_VOLUME="v", GIT_IMAGE="i", NTFY_URL="http://n", GITEA_BASE="g", PRIVATE_SKIP="",
                    REPO_MAP="a:a b:b c:c", FAILED_LIST=f"{t}/failed", SYNC_RETRY_SECONDS="0")
         if was_open: open(f"{t}/failed.open", "w").close()
-        a = subprocess.run(["sh", "-c", pull], env=env, capture_output=True, text=True)
+        a = subprocess.run(["sh", "-ec", pull], env=env, capture_output=True, text=True)
         b = subprocess.run(["sh", "-c", notify], env=env, capture_output=True, text=True)
         posts = open(f"{t}/posts").read() if os.path.exists(f"{t}/posts") else ""
         return (a.returncode, b.returncode), posts, a.stdout + b.stdout
@@ -55,6 +56,11 @@ if not run(STEPS["pull-repos"], silent, "none")[1]: fail("mutant (success always
 if "/alert_resolve" not in posts or "/ops " in posts + " " or "/ops_backups" in posts: fail("#2348 a success goes to alert_resolve only: " + posts)
 if "from-ops_backups" not in posts: fail("#2348 the success must still resolve the FAILED post: " + posts)
 if "/ops_backups" not in run(STEPS["pull-repos"], STEPS["notify"], "b")[1]: fail("#2348 a failed sync must still alert")
+rc, posts, log = run(STEPS["pull-repos"], STEPS["notify"], "none", refused="b")
+if rc != (0, 0) or "Syncing c" not in log: fail(f"a new clone the planner refuses (exit 3) is cloned in full, the pass goes on, got {rc}\n{log}")
+mutant = STEPS["pull-repos"].replace(' || true\n', "\n", 1)
+assert mutant != STEPS["pull-repos"]
+if run(mutant, STEPS["notify"], "none", refused="b")[0][0] != 3: fail("mutant not reproducing the aborted pass")
 mutant = STEPS["pull-repos"].replace('echo "$DIR" >> "$FAILED_LIST"; ', "")
 assert mutant != STEPS["pull-repos"]
 if run(mutant, STEPS["notify"], "b")[0] != (0, 0): fail("mutant not reproducing the swallowed failure")
