@@ -385,9 +385,24 @@
     ]
    }
   },
+ "/v1/activity": {
+  "get": {
+   "summary": "Latest ledger rows (limit, at most 1000) and the global caps",
+   "tags": ["ledger"],
+   "responses": {"200": {"description": "OK"}, "default": {"description": "Typed error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+   "parameters": [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer"}}]
+  }
+ },
+ "/v1/scores": {
+  "get": {
+   "summary": "Artificial Analysis indices by model slug; key needed when no key is held",
+   "tags": ["ledger"],
+   "responses": {"200": {"description": "OK"}, "default": {"description": "Typed error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}
+  }
+ },
   "/v1/usage": {
    "get": {
-    "summary": "Ledger sums grouped by service, model, day or service_model between from and to (YYYY-MM-DD)",
+    "summary": "Ledger sums grouped by service, model, day, service_model or route between from and to (YYYY-MM-DD)",
     "tags": [
      "ledger"
     ],
@@ -414,7 +429,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "service|model|day|service_model"
+      "description": "service|model|day|service_model|route"
      },
      {
       "name": "from",

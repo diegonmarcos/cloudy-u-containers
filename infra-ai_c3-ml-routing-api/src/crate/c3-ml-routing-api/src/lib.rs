@@ -17,6 +17,7 @@ pub mod log;
 pub mod models;
 pub mod redact;
 pub mod state;
+pub mod scores;
 pub mod switches;
 pub mod unigram;
 pub mod upstream;
@@ -91,6 +92,10 @@ pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
     if let Some(k) = s.bootstrap_openrouter {
         boot.insert("openrouter".to_string(), k);
     }
+    // #2524 optional: not in the vault yet; the owner can also enter it through the admin keys plane.
+    if let Some(k) = std::env::var("C3ML_AA_API_KEY").ok().filter(|k| !k.trim().is_empty()) {
+        boot.insert("artificialanalysis".to_string(), Zeroizing::new(k));
+    }
     let keys = keys::KeyStore::open(kek, file("keys.sealed"), boot);
     if let Some(e) = &keys.load_error {
         s.log.event("key_store_error", serde_json::json!({ "error": e }));
@@ -133,6 +138,7 @@ pub fn build_state(s: Settings) -> Result<Arc<state::AppState>, String> {
         started: Instant::now(),
         device_bundle,
         data_dir: s.data_dir,
+        scores: tokio::sync::Mutex::new(None),
         cfg,
     };
     Ok(Arc::new(st))
@@ -153,6 +159,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/train"),
     ("GET", "/v1/classifiers/{name}/artifact"),
     ("GET", "/v1/usage"),
+    ("GET", "/v1/activity"),
+    ("GET", "/v1/scores"),
     ("POST", "/v1/embeddings"),
     ("GET", "/v1/experts/models/{id}/file"),
     ("POST", "/v1/admin/models/{id}/pull"),
@@ -214,6 +222,8 @@ pub fn router(st: Arc<state::AppState>) -> Router {
         .route("/v1/train", post(api::train_handler))
         .route("/v1/classifiers/{name}/artifact", get(api::artifact))
         .route("/v1/usage", get(api::usage))
+        .route("/v1/activity", get(api::activity))
+        .route("/v1/scores", get(scores::scores))
         .route("/v1/embeddings", post(embed::embeddings))
         .route("/v1/experts/models/{id}/file", get(embed::model_file))
         .route("/v1/admin/models/{id}/pull", post(embed::admin_pull))

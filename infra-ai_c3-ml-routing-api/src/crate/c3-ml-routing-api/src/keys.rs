@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use zeroize::{Zeroize, Zeroizing};
 
-pub const PROVIDERS: &[&str] = &["openrouter"];
+pub const PROVIDERS: &[&str] = &["openrouter", "artificialanalysis"];
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 struct SealedFile {

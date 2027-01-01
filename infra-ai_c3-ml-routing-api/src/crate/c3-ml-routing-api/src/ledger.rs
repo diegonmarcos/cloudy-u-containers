@@ -105,9 +105,10 @@ impl Ledger {
         let key = match group {
             "service" => "service",
             "model" => "model",
+            "route" => "route",
             "day" => "date(ts, 'unixepoch')",
             "service_model" => "service || ' ' || model",
-            _ => return Err("group is service, model, day or service_model".into()),
+            _ => return Err("group is service, model, day, service_model or route".into()),
         };
         let c = self.conn.lock().map_err(|_| "ledger lock".to_string())?;
         let sql = format!(

@@ -143,6 +143,10 @@ async fn chat_inner(st: &Arc<AppState>, call: &mut Call, body: Bytes) -> Result<
     let model = st.cfg.alias(&model_in);
     call.model = model.clone();
     body["model"] = json!(model);
+    // #2524 a self-hosted expert is not a chat model: never forwarded to OpenRouter.
+    if model_in.starts_with("cloudy-xai/") {
+        return Err(ApiError::ModelNotAllowed(format!("{model_in} (a self-hosted expert answers /v1/route or /v1/embeddings)")));
+    }
     st.switches.check_external(&call.service)?;
     check_model(st, &call.service, &model)?;
     let free_only = st.cfg.free_only(&call.service);

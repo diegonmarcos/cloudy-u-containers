@@ -131,7 +131,23 @@ pub struct UsageQ {
     to: Option<String>,
 }
 
-/// GET /v1/usage?group=service|model|day|service_model&from=YYYY-MM-DD&to=YYYY-MM-DD (to inclusive; default: this month).
+#[derive(Deserialize)]
+pub struct ActivityQ {
+    limit: Option<usize>,
+}
+
+/// GET /v1/activity?limit=N (#2524): the latest ledger rows (never a prompt or a key) and the global caps.
+pub async fn activity(State(st): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<ActivityQ>) -> Response {
+    if let Err(e) = service_of(&st, &headers, false) {
+        return e.into_response();
+    }
+    let cap = st.budgets.global();
+    Json(json!({ "data": st.ledger.recent(q.limit.unwrap_or(100).min(1000)),
+                 "budget": { "daily_usd": cap.daily_usd, "monthly_usd": cap.monthly_usd } }))
+    .into_response()
+}
+
+/// GET /v1/usage?group=service|model|day|service_model|route&from=YYYY-MM-DD&to=YYYY-MM-DD (to inclusive; default: this month).
 pub async fn usage(State(st): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<UsageQ>) -> Response {
     if let Err(e) = service_of(&st, &headers, false) {
         return e.into_response();
@@ -207,7 +223,7 @@ pub async fn route(State(st): State<Arc<AppState>>, headers: HeaderMap, body: By
     // nlp/embed names its model (default local/e5-small); every other task has one expert.
     let expert_id = if req.task == "nlp/embed" {
         let m = req.payload.get("model").and_then(|m| m.as_str()).unwrap_or("local/e5-small");
-        st.registry.by_model(m).filter(|e| e.task == "nlp/embed").map(|e| e.id.clone())
+        st.registry.by_model(&st.cfg.alias(m)).filter(|e| e.task == "nlp/embed").map(|e| e.id.clone())
     } else {
         st.registry.by_task(&req.task).map(|e| e.id.clone())
     };
@@ -337,7 +353,7 @@ async fn model_task(st: &Arc<AppState>, task: &str, payload: &Value) -> Result<V
     };
     if task == "nlp/embed" {
         let m = payload.get("model").and_then(|m| m.as_str()).unwrap_or("local/e5-small");
-        let e = st.registry.by_model(m).filter(|e| e.task == "nlp/embed").cloned().ok_or_else(|| ApiError::ExpertNotInstalled(m.to_string()))?;
+        let e = st.registry.by_model(&st.cfg.alias(m)).filter(|e| e.task == "nlp/embed").cloned().ok_or_else(|| ApiError::ExpertNotInstalled(m.to_string()))?;
         let texts = strings("texts")?;
         if texts.len() > st.cfg.models.max_inputs {
             return Err(ApiError::BadRequest(format!("at most {} texts per call", st.cfg.models.max_inputs)));

@@ -15,6 +15,13 @@ pub struct Upstream {
     pub default_price_per_mtok_usd: f64,
     pub default_completion_tokens: u64,
     pub decisions_est_call_cost_usd: f64,
+    /// #2524 where GET /v1/scores reads Artificial Analysis v2 (asked only when its key is held).
+    #[serde(default = "artificial_analysis_url")]
+    pub artificialanalysis_url: String,
+}
+
+fn artificial_analysis_url() -> String {
+    "https://artificialanalysis.ai/api/v2/data/llms/models".into()
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -176,6 +183,10 @@ impl Config {
     }
 
     pub fn alias(&self, model: &str) -> String {
+        // #2524 the self-hosted experts under their provider name: cloudy-xai/<id> is local/<id>.
+        if let Some(id) = model.strip_prefix("cloudy-xai/") {
+            return format!("local/{id}");
+        }
         match self.aliases.get(model) {
             Some(Value::String(s)) if !model.starts_with('_') => s.clone(),
             _ => model.to_string(),

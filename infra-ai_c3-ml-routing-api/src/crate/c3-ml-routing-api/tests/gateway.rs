@@ -98,6 +98,12 @@ async fn fake_upstream() -> (String, Arc<Seen>) {
         .route("/api/alpha/decisions", post(decisions))
         .route("/api/v1/key", get(key))
         .route("/auth", get(auth))
+        .route("/aa", get(|h: HeaderMap| async move {
+            if h.get("x-api-key").and_then(|v| v.to_str().ok()) != Some("aa-test-key-123456") {
+                return (StatusCode::UNAUTHORIZED, Json(json!({}))).into_response();
+            }
+            Json(json!({ "data": [{ "slug": "Claude-X.5", "evaluations": { "artificial_analysis_intelligence_index": 61.5, "artificial_analysis_coding_index": null } }] })).into_response()
+        }))
         .with_state(seen.clone());
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
@@ -121,6 +127,7 @@ fn config(upstream: &str) -> String {
     let bj: Value = serde_json::from_str(&std::fs::read_to_string(repo_root().join("infra-ai_c3-ml-routing-api/build.json")).unwrap()).unwrap();
     let mut g = bj["runtime"]["gateway"].clone();
     g["upstream"]["openrouter_base"] = json!(format!("{upstream}/api"));
+    g["upstream"]["artificialanalysis_url"] = json!(format!("{upstream}/aa"));
     g["admin"]["verify_url"] = json!(format!("{upstream}/auth"));
     g["lanes"]["bulk"] = json!(1);
     g["lanes"]["queue_timeout_s"] = json!(1);
@@ -835,4 +842,44 @@ async fn a3_device_bundle_is_the_experts_inputs() {
         if !ok { bad.push(c["id"].as_str().unwrap().to_string()); }
     }
     assert!(bad.is_empty(), "cases the bundle does not answer: {bad:?}");
+}
+
+/// #2524 cloudy-xai/<id> is the self-hosted local/<id>; a chat call for one never reaches OpenRouter.
+#[tokio::test(flavor = "multi_thread")]
+async fn cloudy_xai_prefix_routes_to_the_local_expert() {
+    let g = start().await;
+    assert_eq!(g.st.cfg.alias("cloudy-xai/e5-small"), "local/e5-small");
+    assert!(g.st.registry.by_model(&g.st.cfg.alias("cloudy-xai/e5-small")).is_some());
+    assert_eq!(g.st.cfg.alias("test/cheap"), "test/cheap");
+    g.allow_spend().await;
+    g.put_key().await;
+    let (s, _, v) = g.post("/v1/chat/completions", "relay-search-chat", chat_body("cloudy-xai/e5-small", "hi", false)).await;
+    assert!(s >= 400, "{v}");
+    assert!(g.chat_calls().is_empty());
+    assert_eq!(g.last_row()["model"], "local/e5-small");
+}
+
+async fn ok_json(g: &Gw, path: &str) -> Value {
+    let (s, _, t) = g.req(reqwest::Method::GET, path, None, None, None).await;
+    assert_eq!(s, 200, "{path} {t}");
+    serde_json::from_str(&t).unwrap()
+}
+
+/// #2524 the usage records the app's Costs and Activity pages read, and the scores: key needed until a key is held.
+#[tokio::test(flavor = "multi_thread")]
+async fn activity_route_group_and_scores() {
+    let g = start().await;
+    let _ = g.post("/v1/route", "mail-smart-folders", json!({ "task": "nlp/lang-detect", "payload": { "text": "bom dia a todos" } })).await;
+    let a = ok_json(&g, "/v1/activity?limit=5").await;
+    assert_eq!(a["data"][0]["service"], "mail-smart-folders");
+    assert_eq!(a["budget"]["monthly_usd"], 0.0);
+    assert_eq!(ok_json(&g, "/v1/usage?group=route").await["rows"][0]["route"], "gateway:local");
+    let none = ok_json(&g, "/v1/scores").await;
+    assert_eq!(none["aa"]["status"], "key needed");
+    assert_eq!(none["models"], json!({}));
+    let (s, v) = g.admin(reqwest::Method::PUT, "/v1/admin/keys/artificialanalysis", Some(json!({ "key": "aa-test-key-123456" }))).await;
+    assert_eq!(s, 200, "{v}");
+    let held = ok_json(&g, "/v1/scores").await;
+    assert_eq!(held["aa"]["status"], "ok");
+    assert_eq!(held["models"]["claude-x-5"], json!({ "intelligence": 61.5 }));
 }
