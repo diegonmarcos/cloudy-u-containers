@@ -1,7 +1,7 @@
 #!/bin/sh
 # gh-token-repo.sh — #2455 set the vault's GitHub token as an Actions secret in every declared repo (ops_gh-token-repo.yaml).
 # Runs in a throwaway alpine container, fed on stdin. What goes where is declared in the vault's
-# Shared/configs/delivery/github-secrets.json (names and repos only).
+# Shared/configs/delivery/github-token-consumers.json (names and repos only).
 # The value arrives as GH_TOKEN, goes to `gh secret set` on stdin, and is never printed, written or passed as an argument.
 # Env: GH_TOKEN, CHANGED=1 (value differs from the last delivery: set everywhere and run the propagate workflow),
 # DRY=1 (list targets, set nothing). Exit 1 when a repo lacks the secret afterwards. Guard: test_ops_gh-token-repo.py.
@@ -10,7 +10,7 @@ set -eu
 [ -n "${NO_APK:-}" ] || apk add -q --no-progress github-cli jq
 OWNER=diegonmarcos
 raw() { gh api -H 'Accept: application/vnd.github.raw' "repos/$1/$2/contents/$3"; }
-manifest=$(raw "$OWNER" cloud-me-pvt-vault Shared/configs/delivery/github-secrets.json)
+manifest=$(raw "$OWNER" cloud-me-pvt-vault Shared/configs/delivery/github-token-consumers.json)
 get() { printf '%s' "$manifest" | jq -er ".secrets[0].$1"; }
 name=$(get name); owner=$(get owner)
 [ "$(get runtime_env)" = GITHUB_TOKEN ] || { echo "ERROR: the manifest names a variable this job is not given"; exit 1; }

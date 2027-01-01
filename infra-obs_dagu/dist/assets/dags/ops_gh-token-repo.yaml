@@ -1,6 +1,6 @@
 # #2455 GH_TOKEN_REPO from the vault to the fleet repos, run on the fleet (private-repo Actions are not needed).
 # The token is the container's GITHUB_TOKEN, filled by the Dagu ship from the vault source that
-# cloud-me-pvt-vault Shared/configs/delivery/github-secrets.json names. Hourly: adds the secret where it is missing;
+# cloud-me-pvt-vault Shared/configs/delivery/github-token-consumers.json names. Hourly: adds the secret where it is missing;
 # after the vault value changes (and Dagu ships it) sets it everywhere and runs propagate-gh-token-repo once.
 # Only the sha256 of the value is kept, to notice a change. A missing secret posts one alert to ops_reports.
 # Dry run (list the target repos, set nothing): start with params DRY=1.

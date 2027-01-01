@@ -14,7 +14,7 @@ MANIFEST = {"secrets": [{"name": "GH_TOKEN_REPO", "runtime_env": "GITHUB_TOKEN",
 GH = r'''#!/bin/sh
 echo "gh $*" >> "$T/argv"
 case "$*" in
-  *github-secrets.json*) cat "$T/manifest" ;;
+  *github-token-consumers.json*) cat "$T/manifest" ;;
   *contents/list*) printf '# comment\nalpha\nbeta dir\n' ;;
   "secret set"*) r=${5#o/}; cat > "$T/stdin"; [ "$r" != "${REFUSE:-}" ] || exit 1; : > "$T/has.$r" ;;
   *actions/secrets/*) r=${3#repos/o/}; [ -f "$T/has.${r%%/*}" ] ;;
