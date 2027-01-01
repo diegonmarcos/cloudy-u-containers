@@ -66,6 +66,8 @@ git -C "$MIRROR" config user.name dagu-bot
 git -C "$MIRROR" config user.email no-reply@diegonmarcos.com
 git -C "$MIRROR" fetch -q --depth 1 origin main
 git -C "$MIRROR" reset -q --hard origin/main
+# #2517 the vault's Shared/ is becoming Secrets/: write where the checkout keeps it, never recreate the old dir.
+if [ -d "$MIRROR/Secrets" ]; then case "$SUB" in Shared/*) SUB="Secrets/${SUB#Shared/}" ;; esac; fi
 
 # 5. copy, never shrink (a file that left the source stays in the mirror until a person removes it); the rest are overwritten
 existing=$(count "$MIRROR/$SUB")

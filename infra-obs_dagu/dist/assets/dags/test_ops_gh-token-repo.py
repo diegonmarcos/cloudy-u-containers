@@ -14,7 +14,8 @@ MANIFEST = {"secrets": [{"name": "GH_TOKEN_REPO", "runtime_env": "GITHUB_TOKEN",
 GH = r'''#!/bin/sh
 echo "gh $*" >> "$T/argv"
 case "$*" in
-  *github-token-consumers.json*) cat "$T/manifest" ;;
+  *contents/${VAULT_DIR_NAME:-Shared}/configs/delivery/github-token-consumers.json*) cat "$T/manifest" ;;
+  *github-token-consumers.json*) exit 1 ;;
   *contents/list*) printf '# comment\nalpha\nbeta dir\n' ;;
   "secret set"*) r=${5#o/}; cat > "$T/stdin"; [ "$r" != "${REFUSE:-}" ] || exit 1; : > "$T/has.$r" ;;
   *actions/secrets/*) r=${3#repos/o/}; [ -f "$T/has.${r%%/*}" ] ;;
@@ -25,7 +26,7 @@ DOCKER = '#!/bin/sh\necho "docker $*" >> "$T/argv"\nexec sh -s\n'
 CURL = '#!/bin/sh\necho "$*" >> "$T/posts"\n'
 
 
-def run(script, step=STEP, has=(), previous=None, dry="", refuse=""):
+def run(script, step=STEP, has=(), previous=None, dry="", refuse="", vdir="Shared"):
     with tempfile.TemporaryDirectory() as t:
         os.makedirs(t + "/bin")
         os.makedirs(t + "/lib")
@@ -40,7 +41,7 @@ def run(script, step=STEP, has=(), previous=None, dry="", refuse=""):
         if previous:
             os.makedirs(t + "/state")
             open(t + "/state/value.sha256", "w").write(previous + "\n")
-        env = dict(os.environ, T=t, PATH=t + "/bin:" + os.environ["PATH"], NO_APK="1", GITHUB_TOKEN=FIXTURE, DRY=dry, REFUSE=refuse,
+        env = dict(os.environ, T=t, PATH=t + "/bin:" + os.environ["PATH"], NO_APK="1", GITHUB_TOKEN=FIXTURE, DRY=dry, REFUSE=refuse, VAULT_DIR_NAME=vdir,
                    LIB=t + "/lib", STATE=t + "/state", ALERT_STATE_DIR=t + "/alerts", JOB_IMAGE="img", NTFY_URL="http://n")
         p = subprocess.run(["sh", "-c", step], env=env, capture_output=True, text=True)
         read = lambda f: open(f"{t}/{f}").read() if os.path.exists(f"{t}/{f}") else ""
@@ -69,6 +70,10 @@ def failures(script, step=STEP):
         bad.append("dry run")
     for r in (first, red, dry):
         if any(FIXTURE in r[k] for k in ("argv", "out", "files", "posts")): bad.append("value in an argument, output or file")
+    for vdir in ("Shared", "Secrets"):   # #2517 parity: the manifest is found under either vault dir
+        r = run(script, step, dry="1", vdir=vdir)
+        if r["rc"] != 0 or "target beta" not in r["out"]:
+            bad.append(f"manifest not read from {vdir}/")
     return bad
 
 
@@ -80,6 +85,7 @@ MUTANTS = {
     "value in the docker arguments": ("step", "-e GH_TOKEN ", '-e GH_TOKEN="$(printenv GITHUB_TOKEN)" '),
     "value printed": ("script", 'echo "set $r"', 'echo "set $r $GH_TOKEN"'),
     "dry run ignored": ("script", 'echo "target $r"; continue', 'echo "target $r"'),
+    "old vault path only": ("script", '"Secrets/$m" 2>/dev/null)', '"Shared/$m" 2>/dev/null)'),
     "no alert": ("step", "alert_fire gh-token-repo ops_reports", "true"),
 }
 for name, (where, old, new) in MUTANTS.items():
