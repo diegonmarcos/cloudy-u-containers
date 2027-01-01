@@ -23,11 +23,11 @@ def stub(path, body):
     os.chmod(path, 0o755)
 
 
-def run(pull, notify, broken, was_open=False, refused=""):
+def run(pull, notify, broken, was_open=False, refused="", plan_rc=3):
     """pull-repos then notify with three repos; `broken` names the one whose sync exits 1. Returns (rc, posts, log)."""
     with tempfile.TemporaryDirectory() as t:
         stub(f"{t}/ssh", f'case "$*" in *"/repos/{broken} "*) exit 1;; *"test -d "*"/{refused}/.git"*) exit 1;; '
-                         f'*"--new "*) echo REFUSE; exit 3;; esac\nexit 0\n')
+                         f'*"--new "*) echo REFUSE; exit {plan_rc};; esac\nexit 0\n')
         stub(f"{t}/curl", f'echo "$*" >> {t}/posts\n')
         os.makedirs(f"{t}/lib")
         for n in ("git-partial-sync.sh", "git-partial-plan.py"):
@@ -58,9 +58,11 @@ if "from-ops_backups" not in posts: fail("#2348 the success must still resolve t
 if "/ops_backups" not in run(STEPS["pull-repos"], STEPS["notify"], "b")[1]: fail("#2348 a failed sync must still alert")
 rc, posts, log = run(STEPS["pull-repos"], STEPS["notify"], "none", refused="b")
 if rc != (0, 0) or "Syncing c" not in log: fail(f"a new clone the planner refuses (exit 3) is cloned in full, the pass goes on, got {rc}\n{log}")
-mutant = STEPS["pull-repos"].replace(' || true\n', "\n", 1)
+rc = run(STEPS["pull-repos"], STEPS["notify"], "none", refused="b", plan_rc=1)[0]
+if rc[0] != 1: fail(f"an unexpected planner exit code fails the step, got {rc}")
+mutant = STEPS["pull-repos"].replace("3) ;;", "*) ;;")
 assert mutant != STEPS["pull-repos"]
-if run(mutant, STEPS["notify"], "none", refused="b")[0][0] != 3: fail("mutant not reproducing the aborted pass")
+if run(mutant, STEPS["notify"], "none", refused="b", plan_rc=1)[0][0] != 0: fail("mutant (any planner exit code = full clone) not caught")
 mutant = STEPS["pull-repos"].replace('echo "$DIR" >> "$FAILED_LIST"; ', "")
 assert mutant != STEPS["pull-repos"]
 if run(mutant, STEPS["notify"], "b")[0] != (0, 0): fail("mutant not reproducing the swallowed failure")

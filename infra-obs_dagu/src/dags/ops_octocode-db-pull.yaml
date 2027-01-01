@@ -27,7 +27,8 @@ env:
   # cloud-cgc-pub-mcp serves. cloud-data (private) and cloud-mykonsole-dtk (no
   # longer indexed at all) removed 2026-10-13; private DBs go to octocode_db_pvt
   # via the restore-multi-pvt compose profile, never through this DAG.
-  - CGC_INDEX_REPOS: "cloud-t-infra cloud-u-desktop front cloud-u-android"
+  # CGC_INDEX_REPOS is GENERATED (public index_repos) by 1_cloud-configs/src/derive/derive-repo-map.ts — DO NOT EDIT.
+  - CGC_INDEX_REPOS: "cloudy-t-infra cloud-me-pub-stack cloudy-u-containers cloudy-u-android cloudy-u-linux cloudy-u-containers_cgc cloudy-h-webapps-mob cloudy-h-webapps-desk cloud-me-pub-shared cloud-me-pub-profiles-prf-prs cloud-me-pub-profiles-_lnktree cloud-me-pub-profiles-leaf.y cloud-me-pub-profiles-nexus.z cloud-me-pub-profiles-stark.x _git-repos-master Projects-endeavours z-archived_Projects-labtools CG-circus CG-galaxy"
   - MCP_CONTAINER: cloud-cgc-pub-mcp
   - NTFY_URL: http://10.0.0.6:8090
 mail_on:
