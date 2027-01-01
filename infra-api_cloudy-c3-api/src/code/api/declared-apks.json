@@ -501,6 +501,13 @@
       "backends": []
     },
     {
+      "label": "cloud-socials",
+      "package": "com.diegonmarcos.cloudsocials",
+      "dir": "ac_cloud-socials",
+      "release_url": "https://github.com/diegonmarcos/cloudy-u-android/releases/download/latest/Cloud-Socials.apk",
+      "backends": []
+    },
+    {
       "label": "cloud-store",
       "package": "com.diegonmarcos.cloudstore",
       "dir": "ac_cloud-store",
